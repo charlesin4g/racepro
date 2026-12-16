@@ -1,0 +1,125 @@
+import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import MobileRaceCard from '../components/MobileRaceCard'
+import MobileBottomBar from '../components/MobileBottomBar'
+import { Resource } from '../api'
+
+const deadline = (r) =>
+  r.deadline?.match(/\d{4}-\d{2}-\d{2}/)?.[0] || '9999-12-31'
+
+export default function MobileRaceList() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const query = searchParams.get('q') || ''
+
+  const [activeType, setActiveType] = useState('trail')
+  const [expandedId, setExpandedId] = useState(null)
+
+  function setMobileQuery(value) {
+    const next = new URLSearchParams(searchParams)
+    if (value) next.set('q', value)
+    else next.delete('q')
+    setSearchParams(next, { replace: true })
+  }
+
+  function clearSearch() {
+    const next = new URLSearchParams(searchParams)
+    next.delete('q')
+    setSearchParams(next)
+  }
+
+  return (
+    <div className="mobile-list-page">
+      <Resource path="races">
+        {(rows) => (
+          <MobileListContent
+            races={rows}
+            activeType={activeType}
+            query={query}
+            expandedId={expandedId}
+            onToggle={(id) =>
+              setExpandedId((prev) => (prev === id ? null : id))
+            }
+            onClearSearch={clearSearch}
+          />
+        )}
+      </Resource>
+
+      <MobileBottomBar
+        activeType={activeType}
+        onTypeChange={(nextType) => {
+          setActiveType(nextType)
+          setExpandedId(null)
+          window.scrollTo({ top: 0, behavior: 'smooth' })
+        }}
+        query={query}
+        onQueryChange={setMobileQuery}
+      />
+    </div>
+  )
+}
+
+function MobileListContent({
+  races,
+  activeType,
+  query,
+  expandedId,
+  onToggle,
+  onClearSearch,
+}) {
+  const filtered = useMemo(() => {
+    const keyword = query.trim().toLowerCase()
+    const result = races.filter((race) => {
+      if (race.type !== activeType) return false
+      if (!keyword) return true
+      const groupText = (race.groups || [])
+        .map((g) => `${g.name || ''} ${g.distance || ''}`)
+        .join(' ')
+      const haystack =
+        `${race.name} ${race.location} ${race.region} ${groupText}`.toLowerCase()
+      return haystack.includes(keyword)
+    })
+    return [...result].sort((a, b) => deadline(a).localeCompare(deadline(b)))
+  }, [races, activeType, query])
+
+  const typeLabel = activeType === 'trail' ? '越野赛' : '马拉松'
+
+  return (
+    <>
+      {query.trim() && (
+        <div className="mobile-search-banner">
+          <span>
+            检索关键词：<b>{query.trim()}</b>
+          </span>
+          <span>{filtered.length} 条结果</span>
+        </div>
+      )}
+
+      {filtered.length > 0 ? (
+        <div className="mobile-race-feed">
+          {filtered.map((race) => (
+            <MobileRaceCard
+              key={race.id}
+              race={race}
+              expanded={expandedId === race.id}
+              detailPath={`/m/races/${race.id}`}
+              onToggle={onToggle}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="empty-state">
+          <p>
+            {query.trim()
+              ? `未找到与“${query.trim()}”相关的${typeLabel}`
+              : `暂无${typeLabel}数据`}
+          </p>
+          {query.trim() && (
+            <button type="button" className="btn" onClick={onClearSearch}>
+              清空搜索
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  )
+}

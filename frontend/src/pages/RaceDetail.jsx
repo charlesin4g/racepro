@@ -54,15 +54,15 @@ const groupStatusCls = (text) => {
   return 'closed'
 }
 
-export default function RaceDetail() {
+export default function RaceDetail({ basePath = '/' }) {
   const { id } = useParams()
   return (
     <Resource path={'races/' + encodeURIComponent(id)}>
-      {(race) => <Detail race={race} />}
+      {(race) => <Detail race={race} basePath={basePath} />}
     </Resource>
   )
 }
-function Detail({ race }) {
+function Detail({ race, basePath }) {
   const [copied, setCopied] = useState(false)
   const overview = overviewLines(race.description)
   const eventText = [race.name, ...(race.groups || []).map((group) => group.name)].join(' ')
@@ -85,9 +85,9 @@ function Detail({ race }) {
   return (
     <>
       <div className="crumb">
-        <Link to="/">首页</Link>
+        <Link to={basePath}>首页</Link>
         <span>/</span>
-        <Link to="/">赛事广场</Link>
+        <Link to={basePath}>赛事广场</Link>
         <span>/</span>
         <span className="now">{race.name}</span>
       </div>

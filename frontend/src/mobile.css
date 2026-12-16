@@ -1,0 +1,442 @@
+/* ============================================================
+   独立移动端路由（/m）专属布局与交互样式（对齐原型稿）
+   ============================================================ */
+
+.mobile-shell {
+  width: 100%;
+  max-width: 480px;
+  min-height: 100vh;
+  margin: 0 auto;
+  background: linear-gradient(180deg, #f3f6fb 0%, #eef2f7 100%);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.mobile-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.03);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mobile-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mobile-brand-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #2563eb 0%, #60a5fa 100%);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22);
+  flex-shrink: 0;
+}
+
+.mobile-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.mobile-brand-name {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #0f172a;
+}
+
+.mobile-brand-name span {
+  color: #2563eb;
+}
+
+.mobile-brand-sub {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 500;
+  color: #64748b;
+  letter-spacing: 0.02em;
+}
+
+.mobile-header-season {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.05);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  font-size: 11px;
+  font-weight: 600;
+  color: #334155;
+  flex-shrink: 0;
+}
+
+.mobile-season-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+}
+
+.mobile-main {
+  flex: 1 0 auto;
+  width: 100%;
+  padding: 14px 14px calc(92px + env(safe-area-inset-bottom, 0px));
+}
+
+.mobile-list-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mobile-search-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.05);
+  font-size: 12px;
+  color: #334155;
+}
+
+.mobile-race-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* 移动端赛事卡片 */
+.mobile-race-card {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+  border-radius: 16px;
+  padding: 14px;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-race-card:active {
+  transform: scale(0.99);
+}
+
+.mobile-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.mobile-card-title {
+  font-size: 15px;
+  font-weight: 650;
+  color: #0f172a;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.mobile-type-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mobile-type-badge.trail {
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+}
+
+.mobile-type-badge.marathon {
+  background: rgba(37, 99, 235, 0.12);
+  color: #2563eb;
+}
+
+.mobile-card-meta {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #64748b;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mobile-card-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 展开的组别区域 */
+.mobile-card-groups {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(15, 23, 42, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mobile-group-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  background: #f8fafc;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: #334155;
+}
+
+.mobile-group-name {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.mobile-group-meta {
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.mobile-group-empty {
+  font-size: 12px;
+  color: #64748b;
+  text-align: center;
+  padding: 6px 0;
+}
+
+.mobile-card-foot {
+  margin-top: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.mobile-expand-hint {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.mobile-detail-btn {
+  border: none;
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 550;
+  padding: 6px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mobile-detail-btn:active {
+  background: #1e293b;
+}
+
+/* ============================================================
+   底部导航与搜索栏：物理分离防误触设计
+   ============================================================ */
+.mobile-bottom-wrap {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 480px;
+  bottom: 0;
+  padding: 8px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(
+    180deg,
+    rgba(238, 242, 247, 0) 0%,
+    rgba(238, 242, 247, 0.85) 45%,
+    rgba(238, 242, 247, 0.96) 100%
+  );
+  pointer-events: none;
+  z-index: 50;
+}
+
+.mobile-bottom-dock {
+  position: relative;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  pointer-events: auto;
+}
+
+/* 左侧双菜单胶囊，右侧预留 54px + 12px 间距，物理分离防误触 */
+.mobile-tab-pill {
+  width: calc(100% - 66px);
+  min-width: 0;
+  height: 54px;
+  padding: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  transition:
+    opacity 0.22s ease,
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mobile-tab-btn {
+  flex: 1;
+  height: 100%;
+  min-height: 44px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #64748b;
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-tab-btn.active {
+  background: #0f172a;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+}
+
+/* 右侧独立圆形搜索按钮：锚定在 right: 0，展开时从右侧向左平滑滑出成整条搜索框 */
+.mobile-search-slot {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 54px;
+  height: 54px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  overflow: hidden;
+  z-index: 2;
+  transition:
+    width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.2s ease;
+}
+
+/* 搜索展开态：左侧双菜单淡出，搜索框从 right: 0 向左滑出铺满整行 */
+.mobile-bottom-dock.is-searching .mobile-tab-pill {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.94);
+}
+
+.mobile-bottom-dock.is-searching .mobile-search-slot {
+  width: 100%;
+  padding: 0 8px 0 14px;
+  justify-content: flex-start;
+  background: rgba(255, 255, 255, 0.96);
+}
+
+.mobile-search-trigger {
+  width: 54px;
+  height: 54px;
+  border: none;
+  background: transparent;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-bottom-dock.is-searching .mobile-search-trigger {
+  width: 24px;
+  height: 24px;
+  color: #64748b;
+  margin-right: 8px;
+  pointer-events: none;
+}
+
+.mobile-search-input {
+  display: none;
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 14px;
+  color: #0f172a;
+}
+
+.mobile-search-input::placeholder {
+  color: #94a3b8;
+}
+
+.mobile-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.mobile-bottom-dock.is-searching .mobile-search-input {
+  display: block;
+}
+
+.mobile-search-close {
+  display: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(15, 23, 42, 0.08);
+  color: #475569;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-left: 6px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-search-close:active {
+  background: rgba(15, 23, 42, 0.16);
+}
+
+.mobile-bottom-dock.is-searching .mobile-search-close {
+  display: flex;
+}
