@@ -1,0 +1,280 @@
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { IconCalendar, IconClock, IconMountain, IconPin, IconRoute, IconUsers, IconShare } from '../components/Icons'
+import { Resource, Official } from '../api'
+import RecommendationRating from '../components/RecommendationRating'
+
+// 数值缺少单位时补上，已有字母或中文单位的原样保留
+const withUnit = (value, unit) => {
+  const text = String(value ?? '').trim()
+  if (!text) return ''
+  return /[^\d.\s]/.test(text) ? text : `${text} ${unit}`
+}
+const formatDistanceList = (value) => String(value || '').split('/').map((part) => {
+  const text = part.trim()
+  const match = text.match(/^(\d+(?:\.\d+)?)\s*(km|公里|米|m|英里)?\s*(级)?$/i)
+  if (!match) return withUnit(text, 'km')
+  const [, number, unit = ''] = match
+  if (/英里/i.test(unit)) return `${number}英里`
+  if (/^(米|m)$/i.test(unit)) return `${number}米`
+  return `${number}KM`
+}).filter(Boolean).join(' / ')
+const overviewLines = (text) => String(text || '')
+  .replace(/([。；;])\s*/g, '$1\n')
+  .split('\n')
+  .map(line => line.trim().replace(/[；;]$/, '').trim())
+  .filter(Boolean)
+const hasDescent = (value) => {
+  const parts = String(value || '').split('/')
+  return parts.length > 1 && /\d/.test(parts[1])
+}
+const formatStartTime = (value) => {
+  const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:T|\s)?(\d{2}):(\d{2})/)
+  if (!match) return value || '待公布'
+  const [, year, month, day, hour, minute] = match
+  const weekdays = ['日', '一', '二', '三', '四', '五', '六']
+  const weekday = new Date(Date.UTC(+year, +month - 1, +day)).getUTCDay()
+  return `${year}年${+month}月${+day}日（星期${weekdays[weekday]}） ${hour}:${minute}`
+}
+const displayedFee = (group) => {
+  const now = new Date()
+  const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-')
+  return group.earlyBirdFee && /^\d{4}-\d{2}-\d{2}$/.test(group.earlyBirdUntil || '') && today <= group.earlyBirdUntil
+    ? group.earlyBirdFee : group.fee
+}
+
+// 组别状态是中文短句，映射到卡片标签的配色
+const groupStatusCls = (text) => {
+  const s = String(text || '')
+  if (/满/.test(s)) return 'full'
+  if (/即将截止|即将结束|即将关闭/.test(s)) return 'soon'
+  if (/截止|结束|关闭/.test(s)) return 'closed'
+  if (/开放|预告|未开始/.test(s)) return 'soon'
+  if (/报名中|进行中|开启/.test(s)) return 'open'
+  return 'closed'
+}
+
+export default function RaceDetail() {
+  const { id } = useParams()
+  return (
+    <Resource path={'races/' + encodeURIComponent(id)}>
+      {(race) => <Detail race={race} />}
+    </Resource>
+  )
+}
+function Detail({ race }) {
+  const [copied, setCopied] = useState(false)
+  const overview = overviewLines(race.description)
+  const eventText = [race.name, ...(race.groups || []).map((group) => group.name)].join(' ')
+  const specialLabels = [
+    { label: '亲子跑', pattern: /亲子|家庭跑|亲子组/ },
+    { label: '欢乐跑', pattern: /欢乐跑|趣味跑/ },
+    { label: '迎新跑', pattern: /迎新跑|迎新长跑/ },
+  ].filter(({ pattern }) => pattern.test(eventText))
+
+  async function handleShare() {
+    try {
+      await navigator.clipboard.writeText(window.location.href)
+    } catch {
+      // 剪贴板不可用时仍给出提示
+    }
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 2000)
+  }
+
+  return (
+    <>
+      <div className="crumb">
+        <Link to="/">首页</Link>
+        <span>/</span>
+        <Link to="/">赛事广场</Link>
+        <span>/</span>
+        <span className="now">{race.name}</span>
+      </div>
+
+      <section className="hero-card">
+        <div className="hero-top">
+          <span className="badge trail">
+            <IconMountain size={11} strokeWidth={2.5} />
+            {race.type === 'trail' ? '越野赛' : '马拉松'}
+          </span>
+          {specialLabels.map(({ label }) => (
+            <span className="badge special-race" key={label}>{label}</span>
+          ))}
+          <RecommendationRating value={race.recommendationStars} stamp />
+          <span className="src">
+            更新于 {race.sourceTime}
+          </span>
+          <button
+            className="hero-share"
+            onClick={handleShare}
+            title={copied ? '链接已复制' : '分享'}
+            aria-label={copied ? '链接已复制' : '分享'}
+          >
+            <IconShare size={14} />
+          </button>
+        </div>
+        <h1>
+          {race.name}
+        </h1>
+        <div className="hero-sub">{race.subtitle}</div>
+        <div className="hero-facts">
+          <div className="fact">
+            <div className="ic">
+              <IconCalendar size={17} />
+            </div>
+            <div>
+              <div className="k">比赛日期</div>
+              <div className="v">
+                {race.date}
+                {race.dateEnd ? ` 至 ${race.dateEnd.slice(5)}` : ''}
+              </div>
+            </div>
+          </div>
+          <div className="fact">
+            <div className="ic">
+              <IconClock size={17} />
+            </div>
+            <div>
+              <div className="k">报名截止</div>
+              <div className="v">{race.deadline?.replace('T', ' ') || '待公布'}</div>
+            </div>
+          </div>
+          <div className="fact">
+            <div className="ic">
+              <IconPin size={17} />
+            </div>
+            <div>
+              <div className="k">比赛地点</div>
+              <div className="v">
+                <a
+                  className="map-link"
+                  href={'https://uri.amap.com/search?keyword=' + encodeURIComponent(race.location) + '&src=racepro&coordinate=gaode&callnative=0'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="在高德地图查看"
+                >
+                  {race.location}
+                </a>
+              </div>
+            </div>
+          </div>
+          <div className="fact">
+            <div className="ic">
+              <IconRoute size={17} />
+            </div>
+            <div>
+              <div className="k">组别距离</div>
+              <div className="v">{formatDistanceList(race.distance)}</div>
+            </div>
+          </div>
+          <div className="fact">
+            <div className="ic">
+              <IconMountain size={17} />
+            </div>
+            <div>
+              <div className="k">{hasDescent(race.elevation) ? '累计爬升 / 下降' : '累计爬升'}</div>
+              <div className="v">{race.elevation}</div>
+            </div>
+          </div>
+          <div className="fact">
+            <div className="ic">
+              <IconUsers size={17} />
+            </div>
+            <div>
+              <div className="k">参赛规模</div>
+              <div className="v">{race.scale}</div>
+            </div>
+          </div>
+        </div>
+        <div className="hero-actions">
+          <Official race={race} />
+        </div>
+      </section>
+
+      <div className="cols">
+        <section>
+          <div className="panel">
+            <h3>赛事概况</h3>
+            {overview.length ? (
+              <>
+                <p className="overview-intro">{overview[0]}</p>
+                {overview.length > 1 && (
+                  <ul className="overview-list">
+                    {overview.slice(1).map((line, index) => (
+                      <li key={index}>{line}</li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            ) : (
+              <p>暂无简介</p>
+            )}
+            <div className="overview-org">
+              <span className="k">主办方</span>
+              <span>{race.form.organizer || '待公布'}</span>
+            </div>
+            <div className="overview-source">
+              数据来源　{race.form.sourceUrl ? (
+                <a href={race.form.sourceUrl} target="_blank" rel="noopener noreferrer">
+                  {race.source || race.form.sourceUrl}
+                </a>
+              ) : (
+                race.source || '待补充'
+              )}
+            </div>
+          </div>
+          <div className="panel">
+            <h3>参赛组别</h3>
+            {!race.groups.length && <p>暂无组别信息</p>}
+            <div className="race-grid">
+              {race.groups.map((g) => (
+                <div className="race" key={g.name}>
+                  <div className="race-head">
+                    <h3>{g.name}</h3>
+                    <div className="race-badges">
+                      {Number(g.itraPoints) > 0 && <span className="pill itra">ITRA {g.itraPoints} 分</span>}
+                      {g.status && <span className={`status ${groupStatusCls(g.status)}`}>{g.status}</span>}
+                    </div>
+                  </div>
+                  <div className="race-metrics">
+                    <div>
+                      <span className="k">距离</span>
+                      <b>{withUnit(g.distance || race.distance, '公里')}</b>
+                    </div>
+                    <div>
+                      <span className="k">爬升</span>
+                      <b>{withUnit(g.elevation || race.elevation, '米')}</b>
+                    </div>
+                    <div>
+                      <span className="k">报名费</span>
+                      <b>{withUnit(displayedFee(g), '元') || '待公布'}</b>
+                    </div>
+                  </div>
+                  <div className="race-times">
+                    <div>
+                      <span className="k">起跑时间</span>
+                      <span>{formatStartTime(g.startTime)}</span>
+                    </div>
+                    <div>
+                      <span className="k">关门</span>
+                      <span>{g.cutoff || '待公布'}</span>
+                    </div>
+                  </div>
+                  <div className="race-requirement">
+                    <span className="k">参赛要求</span>
+                    <span>
+                      {[g.qualifying, g.experience, g.other]
+                        .filter(Boolean)
+                        .join(' · ') || '详见主办方公告'}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      </div>
+    </>
+  )
+}
