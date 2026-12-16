@@ -1,0 +1,87 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer, request as httpRequest } from 'node:http'
+import { once } from 'node:events'
+import { createAdminProxy } from './admin-proxy.mjs'
+import { createPrivateAiImportServer } from './private-ai-import.mjs'
+
+async function listen(server) {
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  return server.address().port
+}
+const close = server => new Promise(resolve => server.close(resolve))
+
+test('LAN gateway bypasses only import POST for the actual allowlisted peer', async t => {
+  const privateServer = createPrivateAiImportServer({
+    clients: ['127.0.0.1'],
+    handle: async req => ({ imported: true, path: req.url }),
+  })
+  const privatePort = await listen(privateServer)
+  t.after(() => close(privateServer))
+
+  const publicServer = createServer((req, res) => {
+    res.setHeader('Content-Type', 'application/json')
+    if (req.method === 'POST' && req.url === '/api/v1/admin/races/ai-import') {
+      res.statusCode = 401
+      return res.end(JSON.stringify({ error: 'Bearer key required' }))
+    }
+    res.end(JSON.stringify({ via: 'public-auth-gateway', path: req.url }))
+  })
+  const publicPort = await listen(publicServer)
+  t.after(() => close(publicServer))
+
+  async function gateway(clients, enabled = true) {
+    const server = createAdminProxy({
+      host: 'races.example.test',
+      lanHost: 'server.example:8787',
+      origins: new Set(['http://races.example.test', 'https://races.example.test']),
+      publicPort,
+      privatePort,
+      lanEnabled: enabled,
+      lanClients: clients,
+    })
+    const port = await listen(server)
+    t.after(() => close(server))
+    return (path, method, host, forwarded) => new Promise((resolve, reject) => {
+      const req = httpRequest({ hostname: '127.0.0.1', port, path, method, headers: {
+        host, origin: 'http://' + host, 'content-type': 'application/json',
+        cookie: 'racepro_session=valid-admin-session', 'x-forwarded-for': forwarded,
+      } }, res => {
+        const chunks = []
+        res.on('data', chunk => chunks.push(chunk))
+        res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString() }))
+      })
+      req.on('error', reject)
+      if (method === 'GET') req.end()
+      else req.end('{}')
+    })
+  }
+
+  const lanCall = await gateway(['127.0.0.1'])
+  const imported = await lanCall('/api/v1/admin/races/ai-import', 'POST', 'server.example:8787', '203.0.113.9')
+  const importedText = imported.text
+  assert.equal(imported.status, 201, importedText)
+  const importedBody = JSON.parse(importedText)
+  assert.equal(importedBody.imported, true)
+  const ordinaryApi = await lanCall('/api/v1/races', 'GET', 'server.example:8787', '203.0.113.9')
+  assert.equal(JSON.parse(ordinaryApi.text).via, 'public-auth-gateway')
+  const otherPost = await lanCall('/api/v1/admin/races', 'POST', 'server.example:8787', '203.0.113.9')
+  assert.equal(JSON.parse(otherPost.text).via, 'public-auth-gateway')
+  const domainViaLan = await lanCall('/api/v1/admin/races/ai-import', 'POST',
+    'races.example.test', '203.0.113.9')
+  assert.equal(domainViaLan.status, 401)
+
+  const disabledCall = await gateway(['127.0.0.1'], false)
+  const disabledImport = await disabledCall('/api/v1/admin/races/ai-import', 'POST',
+    'server.example:8787', '203.0.113.9')
+  assert.equal(disabledImport.status, 401)
+
+  const caddyCall = await gateway(['192.0.2.44'])
+  const publicImport = await caddyCall('/api/v1/admin/races/ai-import', 'POST',
+    'races.example.test', '192.0.2.44')
+  assert.equal(publicImport.status, 401)
+  const spoofedHost = await caddyCall('/api/v1/admin/races/ai-import', 'POST',
+    'server.example:8787', '192.0.2.44')
+  assert.equal(spoofedHost.status, 401)
+})

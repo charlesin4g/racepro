@@ -8,7 +8,8 @@ if (!host || process.env.RACEPRO_TEST_SCHEMA !== undefined)
 const origins = new Set([`http://${host}`, `https://${host}`])
 process.env.PORT = '8787'
 await import('./backend/server.mjs')
-const lanHost = `${process.env.SERVER_BIND_IP || '192.168.3.42'}:${process.env.WEB_PORT || 8787}`
+const bindIp = process.env.SERVER_BIND_IP
+const lanHost = bindIp ? `${bindIp}:${process.env.WEB_PORT || 8787}` : undefined
 const lanEnabled = process.env.RACEPRO_AI_IMPORT_PRIVATE_ENABLED === 'true'
 const lanClients = (process.env.RACEPRO_AI_IMPORT_LAN_CLIENTS || '').split(',').map(x => x.trim()).filter(Boolean)
 if (lanEnabled && (!lanClients.length || lanClients.some(client => !isIP(client))))
