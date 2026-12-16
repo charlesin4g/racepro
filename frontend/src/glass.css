@@ -1,0 +1,206 @@
+﻿
+/* ============================================================
+   Liquid Glass 视觉层（无构建单文件预览）
+   按动词映射：GlassButton→.btn / GlassCard→.panel,.card,.stat,.side-card
+   GlassTabs→.tabs,.seg / GlassSelect→.dropdown / Switch→.toggle .sw
+   GlassBadge→.badge,.status,.pill / GlassSearch→.search,.nav-search
+   GlassInput→input,textarea / GlassDialog→.success-banner
+   ============================================================ */
+html,body{min-height:100%}
+body{
+  background:
+    radial-gradient(60rem 40rem at 8% -10%, rgba(37,99,235,.35), transparent 60%),
+    radial-gradient(48rem 36rem at 92% 6%, rgba(249,115,22,.28), transparent 62%),
+    radial-gradient(52rem 40rem at 70% 80%, rgba(139,92,246,.24), transparent 65%),
+    radial-gradient(40rem 30rem at 12% 90%, rgba(56,189,248,.22), transparent 65%),
+    linear-gradient(160deg,#EAF1FF 0%,#F5F7FF 45%,#FFF3EA 100%);
+  background-attachment:fixed;
+}
+body::before{
+  content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(18rem 18rem at 78% 18%,rgba(255,255,255,.55),transparent 70%),
+             radial-gradient(14rem 14rem at 24% 72%,rgba(255,255,255,.45),transparent 70%);
+}
+/* GlassCard：彩底之上的小卡片，半透明 + 折射描边 + 内高光 */
+.panel,.card,.stat,.side,.side-card,.preview-card,.form-panel,.group-card,.sub,.empty-list,.callout{
+  background:linear-gradient(145deg,rgba(255,255,255,.74),rgba(255,255,255,.48));
+  -webkit-backdrop-filter:blur(18px) saturate(160%);
+  backdrop-filter:blur(18px) saturate(160%);
+  border:1px solid rgba(255,255,255,.85);
+  box-shadow:0 10px 30px rgba(37,99,235,.10), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.35);
+}
+.card:hover,.sub:hover{background:linear-gradient(145deg,rgba(255,255,255,.88),rgba(255,255,255,.62));border-color:rgba(37,99,235,.45)}
+header,.tabs,.filters,.site-footer,.preview-sticky .countdown{
+  background:linear-gradient(180deg,rgba(255,255,255,.78),rgba(255,255,255,.54));
+  -webkit-backdrop-filter:blur(20px) saturate(160%);
+  backdrop-filter:blur(20px) saturate(160%);
+  border-color:rgba(255,255,255,.85);
+}
+/* GlassButton：clear 玻璃与 tinted 主色 */
+.btn{
+  background:linear-gradient(180deg,rgba(255,255,255,.85),rgba(255,255,255,.55));
+  -webkit-backdrop-filter:blur(10px) saturate(150%);
+  backdrop-filter:blur(10px) saturate(150%);
+  border:1px solid rgba(255,255,255,.9);
+  box-shadow:inset 0 1px 0 #fff,0 4px 14px rgba(15,23,42,.08);
+  color:#1E293B;
+}
+.btn:hover{border-color:rgba(37,99,235,.55);color:#1D4ED8;transform:translateY(-1px)}
+.btn.primary,.btn.cta,.apply{
+  background:linear-gradient(135deg,#3B82F6,#2563EB 60%,#1D4ED8);
+  border:1px solid rgba(255,255,255,.55);color:#fff;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 8px 20px rgba(37,99,235,.28);
+}
+.btn.cta{background:linear-gradient(135deg,#FB923C,#F97316 60%,#EA580C);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 8px 20px rgba(249,115,22,.28)}
+.btn.primary:hover,.btn.cta:hover,.apply:hover{color:#fff;filter:brightness(1.06)}
+.btn.bell.subscribed{color:#1D4ED8;border-color:rgba(37,99,235,.6)}
+.btn.ghost{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.45);color:#fff}
+/* 后台操作按钮：保持状态色，同时使用轻透玻璃质感 */
+.ops .btn.primary,.ops .btn.success,.ops .btn.danger{
+  -webkit-backdrop-filter:blur(12px) saturate(160%);
+  backdrop-filter:blur(12px) saturate(160%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 4px 12px rgba(15,23,42,.08);
+}
+.ops .btn.primary{background:linear-gradient(145deg,rgba(219,234,254,.88),rgba(191,219,254,.62));border-color:rgba(96,165,250,.5);color:#1D4ED8}
+.ops .btn.primary:hover{background:linear-gradient(145deg,rgba(191,219,254,.96),rgba(147,197,253,.76));color:#1D4ED8}
+.ops .btn.success{background:linear-gradient(145deg,rgba(220,252,231,.9),rgba(187,247,208,.62));border-color:rgba(74,222,128,.48);color:#15803D}
+.ops .btn.success:hover{background:linear-gradient(145deg,rgba(187,247,208,.96),rgba(134,239,172,.78));color:#166534}
+.ops .btn.danger{background:linear-gradient(145deg,rgba(254,226,226,.9),rgba(254,202,202,.62));border-color:rgba(248,113,113,.48);color:#B91C1C}
+.ops .btn.danger:hover{background:linear-gradient(145deg,rgba(254,202,202,.96),rgba(252,165,165,.78));color:#991B1B}
+/* GlassTabs / 分段控件：滑透镜感 */
+.seg{background:rgba(148,163,184,.18);border:1px solid rgba(255,255,255,.6);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.seg button,.seg-check label{color:#475569}
+.seg button.on,.seg-check label.on,.tab.on,.yr.on{
+  background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,.7));
+  color:#2563EB;box-shadow:inset 0 1px 0 #fff,0 4px 12px rgba(37,99,235,.18);
+  border:1px solid rgba(255,255,255,.85);
+}
+/* Status labels keep the same geometry in both states; animate only paint. */
+.seg-check label{border:1px solid transparent;transition:color .18s,background-color .18s,box-shadow .18s}
+.seg-check label.on{border-color:transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 4px 12px rgba(37,99,235,.18)}
+/* Keep existing race cards moving smoothly when a status filter changes the grid. */
+::view-transition-old(root),::view-transition-new(root){animation:none}
+::view-transition-group(*){animation-duration:180ms;animation-timing-function:cubic-bezier(.2,.7,.2,1)}
+@media(prefers-reduced-motion:reduce){::view-transition-group(*){animation-duration:1ms}}
+.tabs{border-bottom:1px solid rgba(255,255,255,.8)}
+.tab,.yr{color:#475569}
+.tab:hover,.yr:hover{color:#2563EB}
+.tab.on{border-color:#2563EB}
+.yr.on{background:linear-gradient(135deg,#3B82F6,#2563EB);color:#fff;border-color:rgba(255,255,255,.5)}
+/* GlassSelect：定制下拉 */
+.dropdown-trigger,.sel,.sel-sm,.search input,.field-block input,.field-block textarea,.field input,.field select,.setting select,.rec button{
+  background:rgba(255,255,255,.66);
+  -webkit-backdrop-filter:blur(12px) saturate(150%);
+  backdrop-filter:blur(12px) saturate(150%);
+  border:1px solid rgba(255,255,255,.9);
+  box-shadow:inset 0 1px 0 #fff,0 3px 12px rgba(37,99,235,.07);
+}
+.dropdown-trigger:focus-visible,.search input:focus,.field-block input:focus,.field-block textarea:focus{border-color:rgba(37,99,235,.7);box-shadow:0 0 0 3px rgba(37,99,235,.14),inset 0 1px 0 #fff}
+.dropdown-menu{
+  background:linear-gradient(150deg,rgba(255,255,255,.94),rgba(239,246,255,.88));
+  -webkit-backdrop-filter:blur(24px) saturate(170%);
+  backdrop-filter:blur(24px) saturate(170%);
+  border:1px solid rgba(255,255,255,.95);
+  box-shadow:0 18px 44px rgba(37,99,235,.22),inset 0 1px 0 #fff;
+}
+.dropdown-option.active{background:linear-gradient(180deg,rgba(37,99,235,.16),rgba(37,99,235,.08));color:#1D4ED8}
+/* Switch：液态玻璃开关 */
+.sw,.toggle .sw{
+  background:rgba(148,163,184,.45);
+  -webkit-backdrop-filter:blur(8px);
+  backdrop-filter:blur(8px);
+  border:1px solid rgba(255,255,255,.7);
+  box-shadow:inset 0 1px 3px rgba(15,23,42,.15);
+}
+.sw::after,.toggle .sw::after{background:linear-gradient(180deg,#fff,#E2E8F0);box-shadow:0 2px 6px rgba(15,23,42,.25)}
+.toggle.on .sw{background:linear-gradient(135deg,#60A5FA,#2563EB);border-color:rgba(255,255,255,.65);box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
+/* GlassBadge：单字徽章与状态 */
+.badge,.status,.pill,.mini-day,.rem-day{
+  -webkit-backdrop-filter:blur(10px) saturate(150%);
+  backdrop-filter:blur(10px) saturate(150%);
+  border:1px solid rgba(255,255,255,.6);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.6);
+}
+.status.open{background:rgba(22,163,74,.16);color:#15803D}
+.status.soon{background:rgba(217,119,6,.16);color:#B45309}
+.status.closed{background:rgba(100,116,139,.16);color:#475569}
+.status.full{background:rgba(220,38,38,.16);color:#B91C1C}
+/* GlassSearch / GlassInput */
+.search input,.nav-search input,.search-note,.field-block .hint-text{color:#334155}
+/* GlassDialog：提交反馈 */
+.success-banner,.note,.tip{
+  -webkit-backdrop-filter:blur(16px) saturate(150%);
+  backdrop-filter:blur(16px) saturate(150%);
+  border:1px solid rgba(255,255,255,.8);
+  box-shadow:inset 0 1px 0 #fff,0 8px 22px rgba(37,99,235,.10);
+}
+.success-banner{background:linear-gradient(135deg,rgba(220,252,231,.9),rgba(255,255,255,.7));color:#166534}
+.success-banner.error{background:linear-gradient(135deg,rgba(254,226,226,.9),rgba(255,255,255,.7));color:#991B1B}
+.success-banner.info{background:linear-gradient(135deg,rgba(239,246,255,.92),rgba(255,255,255,.7));color:#1E40AF}
+/* 深蓝横幅上的玻璃 */
+.hero-card,.preview-hero-card,.mini-preview{
+  border:1px solid rgba(255,255,255,.35);
+  box-shadow:0 18px 40px rgba(15,23,42,.24),inset 0 1px 0 rgba(255,255,255,.35);
+}
+.hero-card::before{
+  content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(135deg,rgba(255,255,255,.16),transparent 40%,rgba(96,165,250,.18));
+}
+/* 表格与列表的折射分隔 */
+th{background:rgba(241,245,249,.72);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+td,.row,.issue,.qrow,.rem-item{border-bottom-color:rgba(148,163,184,.28)}
+.countdown,.callout{background:linear-gradient(135deg,rgba(255,247,237,.9),rgba(255,237,213,.72));border-color:rgba(255,255,255,.85)}
+.progress{background:rgba(148,163,184,.28);border:1px solid rgba(255,255,255,.6)}
+.progress i{background:linear-gradient(90deg,#FB923C,#F97316 60%,#FDBA74)}
+/* 头像与通知 */
+.avatar,.brand-mark,.icon-btn{
+  -webkit-backdrop-filter:blur(10px);
+  backdrop-filter:blur(10px);
+  border:1px solid rgba(255,255,255,.55);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 5px 14px rgba(37,99,235,.18);
+}
+/* 对比度：玻璃上的次要文字加深 */
+.subtitle,.l,.lbl,.meta,.deadline,.hint,.tm,.subtime,.src-note,.field-note,.setting-note{color:#475569}
+
+/* ---------- 组别切换：概况右上角控件 + 移动端防溢出 ---------- */
+.panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.panel-head h2{margin-bottom:0}
+.panel-head .group-switch .dropdown-trigger{min-height:34px;height:34px;padding:0 10px;font-size:12px;max-width:min(100%,220px)}
+.panel-head .group-switch .dd-value{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.group-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-2px 0 14px;font-size:12px;color:var(--dim)}
+.group-line b{color:var(--primary)}
+.group-line .hint{margin-left:0}
+tr.row-on{background:rgba(37,99,235,.10)}
+tr.row-on td:first-child{box-shadow:inset 3px 0 0 var(--primary)}
+.race.on{border-color:var(--primary);box-shadow:0 0 0 2px rgba(37,99,235,.18)}
+@media (max-width:680px){
+  .panel-head .group-switch{width:100%;justify-content:flex-start}
+  .panel-head .group-switch .dropdown-trigger{max-width:100%}
+  .group-line{font-size:11px}
+}
+
+/* Keep the prototype navigation available on narrow screens. */
+@media(max-width:680px){
+ .nav{height:auto;flex-wrap:wrap;padding-block:10px}
+ .nav .nav-links{display:flex;width:100%;order:5;height:auto;justify-content:space-between}
+ .nav .nav-link{padding:8px 5px;gap:4px;font-size:12px}
+ .nav .nav-link svg{display:none}
+ .main-content .stats{display:grid;grid-template-columns:repeat(3,1fr);width:100%}
+ .main-content .stat{min-width:0;padding:10px}
+ .cols>*,.grid>*,.newrace-cols>*,.panel{min-width:0}
+ .card-foot .acts .btn{min-width:0}
+ .filters:has(.dropdown.open){backdrop-filter:none;-webkit-backdrop-filter:none;z-index:60;position:relative}
+}
+/* Glass surfaces create independent stacking contexts. */
+.filters:has(.dropdown.open), .form-panel:has(.dropdown.open), .sec-head:has(.dropdown.open) { position: relative; z-index: 30 }
+.hero-card, .race, .side-card, .panel { overflow-wrap: anywhere }
+@media(max-width: 680px){
+ .form-panel:has(.dropdown.open){backdrop-filter:none;-webkit-backdrop-filter:none}
+ .panel-h,.toolbar,.panel .ops{flex-wrap:wrap}
+ .panel .toolbar .search{min-width:0;max-width:100%}
+}
+.compact-search {display:none}
+@media(max-width:1000px){
+ .compact-search{display:block;margin:0 0 12px}
+ .compact-search input{width:100%;border:1px solid white;border-radius:14px;min-height:44px;background:#ffffffad;padding:10px 14px;color:var(--text);font-size:16px}
+}
