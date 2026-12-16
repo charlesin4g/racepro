@@ -1,0 +1,319 @@
+﻿import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { fixture } from './fixture.mjs'
+import { fileURLToPath } from 'node:url'
+test('赛事写入、校验、并发、可见性和重启持久化', async (t) => {
+  const database = await fixture()
+  const port = Number(process.env.TEST_PORT || 18789)
+  const privatePort = port + 1
+  const path = '/admin/races'
+  let child
+  async function boot(privateEnabled = false, privateClients = '127.0.0.1') {
+    child = spawn(
+      process.execPath,
+      [fileURLToPath(new URL('./server.mjs', import.meta.url))],
+      {
+        env: { ...database.env, PORT: port, ...(privateEnabled ? {
+          RACEPRO_AI_IMPORT_PRIVATE_ENABLED: 'true',
+          RACEPRO_AI_IMPORT_PRIVATE_HOST: '0.0.0.0',
+          RACEPRO_AI_IMPORT_PRIVATE_PORT: String(privatePort),
+          RACEPRO_AI_IMPORT_PRIVATE_PUBLISHED_IP: '127.0.0.1',
+          RACEPRO_AI_IMPORT_PRIVATE_CLIENTS: privateClients,
+        } : {}) },
+        windowsHide: true,
+      },
+    )
+    await Promise.race([
+      once(child.stdout, 'data'),
+      once(child, 'exit').then(() => {
+        throw Error('服务未启动')
+      }),
+    ])
+  }
+  async function stop() {
+    if (child?.exitCode === null && child.signalCode === null) {
+      const done = once(child, 'exit')
+      child.kill()
+      await done
+    }
+  }
+  t.after(async () => {
+    await stop()
+    await database.close()
+  })
+  let cookie = ''
+  async function call(url, method = 'GET', body, code = 200) {
+    const res = await fetch('http://127.0.0.1:' + port + '/api/v1' + url, {
+      method,
+      headers: { origin: 'http://127.0.0.1:' + port, cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (res.headers.has('set-cookie'))
+      cookie = res.headers.get('set-cookie').split(';')[0]
+    const value = await res.json()
+    assert.equal(res.status, code, JSON.stringify(value))
+    return value
+  }
+  await boot()
+  await assert.rejects(fetch('http://127.0.0.1:' + privatePort + '/api/v1/admin/races/ai-import'))
+  await stop()
+  await boot(true)
+  await database.query(`
+    INSERT INTO races(id,name,name_norm,race_type,status,event_date)
+      VALUES ('original','Original','original','trail','open','2028-05-01');
+  `)
+  const original = await call('/races/original')
+  assert.equal(original.name, 'Original')
+  assert.equal(original.form.organizer, '')
+  assert.deepEqual(await call('/races'), [original])
+  await database.query(`
+    INSERT INTO race_editor(race_id,organizer,register_start,method,fee,official_url,source_url,note)
+      VALUES ('original','Club','2028-02-01','online','25','https://example.org/signup',
+        'javascript:void(0)','private-test-note')
+  `)
+  const visible = await call('/races/original')
+  assert.deepEqual(await call('/races'), [visible])
+  assert.deepEqual(visible, {
+    ...original,
+    form: { ...original.form, organizer: 'Club', registerStart: '2028-02-01',
+      method: 'online', fee: '25', officialUrl: 'https://example.org/signup', sourceUrl: '' },
+  })
+  for (const key of ['hidden','version','updated','note','race_id']) {
+    assert.ok(!Object.hasOwn(visible, key))
+    assert.ok(!Object.hasOwn(visible.form, key))
+  }
+  assert.ok(!JSON.stringify(visible).includes('private-test-note'))
+  await database.query("UPDATE race_editor SET hidden=true WHERE race_id='original'")
+  assert.deepEqual(await call('/races'), [])
+  await call('/races/original', 'GET', undefined, 404)
+  await database.query("DELETE FROM races WHERE id='original'")
+  const auth = { username: 'test', password: crypto.randomUUID() }
+  await call(path, 'GET', undefined, 401)
+  await call(path, 'POST', {}, 401)
+  await call('/auth/setup', 'POST', { ...auth, password: 'short' }, 422)
+  await call('/auth/setup', 'POST', auth)
+  await call('/auth/setup', 'POST', auth, 409)
+  const old = cookie
+  await call('/auth/logout', 'POST', {})
+  cookie = old
+  await call(path, 'GET', undefined, 401)
+  await call('/auth/login', 'POST', { ...auth, password: 'wrong' }, 401)
+  await call('/auth/login', 'POST', auth)
+  const keyPath = '/admin/ai-import-key'
+  assert.deepEqual(await call(keyPath), { configured: false })
+  const input = {
+    name: '青山越野',
+    location: '杭州',
+    type: 'trail',
+    status: 'open',
+    date: '2028-05-12',
+    deadline: '2028-05-01',
+    groups: [{ name: '50K' }, { name: '100K' }],
+    note: '内部备注',
+  }
+  await call('/admin/races/ai-import', 'POST', input, 401)
+  const apiKey = (await call(keyPath, 'POST', {})).key
+  assert.match(apiKey, /^[a-f0-9]{64}$/)
+  async function aiImport(key) {
+    return fetch('http://127.0.0.1:' + port + '/api/v1/admin/races/ai-import', {
+      method: 'POST', headers: { origin: 'http://127.0.0.1:' + port,
+        authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...input, name: 'Bearer import' }),
+    })
+  }
+  async function privateImport(method = 'POST', pathSuffix = '/api/v1/admin/races/ai-import', clientsHeader) {
+    return fetch('http://127.0.0.1:' + privatePort + pathSuffix, {
+      method,
+      headers: { 'Content-Type': 'application/json', host: 'untrusted.invalid',
+        ...(clientsHeader ? { 'x-forwarded-for': clientsHeader } : {}) },
+      body: method === 'POST' ? JSON.stringify({ ...input, name: 'Private import' }) : undefined,
+    })
+  }
+  assert.equal((await aiImport('0'.repeat(64))).status, 401)
+  assert.equal((await privateImport()).status, 201)
+  assert.equal((await privateImport('GET')).status, 405)
+  assert.equal((await privateImport('POST', '/api/v1/admin/races')).status, 404)
+  assert.equal((await aiImport(apiKey)).status, 201)
+  const government = { name: '政府越野赛事', location: '杭州', type: 'trail', status: 'open',
+    date: '2027-03-01', deadline: '2027-01-21', sourceUrl: 'https://example.gov/race',
+    sourceName: '政府官网', description: '政府官网说明', groups: [{ name: '50K' }] }
+  async function scrape(data) {
+    return fetch('http://127.0.0.1:' + port + '/api/v1/admin/races/ai-import', {
+      method: 'POST', headers: { origin: 'http://127.0.0.1:' + port,
+        authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+    })
+  }
+  const governmentRow = await (await scrape(government)).json()
+  const zuicool = await (await scrape({ ...government, deadline: '2027-02-21',
+    description: '', sourceUrl: 'https://reg.zuicool.com/15558', sourceName: '最酷' })).json()
+  assert.equal(governmentRow.id, zuicool.id)
+  assert.equal(zuicool.deadline, '2027-02-21T00:00')
+  assert.equal(zuicool.description, '政府官网说明')
+  assert.equal(zuicool.reviewStatus, 'needs_review')
+  const evidence = await call(`/admin/races/${zuicool.id}/import-evidence`)
+  assert.ok(evidence.some(item => item.source_name === '政府官网' && item.observed_value === '2027-01-21'))
+  assert.ok(evidence.some(item => item.source_url === 'https://reg.zuicool.com/15558' && item.observed_value === '2027-02-21'))
+  const resolved = await call(`/admin/races/${zuicool.id}/import-evidence`, 'POST', {
+    field: 'deadline', source: '政府官网', value: '2027-01-21',
+  })
+  assert.equal(resolved.reviewStatus, 'reviewed')
+  assert.equal(resolved.deadline, '2027-01-21T00:00')
+  assert.equal((await database.query("SELECT count(*) FROM races WHERE name='政府越野赛事'")).rows[0].count, '1')
+  await call(keyPath, 'DELETE', {})
+  assert.equal((await aiImport(apiKey)).status, 401)
+  await stop()
+  await boot(true, '192.0.2.10')
+  assert.equal((await privateImport()).status, 403)
+  assert.equal((await call('/admin/races/ai-import', 'POST', input, 401)).error !== undefined, true)
+  await stop()
+  await boot(true)
+  for (const bad of [
+    { groups: [] },
+    { groups: [{ name: 'Bad', teamFee: '-1' }] },
+    { groups: [{ name: 'Bad', extraPoints: [{name:'',value:'0'}] }] },
+    { groups: [{ name: 'Bad', utmbPoints: 'abc' }] },
+    { groups: [{ name: 'Bad', earlyBirdFee: '-1' }] },
+    { registerStart:'2028-05-01T12:00', deadline:'2028-05-01T11:59' },
+    { deadline:'2028-05-01T24:00' },
+    { groups: [{ name: 'A' }, { name: 'A' }] },
+    { date: '2028-02-31' },
+    { deadline: '2028-05-13' },
+    { officialUrl: 'javascript:void(0)' },
+    { type: 'foo' },
+  ])
+    await call(path, 'POST', { ...input, ...bad }, 422)
+  const multi = await call(path,'POST',{...input,name:'分组验证',deadline:'2028-05-12T01:30',
+    groups:[
+      {name:'A',distance:'10',elevation:'500',fee:'100',capacity:'20'},
+      {name:'B',teamFee:0,specialFee:'25',itraPoints:0,utmbPoints:'3',qualifying:'资格限制',
+       extraPoints:[{name:'测试',value:0}],distance:'30',cutoff:'6.5',earlyBirdFee:'80',fee:'120',capacity:'30'},
+    ]},201)
+  assert.equal(multi.form.deadline,'2028-05-12T01:30')
+  assert.equal(multi.form.category,'A / B')
+  assert.equal(multi.form.distance,'10 km / 30 km')
+  assert.equal(multi.form.elevation,'+500')
+  assert.equal(multi.form.fee,'80')
+  assert.equal(multi.form.capacity,'50')
+  assert.equal(multi.form.groups[1].cutoff,'6.5 小时')
+  const [a,b] = multi.form.groups
+  assert.equal(a.teamFee,'')
+  assert.deepEqual(a.extraPoints,[])
+  assert.equal(b.teamFee,'0')
+  assert.equal(b.itraPoints,'0')
+  assert.equal(b.utmbPoints,'3')
+  assert.deepEqual(b.extraPoints,[{name:'测试',value:'0'}])
+  const publishedMulti = await call('/races/'+multi.id)
+  assert.equal(publishedMulti.form.fee,'80')
+  assert.equal('teamFee' in publishedMulti.groups[1],false)
+  const replaced = await call(path+'/'+multi.id,'PUT',{...multi.form,version:1,
+    groups:[{...b,teamFee:'',itraPoints:'',extraPoints:[]},{name:'C'}]})
+  assert.equal(replaced.form.groups[0].code,multi.form.groups[1].code)
+  assert.notEqual(replaced.form.groups[1].code,multi.form.groups[1].code)
+  assert.equal(replaced.form.groups[0].teamFee,'')
+  assert.equal(replaced.form.groups[0].itraPoints,'')
+  assert.equal(replaced.form.groups[0].specialFee,'25')
+  assert.equal(replaced.form.groups[0].qualifying,'资格限制')
+  assert.deepEqual(replaced.form.groups[0].extraPoints,[])
+  const route = path+'/'+multi.id
+  let saved = replaced
+  for (const registerStart of ['2028-04-01T00:00','2028-04-01T08:35','','2028-04-02','2028-04-03T18:05']) {
+    saved = await call(route,'PUT',{...saved.form,version:saved.version,registerStart,host:'Club'})
+    assert.equal((await call(route)).form.registerStart,registerStart)
+    assert.equal(saved.form.host,'Club')
+    assert.equal(saved.form.groups[0].earlyBirdFee,'80')
+  }
+  await database.query('UPDATE race_groups SET editor_options=NULL')
+  const oldGroup = (await call(route)).form.groups[0]
+  assert.equal(oldGroup.specialFee,'')
+  assert.equal(oldGroup.utmbPoints,'')
+  assert.deepEqual(oldGroup.extraPoints,[])
+  assert.equal(oldGroup.qualifying,'资格限制')
+  const legacy = "FROM race_editor WHERE race_id='"+multi.id+"'"
+  assert.equal((await database.query('SELECT register_start::text '+legacy)).rows[0].register_start,'2028-04-03')
+  for (const date of ['2028-04-04',null]) {
+    await database.query(`UPDATE race_editor SET register_start=${date ? "'"+date+"'" : 'NULL'} WHERE race_id='${multi.id}'`)
+    assert.equal((await call(route)).form.registerStart,date || '')
+  }
+  await database.query("DELETE FROM races WHERE name='分组验证'")
+  const r = await call(path, 'POST', input, 201)
+  const admin = path + '/' + r.id,
+    publicUrl = '/races/' + r.id
+  const groupIds = async () =>
+    (await database.query('SELECT id FROM race_groups ORDER BY sort_order')).rows
+  const before = await groupIds()
+  for (const origin of [undefined,'https://example.invalid']) {
+    const response = await fetch('http://127.0.0.1:'+port+'/api/v1'+admin,{
+      method:'PATCH',headers:{cookie,...(origin ? {origin} : {}),'Content-Type':'application/json'},
+      body:JSON.stringify({version:1,hidden:true})
+    })
+    assert.equal(response.status,403)
+  }
+  await database.query('INSERT INTO status_history SELECT id FROM race_groups')
+  await call(admin,'PUT',{...input,version:1,groups:[input.groups[0]]},409)
+  assert.equal((await call(admin)).version,1)
+  await call(admin, 'PUT', {
+    ...input, name: '应回滚', version: 1,
+    groups: [{ name: 'A', code: 'duplicate' }, { name: 'B', code: 'duplicate' }],
+  }, 422)
+  assert.deepEqual(await groupIds(), before)
+  assert.equal((await call(admin)).name, input.name)
+  assert.equal((await call(publicUrl)).form.note, undefined)
+  assert.equal((await call('/races?q=杭州&type=trail')).length, 1)
+  assert.equal((await call('/races?type=marathon')).length, 0)
+  const updated = await call(admin, 'PUT', {
+    ...input,
+    version: 1,
+    name: '新名称',
+  })
+  await call(admin, 'PATCH', { version: 1, hidden: true }, 409)
+  assert.deepEqual(await groupIds(), before)
+  const hidden = await call(admin, 'PATCH', {
+    version: updated.version,
+    hidden: true,
+  })
+  await call(publicUrl, 'GET', undefined, 404)
+  assert.deepEqual(await call('/races'), [])
+  await call(admin, 'PATCH', { version: hidden.version, hidden: false })
+  await stop()
+  await boot()
+  await call(path, 'GET', undefined, 401)
+  await call(admin, 'PATCH', { hidden: true, version: 4 }, 401)
+  await call(admin, 'PUT', input, 401)
+  await call('/auth/login', 'POST', auth)
+  const first = cookie
+  cookie = ''
+  const change = '/auth/password'
+  const newPassword = crypto.randomUUID()
+  const fields = { currentPassword: auth.password, newPassword }
+  await call(change, 'POST', fields, 401)
+  await call('/auth/login', 'POST', auth)
+  const second = cookie
+  await call(change, 'POST', { ...fields, currentPassword: 'wrong' }, 422)
+  await call(change, 'POST', { ...fields, newPassword: 'short' }, 422)
+  await call(change, 'POST', { ...fields, newPassword: auth.password }, 422)
+  await call(change, 'POST', fields)
+  for (const previous of [first, second]) {
+    cookie = previous
+    await call(path, 'GET', undefined, 401)
+  }
+  await stop()
+  await boot()
+  await call('/auth/login', 'POST', auth, 401)
+  await call('/auth/login', 'POST', { ...auth, password: newPassword })
+  const after = await call(admin)
+  assert.equal(after.name, '新名称')
+  assert.equal(after.groups.length, 2)
+  assert.equal((await call(path)).length, 1)
+  const writes = await Promise.all([true, false].map(hidden =>
+    fetch('http://127.0.0.1:' + port + '/api/v1' + admin, {
+      method: 'PATCH',
+      headers: { origin: 'http://127.0.0.1:' + port, cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ version: after.version, hidden }),
+    })))
+  assert.deepEqual(writes.map(r => r.status).sort(), [200, 409])
+  await database.query("UPDATE users SET role='viewer'")
+  await call(path,"GET",undefined,401)
+  assert.equal((await writes.find(r => r.ok).json()).version, after.version + 1)
+})

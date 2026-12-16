@@ -1,0 +1,893 @@
+{
+  "races": [
+    {
+      "id": "utmb-2027",
+      "name": "UTMB 环勃朗峰超级越野赛 2027",
+      "type": "trail",
+      "series": "UTMB 系列",
+      "status": "open",
+      "date": "2027-08-27",
+      "dateEnd": "2027-09-04",
+      "startTime": "18:00",
+      "location": "法国 · 霞慕尼",
+      "region": "法国",
+      "distance": "100 英里 / 171 km",
+      "distanceShort": "171 km",
+      "elevation": "+9,900 m",
+      "scale": "2,500 人",
+      "deadline": "2026-12-22 23:59",
+      "deadlineText": "还剩 12 天",
+      "source": "UTMB 官网",
+      "sourceTime": "09:42",
+      "subtitle": "Ultra-Trail du Mont-Blanc · 第 21 届 · 法国 / 意大利 / 瑞士三国交界",
+      "description": "UTMB 是世界最负盛名的超级越野耐力赛之一，起点与终点均设在法国霞慕尼，赛道穿越法国、意大利与瑞士阿尔卑斯山区，累计爬升近万米。参赛者需在 30 小时内完成约 171 公里的山地路线，沿途经过 9 个补给站。",
+      "tags": [
+        "UTMB 系列",
+        "阿尔卑斯山",
+        "百英里",
+        "抽签报名",
+        "需资格积分",
+        "男女分组"
+      ],
+      "kpis": [
+        {
+          "k": "距离",
+          "v": "171 km"
+        },
+        {
+          "k": "爬升",
+          "v": "9,900 m"
+        },
+        {
+          "k": "关门",
+          "v": "30 小时"
+        },
+        {
+          "k": "最高点",
+          "v": "2,535 m"
+        },
+        {
+          "k": "难度",
+          "v": "极高"
+        }
+      ],
+      "registration": {
+        "openAt": "2026-09-12 10:00",
+        "deadline": "2026-12-22 23:59",
+        "method": "抽签 · 资格积分优先",
+        "fee": "€ 380 起",
+        "capacity": "2,500 人 · 已申请 1,800",
+        "applied": 1800,
+        "total": 2500,
+        "progress": 72,
+        "note": "本赛事需满足至少 3 场 qualifying races 积分要求，抽签结果将于 2027-01-15 公布。",
+        "requirements": [
+          [
+            "年龄要求",
+            "比赛当年满 18 周岁"
+          ],
+          [
+            "资格积分 (ITB)",
+            "≥ 3 分（近 2 年内完赛）"
+          ],
+          [
+            "完赛经历",
+            "至少 1 场 100 km 以上越野赛"
+          ],
+          [
+            "健康证明",
+            "赛前提交体检表"
+          ],
+          [
+            "名义配额",
+            "每人限报 1 个组别"
+          ]
+        ],
+        "infoNote": "积分不足的选手可先参加 CCC 或 OCC 组别积累资格。",
+        "categories": [
+          [
+            "UTMB",
+            "171 km",
+            "€ 320",
+            "€ 380",
+            "g",
+            "报名中"
+          ],
+          [
+            "CCC",
+            "101 km",
+            "€ 210",
+            "€ 260",
+            "g",
+            "报名中"
+          ],
+          [
+            "OCC",
+            "57 km",
+            "€ 130",
+            "€ 165",
+            "a",
+            "抽签中"
+          ],
+          [
+            "PTL",
+            "300 km",
+            "€ 480",
+            "€ 550",
+            "m",
+            "已截止"
+          ]
+        ],
+        "faq": [
+          [
+            "中签后还可以更换组别吗？",
+            "缴费确认前可申请一次组别调整，需补足差价；确认后不再受理。名额不可转让他人。"
+          ],
+          [
+            "申请费可以退还吗？",
+            "申请费 € 15 一经支付不退；未中签者无需支付尾款，中签后弃赛则不退还任何费用。"
+          ],
+          [
+            "中国选手需要额外材料吗？",
+            "需提供有效护照与申根签证证明，赛事方不代办签证，建议提前 3 个月准备。"
+          ],
+          [
+            "积分如何计算？",
+            "按近两年内完赛赛事的 ITB 指数累计，百英里赛事权重更高，具体以官网积分规则为准。"
+          ]
+        ],
+        "steps": [
+          [
+            "1 · 提交申请",
+            "已完成",
+            "填写资料并支付申请费 € 15",
+            "done"
+          ],
+          [
+            "2 · 资格审核",
+            "进行中",
+            "组委会核对 ITB 积分与完赛记录",
+            "now"
+          ],
+          [
+            "3 · 抽签结果",
+            "",
+            "2027-01-15 邮件通知中签结果",
+            ""
+          ],
+          [
+            "4 · 确认与缴费",
+            "",
+            "中签后 7 日内支付尾款",
+            ""
+          ]
+        ]
+      },
+      "timeline": [
+        [
+          "报名开放",
+          "已完成",
+          "2026-09-12 · 官方渠道开放申请",
+          "done"
+        ],
+        [
+          "报名进行中",
+          "当前阶段",
+          "2026-12-22 截止 · 还剩 12 天",
+          "now"
+        ],
+        [
+          "抽签结果公布",
+          "",
+          "预计 2027-01-15",
+          ""
+        ],
+        [
+          "赛前报到与装备检查",
+          "",
+          "2027-08-25 至 08-26 · 霞慕尼",
+          ""
+        ],
+        [
+          "正式比赛",
+          "",
+          "2027-08-27 18:00 起跑",
+          ""
+        ]
+      ],
+      "schedule": [
+        [
+          "UTMB · 171 km",
+          "报名中",
+          "08-27 18:00",
+          "+9,900 m",
+          "30h 关门",
+          "g"
+        ],
+        [
+          "CCC · 101 km",
+          "报名中",
+          "08-28 08:00",
+          "+6,100 m",
+          "19h 关门",
+          "g"
+        ],
+        [
+          "OCC · 57 km",
+          "抽签中",
+          "08-29 09:00",
+          "+3,500 m",
+          "14h 关门",
+          "a"
+        ],
+        [
+          "PTL · 300 km",
+          "已截止",
+          "09-04 08:00",
+          "+22,000 m",
+          "候选制",
+          "s"
+        ]
+      ],
+      "checkpoints": [
+        [
+          "霞慕尼",
+          "0 km",
+          "0 m",
+          "起跑 18:00",
+          "起点"
+        ],
+        [
+          "Les Houches",
+          "15 km",
+          "+920 m",
+          "20:30",
+          "水 / 能量食品"
+        ],
+        [
+          "Servoz",
+          "39 km",
+          "+2,320 m",
+          "01:15",
+          "热食 / 休息"
+        ],
+        [
+          "Courmayeur",
+          "72 km",
+          "+3,800 m",
+          "07:45",
+          "热食 / 换装"
+        ],
+        [
+          "Grand Col Ferret",
+          "100 km",
+          "+5,600 m",
+          "13:30",
+          "水 / 急救"
+        ],
+        [
+          "Champex",
+          "137 km",
+          "+7,900 m",
+          "21:00",
+          "热食 / 头灯"
+        ],
+        [
+          "终点 · 霞慕尼",
+          "171 km",
+          "+9,900 m",
+          "次日 00:00",
+          "完赛"
+        ]
+      ],
+      "groups": [
+        {
+          "name": "UTMB",
+          "code": "UTMB",
+          "distance": "171 km",
+          "elevation": "+9,900 m",
+          "cutoff": "30 小时",
+          "startTime": "08-27 18:00",
+          "fee": "€ 380",
+          "capacity": "2,500 人",
+          "status": "报名中",
+          "requirements": {
+            "qualifying": "ITB 积分 ≥ 3 分",
+            "experience": "至少 1 场 100 km 以上完赛",
+            "other": "比赛当年满 18 周岁，需健康证明"
+          }
+        },
+        {
+          "name": "CCC",
+          "code": "CCC",
+          "distance": "101 km",
+          "elevation": "+6,100 m",
+          "cutoff": "19 小时",
+          "startTime": "08-28 08:00",
+          "fee": "€ 260",
+          "capacity": "1,200 人",
+          "status": "报名中",
+          "requirements": {
+            "qualifying": "ITB 积分 ≥ 1 分",
+            "experience": "至少 1 场 50 km 以上完赛",
+            "other": "比赛当年满 18 周岁"
+          }
+        },
+        {
+          "name": "OCC",
+          "code": "OCC",
+          "distance": "57 km",
+          "elevation": "+3,500 m",
+          "cutoff": "14 小时",
+          "startTime": "08-29 09:00",
+          "fee": "€ 165",
+          "capacity": "800 人",
+          "status": "抽签中",
+          "requirements": {
+            "qualifying": "无硬性积分要求",
+            "experience": "建议有 30 km 以上越野经历",
+            "other": "比赛当年满 18 周岁"
+          }
+        },
+        {
+          "name": "PTL",
+          "code": "PTL",
+          "distance": "300 km",
+          "elevation": "+22,000 m",
+          "cutoff": "候选制",
+          "startTime": "09-04 08:00",
+          "fee": "€ 550",
+          "capacity": "300 人",
+          "status": "已截止",
+          "requirements": {
+            "qualifying": "需通过候选资格审核",
+            "experience": "多日长距离越野完赛经历",
+            "other": "团队报名，2 人一组"
+          }
+        }
+      ],
+      "gear": [
+        [
+          "冲锋衣",
+          "防水指数 ≥ 10,000 mm",
+          true
+        ],
+        [
+          "头灯 + 备用电池",
+          "夜间强制携带",
+          true
+        ],
+        [
+          "保温毯",
+          "急救用，不可拆卸",
+          true
+        ],
+        [
+          "水壶 / 水袋",
+          "容量 ≥ 1 L",
+          true
+        ],
+        [
+          "登山杖",
+          "强烈建议",
+          false
+        ],
+        [
+          "防滑越野鞋",
+          "建议已磨合",
+          false
+        ],
+        [
+          "保暖帽 + 手套",
+          "高海拔夜间低温",
+          false
+        ],
+        [
+          "急救包 + 个人药品",
+          "含创可贴、止痛药",
+          false
+        ]
+      ],
+      "gearTips": [
+        "建议携带",
+        "防晒霜",
+        "备用袜",
+        "能量胶",
+        "防风裤",
+        "GPS 手表"
+      ],
+      "weather": [
+        [
+          "8 ~ 18°C",
+          "赛时气温",
+          "sun"
+        ],
+        [
+          "2,535 m",
+          "最高海拔",
+          "wind"
+        ],
+        [
+          "9 个",
+          "补给站点",
+          "pin"
+        ]
+      ],
+      "weatherNote": "高海拔夜间可能低至 0°C，且赛道多碎石路段，务必穿戴防滑鞋与保暖层。",
+      "rules": [
+        "全程须自带强制装备，沿途不提供统一发放的装备。",
+        "必须在所有补给站打卡，遗漏打卡视为退赛。",
+        "禁止沿途接受外部补给（仅限补给站与指定区域）。",
+        "夜间赛道头灯须全程开启，备用灯源需独立存放。",
+        "如遇极端天气，组委会有权调整路线或延期比赛。",
+        "退赛需在最近补给站登记，并由工作人员安排接驳。"
+      ],
+      "results": {
+        "years": [
+          "2026",
+          "2025",
+          "2024",
+          "2023"
+        ],
+        "stats": [
+          [
+            "完赛率",
+            "78%"
+          ],
+          [
+            "冠军成绩",
+            "19h12m"
+          ],
+          [
+            "完赛人数",
+            "1,942"
+          ],
+          [
+            "参赛国家",
+            "42"
+          ]
+        ],
+        "podium": [
+          [
+            "1",
+            "François D.",
+            "法国",
+            "19:12:43",
+            "—",
+            "m1"
+          ],
+          [
+            "2",
+            "Martino Z.",
+            "意大利",
+            "19:41:08",
+            "+28:25",
+            "m2"
+          ],
+          [
+            "3",
+            "Kilian R.",
+            "西班牙",
+            "20:05:32",
+            "+52:49",
+            "m3"
+          ],
+          [
+            "4",
+            "Alexandre C.",
+            "法国",
+            "20:18:57",
+            "+1:06:14",
+            ""
+          ],
+          [
+            "5",
+            "Yannick B.",
+            "瑞士",
+            "20:34:11",
+            "+1:21:28",
+            ""
+          ]
+        ],
+        "bars": [
+          [
+            "<20h",
+            26
+          ],
+          [
+            "20-22h",
+            58
+          ],
+          [
+            "22-24h",
+            92
+          ],
+          [
+            "24-26h",
+            76
+          ],
+          [
+            "26-28h",
+            48
+          ],
+          [
+            "28-30h",
+            30
+          ]
+        ]
+      }
+    },
+    {
+      "id": "shanghai-marathon-2026",
+      "name": "上海马拉松 2026",
+      "today": true,
+      "type": "marathon",
+      "series": "上马系列",
+      "status": "open",
+      "date": "2026-12-06",
+      "startTime": "07:00",
+      "location": "上海 · 黄浦区",
+      "region": "上海",
+      "distance": "42.195 km",
+      "distanceShort": "42.195 km",
+      "elevation": "+120 m",
+      "scale": "38,000 人",
+      "deadline": "2026-12-22 23:59",
+      "deadlineText": "还剩 3 天",
+      "source": "田协 API",
+      "sourceTime": "09:40",
+      "subtitle": "上海国际马拉松赛 · 第 30 届 · 外滩起点 / 徐汇滨江终点",
+      "description": "上海马拉松是中国最具影响力的城市马拉松之一，赛道串联外滩、南京路、徐汇滨江等城市地标，每年吸引数万名跑者参与。",
+      "groups": [
+        {
+          "name": "42.195 km 主组别",
+          "code": "MAIN",
+          "distance": "42.195 km",
+          "elevation": "+120 m",
+          "cutoff": "6 小时 15 分",
+          "startTime": "12-06 07:00",
+          "fee": "¥ 180 起",
+          "capacity": "38,000 人",
+          "status": "报名中",
+          "requirements": {
+            "qualifying": "无硬性积分要求",
+            "experience": "建议有半程马拉松完赛经历",
+            "other": "比赛当年满 18 周岁，赛前提交体检表"
+          }
+        }
+      ]
+    },
+    {
+      "id": "chongli-168-2027",
+      "name": "崇礼 168 国际越野赛 2027",
+      "type": "trail",
+      "series": "崇礼越野系列",
+      "status": "soon",
+      "date": "2027-07-16",
+      "startTime": "06:00",
+      "location": "河北 · 崇礼",
+      "region": "河北",
+      "distance": "168 km",
+      "distanceShort": "168 km",
+      "elevation": "+8,200 m",
+      "scale": "1,200 人",
+      "deadline": "预计开放 2026-12-20",
+      "deadlineText": "预计开放 12-20",
+      "source": "越野赛历",
+      "sourceTime": "09:38",
+      "subtitle": "崇礼 168 国际越野赛 · 燕山山脉 · 第五届",
+      "description": "崇礼 168 穿越河北崇礼山区，赛道以防火道与山野小径为主，是华北地区代表性的百公里级越野赛事。",
+      "groups": [
+        {
+          "name": "168 km 主组别",
+          "code": "MAIN",
+          "distance": "168 km",
+          "elevation": "+8,200 m",
+          "cutoff": "24 小时",
+          "startTime": "07-16 06:00",
+          "fee": "¥ 580 起",
+          "capacity": "1,200 人",
+          "status": "即将开放",
+          "requirements": {
+            "qualifying": "无硬性积分要求",
+            "experience": "建议有 50 km 以上越野完赛经历",
+            "other": "比赛当年满 18 周岁，赛前提交体检表"
+          }
+        }
+      ]
+    },
+    {
+      "id": "hangzhou-marathon-2026",
+      "name": "杭州马拉松 2026",
+      "type": "marathon",
+      "series": "杭马系列",
+      "status": "full",
+      "date": "2026-11-01",
+      "startTime": "07:30",
+      "location": "浙江 · 杭州",
+      "region": "浙江",
+      "distance": "42.195 km",
+      "distanceShort": "42.195 km",
+      "elevation": "+180 m",
+      "scale": "30,000 人",
+      "deadline": "2026-10-15 23:59",
+      "deadlineText": "候补名单可登记",
+      "source": "报名平台",
+      "sourceTime": "昨天",
+      "subtitle": "杭州国际马拉松 · 西湖边起跑 · 第 35 届",
+      "description": "杭州马拉松以西湖为起点，赛道环绕钱塘江，是江南地区历史最悠久的马拉松赛事之一，本年度名额已满，可登记候补。",
+      "groups": [
+        {
+          "name": "42.195 km 主组别",
+          "code": "MAIN",
+          "distance": "42.195 km",
+          "elevation": "+180 m",
+          "cutoff": "6 小时 15 分",
+          "startTime": "11-01 07:30",
+          "fee": "¥ 180 起",
+          "capacity": "30,000 人",
+          "status": "名额已满",
+          "requirements": {
+            "qualifying": "无硬性积分要求",
+            "experience": "建议有半程马拉松完赛经历",
+            "other": "比赛当年满 18 周岁，赛前提交体检表"
+          }
+        }
+      ]
+    },
+    {
+      "id": "zhoushan-50-2027",
+      "name": "越野东海 · 舟山站",
+      "today": true,
+      "type": "trail",
+      "series": "越野东海系列",
+      "status": "open",
+      "date": "2027-03-21",
+      "startTime": "08:00",
+      "location": "浙江 · 舟山",
+      "region": "浙江",
+      "distance": "50 km",
+      "distanceShort": "50 km",
+      "elevation": "+2,100 m",
+      "scale": "800 人",
+      "deadline": "2026-12-25 23:59",
+      "deadlineText": "还剩 5 天",
+      "source": "人工录入",
+      "sourceTime": "12-08",
+      "subtitle": "越野东海 · 舟山群岛站 · 山海连线",
+      "description": "越野东海舟山站串联海岛山径与海岸线，兼具技术性与风景，是华东地区春季热门的入门进阶越野赛。",
+      "groups": [
+        {
+          "name": "50 km 主组别",
+          "code": "MAIN",
+          "distance": "50 km",
+          "elevation": "+2,100 m",
+          "cutoff": "24 小时",
+          "startTime": "03-21 08:00",
+          "fee": "¥ 580 起",
+          "capacity": "800 人",
+          "status": "报名中",
+          "requirements": {
+            "qualifying": "无硬性积分要求",
+            "experience": "建议有 50 km 以上越野完赛经历",
+            "other": "比赛当年满 18 周岁，赛前提交体检表"
+          }
+        }
+      ]
+    },
+    {
+      "id": "xiamen-marathon-2027",
+      "name": "厦门马拉松 2027",
+      "type": "marathon",
+      "series": "厦马系列",
+      "status": "soon",
+      "date": "2027-01-03",
+      "startTime": "07:00",
+      "location": "福建 · 厦门",
+      "region": "福建",
+      "distance": "42.195 km",
+      "distanceShort": "42.195 km",
+      "elevation": "+90 m",
+      "scale": "35,000 人",
+      "deadline": "预计开放 2026-12-26",
+      "deadlineText": "预计开放 12-26",
+      "source": "田协 API + 赛历",
+      "sourceTime": "08:15",
+      "subtitle": "厦门国际马拉松 · 环岛路 · 第 21 届",
+      "description": "厦门马拉松沿海岸线设置赛道，以平坦快速著称，是国内重要的马拉松赛事之一。",
+      "groups": [
+        {
+          "name": "42.195 km 主组别",
+          "code": "MAIN",
+          "distance": "42.195 km",
+          "elevation": "+90 m",
+          "cutoff": "6 小时 15 分",
+          "startTime": "01-03 07:00",
+          "fee": "¥ 180 起",
+          "capacity": "35,000 人",
+          "status": "即将开放",
+          "requirements": {
+            "qualifying": "无硬性积分要求",
+            "experience": "建议有半程马拉松完赛经历",
+            "other": "比赛当年满 18 周岁，赛前提交体检表"
+          }
+        }
+      ]
+    },
+    {
+      "id": "guangzhou-marathon-2026",
+      "name": "广州马拉松 2026",
+      "today": true,
+      "type": "marathon",
+      "series": "广马系列",
+      "status": "open",
+      "date": "2026-12-18",
+      "startTime": "07:00",
+      "location": "广东 · 广州",
+      "region": "广东",
+      "distance": "42.195 km",
+      "distanceShort": "42.195 km",
+      "elevation": "+110 m",
+      "scale": "26,000 人",
+      "deadline": "2026-12-18 23:59",
+      "deadlineText": "还剩 2 天",
+      "source": "田协 API",
+      "sourceTime": "09:35",
+      "subtitle": "广州国际马拉松 · 珠江新城 · 第 15 届",
+      "description": "广州马拉松以珠江新城为起终点，沿途经过广州塔与珠江两岸，是华南地区规模最大的城市马拉松。",
+      "groups": [
+        {
+          "name": "42.195 km 主组别",
+          "code": "MAIN",
+          "distance": "42.195 km",
+          "elevation": "+110 m",
+          "cutoff": "6 小时 15 分",
+          "startTime": "12-18 07:00",
+          "fee": "¥ 180 起",
+          "capacity": "26,000 人",
+          "status": "报名中",
+          "requirements": {
+            "qualifying": "无硬性积分要求",
+            "experience": "建议有半程马拉松完赛经历",
+            "other": "比赛当年满 18 周岁，赛前提交体检表"
+          }
+        }
+      ]
+    },
+    {
+      "id": "shenzhen-bay-trail-2027",
+      "name": "深圳湾越野 2027",
+      "type": "trail",
+      "series": "湾区越野系列",
+      "status": "open",
+      "date": "2027-01-25",
+      "startTime": "08:30",
+      "location": "广东 · 深圳",
+      "region": "广东",
+      "distance": "30 km",
+      "distanceShort": "30 km",
+      "elevation": "+1,200 m",
+      "scale": "600 人",
+      "deadline": "2026-12-29 23:59",
+      "deadlineText": "还剩 9 天",
+      "source": "越野赛历",
+      "sourceTime": "09:30",
+      "subtitle": "深圳湾越野 · 塘朗山—深圳湾 · 城市越野",
+      "description": "深圳湾越野是一条城市山海连线赛道，从塘朗山延伸至深圳湾海岸，适合越野新手体验。",
+      "groups": [
+        {
+          "name": "30 km 主组别",
+          "code": "MAIN",
+          "distance": "30 km",
+          "elevation": "+1,200 m",
+          "cutoff": "24 小时",
+          "startTime": "01-25 08:30",
+          "fee": "¥ 580 起",
+          "capacity": "600 人",
+          "status": "报名中",
+          "requirements": {
+            "qualifying": "无硬性积分要求",
+            "experience": "建议有 50 km 以上越野完赛经历",
+            "other": "比赛当年满 18 周岁，赛前提交体检表"
+          }
+        }
+      ]
+    },
+    {
+      "id": "utah-100-2027",
+      "name": "Utah 越野 100 英里",
+      "type": "trail",
+      "series": "北美越野系列",
+      "status": "soon",
+      "date": "2027-06-12",
+      "startTime": "06:00",
+      "location": "美国 · 犹他",
+      "region": "美国",
+      "distance": "100 英里",
+      "distanceShort": "100 英里",
+      "elevation": "+6,500 m",
+      "scale": "500 人",
+      "deadline": "预计开放 2027-01-10",
+      "deadlineText": "即将开放",
+      "source": "UTMB 官网",
+      "sourceTime": "08:20",
+      "subtitle": "Utah 100 Mile Endurance Run · 红岩峡谷",
+      "description": "美国犹他州百英里越野赛，穿行于红岩峡谷与高原荒漠之间，以高温与复杂地形著称。",
+      "groups": [
+        {
+          "name": "100 英里 主组别",
+          "code": "MAIN",
+          "distance": "100 英里",
+          "elevation": "+6,500 m",
+          "cutoff": "24 小时",
+          "startTime": "06-12 06:00",
+          "fee": "¥ 580 起",
+          "capacity": "500 人",
+          "status": "即将开放",
+          "requirements": {
+            "qualifying": "无硬性积分要求",
+            "experience": "建议有 50 km 以上越野完赛经历",
+            "other": "比赛当年满 18 周岁，赛前提交体检表"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tour-mont-blanc-2026",
+      "name": "环勃朗峰徒步越野",
+      "type": "trail",
+      "series": "阿尔卑斯系列",
+      "status": "closed",
+      "date": "2026-05-21",
+      "startTime": "07:00",
+      "location": "法国 · 霞慕尼",
+      "region": "法国",
+      "distance": "120 km",
+      "distanceShort": "120 km",
+      "elevation": "+7,200 m",
+      "scale": "1,000 人",
+      "deadline": "2026-03-01 23:59",
+      "deadlineText": "已截止",
+      "source": "UTMB 官网",
+      "sourceTime": "08:15",
+      "subtitle": "Tour du Mont-Blanc · 阿尔卑斯环线",
+      "description": "环勃朗峰徒步越野沿阿尔卑斯环线行进，是体验阿尔卑斯山野风光的经典长距离路线。",
+      "groups": [
+        {
+          "name": "120 km 主组别",
+          "code": "MAIN",
+          "distance": "120 km",
+          "elevation": "+7,200 m",
+          "cutoff": "24 小时",
+          "startTime": "05-21 07:00",
+          "fee": "¥ 580 起",
+          "capacity": "1,000 人",
+          "status": "已截止",
+          "requirements": {
+            "qualifying": "无硬性积分要求",
+            "experience": "建议有 50 km 以上越野完赛经历",
+            "other": "比赛当年满 18 周岁，赛前提交体检表"
+          }
+        }
+      ]
+    }
+  ],
+  "statusMap": {
+    "open": {
+      "label": "报名中",
+      "cls": "open"
+    },
+    "soon": {
+      "label": "即将开放",
+      "cls": "soon"
+    },
+    "closed": {
+      "label": "已截止",
+      "cls": "closed"
+    },
+    "full": {
+      "label": "名额已满",
+      "cls": "full"
+    }
+  }
+}
