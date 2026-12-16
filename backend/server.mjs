@@ -1,0 +1,383 @@
+import { databaseError } from './postgres.mjs'
+import { createServer } from 'node:http'
+import { openStore } from './store.mjs'
+import { randomUUID, randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { createAuth } from './auth.mjs'
+import { createPrivateAiImportServer, requireAiImportCredential } from './private-ai-import.mjs'
+import { raceIdentityKey } from './ai-import.mjs'
+const statusMap = JSON.parse(
+  readFileSync(new URL('./status.json', import.meta.url), 'utf8'),
+)
+
+const port = Number(process.env.PORT || 8787)
+const db = await openStore(statusMap).catch(error => {
+  console.error(databaseError(error))
+  process.exit(1)
+})
+function fail(status, message) {
+  throw Object.assign(new Error(message), { status })
+}
+function check(ok, message) {
+  if (!ok) fail(422, message)
+}
+function fields(obj, names) {
+  return Object.fromEntries(
+    names.split(' ').map((k) => {
+      const val = obj?.[k] ?? ''
+      check(
+        typeof val === 'string' && val.length <= 4000,
+        '字段格式错误或过长：' + k,
+      )
+      return [k, val.trim()]
+    }),
+  )
+}
+function validate(input) {
+  const f = fields(
+    input,
+    'name type category distance elevation date location organizer certifier guidance host operator coOrganizer titleSponsor partners expoVenue status registerStart deadline fee capacity method officialUrl sourceType sourceUrl note description',
+  )
+  const reviewStatus = input.aiFetched === true
+    ? 'auto_fetched'
+    : input.reviewStatus || 'unreviewed'
+  check(['auto_fetched', 'needs_review', 'reviewed', 'unreviewed'].includes(reviewStatus), '审核状态无效')
+  const recommendationStars = input.recommendationStars ?? 0
+  check(Number.isInteger(recommendationStars) && recommendationStars >= 0 && recommendationStars <= 5,
+    '推荐星级必须为 1 至 5 星或不推荐')
+  f.reviewStatus = reviewStatus
+  f.recommendationStars = recommendationStars
+  check(
+    f.name &&
+      f.location &&
+      ['trail', 'marathon'].includes(f.type) &&
+      Object.hasOwn(statusMap, f.status),
+    '请检查赛事名称、地点、类型和状态',
+  )
+  function validDate(d, time) {
+    check(/^\d{4}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d)?$/.test(d) &&
+      (time || d.length===10) && Number.isFinite(Date.parse(d.slice(0,10))) &&
+      new Date(d.slice(0,10)).toISOString().startsWith(d.slice(0,10)), '请输入有效日期时间')
+  }
+  validDate(f.date,false)
+  validDate(f.deadline,true)
+  if(f.registerStart) validDate(f.registerStart,true)
+  check(f.registerStart <= (f.deadline.length===10 ? f.deadline+'T23:59' : f.deadline) && f.deadline.slice(0,10)<=f.date,'报名开放、截止和比赛日期顺序有误')
+  for (const v of [f.sourceUrl, f.officialUrl].filter(Boolean)) {
+    let url
+    try {
+      url = new URL(v)
+    } catch {}
+    check(
+      url && /^https?:\/\/\S+$/i.test(v) && !url.username && !url.password,
+      '请填写有效的 HTTP 或 HTTPS 链接',
+    )
+  }
+  check(
+    Array.isArray(input.groups) &&
+      input.groups.length > 0 &&
+      input.groups.length <= 100,
+    '请填写 1 至 100 个组别',
+  )
+  const seen = new Set()
+  f.groups = input.groups.map((raw) => {
+    const g = fields(
+      raw,
+      'name code distance elevation cutoff startTime fee earlyBirdFee earlyBirdUntil description capacity status qualifying experience other',
+    )
+    const optional = (value) => {
+      if (value == null || value === '') return ''
+      const number = typeof value === 'number' ? String(value) : value
+      check(typeof number === 'string' && number.length <= 4000 &&
+        /^\d+(\.\d+)?$/.test(number.trim()) && Number.isFinite(Number(number)), '价格和积分应为非负数字')
+      return number.trim()
+    }
+    for (const key of ['teamFee','specialFee','itraPoints','utmbPoints'])
+      g[key] = optional(raw?.[key])
+    const points = raw?.extraPoints ?? []
+    check(Array.isArray(points), '其他积分格式错误')
+    g.extraPoints = points.map(point => {
+      const { name } = fields(point, 'name')
+      const value = optional(point?.value)
+      check(name && value, '请完整填写积分名称和值')
+      return { name, value }
+    })
+    g.status ||= f.status
+    check(
+      g.name &&
+        !seen.has(g.name.toLowerCase()) &&
+        Object.hasOwn(statusMap, g.status),
+      '组别名称不能为空或重复，状态必须有效',
+    )
+    seen.add(g.name.toLowerCase())
+    check(
+      !g.distance ||
+        (/^\d+(\.\d+)?\s*(km|公里|英里|m|米)?$/i.test(g.distance) &&
+          parseFloat(g.distance) > 0),
+      '组别距离格式错误',
+    )
+    g.distance = (g.distance || '').replace(/\s*(km|公里|英里|m|米)$/i, '').trim()
+    if (/^\d+(\.\d+)?$/.test(g.cutoff)) g.cutoff += ' 小时'
+    if (g.startTime.includes('T') && /^\d{4}-/.test(g.startTime)) validDate(g.startTime,true)
+    check(!g.earlyBirdFee || /^\d+(\.\d+)?$/.test(g.earlyBirdFee), '早鸟价应为非负数字')
+    check(!g.earlyBirdFee || Boolean(g.earlyBirdUntil), '请填写早鸟价截止日期')
+    if (g.earlyBirdUntil) validDate(g.earlyBirdUntil, false)
+    return g
+  })
+  for (const x of [f, ...f.groups]) {
+    check(
+      (!x.capacity || /^\d+$/.test(x.capacity)) &&
+        (!x.fee || /^\d+(\.\d+)?$/.test(x.fee)),
+      '名额应为整数，费用应为非负数字',
+    )
+  }
+  const prices = f.groups.flatMap(g => [g.earlyBirdFee,g.fee]).filter(Boolean)
+  const counts = f.groups.map(g=>g.capacity).filter(Boolean)
+  f.category = f.groups.map(g=>g.name).join(' / ')
+  f.distance = f.groups.map(g=>g.distance).filter(Boolean).join(' / ') || f.distance
+  f.elevation = (f.groups[0].elevation || f.elevation).replace(/^\+/,'')
+  if(prices.length) f.fee = String(Math.min(...prices))
+  if(counts.length) f.capacity = String(counts.reduce((sum,n)=>sum+Number(n),0))
+  return f
+}
+function manual(f, demo) {
+  const distance =
+    f.distance ||
+    f.groups
+      .map((g) => g.distance)
+      .filter(Boolean)
+      .join(' / ') ||
+    '待公布'
+  return {
+    manual: true,
+    demo,
+    form: f,
+    name: f.name,
+    type: f.type,
+    status: f.status,
+    series: f.category || '人工录入',
+    date: f.date,
+    location: f.location,
+    region: f.location.split(/[·\s]/)[0] || f.location,
+    distance,
+    distanceShort: distance,
+    elevation: f.elevation ? '+' + f.elevation : '待公布',
+    scale: f.capacity ? f.capacity + ' 人' : '待公布',
+    deadline: f.deadline,
+    deadlineText: f.deadline,
+    source: f.sourceType || '人工录入',
+    recommendationStars: f.recommendationStars,
+    subtitle: [f.organizer, f.location].filter(Boolean).join(' · '),
+    description: f.description,
+    groups: f.groups.map((g) => ({ ...g, status: statusMap[g.status].label })),
+  }
+}
+function record(row, admin) {
+  if (!row || (!admin && row.hidden)) fail(404, '赛事不存在或已下架')
+  const r = JSON.parse(row.payload)
+  if (!admin && r.form) delete r.form.note
+  return {
+    ...r,
+    id: row.id,
+    ...(admin ? {
+      hidden: !!row.hidden,
+      version: row.version,
+      updated: row.updated,
+      reviewStatus: row.review_status || 'unreviewed',
+    } : {}),
+    created: row.created,
+    sourceTime: row.updated ? row.updated.slice(0, 10) : r.sourceTime,
+  }
+}
+async function body(req) {
+  if (req.headers['content-type']?.split(';')[0] !== 'application/json')
+    fail(415, '需要 JSON')
+  let size = 0
+  const parts = []
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > 262144) fail(413, '请求过大')
+    parts.push(chunk)
+  }
+  try {
+    const v = JSON.parse(Buffer.concat(parts).toString())
+    if (v && typeof v === 'object' && !Array.isArray(v)) return v
+  } catch {}
+  fail(400, 'JSON 格式错误')
+}
+const auth = createAuth(db, fail, body)
+async function api(req, url, res, trustedPrivateImport = false) {
+  if (url.pathname.startsWith('/api/v1/auth/'))
+    return auth.handle(req, res, url.pathname.slice('/api/v1/auth/'.length))
+  if (url.pathname === '/api/v1/admin/ai-import-key') {
+    await auth.requireAdmin(req)
+    if (req.method === 'GET') return { configured: await db.hasAiImportKey() }
+    if (req.method === 'POST') {
+      const key = randomBytes(32).toString('hex')
+      await db.createAiImportKey(key)
+      return { key }
+    }
+    if (req.method === 'DELETE') {
+      await db.revokeAiImportKey()
+      return { revoked: true }
+    }
+    fail(405, 'Method not allowed')
+  }
+  if (url.pathname === '/api/v1/admin/races/ai-import') {
+    if (req.method !== 'POST') fail(405, '请使用 POST')
+    await requireAiImportCredential(req, db, trustedPrivateImport)
+    const data = await body(req)
+    const form = validate({ ...data, aiFetched: true, sourceType: 'AI 抓取' })
+    const identityKey = raceIdentityKey(form)
+    check(identityKey, '请填写赛事名称、比赛日期和地点以唯一标识赛事')
+    const sourceName = typeof data.sourceName === 'string' && data.sourceName.trim()
+      ? data.sourceName.trim().slice(0, 120) : 'AI 抓取'
+    return record(await db.importRace({
+      id: randomUUID(), identityKey, sourceName, sourceUrl: form.sourceUrl,
+      payload: JSON.stringify(manual(form, false)),
+    }), true)
+  }
+  const evidenceMatch = /^\/api\/v1\/admin\/races\/([a-zA-Z0-9_-]+)\/import-evidence$/.exec(url.pathname)
+  if (evidenceMatch) {
+    await auth.requireAdmin(req)
+    if (req.method === 'GET') return db.importEvidence(evidenceMatch[1])
+    if (req.method !== 'POST') fail(405, '请使用 POST')
+    const choice = await body(req)
+    check(typeof choice.field === 'string' && typeof choice.source === 'string' && Object.hasOwn(choice, 'value'), '请选择字段和值')
+    const result = await db.resolveImportEvidence(evidenceMatch[1], choice)
+    if (!result) fail(404, '来源证据不存在')
+    return result
+  }
+  const match = /^\/api\/v1\/(admin\/)?races(?:\/([a-zA-Z0-9_-]+))?$/.exec(
+    url.pathname,
+  )
+  if (!match) fail(404, '接口不存在')
+  const [, admin, id] = match
+  if (admin) await auth.requireAdmin(req)
+  if (req.method === 'GET') {
+    if (id) return record(await db.find(id, admin), admin)
+    const q = url.searchParams
+    return (await db.list(admin))
+      .map((row) => record(row, admin))
+      .filter(
+        (r) =>
+          ['type', 'region', 'status'].every(
+            (k) => !q.get(k) || q.get(k) === r[k],
+          ) &&
+          [r.name, r.location, r.region, r.source]
+            .join(' ')
+            .toLowerCase()
+            .includes((q.get('q') || '').trim().toLowerCase()),
+      )
+  }
+  if (!admin || !(id ? ['PUT', 'PATCH'] : ['POST']).includes(req.method))
+    fail(405, '不支持此操作')
+  const data = await body(req)
+  await auth.requireAdmin(req)
+  const now = new Date().toISOString()
+  if (!id) {
+    const key = randomUUID()
+    const form = validate(data)
+    if (['AI 抓取', '每日赛事检索(补录)'].includes(data.sourceType))
+      form.reviewStatus = 'auto_fetched'
+    return record(await db.insert(key, JSON.stringify(manual(form, false)), now), true)
+  }
+  const prev = record(await db.find(id, true), true)
+  check(
+    Number.isSafeInteger(data.version) && data.version > 0,
+    '需要有效的版本号',
+  )
+  let result
+  if (req.method === 'PATCH') {
+    check(typeof data.hidden === 'boolean', '请指定上下架状态')
+    result = await db.update(true, +data.hidden, now, id, data.version ?? 0)
+  } else {
+    const payload = manual(validate(data), !!prev.demo)
+    result = await db.update(false, JSON.stringify(payload), now, id, data.version ?? 0)
+  }
+  if (!result) fail(409, '记录已被修改，请刷新后重试')
+  return record(result, true)
+}
+const server = createServer(async (req, res) => {
+  res.setHeader('X-Frame-Options', 'DENY')
+  res.setHeader('Cache-Control', 'no-store')
+  res.setHeader('Content-Type', 'application/json; charset=utf-8')
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  try {
+    const host = req.headers.host
+    if (!['127.0.0.1:' + port, 'localhost:' + port].includes(host))
+      fail(403, '仅供本机访问')
+    const url = new URL(req.url, 'http://' + host)
+    if (url.pathname.startsWith('/api/')) {
+      const origin = req.headers.origin
+      if ((origin || req.method !== 'GET') && origin !== 'http://' + host) fail(403, '来源不匹配')
+      const result = await api(req, url, res)
+      res.statusCode =
+        req.method === 'POST' &&
+        (url.pathname.endsWith('/races') || url.pathname.endsWith('/races/ai-import'))
+          ? 201
+          : 200
+      res.end(JSON.stringify(result))
+      return
+    }
+    if (req.method !== 'GET') fail(405, '仅支持 GET')
+    if (url.pathname === '/status.json') {
+      try {
+        const { version, sha } = JSON.parse(
+          readFileSync(new URL('../frontend/dist/status.json', import.meta.url), 'utf8'),
+        )
+        if (!/^\d+\.\d+\.\d+$/.test(version) || !/^[a-f0-9]{40}$/.test(sha))
+          fail(500, '发布信息无效')
+        res.end(JSON.stringify({ version, sha }))
+        return
+      } catch (error) {
+        if (error.code === 'ENOENT') fail(404, '未生成发布信息')
+        throw error
+      }
+    }
+    if (url.pathname === '/admin') {
+      res.writeHead(302, { Location: '/admin/' })
+      res.end()
+      return
+    }
+    const admin = url.pathname.startsWith('/admin/')
+    const local = admin ? url.pathname.slice(6) : url.pathname
+    const asset = /^\/assets\/[\w.-]+\.(css|js)$/.exec(local)
+    const path = (admin ? '/admin' : '') + (asset ? local : '/index.html')
+    const file = readFileSync(
+      new URL('../frontend/dist' + path, import.meta.url),
+    )
+    res.setHeader(
+      'Content-Type',
+      (asset
+        ? { css: 'text/css', js: 'text/javascript' }[asset[1]]
+        : 'text/html') + '; charset=utf-8',
+    )
+    res.end(file)
+  } catch (err) {
+    if (!err.status) console.error(err.code || 'Internal error')
+    res.statusCode = err.status || 500
+    res.end(
+      JSON.stringify({
+        error: err.status ? err.message : '服务异常，请检查后端日志',
+      }),
+    )
+  }
+})
+server.listen(port, '127.0.0.1', () =>
+  console.log('RacePro http://127.0.0.1:' + port),
+)
+
+const privateEnabled = process.env.RACEPRO_AI_IMPORT_PRIVATE_ENABLED === 'true'
+if (privateEnabled) {
+  const privatePort = Number(process.env.RACEPRO_AI_IMPORT_PRIVATE_PORT)
+  if (!Number.isInteger(privatePort) || privatePort < 1 || privatePort > 65535)
+    throw Error('Private AI import requires a valid local port')
+  const privateServer = createPrivateAiImportServer({
+    clients: ['127.0.0.1'],
+    handle: req => api(req, new URL(req.url, 'http://private-import.invalid'), null, true),
+  })
+  privateServer.listen(privatePort, '127.0.0.1', () =>
+    console.log(`RacePro private AI import 127.0.0.1:${privatePort}`),
+  )
+}

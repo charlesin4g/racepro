@@ -1,0 +1,302 @@
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { mergeScrapedForm, nonEmptyFields, observedFields, hasSourceConflict } from './ai-import.mjs'
+
+export const encode = (salt, digest) => ['racepro-scrypt-v1',salt.toString('hex'),digest.toString('hex')].join('$')
+const status = value => value === 'soon' ? 'upcoming' : value
+
+async function save(client, id, payload, create) {
+  const r = JSON.parse(payload)
+  const f = r.form
+  const args = [id,r.name,r.type,status(r.status),r.series,r.date,r.location,r.region,r.distance,
+    r.elevation,r.scale,r.subtitle,r.description,(r.deadline.length===10?r.deadline+'T00:00':r.deadline)+'+08:00',r.source,f.capacity || null,r.deadline.replace('T',' ')]
+  await client.query(create ? `
+    INSERT INTO races(id,name,name_norm,race_type,status,series,event_date,location,region,distance,
+      elevation,scale_text,subtitle,description,deadline,deadline_text,source_name,scale_count)
+    VALUES($1,$2::text,lower($2::text),$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$17,$15,$16)`
+    : `UPDATE races SET name=$2::text,name_norm=lower($2::text),race_type=$3,status=$4,series=$5,event_date=$6,
+      location=$7,region=$8,distance=$9,elevation=$10,scale_text=$11,subtitle=$12,description=$13,
+      deadline=$14,deadline_text=$17,source_name=$15,scale_count=$16,
+      updated_at=now() WHERE id=$1`, args)
+  await client.query(`INSERT INTO race_editor(race_id,organizer,register_start,method,fee,official_url,source_url,note,organizations,register_start_at,review_status,recommendation_stars)
+    VALUES($1,$2,$3::timestamp::date,$4,$5,$6,$7,$8,$9,
+      CASE WHEN $10::boolean THEN $3::timestamp END,$11,$12) ON CONFLICT(race_id) DO UPDATE SET
+    organizer=$2,register_start=excluded.register_start,method=$4,fee=$5,official_url=$6,source_url=$7,note=$8,organizations=$9,register_start_at=excluded.register_start_at,
+    review_status=excluded.review_status,recommendation_stars=excluded.recommendation_stars`,
+    [id,f.organizer,f.registerStart || null,f.method,f.fee,f.officialUrl,f.sourceUrl,f.note,Object.fromEntries(["certifier","guidance","host","operator","coOrganizer","titleSponsor","partners","expoVenue"].map(k=>[k,f[k]])),Boolean(f.registerStart?.includes('T')),f.reviewStatus,f.recommendationStars || null])
+  const {rows:existing} = await client.query(
+    'SELECT id,code,name FROM race_groups WHERE race_id=$1 ORDER BY sort_order FOR UPDATE',[id])
+  const existingByCode = new Map(existing.map(group => [group.code, group]))
+  for (const group of existing) {
+    const temporary = '__editing__' + group.id
+    await client.query('UPDATE race_groups SET code=$2,name=$2 WHERE id=$1',[group.id,temporary])
+  }
+  const codes = []
+  const keptIds = new Set()
+  for (const [i,g] of f.groups.entries()) {
+    let code = g.code || existing.find(row=>row.name===g.name)?.code
+    if (!code && !g.code && existing[i]?.code === 'group-'+(i+1) && !f.groups.some(x=>x.code)) code=existing[i].code
+    for(let n=i+1; !code; n++) {
+      const candidate='group-'+n
+      if(!codes.includes(candidate) && !existing.some(row=>row.code===candidate) && !f.groups.some(x=>x.code===candidate)) code=candidate
+    }
+    if (codes.includes(code)) throw Object.assign(Error('Duplicate group code'), {status:422})
+    codes.push(code)
+    const { qualifying,experience,other,teamFee,specialFee,itraPoints,utmbPoints,extraPoints,earlyBirdUntil,description } = g
+    const values = [code,g.name,g.distance,g.elevation,status(g.status),g.cutoff,g.startTime,g.fee,g.capacity,
+      { qualifying,experience,other,earlyBirdUntil,description },i,g.earlyBirdFee,
+      { teamFee,specialFee,itraPoints,utmbPoints,extraPoints }]
+    const previous = existingByCode.get(code)
+    if (previous) {
+      keptIds.add(previous.id)
+      await client.query(`UPDATE race_groups SET code=$2,name=$3,distance=$4,elevation=$5,status=$6,
+        cutoff=$7,start_time=$8,fee=$9,capacity=$10,
+        requirements=coalesce(requirements,'{}'::jsonb)||$11::jsonb,sort_order=$12,
+        early_bird_fee=$13,editor_options=$14 WHERE id=$1`, [previous.id,...values])
+    } else {
+      await client.query(`INSERT INTO race_groups(race_id,code,name,distance,elevation,status,cutoff,start_time,
+        fee,capacity,requirements,sort_order,early_bird_fee,editor_options)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, [id,...values])
+    }
+  }
+  const removed = existing.filter(g => !keptIds.has(g.id)).map(g => g.id)
+  if (removed.length) {
+    const linked = await client.query(`SELECT 1 FROM registration_windows WHERE group_id=ANY($1::uuid[])
+      UNION ALL SELECT 1 FROM status_history WHERE group_id=ANY($1::uuid[])
+      UNION ALL SELECT 1 FROM subscriptions WHERE current_group_id=ANY($1::uuid[]) LIMIT 1`,[removed])
+    if (linked.rowCount) throw Object.assign(Error('组别已有报名窗口、历史或订阅，无法移除或更改编码。'),{status:409})
+  }
+  await client.query('DELETE FROM race_groups WHERE race_id=$1 AND NOT(code=ANY($2::text[]))',[id,codes])
+}
+
+export function isolatedStore(pool, reads, allowSetup) {
+  async function importRace({ id, payload, identityKey, sourceName, sourceUrl }) {
+    const client = await pool.connect()
+    try {
+      await client.query('BEGIN')
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [identityKey])
+      let raceId = (await client.query(
+        'SELECT race_id FROM race_import_identities WHERE identity_key=$1 FOR UPDATE', [identityKey],
+      )).rows[0]?.race_id
+      const incoming = JSON.parse(payload)
+      if (!raceId) {
+        const possible = await client.query(`SELECT id FROM races
+          WHERE lower(name)=lower($1) AND event_date=$2::date AND lower(coalesce(location,''))=lower($3)
+          ORDER BY id LIMIT 2`, [incoming.name, incoming.date, incoming.location])
+        if (possible.rows.length > 1) throw Object.assign(Error('Ambiguous race identity'), { status: 409 })
+        raceId = possible.rows[0]?.id || id
+        if (possible.rows[0]) await client.query(
+          'INSERT INTO race_import_identities(identity_key,race_id) VALUES($1,$2) ON CONFLICT(identity_key) DO NOTHING',
+          [identityKey, raceId],
+        )
+      }
+      await client.query('SELECT id FROM races WHERE id=$1 FOR UPDATE', [raceId])
+      const existing = await reads.find(raceId, true, client)
+      let next = incoming
+      let conflicts = false
+      const conflictFields = new Set()
+      if (existing) {
+        const current = JSON.parse(existing.payload)
+        const currentSource = (await client.query('SELECT source_name FROM races WHERE id=$1', [raceId])).rows[0]?.source_name || ''
+        const manualSource = existing.review_status === 'reviewed' || !/ai|抓取|检索/i.test(currentSource)
+        const priorValues = nonEmptyFields(current.form)
+        const observations = nonEmptyFields(incoming.form)
+        const priorEvidence = await client.query(`SELECT field_name,source_name,observed_value,accepted,protected
+          FROM race_import_evidence WHERE race_id=$1 ORDER BY observed_at DESC`, [raceId])
+        for (const [field, value] of Object.entries(priorValues)) {
+          const existingField = priorEvidence.rows.filter(row => row.field_name === field)
+          if (manualSource && !existingField.some(row => row.protected)) {
+            await client.query('UPDATE race_import_evidence SET accepted=false WHERE race_id=$1 AND field_name=$2', [raceId,field])
+            await client.query(`INSERT INTO race_import_evidence
+              (race_id,field_name,source_name,source_url,observed_value,accepted,protected)
+              VALUES($1,$2,'人工录入',$3,$4::jsonb,true,true)`, [raceId,field,current.form.sourceUrl || null,JSON.stringify(value)])
+          } else if (!manualSource && !existingField.length) {
+            await client.query(`INSERT INTO race_import_evidence
+              (race_id,field_name,source_name,source_url,observed_value,accepted,protected)
+              VALUES($1,$2,$3,$4,$5::jsonb,true,false)`, [raceId,field,currentSource || '历史记录',current.form.sourceUrl || null,JSON.stringify(value)])
+          }
+        }
+        const completeEvidence = await client.query(`SELECT field_name,source_name,observed_value,accepted,protected
+          FROM race_import_evidence WHERE race_id=$1 ORDER BY observed_at DESC`, [raceId])
+        const protectedFields = new Set(completeEvidence.rows.filter(row => row.protected).map(row => row.field_name))
+        for (const [field, value] of Object.entries(observations)) {
+          if (hasSourceConflict(completeEvidence.rows, field, value, sourceName)) {
+            conflicts = true
+            conflictFields.add(field)
+          }
+          if (protectedFields.has(field) && priorValues[field] !== undefined && JSON.stringify(priorValues[field]) !== JSON.stringify(value)) {
+            conflicts = true
+            conflictFields.add(field)
+          }
+        }
+        const form = mergeScrapedForm(current.form, incoming.form)
+        if (Array.isArray(form.groups) && form.groups.length) {
+          form.category = form.groups.map(group => group.name).join(' / ')
+          form.distance = form.groups.map(group => group.distance).filter(Boolean).join(' / ') || form.distance
+          form.elevation = form.groups[0].elevation || form.elevation
+          const prices = form.groups.flatMap(group => [group.earlyBirdFee,group.fee]).filter(Boolean).map(Number)
+          if (prices.length) form.fee = String(Math.min(...prices))
+          const capacities = form.groups.map(group => Number(group.capacity)).filter(value => Number.isFinite(value) && value > 0)
+          if (capacities.length) form.capacity = String(capacities.reduce((sum, value) => sum + value, 0))
+        }
+        next = { ...current, ...incoming, form }
+        Object.assign(next, {
+          name: form.name, type: form.type, status: form.status, date: form.date,
+          series: form.category || incoming.series, location: form.location,
+          distance: form.distance, distanceShort: form.distance, elevation: form.elevation,
+          deadline: form.deadline, deadlineText: form.deadline, description: form.description,
+          source: form.sourceType, subtitle: [form.organizer,form.location].filter(Boolean).join(' · '),
+        })
+        for (const field of protectedFields) {
+          const [root, ...path] = field.split('.')
+          if (root !== 'groups') next.form[root] = current.form[root]
+          else if (path.length === 2 && current.form.groups?.[Number(path[0])])
+            next.form.groups[Number(path[0])][path[1]] = current.form.groups[Number(path[0])][path[1]]
+        }
+      }
+      const existingRace = Boolean(existing)
+      await save(client, raceId, JSON.stringify(next), !existingRace)
+      await client.query(`INSERT INTO race_import_identities(identity_key,race_id) VALUES($1,$2)
+        ON CONFLICT(identity_key) DO UPDATE SET race_id=excluded.race_id`, [identityKey, raceId])
+      const evidenceValues = observedFields(incoming.form)
+      for (const [field, value] of Object.entries(evidenceValues)) {
+        if (value !== '' && value != null)
+          await client.query('UPDATE race_import_evidence SET accepted=false WHERE race_id=$1 AND field_name=$2', [raceId, field])
+        await client.query(`INSERT INTO race_import_evidence
+          (race_id,field_name,source_name,source_url,observed_value,accepted)
+          VALUES($1,$2,$3,$4,$5::jsonb,$6)`, [raceId, field, sourceName, sourceUrl || null,
+          JSON.stringify(value), value !== '' && value != null && !conflictFields.has(field)])
+      }
+      if (existing) await client.query(`UPDATE race_editor SET review_status=$2,version=version+1 WHERE race_id=$1`,
+        [raceId, conflicts ? 'needs_review' : 'auto_fetched'])
+      const row = await reads.find(raceId, true, client)
+      await client.query('COMMIT')
+      return row
+    } catch (error) {
+      await client.query('ROLLBACK')
+      if (error.code === '23505') throw Object.assign(Error('Concurrent race identity import; retry'), { status: 409 })
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+  async function write(id, value, version, visibility) {
+    const client = await pool.connect()
+    try {
+      await client.query('BEGIN')
+      if (version) {
+        await client.query('SELECT id FROM races WHERE id=$1 FOR UPDATE',[id])
+        await client.query('INSERT INTO race_editor(race_id) VALUES($1) ON CONFLICT DO NOTHING',[id])
+        const result = await client.query(`UPDATE race_editor SET version=version+1,
+          hidden=coalesce($3::boolean,hidden) WHERE race_id=$1 AND version=$2`,
+          [id,version,visibility ? Boolean(value) : null])
+        if (!result.rowCount) {
+          await client.query('ROLLBACK')
+          return
+        }
+      }
+      const oldRow = !visibility && version ? await reads.find(id, true, client) : null
+      if (!visibility) await save(client,id,value,!version)
+      if (!visibility) {
+        const nextPayload = JSON.parse(value)
+        const oldForm = oldRow ? JSON.parse(oldRow.payload).form : null
+        const sourceName = oldForm
+          ? '人工编辑'
+          : (/人工|manual/i.test(nextPayload.form.sourceType || '') ? '人工录入' : '')
+        if (sourceName) {
+          const oldFields = nonEmptyFields(oldForm)
+          const nextFields = nonEmptyFields(nextPayload.form)
+          for (const [field, observed] of Object.entries(nextFields)) {
+            if (oldForm && JSON.stringify(oldFields[field]) === JSON.stringify(observed)) continue
+            await client.query('UPDATE race_import_evidence SET accepted=false WHERE race_id=$1 AND field_name=$2', [id,field])
+            await client.query(`INSERT INTO race_import_evidence
+              (race_id,field_name,source_name,source_url,observed_value,accepted,protected)
+              VALUES($1,$2,$3,$4,$5::jsonb,true,true)`, [id,field,sourceName,nextPayload.form.sourceUrl || null,JSON.stringify(observed)])
+          }
+        }
+      }
+      const row = await reads.find(id,true,client)
+      await client.query('COMMIT')
+      return row
+    } catch (error) {
+      await client.query('ROLLBACK')
+      if (['22003','22007','23514','22008'].includes(error.code)) throw Object.assign(Error('请检查日期和数字范围。'),{status:422})
+      if (error.code === '23505') throw Object.assign(Error('Duplicate name or code'), {status:422})
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+  return {
+    ...reads, allowSetup,
+    importRace,
+    async importEvidence(id) {
+      const { rows } = await pool.query(`SELECT field_name,source_name,source_url,observed_value,observed_at,accepted,protected
+        FROM race_import_evidence WHERE race_id=$1 ORDER BY field_name,observed_at DESC`, [id])
+      return rows
+    },
+    async resolveImportEvidence(id, choice) {
+      const client = await pool.connect()
+      try {
+        await client.query('BEGIN')
+        await client.query('SELECT id FROM races WHERE id=$1 FOR UPDATE', [id])
+        const { rows } = await client.query(`SELECT observed_value FROM race_import_evidence
+          WHERE race_id=$1 AND field_name=$2 AND source_name=$3 AND observed_value=$4::jsonb
+          ORDER BY observed_at DESC LIMIT 1 FOR UPDATE`, [id, choice.field, choice.source, JSON.stringify(choice.value)])
+        if (!rows.length) { await client.query('ROLLBACK'); return null }
+        const row = await reads.find(id, true, client)
+        if (!row) { await client.query('ROLLBACK'); return null }
+        const payload = JSON.parse(row.payload)
+        const value = rows[0].observed_value
+        const parts = choice.field.split('.')
+        if (parts[0] === 'groups' && parts.length === 3 && payload.form.groups[Number(parts[1])])
+          payload.form.groups[Number(parts[1])][parts[2]] = value
+        else if (parts.length === 1 && parts[0] in payload.form) payload.form[parts[0]] = value
+        else throw Object.assign(Error('Unsupported evidence field'), { status: 422 })
+        payload.form.reviewStatus = 'reviewed'
+        await save(client, id, JSON.stringify(payload), false)
+        await client.query('UPDATE race_import_evidence SET accepted=false,protected=false WHERE race_id=$1 AND field_name=$2', [id, choice.field])
+        await client.query(`UPDATE race_import_evidence SET accepted=true,protected=(source_name IN ('人工录入','人工编辑')) WHERE race_id=$1 AND field_name=$2
+          AND source_name=$3 AND observed_value=$4::jsonb`, [id, choice.field, choice.source, JSON.stringify(choice.value)])
+        await client.query("UPDATE race_editor SET review_status='reviewed',version=version+1 WHERE race_id=$1", [id])
+        const updated = await reads.find(id, true, client)
+        await client.query('COMMIT')
+        return updated
+      } catch (error) {
+        await client.query('ROLLBACK')
+        throw error
+      } finally { client.release() }
+    },
+    insert: (id,payload) => write(id,payload),
+    update: (visibility,value,now,id,version) => write(id,value,version,visibility),
+    async account() {
+      const { rows } = await pool.query("SELECT id,username,password_hash FROM users WHERE role='admin'")
+      if (rows.length !== 1) return
+      const [user] = rows
+      if (!/^racepro-scrypt-v1\$[a-f0-9]{32}\$[a-f0-9]{128}$/.test(user.password_hash)) return
+      const [,salt,digest] = user.password_hash.split('$')
+      return {id:user.id,username:user.username,salt:Buffer.from(salt,'hex'),digest:Buffer.from(digest,'hex')}
+    },
+    async setup(name,salt,digest) {
+      if (!allowSetup) return false
+      return (await pool.query(`INSERT INTO users(username,display_name,email,role,password_hash)
+        VALUES($1,$1,'test@example.invalid','admin',$2) ON CONFLICT DO NOTHING`,[name,encode(salt,digest)])).rowCount
+    },
+    async change(salt,digest,previous) {
+      return (await pool.query(`UPDATE users SET password_hash=$1 WHERE role='admin'
+        AND id=$3 AND password_hash=$2`,[encode(salt,digest),encode(previous.salt,previous.digest),previous.id])).rowCount
+    },
+    async createAiImportKey(key) {
+      const digest = createHash('sha256').update(key).digest()
+      await pool.query(`INSERT INTO ai_import_keys(id,digest) VALUES(true,$1)
+        ON CONFLICT(id) DO UPDATE SET digest=excluded.digest,created_at=now()`, [digest])
+    },
+    async revokeAiImportKey() { await pool.query('DELETE FROM ai_import_keys WHERE id=true') },
+    async verifyAiImportKey(key) {
+      if (typeof key !== 'string' || key.length !== 64 || !/^[a-f0-9]+$/.test(key)) return false
+      const { rows } = await pool.query('SELECT digest FROM ai_import_keys WHERE id=true')
+      if (!rows.length || rows[0].digest.length !== 32) return false
+      return timingSafeEqual(createHash('sha256').update(key).digest(), rows[0].digest)
+    },
+    async hasAiImportKey() { return (await pool.query('SELECT 1 FROM ai_import_keys WHERE id=true')).rowCount > 0 },
+  }
+}
