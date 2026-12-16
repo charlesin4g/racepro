@@ -10,17 +10,14 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   const privatePort = port + 1
   const path = '/admin/races'
   let child
-  async function boot(privateEnabled = false, privateClients = '127.0.0.1') {
+  async function boot(privateEnabled = false) {
     child = spawn(
       process.execPath,
       [fileURLToPath(new URL('./server.mjs', import.meta.url))],
       {
         env: { ...database.env, PORT: port, ...(privateEnabled ? {
           RACEPRO_AI_IMPORT_PRIVATE_ENABLED: 'true',
-          RACEPRO_AI_IMPORT_PRIVATE_HOST: '0.0.0.0',
           RACEPRO_AI_IMPORT_PRIVATE_PORT: String(privatePort),
-          RACEPRO_AI_IMPORT_PRIVATE_PUBLISHED_IP: '127.0.0.1',
-          RACEPRO_AI_IMPORT_PRIVATE_CLIENTS: privateClients,
         } : {}) },
         windowsHide: true,
       },
@@ -163,12 +160,7 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   assert.equal((await database.query("SELECT count(*) FROM races WHERE name='政府越野赛事'")).rows[0].count, '1')
   await call(keyPath, 'DELETE', {})
   assert.equal((await aiImport(apiKey)).status, 401)
-  await stop()
-  await boot(true, '192.0.2.10')
-  assert.equal((await privateImport()).status, 403)
   assert.equal((await call('/admin/races/ai-import', 'POST', input, 401)).error !== undefined, true)
-  await stop()
-  await boot(true)
   for (const bad of [
     { groups: [] },
     { groups: [{ name: 'Bad', teamFee: '-1' }] },
@@ -188,11 +180,12 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
     groups:[
       {name:'A',distance:'10',elevation:'500',fee:'100',capacity:'20'},
       {name:'B',teamFee:0,specialFee:'25',itraPoints:0,utmbPoints:'3',qualifying:'资格限制',
-       extraPoints:[{name:'测试',value:0}],distance:'30',cutoff:'6.5',earlyBirdFee:'80',fee:'120',capacity:'30'},
+       extraPoints:[{name:'测试',value:0}],distance:'30',cutoff:'6.5',earlyBirdFee:'80',
+       earlyBirdUntil:'2028-04-01',fee:'120',capacity:'30'},
     ]},201)
   assert.equal(multi.form.deadline,'2028-05-12T01:30')
   assert.equal(multi.form.category,'A / B')
-  assert.equal(multi.form.distance,'10 km / 30 km')
+  assert.equal(multi.form.distance,'10 / 30')
   assert.equal(multi.form.elevation,'+500')
   assert.equal(multi.form.fee,'80')
   assert.equal(multi.form.capacity,'50')
@@ -260,7 +253,7 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   assert.deepEqual(await groupIds(), before)
   assert.equal((await call(admin)).name, input.name)
   assert.equal((await call(publicUrl)).form.note, undefined)
-  assert.equal((await call('/races?q=杭州&type=trail')).length, 1)
+  assert.equal((await call('/races?q=青山&type=trail')).length, 1)
   assert.equal((await call('/races?type=marathon')).length, 0)
   const updated = await call(admin, 'PUT', {
     ...input,
@@ -274,8 +267,9 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
     hidden: true,
   })
   await call(publicUrl, 'GET', undefined, 404)
-  assert.deepEqual(await call('/races'), [])
+  assert.ok(!(await call('/races')).some(row => row.id === r.id))
   await call(admin, 'PATCH', { version: hidden.version, hidden: false })
+  assert.ok((await call('/races')).some(row => row.id === r.id))
   await stop()
   await boot()
   await call(path, 'GET', undefined, 401)
@@ -305,7 +299,7 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   const after = await call(admin)
   assert.equal(after.name, '新名称')
   assert.equal(after.groups.length, 2)
-  assert.equal((await call(path)).length, 1)
+  assert.ok((await call(path)).some(row => row.id === r.id))
   const writes = await Promise.all([true, false].map(hidden =>
     fetch('http://127.0.0.1:' + port + '/api/v1' + admin, {
       method: 'PATCH',

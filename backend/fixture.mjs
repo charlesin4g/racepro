@@ -1,17 +1,32 @@
-import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { Client } from 'pg'
-import { testConnection } from './postgres.mjs'
+import { PGlite } from '@electric-sql/pglite'
+import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 
+// Local tests run against an in-process PostgreSQL (PGlite) exposed over the
+// PostgreSQL wire protocol, so the server child processes can keep using `pg`
+// and the production SQL unchanged. Every fixture gets a brand-new database,
+// which replaces the per-test schema isolation used with an external server.
 export async function fixture(withExamples = false) {
-  const schema = 'race_test_' + randomBytes(12).toString('hex')
-  const db = new Client(testConnection())
-  const migration = direction => readFileSync(new URL('./editor-' + direction + '.sql', import.meta.url), 'utf8')
-    .replaceAll('public.', schema + '.')
-  await db.connect()
+  const engine = await PGlite.create()
+  const socket = new PGLiteSocketServer({
+    db: engine,
+    port: 0,
+    host: '127.0.0.1',
+    maxConnections: 12,
+  })
+  await socket.start()
+  const db = new Client({
+    host: '127.0.0.1',
+    port: socket.port,
+    database: 'racepro_test',
+    user: 'race_test',
+    connectionTimeoutMillis: 5000,
+  })
   try {
-    await db.query('CREATE SCHEMA ' + schema)
-    await db.query('SET search_path TO ' + schema)
+    await db.connect()
+    const migration = direction =>
+      readFileSync(new URL('./editor-' + direction + '.sql', import.meta.url), 'utf8')
     await db.query(`
       CREATE TYPE race_type AS ENUM ('trail','marathon');
       CREATE TYPE reg_status AS ENUM ('not_started','upcoming','open','full','closed','pending');
@@ -42,21 +57,31 @@ export async function fixture(withExamples = false) {
       const { races } = JSON.parse(readFileSync(new URL('./seed.json', import.meta.url)))
       for (const r of races)
         await db.query(`INSERT INTO races(id,name,name_norm,race_type,status,event_date,location,region,distance)
-          VALUES($1,$2,$2,$3,$4,$5,$6,$7,$8)`, [r.id,r.name,r.type,r.status === 'soon' ? 'upcoming' : r.status,r.date,r.location,r.region,r.distance])
+          VALUES($1,$2,$2,$3,$4,$5,$6,$7,$8)`, [r.id, r.name, r.type,
+          r.status === 'soon' ? 'upcoming' : r.status, r.date, r.location, r.region, r.distance])
     }
   } catch (error) {
-    await db.query('ROLLBACK')
     await db.end()
+    await socket.stop()
+    await engine.close()
     throw error
   }
   return {
-    env: { ...process.env, RACEPRO_TEST_SCHEMA: schema },
+    env: {
+      ...process.env,
+      RACEPRO_TEST_PORT: String(socket.port),
+      RACEPRO_TEST_PGLITE: '1',
+    },
     query: sql => db.query(sql),
     async close() {
       try {
-        await db.query('DROP SCHEMA ' + schema + ' CASCADE')
-      } finally {
         await db.end()
+      } finally {
+        try {
+          await socket.stop()
+        } finally {
+          await engine.close()
+        }
       }
     },
   }

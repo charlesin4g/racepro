@@ -253,6 +253,18 @@ export function isolatedStore(pool, reads, allowSetup) {
         else if (parts.length === 1 && parts[0] in payload.form) payload.form[parts[0]] = value
         else throw Object.assign(Error('Unsupported evidence field'), { status: 422 })
         payload.form.reviewStatus = 'reviewed'
+        // save() persists the top-level fields, so keep them in sync with form.
+        Object.assign(payload, {
+          name: payload.form.name, type: payload.form.type, status: payload.form.status,
+          date: payload.form.date, series: payload.form.category || payload.series,
+          location: payload.form.location, distance: payload.form.distance,
+          distanceShort: payload.form.distance, elevation: payload.form.elevation,
+          deadline: payload.form.deadline,
+          deadlineText: payload.form.deadlineText || payload.form.deadline,
+          description: payload.form.description,
+          source: payload.form.sourceType || payload.source,
+          subtitle: [payload.form.organizer, payload.form.location].filter(Boolean).join(' · '),
+        })
         await save(client, id, JSON.stringify(payload), false)
         await client.query('UPDATE race_import_evidence SET accepted=false,protected=false WHERE race_id=$1 AND field_name=$2', [id, choice.field])
         await client.query(`UPDATE race_import_evidence SET accepted=true,protected=(source_name IN ('人工录入','人工编辑')) WHERE race_id=$1 AND field_name=$2

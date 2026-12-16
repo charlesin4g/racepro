@@ -72,7 +72,7 @@ racepro/
 
 ## 环境配置
 
-设置以下环境变量，或将示例替换为实际值后保存到仅本人可读的 `backend/.env.local`（该文件已被 Git 忽略）。**同名环境变量优先于本地文件**；测试使用独立的本地数据库。
+设置以下环境变量，或将示例替换为实际值后保存到仅本人可读的 `backend/.env.local`（该文件已被 Git 忽略）。**同名环境变量优先于本地文件**；自动化测试使用独立的内存数据库，不读取这些连接配置。
 
 ```dotenv
 RACEPRO_DB_HOST=db.example.invalid
@@ -122,19 +122,15 @@ npm run dev:admin  # 后台开发服务器
 
 ## 测试
 
-测试仅连接 `127.0.0.1`，使用独立数据库，不会触碰生产数据。
-
-1. 准备本机独立的 PostgreSQL 数据库 `racepro_test`，以及具备建 schema 权限的角色 `race_test`。
-2. 在 PowerShell 设置端口：`$env:RACEPRO_TEST_PORT = <该实例端口>`。
-3. 在 `backend` 目录运行：
+后端自动化测试使用 PGlite 在进程内启动临时数据库，并通过本机 PostgreSQL wire 连接供测试服务访问。每个 fixture 都是全新的内存数据库，测试结束即销毁；无需安装或配置 PostgreSQL，也无需填写数据库凭据。在 `backend` 目录运行：
 
 ```sh
 npm test
 ```
 
-覆盖内容：账号初始化、登录 / 注销、接口权限、记录校验、上下架、版本冲突与重启恢复。
+覆盖内容：账号初始化、登录 / 注销、接口权限、记录校验、上下架、版本冲突、来源证据审核与服务重启。PGlite 适合日常本地验证；它不能替代真实 PostgreSQL 上对行锁、咨询锁及并发事务行为的集成验证。
 
-安装 Edge 和 `playwright-core` 后，还可执行 `node browser.cjs` 验证打包后的双端交互。
+构建前端后，安装 Edge 和 `playwright-core`，还可在 `backend` 执行 `node browser.cjs` 验证打包后的双端交互。
 
 ## API 接口
 

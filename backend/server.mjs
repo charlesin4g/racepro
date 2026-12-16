@@ -246,7 +246,7 @@ async function api(req, url, res, trustedPrivateImport = false) {
     check(typeof choice.field === 'string' && typeof choice.source === 'string' && Object.hasOwn(choice, 'value'), '请选择字段和值')
     const result = await db.resolveImportEvidence(evidenceMatch[1], choice)
     if (!result) fail(404, '来源证据不存在')
-    return result
+    return record(result, true)
   }
   const match = /^\/api\/v1\/(admin\/)?races(?:\/([a-zA-Z0-9_-]+))?$/.exec(
     url.pathname,
