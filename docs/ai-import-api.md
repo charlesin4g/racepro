@@ -20,6 +20,41 @@ curl --fail-with-body \
 
 `POST /api/v1/admin/races/ai-import` 请求体与管理端新增赛事一致，最大 256 KiB。成功返回 `201`；缺少、无效或已撤销密钥返回 `401`。该路由不使用管理员 session 作为备用认证。
 
+## 冲突合并规则
+
+同一场比赛再次导入时，接口按赛事身份（名称 + 日期 + 地点，见 `backend/ai-import.mjs` 的 `raceIdentityKey`）**合并到已有赛事**，而不是新增一条记录。字段冲突按以下优先级处理：
+
+**人工数据 > 多来源冲突（需人工审核） > 同源取最新**
+
+### 1. 多个来源的数据冲突 → 标记“需人工审核”
+
+- **判定**：同一字段存在来自不同 `sourceName` 的观测值且值不一致；或抓取值与已人工确认的值不一致。
+- **处理**：合并后的赛事 `review_status = needs_review`，该字段的最新观测值 `accepted = false`。
+- **原因留痕**：每次导入把字段、来源名、来源链接、观测值和导入时间写入 `race_import_evidence`。管理端“来源 ⓘ”面板按“字段 · 来源：值（已采用/待审核）”逐条展示，即为冲突原因。当前没有单独的 `reason` 文本字段，原因由证据记录表达。
+
+### 2. 今天与昨天的数据冲突 → 以最新导入为准
+
+- **判定**：同一 `sourceName` 对同一字段重复观测，且该字段当前采用的观测值也来自同一来源。
+- **处理**：以**最近一次导入时间**（`race_import_evidence.observed_at`，数据库时间，不是赛事官宣或页面发布时间）为准，新值覆盖旧值，证据记为 `accepted = true`，`review_status = auto_fetched`。
+- **边界**：若新数据来自**不同** `sourceName`，不适用本规则，回到规则 1 标记“需人工审核”，不能静默覆盖。
+
+### 3. 人工维护数据与自动抓取数据冲突 → 以人工数据为准
+
+- **判定**：字段被标记为 `protected`，来源包括人工录入、管理端人工编辑，以及管理员在证据中“采用此值”后的字段。
+- **处理**：保留人工值，抓取值只作为证据记录；若抓取值与人工值不同，标记 `needs_review`。人工字段在后续导入中不会被自动覆盖。
+
+### 写入与审核闭环
+
+无论是否冲突，合并后的赛事内容都会在同一事务内写入；冲突只影响证据的 `accepted` 状态和审核状态，不会回滚整次导入（保护字段除外，它保留人工值）。无冲突时 `review_status = auto_fetched`，有冲突时为 `needs_review`。
+
+管理员通过 `GET /api/v1/admin/races/:id/import-evidence` 查看全部观测值，`POST /api/v1/admin/races/:id/import-evidence` 传 `{ field, source, value }` 选定值；选定后该值变为 `accepted = true` 且 `protected = true`，`review_status` 置为 `reviewed`，此后规则 3 生效。
+
+### 调用方注意
+
+- `sourceName` 必须显式传入且各来源互不相同；缺省值统一为 `AI 抓取`，缺省情况下不同站点的数据会被当成同一来源，规则 1 不会触发，只能按规则 2 覆盖。
+- 赛事身份要求名称、日期、地点齐全；任写法不同（改名、日期调整、地点写法差异）会被视为新赛事，不会合并。
+- 同身份存在多条候选赛事时返回 `409`，需先人工厘清。
+
 ## 独立内网监听（默认关闭）
 
 现有服务器内网网关及域名路径保持不变。免 key 只对实际 socket peer 位于精确 LAN allowlist、Host 精确为配置的 `SERVER_BIND_IP:WEB_PORT` 且 method/path 恰为目标 POST 的请求分流到容器 loopback 私有上游；Host 只是缩窄入口的附加条件，单独伪造 Host 不能授权。session cookie 不替代域名路径上的 Bearer key，`Origin`、`X-Forwarded-*` 和 Cookie 不用于 peer 判断，其他所有请求继续走原有鉴权网关。分流默认关闭；打开时必须提供非空、精确 IP allowlist。
