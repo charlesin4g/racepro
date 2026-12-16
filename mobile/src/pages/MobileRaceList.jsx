@@ -101,20 +101,23 @@ function MobileListContent({
               key={race.id}
               race={race}
               expanded={expandedId === race.id}
-              detailPath={`/m/races/${race.id}`}
               onToggle={onToggle}
             />
           ))}
         </div>
       ) : (
-        <div className="empty-state">
+        <div className="mobile-empty-state">
           <p>
             {query.trim()
               ? `未找到与“${query.trim()}”相关的${typeLabel}`
               : `暂无${typeLabel}数据`}
           </p>
           {query.trim() && (
-            <button type="button" className="btn" onClick={onClearSearch}>
+            <button
+              type="button"
+              className="mobile-retry-btn"
+              onClick={onClearSearch}
+            >
               清空搜索
             </button>
           )}

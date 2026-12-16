@@ -1,19 +1,13 @@
 import { useNavigate } from 'react-router-dom'
-import { groupCode } from '../data/groupCode'
 import { IconCalendar, IconPin } from './Icons'
 
-export default function MobileRaceCard({
-  race,
-  expanded,
-  onToggle,
-  detailPath,
-}) {
+export default function MobileRaceCard({ race, expanded, onToggle }) {
   const navigate = useNavigate()
   const groups = race.groups || []
 
   function handleDetailClick(event) {
     event.stopPropagation()
-    navigate(detailPath || `/m/races/${race.id}`)
+    navigate(`/races/${race.id}`)
   }
 
   return (
@@ -49,18 +43,17 @@ export default function MobileRaceCard({
         <div className="mobile-card-groups">
           {groups.length > 0 ? (
             groups.map((group, index) => {
-              const code = groupCode(group)
               const metaParts = [
-                group.distance && !code ? group.distance : '',
+                group.distance || '',
                 race.type === 'trail' && group.elevation
                   ? `爬升 ${group.elevation}`
                   : '',
-                group.cutoff ? group.cutoff : '',
+                group.cutoff || '',
               ].filter(Boolean)
               return (
                 <div className="mobile-group-row" key={index}>
                   <span className="mobile-group-name">
-                    {group.name || code || `组别 ${index + 1}`}
+                    {group.name || group.code || `组别 ${index + 1}`}
                   </span>
                   {metaParts.length > 0 && (
                     <span className="mobile-group-meta">

@@ -1,0 +1,110 @@
+import { useNavigate, useParams } from 'react-router-dom'
+import { Resource } from '../api'
+import { IconArrowLeft, IconCalendar, IconPin } from '../components/Icons'
+
+export default function MobileRaceDetail() {
+  const { id } = useParams()
+  return (
+    <Resource path={'races/' + encodeURIComponent(id)}>
+      {(race) => <DetailView race={race} />}
+    </Resource>
+  )
+}
+
+function DetailView({ race }) {
+  const navigate = useNavigate()
+  const groups = race.groups || []
+  const officialUrl = race.form?.officialUrl
+
+  return (
+    <div className="mobile-detail-page">
+      <button
+        type="button"
+        className="mobile-back-btn"
+        onClick={() => navigate('/')}
+      >
+        <IconArrowLeft size={16} />
+        <span>返回赛事列表</span>
+      </button>
+
+      <section className="mobile-detail-card">
+        <h1 className="mobile-detail-title">{race.name}</h1>
+
+        <div className="mobile-card-meta">
+          <span>
+            <IconCalendar size={13} />
+            {race.date}
+          </span>
+          <span>
+            <IconPin size={13} />
+            {race.location}
+          </span>
+        </div>
+
+        {race.description && (
+          <p className="mobile-detail-desc">{race.description}</p>
+        )}
+
+        <div className="mobile-detail-facts">
+          {race.form?.organizer && (
+            <div className="mobile-fact-item">
+              <span className="mobile-fact-label">主办方</span>
+              <span className="mobile-fact-val">{race.form.organizer}</span>
+            </div>
+          )}
+          {race.form?.method && (
+            <div className="mobile-fact-item">
+              <span className="mobile-fact-label">报名方式</span>
+              <span className="mobile-fact-val">{race.form.method}</span>
+            </div>
+          )}
+          {race.deadlineText && (
+            <div className="mobile-fact-item">
+              <span className="mobile-fact-label">报名截止</span>
+              <span className="mobile-fact-val">{race.deadlineText}</span>
+            </div>
+          )}
+        </div>
+
+        {officialUrl && /^https?:\/\//i.test(officialUrl) && (
+          <a
+            href={officialUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mobile-official-btn"
+          >
+            前往官方报名 ↗
+          </a>
+        )}
+      </section>
+
+      <section className="mobile-detail-card">
+        <h2 className="mobile-section-title">赛事组别（{groups.length}）</h2>
+        <div className="mobile-card-groups" style={{ borderTop: 'none', marginTop: 8, paddingTop: 0 }}>
+          {groups.map((group, index) => {
+            const metaParts = [
+              group.distance || '',
+              race.type === 'trail' && group.elevation
+                ? `爬升 ${group.elevation}`
+                : '',
+              group.cutoff ? `关门 ${group.cutoff}` : '',
+              group.fee ? `费用 ${group.fee}` : '',
+            ].filter(Boolean)
+            return (
+              <div className="mobile-group-row" key={index}>
+                <span className="mobile-group-name">
+                  {group.name || group.code || `组别 ${index + 1}`}
+                </span>
+                {metaParts.length > 0 && (
+                  <span className="mobile-group-meta">
+                    {metaParts.join(' · ')}
+                  </span>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </section>
+    </div>
+  )
+}

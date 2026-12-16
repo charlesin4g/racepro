@@ -5,7 +5,7 @@ export default function MobileLayout() {
   return (
     <div className="mobile-shell">
       <header className="mobile-header">
-        <Link to="/m" className="mobile-brand" aria-label="RacePro 首页">
+        <Link to="/" className="mobile-brand" aria-label="RacePro 首页">
           <span className="mobile-brand-badge">
             <IconLogo size={17} />
           </span>
