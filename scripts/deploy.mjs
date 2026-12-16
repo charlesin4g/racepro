@@ -125,13 +125,13 @@ try {
 
   const pgpassPath = requireValue(process.env.PGPASSFILE, 'PGPASSFILE must point to the mounted database password file.')
   const webPort = process.env.WEB_PORT || '8787'
-  const bindIp = process.env.NAS_BIND_IP || '192.168.3.42'
+  const bindIp = process.env.SERVER_BIND_IP || '192.168.3.42'
   const publicHost = process.env.PUBLIC_HOST || `${bindIp}:${webPort}`
   const runtimeDir = join(deployRoot, 'deployments', id)
   mkdirSync(runtimeDir, { recursive: true })
   writeFileSync(join(runtimeDir, 'compose.yaml'), readFileSync(join(root, 'compose.yaml')))
   const envFile = join(runtimeDir, '.env')
-  writeFileSync(envFile, `VERSION=${release.version}\nENTRYPOINT_FILE=admin.mjs\nNAS_BIND_IP=${bindIp}\nWEB_PORT=${webPort}\nPGPASS_PATH=${pgpassPath}\nPUBLIC_HOST=${publicHost}\nRACEPRO_DB_HOST=${confirmedHostEnv.RACEPRO_DB_HOST}\nRACEPRO_DB_PORT=${confirmedHostEnv.RACEPRO_DB_PORT}\nRACEPRO_DB_NAME=${confirmedHostEnv.RACEPRO_DB_NAME}\nRACEPRO_DB_USER=${confirmedHostEnv.RACEPRO_DB_USER}\n`)
+  writeFileSync(envFile, `VERSION=${release.version}\nENTRYPOINT_FILE=admin.mjs\nSERVER_BIND_IP=${bindIp}\nWEB_PORT=${webPort}\nPGPASS_PATH=${pgpassPath}\nPUBLIC_HOST=${publicHost}\nRACEPRO_DB_HOST=${confirmedHostEnv.RACEPRO_DB_HOST}\nRACEPRO_DB_PORT=${confirmedHostEnv.RACEPRO_DB_PORT}\nRACEPRO_DB_NAME=${confirmedHostEnv.RACEPRO_DB_NAME}\nRACEPRO_DB_USER=${confirmedHostEnv.RACEPRO_DB_USER}\n`)
   chmodSync(envFile, 0o600)
 
   const record = { id, base, sha: release.sha, version: release.version, imageId, previousImageId: previous, sourceDigest: staged.sourceDigest, database: { host: confirmedHostEnv.RACEPRO_DB_HOST, port: confirmedHostEnv.RACEPRO_DB_PORT, name: confirmedHostEnv.RACEPRO_DB_NAME, user: confirmedHostEnv.RACEPRO_DB_USER }, createdAt: new Date().toISOString() }

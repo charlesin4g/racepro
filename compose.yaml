@@ -1,0 +1,32 @@
+name: racepro
+services:
+  web:
+    image: racepro:${VERSION:?set allocated X.Y.Z version}
+    pull_policy: never
+    command: ["node", "${ENTRYPOINT_FILE:-readonly.mjs}"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      PGPASSFILE: /run/secrets/pgpass
+      RACEPRO_DB_HOST: ${RACEPRO_DB_HOST:?set RACEPRO_DB_HOST}
+      RACEPRO_DB_PORT: ${RACEPRO_DB_PORT:?set RACEPRO_DB_PORT}
+      RACEPRO_DB_NAME: ${RACEPRO_DB_NAME:?set RACEPRO_DB_NAME}
+      RACEPRO_DB_USER: ${RACEPRO_DB_USER:?set RACEPRO_DB_USER}
+      PUBLIC_HOST: ${PUBLIC_HOST:?set PUBLIC_HOST}
+      SERVER_BIND_IP: ${SERVER_BIND_IP:-192.168.3.42}
+      WEB_PORT: ${WEB_PORT:-8787}
+      RACEPRO_AI_IMPORT_PRIVATE_ENABLED: ${RACEPRO_AI_IMPORT_PRIVATE_ENABLED:-false}
+      RACEPRO_AI_IMPORT_PRIVATE_PORT: ${AI_IMPORT_PRIVATE_PORT:-8788}
+      RACEPRO_AI_IMPORT_LAN_CLIENTS: ${RACEPRO_AI_IMPORT_LAN_CLIENTS:-}
+    volumes:
+      - type: bind
+        source: ${PGPASS_PATH:?set absolute PGPASS_PATH}
+        target: /run/secrets/pgpass
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      # Preserve the original LAN and Caddy-facing gateway; it routes by real peer IP.
+      - "${SERVER_BIND_IP:-192.168.3.42}:${WEB_PORT:-8787}:8080"

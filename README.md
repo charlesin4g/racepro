@@ -209,7 +209,7 @@ npm test
 
 ## 相关文档
 
-- [部署指南（目标 NAS 服务器）](DEPLOY.md)
+- [部署指南（目标服务器）](DEPLOY.md)
 - [AI 抓取赛事导入 API](docs/ai-import-api.md)
 - [每日赛事检索来源](docs/daily-race-import-sources.md)
 - [每日赛事检索任务](docs/daily-race-import-task.md)
