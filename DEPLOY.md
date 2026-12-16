@@ -1,12 +1,12 @@
-# RacePro 部署到 nas-pub
+# RacePro 部署到目标 NAS 服务器
 
-目标目录：`/data1/docker/racepro`。流程为 Forgejo 保存源码，nas-pub 拉取固定提交，在 NAS 本机构建镜像，再用 Docker Compose 启动。所有远程操作通过已配置的 Netcatty MCP 会话执行。
+目标目录：`/data1/docker/racepro`。流程为 Forgejo 保存源码，目标 NAS 服务器拉取固定提交，在 NAS 本机构建镜像，再用 Docker Compose 启动。所有远程操作通过已配置的 Netcatty MCP 会话执行。
 
 ## 当前部署门槛
 
 常规部署不以数据库迁移条件或回滚条件作为前置门槛。发布仍须按下文完成授权、固定版本构建、部署锁与待发布记录流程，并执行容器健康检查及应用验收。部署流程不自动执行数据库建表、迁移、回滚或恢复；数据库变更须由负责人另行决策和执行。
 
-当前 Compose 的默认绑定地址是 `192.168.3.42`，需要先确认它就是 nas-pub 的地址。`PUBLIC_HOST` 必须与用户访问时发送的 Host 完全一致，包含端口。PG 密码文件须已在 NAS 上准备好，并且容器用户可读取。凭据不得提交到 Forgejo 或打入镜像。
+当前 Compose 的默认绑定地址是 `192.168.3.42`，需要先确认它就是目标 NAS 服务器的地址。`PUBLIC_HOST` 必须与用户访问时发送的 Host 完全一致，包含端口。PG 密码文件须已在 NAS 上准备好，并且容器用户可读取。凭据不得提交到 Forgejo 或打入镜像。
 
 ## 1. 提交并推送到 Forgejo
 
@@ -36,16 +36,16 @@ git push origin main
 git rev-parse main
 ```
 
-记录完整提交 SHA；若本次执行了安全审查，确认该 SHA 与审计报告记录一致。仓库 origin 为 `https://forgejo.racepro.run/admin4forgejo/racepro.git`；nas-pub 必须能以只读凭据访问该仓库。若 Forgejo 需要认证，使用只读 deploy key 或 NAS 上已配置的凭据助手，不要把令牌写入 clone URL、shell 历史或文档。
+记录完整提交 SHA；若本次执行了安全审查，确认该 SHA 与审计报告记录一致。仓库 origin 为 `https://forgejo.racepro.run/admin4forgejo/racepro.git`；目标 NAS 服务器必须能以只读凭据访问该仓库。若 Forgejo 需要认证，使用只读 deploy key 或 NAS 上已配置的凭据助手，不要把令牌写入 clone URL、shell 历史或文档。
 
-## 2. 用 Netcatty MCP 连接 nas-pub 并拉取代码
+## 2. 用 Netcatty MCP 连接目标 NAS 服务器并拉取代码
 
 ### 启用连接并选择 NAS 会话
 
 1. 在 Netcatty 的 **Settings → AI → External MCP** 启用 External MCP，按页面中的 Codex 客户端配置指引连接 Netcatty MCP。客户端的 MCP server 标识为 `netcatty-remote-hosts`；以 Netcatty 设置页面生成的配置为准，不手写本地端口或 token。
-2. 在 MCP 工具中调用 `get_environment`，参数为空 `{}`。它返回当前 Netcatty 工作区中已连接终端及其 `sessionId`、主机标签和 hostname。优先选标签/hostname 为 `nas-pub` 的已连接终端。
-3. 如果当前没有连接到 NAS，调用 `vault_hosts_list`，传 `{"query":"nas-pub"}`。从结果里取匹配主机的 `hostId`，再调用 `host_open`，传 `{"hostId":"<hostId>"}`。它会在 Netcatty 打开该已保存主机并返回终端 `sessionId`。若没有匹配项，先在 Netcatty Vault 里配置 NAS 主机；MCP 调用不会替你猜 NAS 地址或凭据。
-4. 确认拿到的 `sessionId` 确属 nas-pub。之后每次 `terminal_execute` 或 `terminal_start` 都必须传该 `sessionId`。
+2. 在 MCP 工具中调用 `get_environment`，参数为空 `{}`。它返回当前 Netcatty 工作区中已连接终端及其 `sessionId`、主机标签和 hostname。优先选标签/hostname 与目标 NAS 服务器匹配的已连接终端。
+3. 如果当前没有连接到 NAS，调用 `vault_hosts_list`，传 `{"query":"<NAS主机标签>"}`。从结果里取匹配主机的 `hostId`，再调用 `host_open`，传 `{"hostId":"<hostId>"}`。它会在 Netcatty 打开该已保存主机并返回终端 `sessionId`。若没有匹配项，先在 Netcatty Vault 里配置 NAS 主机；MCP 调用不会替你猜 NAS 地址或凭据。
+4. 确认拿到的 `sessionId` 确属目标 NAS 服务器。之后每次 `terminal_execute` 或 `terminal_start` 都必须传该 `sessionId`。
 
 ### MCP 工具名与参数
 
@@ -54,7 +54,7 @@ git rev-parse main
 | MCP 工具 | 参数 | 用途 |
 | --- | --- | --- |
 | `get_environment` | `{}` | 查看当前工作区的连接主机、终端会话 ID 和环境信息 |
-| `vault_hosts_list` | `{"query":"nas-pub"}`；`query` 可省略 | 从 Vault 搜索 NAS 主机，返回 `hostId` |
+| `vault_hosts_list` | `{"query":"<NAS主机标签>"}`；`query` 可省略 | 从 Vault 搜索 NAS 主机，返回 `hostId` |
 | `host_open` | `{"hostId":"<hostId>"}`；可选 `workspaceId`、`newTab` | 打开已保存主机；返回 `sessionId`。`newTab` 是字符串 `"true"`/`"false"` |
 | `terminal_execute` | `{"sessionId":"<sessionId>","command":"<shell命令>"}` | 执行短命令并等待结果；命令和输出包含退出码 |
 | `terminal_start` | `{"sessionId":"<sessionId>","command":"<shell命令>"}` | 启动耗时命令，返回 `jobId` 和状态 |
@@ -133,7 +133,7 @@ git push origin main
 
 没有既有发布版本时，省略最后一个参数。若命令返回版本提交 SHA，推送成功后确认该 SHA 已到达 Forgejo。`prepare` 会将本地 `main` 前移到版本提交；记录该发布 SHA，后续构建只使用这个已推送的固定提交。发行流程在定版之后不得再改源码或 VERSION。
 
-回到 Netcatty MCP 的 `nas-pub` 会话，更新只读检出并确认它与发布 SHA 完全一致。用 `terminal_execute` 分步执行 fetch、checkout、merge 和 `git rev-parse HEAD`，人工核对 SHA；不要把 `$(...)` shell 命令替换写入 Netcatty 命令：
+回到 Netcatty MCP 的目标 NAS 服务器会话，更新只读检出并确认它与发布 SHA 完全一致。用 `terminal_execute` 分步执行 fetch、checkout、merge 和 `git rev-parse HEAD`，人工核对 SHA；不要把 `$(...)` shell 命令替换写入 Netcatty 命令：
 
 ```sh
 cd /data1/docker/racepro/source
@@ -174,7 +174,7 @@ PUBLIC_HOST=<用户访问NAS时使用的主机名或IP>:8787
 PGPASS_PATH=/data1/docker/racepro/secrets/pgpass
 ```
 
-Compose 当前把端口固定绑定到 `192.168.3.42`，且 `PUBLIC_HOST` 同样固定为该地址。若 nas-pub 地址不是 `192.168.3.42`，在部署副本中把两处改为实际 NAS 地址后再启动；不要把 NAS 专属地址提交回源码。确认 pgpass 文件权限仅授权 NAS 运维账号及 Docker 服务读取，并确认目标 PostgreSQL 已由数据库负责人按项目 SQL 完成兼容性核对。Compose 使用宿主机已有镜像，不会构建或拉取镜像。
+Compose 当前把端口固定绑定到 `192.168.3.42`，且 `PUBLIC_HOST` 同样固定为该地址。若目标 NAS 服务器地址不是 `192.168.3.42`，在部署副本中把两处改为实际 NAS 地址后再启动；不要把 NAS 专属地址提交回源码。确认 pgpass 文件权限仅授权 NAS 运维账号及 Docker 服务读取，并确认目标 PostgreSQL 已由数据库负责人按项目 SQL 完成兼容性核对。Compose 使用宿主机已有镜像，不会构建或拉取镜像。
 
 切换前确认备份、现行容器、目标版本和回滚镜像均已登记。获批后通过 MCP 调用 `terminal_execute`（命令会触发 Netcatty 写操作审批，按客户端提示审核批准）：
 
@@ -194,10 +194,10 @@ Compose 当前把端口固定绑定到 `192.168.3.42`，且 `PUBLIC_HOST` 同样
 
 | 项目 | 配置 |
 | --- | --- |
-| NAS 目标 | `nas-pub`（Netcatty MCP） |
+| NAS 目标 | 目标 NAS 服务器（Netcatty MCP） |
 | 项目目录 | `/data1/docker/racepro` |
 | Forgejo 仓库 | `https://forgejo.racepro.run/admin4forgejo/racepro.git` |
-| 镜像构建位置 | nas-pub，stage 生成的 `out` 目录 |
+| 镜像构建位置 | 目标 NAS 服务器，stage 生成的 `out` 目录 |
 | 镜像标签 | `racepro:<VERSION>` |
 | 入口 | `admin.mjs`（管理版）或 `readonly.mjs`（只读版） |
 | 容器端口 | `8080` |
@@ -205,7 +205,7 @@ Compose 当前把端口固定绑定到 `192.168.3.42`，且 `PUBLIC_HOST` 同样
 
 ## 自动化部署脚本
 
-`scripts/deploy.mjs` 把上述定版、stage、NAS 本地镜像构建和 Compose 切换串成一条受控流程。只在 nas-pub 上已配置 Git、Docker、Docker Compose、Node.js 22.16+ 和数据库连接环境的完整、干净 `main` 检出中运行：
+`scripts/deploy.mjs` 把上述定版、stage、NAS 本地镜像构建和 Compose 切换串成一条受控流程。只在目标 NAS 服务器上已配置 Git、Docker、Docker Compose、Node.js 22.16+ 和数据库连接环境的完整、干净 `main` 检出中运行：
 
 ```sh
 RACEPRO_DB_HOST=... \
