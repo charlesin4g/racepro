@@ -14,6 +14,7 @@ function publicUrl(value) {
 function publicRecord(row, statusMap) {
   const groups = row.groups.map(g => ({
     code: g.code, name: g.name, distance: text(g.distance), elevation: text(g.elevation),
+    ...(g.actualDistance ? { actualDistance: text(g.actualDistance) } : {}),
     cutoff: text(g.cutoff), startTime: text(g.start_time), fee: text(g.fee), earlyBirdFee: text(g.early_bird_fee),
     itraPoints: text(g.itraPoints),
     capacity: text(g.capacity), status: statusKey(g.status || row.status),
@@ -80,6 +81,7 @@ export async function publicStore(pool, statusMap) {
         COALESCE((SELECT json_agg(json_build_object(
           ${privileged ? "'options',g.editor_options," : ''}
           'code',g.code,'name',g.name,'distance',g.distance,'elevation',g.elevation,
+          'actualDistance',g.editor_options->>'actualDistance',
           'cutoff',g.cutoff,'start_time',g.start_time,'fee',g.fee,'early_bird_fee',g.early_bird_fee,'capacity',g.capacity,
           'itraPoints',g.editor_options->'itraPoints',
           'status',g.status,'requirements',json_build_object(

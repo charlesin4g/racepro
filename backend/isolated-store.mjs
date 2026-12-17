@@ -44,7 +44,7 @@ async function save(client, id, payload, create) {
     const { qualifying,experience,other,teamFee,specialFee,itraPoints,utmbPoints,extraPoints,earlyBirdUntil,description } = g
     const values = [code,g.name,g.distance,g.elevation,status(g.status),g.cutoff,g.startTime,g.fee,g.capacity,
       { qualifying,experience,other,earlyBirdUntil,description },i,g.earlyBirdFee,
-      { teamFee,specialFee,itraPoints,utmbPoints,extraPoints }]
+      { actualDistance:g.actualDistance,teamFee,specialFee,itraPoints,utmbPoints,extraPoints }]
     const previous = existingByCode.get(code)
     if (previous) {
       keptIds.add(previous.id)

@@ -314,6 +314,32 @@ button {
   white-space: nowrap;
 }
 
+.mobile-detail-group {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mobile-group-metrics,
+.mobile-group-metrics > div {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.mobile-group-metrics {
+  gap: 2px 12px;
+}
+
+.mobile-group-metrics > div {
+  gap: 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.mobile-group-metrics dt {
+  color: #64748b;
+}
+
 .mobile-group-empty {
   font-size: 12px;
   color: #64748b;

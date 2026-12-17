@@ -22,6 +22,8 @@ curl --fail-with-body \
 
 抓取方在请求前按[赛事说明整理规则](daily-race-import-task.md#赛事说明整理)处理赛事级 `description`。该字段接收最多 4000 字符的纯文本，段落换行在 JSON 中用 `\n\n` 表达。将说明对应的来源名与链接一并传入 `sourceName`、`sourceUrl`，以便记录来源证据。
 
+越野组别可用 `distance` 记录官方标称距离，用 `actualDistance` 记录已核实的实际公里数，例如 `"41.8"`。没有公布实际距离时可省略 `actualDistance`。累计爬升和下降可一并写入 `elevation`，例如 `"+1946 / -1946"`，单位为米。
+
 ## 冲突合并规则
 
 同一场比赛再次导入时，接口按赛事身份（名称 + 日期 + 地点，见 `backend/ai-import.mjs` 的 `raceIdentityKey`）**合并到已有赛事**，而不是新增一条记录。字段冲突按以下优先级处理：

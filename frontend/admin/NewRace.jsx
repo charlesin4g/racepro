@@ -67,6 +67,7 @@ const emptyGroup = () => ({
   utmbPoints: '',
   extraPoints: [],
   distance: '',
+  actualDistance: '',
   elevation: '',
   cutoff: '',
   startTime: '',
@@ -237,6 +238,8 @@ function validate(form) {
     )
       errors[`${prefix}.distance`] = '距离格式如 100 km'
     const validNumber = v => /^\d+(\.\d+)?$/.test(v.trim()) && Number.isFinite(Number(v))
+    if (group.actualDistance && (!validNumber(group.actualDistance) || Number(group.actualDistance) <= 0))
+      errors[`${prefix}.actualDistance`] = '请输入大于零的公里数'
     for (const key of ['teamFee', 'specialFee', 'itraPoints', 'utmbPoints']) {
       if (group[key] && !validNumber(group[key])) errors[prefix + '.' + key] = '请填写非负数字'
     }
@@ -718,7 +721,7 @@ function Editor({ race }) {
                   </Field>
                   {numeric('itraPoints', 'ITRA 积分')}
                   <Field
-                    label="距离（km）"
+                    label={form.type === 'trail' ? '官方距离（km）' : '距离（km）'}
                     error={errors[`groups.${index}.distance`]}
                   >
                     <input
@@ -731,6 +734,17 @@ function Editor({ race }) {
                       placeholder="100"
                     />
                   </Field>
+                  {form.type === 'trail' && (
+                    <Field label="实际距离（km）" error={errors[`groups.${index}.actualDistance`]}>
+                      <input
+                        name={`group-${index}-actualDistance`}
+                        value={group.actualDistance}
+                        onChange={(e) => updateGroup(group.key, 'actualDistance', e.target.value)}
+                        inputMode="decimal"
+                        placeholder="例如：41.8"
+                      />
+                    </Field>
+                  )}
                   <Field label="累计爬升/下降（米）">
                     <div className="field-inline">
                       <input name={`group-${index}-elevation`} type="number" min="0" step="any"

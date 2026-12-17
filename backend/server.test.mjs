@@ -167,6 +167,7 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
     { groups: [{ name: 'Bad', extraPoints: [{name:'',value:'0'}] }] },
     { groups: [{ name: 'Bad', utmbPoints: 'abc' }] },
     { groups: [{ name: 'Bad', earlyBirdFee: '-1' }] },
+    { groups: [{ name: 'Bad', actualDistance: '0' }] },
     { registerStart:'2028-05-01T12:00', deadline:'2028-05-01T11:59' },
     { deadline:'2028-05-01T24:00' },
     { groups: [{ name: 'A' }, { name: 'A' }] },
@@ -180,7 +181,7 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
     groups:[
       {name:'A',distance:'10',elevation:'500',fee:'100',capacity:'20'},
       {name:'B',teamFee:0,specialFee:'25',itraPoints:0,utmbPoints:'3',qualifying:'资格限制',
-       extraPoints:[{name:'测试',value:0}],distance:'30',cutoff:'6.5',earlyBirdFee:'80',
+       extraPoints:[{name:'测试',value:0}],distance:'30',actualDistance:'31.4 km',cutoff:'6.5',earlyBirdFee:'80',
        earlyBirdUntil:'2028-04-01',fee:'120',capacity:'30'},
     ]},201)
   assert.equal(multi.form.deadline,'2028-05-12T01:30')
@@ -199,6 +200,8 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   assert.deepEqual(b.extraPoints,[{name:'测试',value:'0'}])
   const publishedMulti = await call('/races/'+multi.id)
   assert.equal(publishedMulti.form.fee,'80')
+  assert.equal(publishedMulti.groups[1].distance,'30')
+  assert.equal(publishedMulti.groups[1].actualDistance,'31.4')
   assert.equal('teamFee' in publishedMulti.groups[1],false)
   const replaced = await call(path+'/'+multi.id,'PUT',{...multi.form,version:1,
     groups:[{...b,teamFee:'',itraPoints:'',extraPoints:[]},{name:'C'}]})
@@ -207,6 +210,7 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   assert.equal(replaced.form.groups[0].teamFee,'')
   assert.equal(replaced.form.groups[0].itraPoints,'')
   assert.equal(replaced.form.groups[0].specialFee,'25')
+  assert.equal(replaced.form.groups[0].actualDistance,'31.4')
   assert.equal(replaced.form.groups[0].qualifying,'资格限制')
   assert.deepEqual(replaced.form.groups[0].extraPoints,[])
   const route = path+'/'+multi.id
@@ -219,6 +223,7 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   }
   await database.query('UPDATE race_groups SET editor_options=NULL')
   const oldGroup = (await call(route)).form.groups[0]
+  assert.equal(oldGroup.actualDistance,undefined)
   assert.equal(oldGroup.specialFee,'')
   assert.equal(oldGroup.utmbPoints,'')
   assert.deepEqual(oldGroup.extraPoints,[])

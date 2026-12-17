@@ -8,6 +8,31 @@ import {
   IconPin,
 } from '../components/Icons'
 
+function withUnit(value, unit) {
+  const text = String(value ?? '').trim()
+  return /^\d+(\.\d+)?$/.test(text) ? `${text} ${unit}` : text
+}
+
+function groupMetrics(group, isTrail) {
+  const registration = [
+    ['关门时间', withUnit(group.cutoff, '小时')],
+    ['报名费', String(group.fee ?? '').trim()],
+  ]
+  if (!isTrail) return registration.filter(([, value]) => value)
+
+  // The admin editor stores the two elevation values as "+climb / -descent".
+  const [first = '', second = ''] = (group.elevation || '').split('/').map((value) => value.trim())
+  const climb = first.startsWith('-') ? '' : first.replace(/^\+\s*/, '')
+  const descent = (first.startsWith('-') ? first : second).replace(/^-\s*/, '')
+  const actualDistance = group.actualDistance?.trim()
+  return [
+    [actualDistance ? '实际距离' : '官方距离', withUnit(actualDistance || group.distance, 'km')],
+    ['累计爬升', withUnit(climb, 'm')],
+    ['累计下降', withUnit(descent, 'm')],
+    ...registration,
+  ]
+}
+
 export default function MobileRaceDetail() {
   const { id } = useParams()
   useLayoutEffect(() => {
@@ -103,23 +128,21 @@ function DetailView({ race }) {
         <h2 className="mobile-section-title">赛事组别（{groups.length}）</h2>
         <div className="mobile-card-groups" style={{ borderTop: 'none', marginTop: 8, paddingTop: 0 }}>
           {groups.map((group, index) => {
-            const metaParts = [
-              group.distance || '',
-              race.type === 'trail' && group.elevation
-                ? `爬升 ${group.elevation}`
-                : '',
-              group.cutoff ? `关门 ${group.cutoff}` : '',
-              group.fee ? `费用 ${group.fee}` : '',
-            ].filter(Boolean)
+            const metrics = groupMetrics(group, race.type === 'trail')
             return (
-              <div className="mobile-group-row" key={index}>
+              <div className="mobile-group-row mobile-detail-group" key={group.code || index}>
                 <span className="mobile-group-name">
                   {group.name || group.code || `组别 ${index + 1}`}
                 </span>
-                {metaParts.length > 0 && (
-                  <span className="mobile-group-meta">
-                    {metaParts.join(' · ')}
-                  </span>
+                {metrics.length > 0 && (
+                  <dl className="mobile-group-metrics">
+                    {metrics.map(([label, value]) => (
+                      <div key={label}>
+                        <dt>{label}</dt>
+                        <dd>{value || '待公布'}</dd>
+                      </div>
+                    ))}
+                  </dl>
                 )}
               </div>
             )

@@ -83,7 +83,7 @@ function validate(input) {
   f.groups = input.groups.map((raw) => {
     const g = fields(
       raw,
-      'name code distance elevation cutoff startTime fee earlyBirdFee earlyBirdUntil description capacity status qualifying experience other',
+      'name code distance actualDistance elevation cutoff startTime fee earlyBirdFee earlyBirdUntil description capacity status qualifying experience other',
     )
     const optional = (value) => {
       if (value == null || value === '') return ''
@@ -117,6 +117,9 @@ function validate(input) {
       '组别距离格式错误',
     )
     g.distance = (g.distance || '').replace(/\s*(km|公里|英里|m|米)$/i, '').trim()
+    check(!g.actualDistance || (/^\d+(\.\d+)?\s*(km|公里)?$/i.test(g.actualDistance) &&
+      parseFloat(g.actualDistance) > 0), '组别实际距离应为大于零的公里数')
+    g.actualDistance = g.actualDistance.replace(/\s*(km|公里)$/i, '').trim()
     if (/^\d+(\.\d+)?$/.test(g.cutoff)) g.cutoff += ' 小时'
     if (g.startTime.includes('T') && /^\d{4}-/.test(g.startTime)) validDate(g.startTime,true)
     check(!g.earlyBirdFee || /^\d+(\.\d+)?$/.test(g.earlyBirdFee), '早鸟价应为非负数字')
