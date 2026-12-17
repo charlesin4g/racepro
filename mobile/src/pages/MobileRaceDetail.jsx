@@ -89,17 +89,6 @@ function DetailView({ race }) {
       </section>
 
       <section className="mobile-detail-card">
-        <h2 className="mobile-section-title">赛事说明</h2>
-        <div
-          className={`mobile-detail-desc mobile-detail-description${
-            race.description ? '' : ' is-empty'
-          }`}
-        >
-          {race.description || '赛事说明待公布，敬请关注赛事组委会公告。'}
-        </div>
-      </section>
-
-      <section className="mobile-detail-card">
         <h2 className="mobile-section-title">赛事组别（{groups.length}）</h2>
         <div className="mobile-card-groups" style={{ borderTop: 'none', marginTop: 8, paddingTop: 0 }}>
           {groups.map((group, index) => {
@@ -124,6 +113,17 @@ function DetailView({ race }) {
               </div>
             )
           })}
+        </div>
+      </section>
+
+      <section className="mobile-detail-card">
+        <h2 className="mobile-section-title">赛事说明</h2>
+        <div
+          className={`mobile-detail-desc mobile-detail-description${
+            race.description ? '' : ' is-empty'
+          }`}
+        >
+          {race.description || '赛事说明待公布，敬请关注赛事组委会公告。'}
         </div>
       </section>
 
