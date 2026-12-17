@@ -7,11 +7,19 @@ import { Resource } from '../api'
 const deadline = (r) =>
   r.deadline?.match(/\d{4}-\d{2}-\d{2}/)?.[0] || '9999-12-31'
 
+const STATUS_LABELS = {
+  open: '报名中',
+  soon: '即将开放',
+  closed: '已截止',
+  full: '名额已满',
+}
+
 export default function MobileRaceList() {
   const [searchParams, setSearchParams] = useSearchParams()
   const query = searchParams.get('q') || ''
 
   const [activeType, setActiveType] = useState('trail')
+  const [activeStatus, setActiveStatus] = useState('all')
   const [expandedId, setExpandedId] = useState(null)
 
   function setMobileQuery(value) {
@@ -34,6 +42,8 @@ export default function MobileRaceList() {
           <MobileListContent
             races={rows}
             activeType={activeType}
+            activeStatus={activeStatus}
+            onStatusChange={setActiveStatus}
             query={query}
             expandedId={expandedId}
             onToggle={(id) =>
@@ -61,6 +71,8 @@ export default function MobileRaceList() {
 function MobileListContent({
   races,
   activeType,
+  activeStatus,
+  onStatusChange,
   query,
   expandedId,
   onToggle,
@@ -70,6 +82,7 @@ function MobileListContent({
     const keyword = query.trim().toLowerCase()
     const result = races.filter((race) => {
       if (race.type !== activeType) return false
+      if (activeStatus !== 'all' && race.status !== activeStatus) return false
       if (!keyword) return true
       const groupText = (race.groups || [])
         .map((g) => `${g.name || ''} ${g.distance || ''}`)
@@ -79,12 +92,28 @@ function MobileListContent({
       return haystack.includes(keyword)
     })
     return [...result].sort((a, b) => deadline(a).localeCompare(deadline(b)))
-  }, [races, activeType, query])
+  }, [races, activeType, activeStatus, query])
 
   const typeLabel = activeType === 'trail' ? '越野赛' : '马拉松'
 
   return (
     <>
+      <div className="mobile-filter-bar">
+        <span className="mobile-filter-label">报名状态</span>
+        <select
+          className="mobile-status-select"
+          value={activeStatus}
+          onChange={(event) => onStatusChange(event.target.value)}
+          aria-label="按报名状态筛选"
+        >
+          <option value="all">全部状态</option>
+          <option value="open">报名中</option>
+          <option value="soon">即将开放</option>
+          <option value="closed">已截止</option>
+          <option value="full">名额已满</option>
+        </select>
+      </div>
+
       {query.trim() && (
         <div className="mobile-search-banner">
           <span>
@@ -110,7 +139,9 @@ function MobileListContent({
           <p>
             {query.trim()
               ? `未找到与“${query.trim()}”相关的${typeLabel}`
-              : `暂无${typeLabel}数据`}
+              : activeStatus !== 'all'
+                ? `暂无${STATUS_LABELS[activeStatus]}的${typeLabel}`
+                : `暂无${typeLabel}数据`}
           </p>
           {query.trim() && (
             <button
