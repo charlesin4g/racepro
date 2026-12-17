@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Resource } from '../api'
 import {
@@ -9,6 +10,10 @@ import {
 
 export default function MobileRaceDetail() {
   const { id } = useParams()
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [id])
+
   return (
     <Resource path={'races/' + encodeURIComponent(id)}>
       {(race) => <DetailView race={race} />}

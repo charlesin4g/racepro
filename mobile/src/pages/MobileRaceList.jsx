@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Combobox } from 'glisse'
 import MobileRaceCard from '../components/MobileRaceCard'
 import MobileBottomBar from '../components/MobileBottomBar'
@@ -17,7 +17,7 @@ const STATUS_LABELS = {
 
 const STATUS_OPTIONS = Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }))
 
-export default function MobileRaceList() {
+export default function MobileRaceList({ snapshotRef }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const query = searchParams.get('q') || ''
   const activeType = searchParams.get('type') === 'marathon' ? 'marathon' : 'trail'
@@ -52,6 +52,7 @@ export default function MobileRaceList() {
 
       <RaceFeed
         key={filterQuery}
+        snapshotRef={snapshotRef}
         filterQuery={filterQuery}
         typeLabel={activeType === 'trail' ? '越野赛' : '马拉松'}
         statusLabel={activeStatus === 'all' ? '' : STATUS_LABELS[activeStatus]}
@@ -72,15 +73,27 @@ export default function MobileRaceList() {
   )
 }
 
-function RaceFeed({ filterQuery, typeLabel, statusLabel, query, onClearSearch }) {
+function RaceFeed({ snapshotRef, filterQuery, typeLabel, statusLabel, query, onClearSearch }) {
+  const { key: locationKey } = useLocation()
+  const navigate = useNavigate()
   const sentinel = useRef(null)
-  const [expandedId, setExpandedId] = useState(null)
-  const [batch, setBatch] = useState({ offset: 0 })
-  const [result, setResult] = useState({ races: [] })
+  const [snapshot] = useState(() => {
+    const saved = snapshotRef.current
+    if (saved?.locationKey === locationKey && saved.filterQuery === filterQuery) return saved
+    return null
+  })
+  const [expandedId, setExpandedId] = useState(snapshot?.expandedId ?? null)
+  const [batch, setBatch] = useState(snapshot?.batch ?? { offset: 0 })
+  const [result, setResult] = useState(snapshot?.result ?? { races: [] })
   const { races, hasMore, error } = result
   const loading = result.batch !== batch
 
+  useLayoutEffect(() => {
+    if (snapshot) window.scrollTo({ top: snapshot.scrollY, behavior: 'instant' })
+  }, [snapshot])
+
   useEffect(() => {
+    if (!loading) return
     const controller = new AbortController()
     request(`races?${filterQuery}&offset=${batch.offset}`, { signal: controller.signal }).then(
       (page) => {
@@ -101,7 +114,7 @@ function RaceFeed({ filterQuery, typeLabel, statusLabel, query, onClearSearch })
       },
     )
     return () => controller.abort()
-  }, [batch, filterQuery])
+  }, [batch, filterQuery, loading])
 
   useEffect(() => {
     if (loading || error || !hasMore || !sentinel.current) return
@@ -113,6 +126,11 @@ function RaceFeed({ filterQuery, typeLabel, statusLabel, query, onClearSearch })
     observer.observe(sentinel.current)
     return () => observer.disconnect()
   }, [loading, error, hasMore, result.nextOffset])
+
+  function openDetail(id) {
+    snapshotRef.current = { locationKey, filterQuery, scrollY: window.scrollY, expandedId, batch, result }
+    navigate(`/races/${id}`, { state: { fromRaceList: true } })
+  }
 
   return (
     <>
@@ -133,6 +151,7 @@ function RaceFeed({ filterQuery, typeLabel, statusLabel, query, onClearSearch })
               race={race}
               expanded={expandedId === race.id}
               onToggle={(id) => setExpandedId((previous) => previous === id ? null : id)}
+              onOpenDetail={openDetail}
             />
           ))}
         </div>

@@ -1,13 +1,11 @@
-import { useNavigate } from 'react-router-dom'
 import { IconCalendar, IconPin } from './Icons'
 
-export default function MobileRaceCard({ race, expanded, onToggle }) {
-  const navigate = useNavigate()
+export default function MobileRaceCard({ race, expanded, onToggle, onOpenDetail }) {
   const groups = race.groups || []
 
   function handleDetailClick(event) {
     event.stopPropagation()
-    navigate(`/races/${race.id}`, { state: { fromRaceList: true } })
+    onOpenDetail(race.id)
   }
 
   return (
