@@ -38,7 +38,7 @@ export default function MobileRaceDateFilter({ dateFrom, dateTo, onApply }) {
   if (dateFrom && dateTo) {
     const sameYear = dateFrom.slice(0, 4) === dateTo.slice(0, 4)
     const start = sameYear ? 5 : 2
-    label = dateFrom === dateTo ? dateFrom : `${dateFrom.slice(start)}~${dateTo.slice(start)}`
+    label = dateFrom === dateTo ? dateFrom : `${dateFrom.slice(start)} 至 ${dateTo.slice(start)}`
     rangeLabel += `，${dateFrom} 至 ${dateTo}`
   } else if (dateFrom || dateTo) {
     const date = dateFrom || dateTo
