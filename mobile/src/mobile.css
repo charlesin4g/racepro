@@ -323,6 +323,8 @@ button {
 .mobile-group-metrics {
   display: flex;
   flex-wrap: wrap;
+  align-self: flex-end;
+  justify-content: flex-end;
   min-width: 0;
   gap: 2px 5px;
 }
