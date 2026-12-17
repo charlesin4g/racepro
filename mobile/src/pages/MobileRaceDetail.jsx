@@ -88,14 +88,16 @@ function DetailView({ race }) {
         )}
       </section>
 
-      {race.description && (
-        <section className="mobile-detail-card">
-          <h2 className="mobile-section-title">赛事说明</h2>
-          <div className="mobile-detail-desc mobile-detail-description">
-            {race.description}
-          </div>
-        </section>
-      )}
+      <section className="mobile-detail-card">
+        <h2 className="mobile-section-title">赛事说明</h2>
+        <div
+          className={`mobile-detail-desc mobile-detail-description${
+            race.description ? '' : ' is-empty'
+          }`}
+        >
+          {race.description || '赛事说明待公布，敬请关注赛事组委会公告。'}
+        </div>
+      </section>
 
       <section className="mobile-detail-card">
         <h2 className="mobile-section-title">赛事组别（{groups.length}）</h2>

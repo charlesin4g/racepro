@@ -360,6 +360,10 @@ button {
   margin-top: 8px;
 }
 
+.mobile-detail-description.is-empty {
+  color: #94a3b8;
+}
+
 .mobile-detail-facts {
   margin-top: 12px;
   padding-top: 12px;
