@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { Combobox } from 'glisse'
+import { Combobox, Spinner } from 'glisse'
 import MobileRaceCard from '../components/MobileRaceCard'
 import MobileBottomBar from '../components/MobileBottomBar'
 import { request } from '../api'
@@ -158,9 +158,14 @@ function RaceFeed({ snapshotRef, filterQuery, typeLabel, statusLabel, query, onC
       )}
 
       {loading ? (
-        <div className="mobile-empty-state" role="status">
-          {races.length ? '正在加载更多赛事…' : '正在加载赛事…'}
-        </div>
+        races.length ? (
+          <div className="mobile-feed-loading" role="status">
+            <Spinner size="sm" aria-hidden="true" />
+            正在获取更多赛事…
+          </div>
+        ) : (
+          <div className="mobile-empty-state" role="status">正在加载赛事…</div>
+        )
       ) : error ? (
         <div className="mobile-empty-state" role="alert">
           <p>{error.message}</p>

@@ -151,6 +151,16 @@ button {
   height: 1px;
 }
 
+.mobile-feed-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
 .mobile-search-banner {
   display: flex;
   align-items: center;
