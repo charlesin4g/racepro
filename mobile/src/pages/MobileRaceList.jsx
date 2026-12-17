@@ -159,7 +159,7 @@ function RaceFeed({ snapshotRef, filterQuery, typeLabel, statusLabel, query, onC
 
       {loading ? (
         races.length ? (
-          <div className="mobile-feed-loading" role="status">
+          <div className="mobile-feed-status" role="status">
             <Spinner size="sm" aria-hidden="true" />
             正在获取更多赛事…
           </div>
@@ -188,8 +188,10 @@ function RaceFeed({ snapshotRef, filterQuery, typeLabel, statusLabel, query, onC
             </button>
           )}
         </div>
-      ) : hasMore && (
+      ) : hasMore ? (
         <div ref={sentinel} className="mobile-feed-sentinel" aria-hidden="true" />
+      ) : (
+        <div className="mobile-feed-status" role="status">已加载全部赛事</div>
       )}
     </>
   )

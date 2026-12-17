@@ -151,7 +151,7 @@ button {
   height: 1px;
 }
 
-.mobile-feed-loading {
+.mobile-feed-status {
   display: flex;
   align-items: center;
   justify-content: center;
