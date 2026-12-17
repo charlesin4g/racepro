@@ -537,6 +537,14 @@ button {
     transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Glisse 的选中透镜由弹簧驱动（约 460ms），叠加较慢的 transform 过渡，
+   让位移路径肉眼可见；透镜、着色层和标签行一起过渡保持对齐。 */
+.mobile-tab-pill .lg-tab-lens,
+.mobile-tab-pill .lg-tab-tint,
+.mobile-tab-pill .lg-tab-row {
+  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
 /* 右侧独立圆形搜索按钮：锚定在 right: 0，展开时从右侧向左平滑滑出成整条搜索框 */
 .mobile-search-slot {
   position: absolute;
