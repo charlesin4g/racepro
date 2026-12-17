@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { Combobox } from 'glisse'
 import MobileRaceCard from '../components/MobileRaceCard'
 import MobileBottomBar from '../components/MobileBottomBar'
 import { Resource } from '../api'
@@ -8,18 +9,21 @@ const deadline = (r) =>
   r.deadline?.match(/\d{4}-\d{2}-\d{2}/)?.[0] || '9999-12-31'
 
 const STATUS_LABELS = {
+  all: '全部状态',
   open: '报名中',
   soon: '即将开放',
   closed: '已截止',
   full: '名额已满',
 }
 
+const STATUS_OPTIONS = Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }))
+
 export default function MobileRaceList() {
   const [searchParams, setSearchParams] = useSearchParams()
   const query = searchParams.get('q') || ''
 
   const [activeType, setActiveType] = useState('trail')
-  const [activeStatus, setActiveStatus] = useState('all')
+  const [activeStatus, setActiveStatus] = useState('open')
   const [expandedId, setExpandedId] = useState(null)
 
   function setMobileQuery(value) {
@@ -100,18 +104,15 @@ function MobileListContent({
     <>
       <div className="mobile-filter-bar">
         <span className="mobile-filter-label">报名状态</span>
-        <select
-          className="mobile-status-select"
+        <Combobox
+          className="mobile-status-combobox"
+          items={STATUS_OPTIONS}
           value={activeStatus}
-          onChange={(event) => onStatusChange(event.target.value)}
+          onValueChange={(value) => onStatusChange(value ?? 'all')}
           aria-label="按报名状态筛选"
-        >
-          <option value="all">全部状态</option>
-          <option value="open">报名中</option>
-          <option value="soon">即将开放</option>
-          <option value="closed">已截止</option>
-          <option value="full">名额已满</option>
-        </select>
+          empty="未找到匹配的报名状态"
+          size="sm"
+        />
       </div>
 
       {query.trim() && (

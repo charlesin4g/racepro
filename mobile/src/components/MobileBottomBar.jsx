@@ -43,11 +43,6 @@ export default function MobileBottomBar({
             { value: 'trail', label: '越野赛', icon: <IconMountain /> },
             { value: 'marathon', label: '马拉松', icon: <IconRunner /> },
           ]}
-          style={{
-            '--lg-tab-width': 'calc((min(480px, 100vw) - 132px) / 2)',
-            '--lg-tab-height': '44px',
-            '--lg-tab-inset': '5px',
-          }}
         />
 
         <div className="mobile-search-slot" role="search">
