@@ -24,8 +24,8 @@ function glisseSlowTabSpring() {
       if (!id.includes('glisse/dist/index.js')) return null
       if (!restPattern.test(code) || !dragPattern.test(code)) return null
       const next = code
-        .replace(restPattern, 'const REST = [140, 22.5, 220, 27.3];')
-        .replace(dragPattern, 'const DRAG = [180, 25.5, 260, 29.7];')
+        .replace(restPattern, 'const REST = [90, 18, 220, 27.3];')
+        .replace(dragPattern, 'const DRAG = [115, 20.4, 260, 29.7];')
       return {
         code: next,
         map: null,
