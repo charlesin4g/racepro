@@ -27,11 +27,6 @@ export default function MobileRaceCard({ race, expanded, onToggle }) {
       <div className="mobile-card-top">
         <h3 className="mobile-card-title">{race.name}</h3>
         <div className="mobile-card-tags">
-          <span
-            className={`mobile-type-tag ${race.type === 'trail' ? 'is-trail' : 'is-marathon'}`}
-          >
-            {race.type === 'trail' ? '越野赛' : '马拉松'}
-          </span>
           <span className={`mobile-status-tag is-${race.status || 'soon'}`}>
             {groups[0]?.status || '待公布'}
           </span>
