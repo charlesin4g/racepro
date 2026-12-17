@@ -118,7 +118,21 @@ function DetailView({ race }) {
         <div className="mobile-detail-facts">
           <div className="mobile-fact-item">
             <span className="mobile-fact-label">来源</span>
-            <span className="mobile-fact-val">{sourceName}</span>
+            <span className="mobile-fact-val">
+              {sourceUrl && /^https?:\/\//i.test(sourceUrl) ? (
+                <a
+                  href={sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mobile-source-name"
+                >
+                  {sourceName}
+                  <IconExternalLink size={12} />
+                </a>
+              ) : (
+                sourceName
+              )}
+            </span>
           </div>
           {race.sourceTime && (
             <div className="mobile-fact-item">
@@ -127,22 +141,6 @@ function DetailView({ race }) {
             </div>
           )}
         </div>
-        {sourceUrl && /^https?:\/\//i.test(sourceUrl) ? (
-          <a
-            href={sourceUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mobile-source-link"
-          >
-            <span className="mobile-source-link-main">
-              <IconExternalLink size={14} />
-              查看数据来源
-            </span>
-            <span className="mobile-source-link-url">{sourceUrl}</span>
-          </a>
-        ) : (
-          <p className="mobile-source-empty">来源链接待公布</p>
-        )}
       </section>
     </div>
   )
