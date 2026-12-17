@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Combobox, Spinner } from 'glisse'
 import MobileRaceCard from '../components/MobileRaceCard'
 import MobileBottomBar from '../components/MobileBottomBar'
+import MobileRaceDateFilter from '../components/MobileRaceDateFilter'
 import { request } from '../api'
 
 const PAGE_SIZE = 20
@@ -23,6 +24,8 @@ export default function MobileRaceList({ snapshotRef }) {
   const activeType = searchParams.get('type') === 'marathon' ? 'marathon' : 'trail'
   const status = searchParams.get('status')
   const activeStatus = Object.hasOwn(STATUS_LABELS, status) ? status : 'open'
+  const dateFrom = searchParams.get('dateFrom') || ''
+  const dateTo = searchParams.get('dateTo') || ''
 
   function setFilter(key, value, defaultValue) {
     const next = new URLSearchParams(searchParams)
@@ -31,15 +34,27 @@ export default function MobileRaceList({ snapshotRef }) {
     setSearchParams(next, { replace: true })
   }
 
+  function setDateRange(from, to) {
+    const next = new URLSearchParams(searchParams)
+    for (const [key, value] of [['dateFrom', from], ['dateTo', to]]) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    setSearchParams(next, { replace: true })
+  }
+
   const filters = new URLSearchParams({ type: activeType, limit: PAGE_SIZE })
   if (activeStatus !== 'all') filters.set('status', activeStatus)
   if (query.trim()) filters.set('q', query.trim())
+  if (dateFrom) filters.set('dateFrom', dateFrom)
+  if (dateTo) filters.set('dateTo', dateTo)
   const requested = {
     filterQuery: filters.toString(),
     type: activeType,
     typeLabel: activeType === 'trail' ? '越野赛' : '马拉松',
     statusLabel: activeStatus === 'all' ? '' : STATUS_LABELS[activeStatus],
     query: query.trim(),
+    hasDateRange: Boolean(dateFrom || dateTo),
   }
   const [visible, setVisible] = useState(requested)
   const switching = requested.filterQuery !== visible.filterQuery
@@ -53,17 +68,20 @@ export default function MobileRaceList({ snapshotRef }) {
 
   return (
     <div className="mobile-list-page">
-      <Combobox
-        className="mobile-status-combobox"
-        items={STATUS_OPTIONS}
-        value={activeStatus}
-        onValueChange={(value) => setFilter('status', value, 'open')}
-        aria-label="按报名状态筛选"
-        aria-autocomplete="none"
-        readOnly
-        inputMode="none"
-        size="sm"
-      />
+      <div className="mobile-race-filters">
+        <MobileRaceDateFilter dateFrom={dateFrom} dateTo={dateTo} onApply={setDateRange} />
+        <Combobox
+          className="mobile-status-combobox"
+          items={STATUS_OPTIONS}
+          value={activeStatus}
+          onValueChange={(value) => setFilter('status', value, 'open')}
+          aria-label="按报名状态筛选"
+          aria-autocomplete="none"
+          readOnly
+          inputMode="none"
+          size="sm"
+        />
+      </div>
 
       {/* Keep the current feed mounted while the next filter loads. */}
       {(switching ? [visible, requested] : [visible]).map((filter) => {
@@ -98,7 +116,7 @@ export default function MobileRaceList({ snapshotRef }) {
 }
 
 function RaceFeed({ snapshotRef, filter, visible, onReady, onClearSearch }) {
-  const { filterQuery, typeLabel, statusLabel, query } = filter
+  const { filterQuery, typeLabel, statusLabel, query, hasDateRange } = filter
   const { key: locationKey } = useLocation()
   const navigate = useNavigate()
   const sentinel = useRef(null)
@@ -205,6 +223,7 @@ function RaceFeed({ snapshotRef, filter, visible, onReady, onClearSearch }) {
       ) : races.length === 0 ? (
         <div className="mobile-empty-state">
           <p>
+            {hasDateRange && '所选日期内'}
             {query
               ? `未找到与“${query}”相关的${typeLabel}`
               : statusLabel

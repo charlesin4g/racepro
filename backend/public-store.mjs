@@ -68,7 +68,9 @@ export async function publicStore(pool, statusMap) {
   console.error('PostgreSQL source', source)
   async function list(admin, id = null, client = pool, page) {
     const privileged = Boolean(admin)
-    const params = page ? [id, page.type, page.status, page.keyword, page.limit + 1, page.offset] : [id]
+    const params = page
+      ? [id, page.type, page.status, page.keyword, page.limit + 1, page.offset, page.dateFrom || null, page.dateTo || null]
+      : [id]
     const { rows } = await client.query(`
       SELECT ${privileged ? 'e.note,e.hidden,e.version,e.review_status,' : ''}
         e.recommendation_stars,
@@ -98,6 +100,8 @@ export async function publicStore(pool, statusMap) {
         AND ($2 = '' OR r.race_type::text = $2)
         AND ($3 = '' OR CASE WHEN r.status IN ('upcoming','not_started','pending') THEN 'soon'
           ELSE r.status::text END = $3)
+        AND ($7::date IS NULL OR r.event_date >= $7::date)
+        AND ($8::date IS NULL OR r.event_date <= $8::date)
         AND ($4 = '' OR strpos(lower(concat(r.name,' ',r.location,' ',r.region,' ',
           (SELECT string_agg(concat(g.name,' ',g.distance),' ' ORDER BY g.sort_order,g.code)
             FROM race_groups g WHERE g.race_id=r.id))), $4) > 0)` : ''}

@@ -152,14 +152,76 @@ button {
   display: contents;
 }
 
+.mobile-race-filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .lg-combobox.mobile-status-combobox {
-  align-self: flex-end;
+  flex: 0 0 116px;
   width: 116px;
+  min-width: 0;
 }
 
 .mobile-status-combobox input {
   caret-color: transparent;
   cursor: pointer;
+}
+
+.mobile-date-trigger {
+  min-width: 0;
+}
+
+.mobile-date-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-date-form {
+  max-width: 420px;
+  margin-inline: auto;
+  padding: 4px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
+.mobile-date-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 12px;
+}
+
+.mobile-date-fields label {
+  display: grid;
+  gap: 6px;
+  color: #334155;
+  font-weight: 600;
+}
+
+.mobile-date-fields input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 16px;
+}
+
+.mobile-date-form [role="status"] {
+  margin-top: 8px;
+  color: #a82034;
+}
+
+.mobile-date-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
 }
 
 .mobile-feed-sentinel {

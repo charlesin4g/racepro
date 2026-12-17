@@ -21,6 +21,15 @@ function fail(status, message) {
 function check(ok, message) {
   if (!ok) fail(422, message)
 }
+function validDate(value, allowTime = false) {
+  const date = value.slice(0, 10)
+  check(
+    /^\d{4}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d)?$/.test(value) &&
+      (allowTime || value.length === 10) && !date.startsWith('0000-') &&
+      Number.isFinite(Date.parse(date)) && new Date(date).toISOString().startsWith(date),
+    '请输入有效日期时间',
+  )
+}
 function fields(obj, names) {
   return Object.fromEntries(
     names.split(' ').map((k) => {
@@ -54,12 +63,7 @@ function validate(input) {
       Object.hasOwn(statusMap, f.status),
     '请检查赛事名称、地点、类型和状态',
   )
-  function validDate(d, time) {
-    check(/^\d{4}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d)?$/.test(d) &&
-      (time || d.length===10) && Number.isFinite(Date.parse(d.slice(0,10))) &&
-      new Date(d.slice(0,10)).toISOString().startsWith(d.slice(0,10)), '请输入有效日期时间')
-  }
-  validDate(f.date,false)
+  validDate(f.date)
   validDate(f.deadline,true)
   if(f.registerStart) validDate(f.registerStart,true)
   check(f.registerStart <= (f.deadline.length===10 ? f.deadline+'T23:59' : f.deadline) && f.deadline.slice(0,10)<=f.date,'报名开放、截止和比赛日期顺序有误')
@@ -260,6 +264,11 @@ async function api(req, url, res, trustedPrivateImport = false) {
   if (req.method === 'GET') {
     if (id) return record(await db.find(id, admin), admin)
     const q = url.searchParams
+    const dateFrom = !admin && q.get('dateFrom') || ''
+    const dateTo = !admin && q.get('dateTo') || ''
+    if (dateFrom) validDate(dateFrom)
+    if (dateTo) validDate(dateTo)
+    check(!dateFrom || !dateTo || dateFrom <= dateTo, '结束日期不能早于开始日期')
     if (!admin && q.has('limit')) {
       const limit = Number(q.get('limit'))
       const offset = Number(q.get('offset') ?? 0)
@@ -271,6 +280,8 @@ async function api(req, url, res, trustedPrivateImport = false) {
         type: q.get('type') || '',
         status: q.get('status') || '',
         keyword: (q.get('q') || '').trim().toLowerCase(),
+        dateFrom,
+        dateTo,
       })
       return { races: rows.slice(0, limit).map((row) => record(row, false)), hasMore: rows.length > limit }
     }
@@ -281,6 +292,8 @@ async function api(req, url, res, trustedPrivateImport = false) {
           ['type', 'region', 'status'].every(
             (k) => !q.get(k) || q.get(k) === r[k],
           ) &&
+          (!dateFrom || (r.date && r.date >= dateFrom)) &&
+          (!dateTo || (r.date && r.date <= dateTo)) &&
           [r.name, r.location, r.region, r.source]
             .join(' ')
             .toLowerCase()

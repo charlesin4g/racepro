@@ -82,6 +82,18 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
     assert.ok(!Object.hasOwn(visible.form, key))
   }
   assert.ok(!JSON.stringify(visible).includes('private-test-note'))
+  await database.query(`
+    INSERT INTO races(id,name,name_norm,race_type,status,event_date)
+      VALUES ('later','Original Later','original later','trail','open','2028-06-01')
+  `)
+  const filtered = '/races?limit=1&type=trail&status=open&q=original&dateTo=2028-05-01'
+  assert.deepEqual(await call(filtered), { races: [visible], hasMore: false })
+  assert.deepEqual(await call(filtered + '&offset=1'), { races: [], hasMore: false })
+  assert.deepEqual(await call('/races?dateFrom=2028-05-01&dateTo=2028-05-01'), [visible])
+  assert.deepEqual((await call('/races?limit=1&dateFrom=2028-06-01')).races.map(race => race.id), ['later'])
+  await call('/races?limit=1&dateFrom=2028-02-30', 'GET', undefined, 422)
+  await call('/races?limit=1&dateFrom=2028-06-01&dateTo=2028-05-01', 'GET', undefined, 422)
+  await database.query("DELETE FROM races WHERE id='later'")
   await database.query("UPDATE race_editor SET hidden=true WHERE race_id='original'")
   assert.deepEqual(await call('/races'), [])
   await call('/races/original', 'GET', undefined, 404)
