@@ -23,7 +23,7 @@ export default function MobileLayout() {
         </span>
       </header>
 
-      <main className="mobile-main">
+      <main className="mobile-main" data-glisse-backdrop="">
         <Outlet />
       </main>
     </div>

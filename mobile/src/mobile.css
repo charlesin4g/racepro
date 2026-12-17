@@ -528,52 +528,13 @@ button {
   pointer-events: auto;
 }
 
-/* 左侧双菜单胶囊，右侧预留 54px + 12px 间距，物理分离防误触 */
+/* 左侧赛事类型切换（Glisse TabBar 提供液态玻璃与选中透镜），右侧预留 54px + 12px 间距 */
 .mobile-tab-pill {
   width: calc(100% - 66px);
   min-width: 0;
-  height: 54px;
-  padding: 5px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.82);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.95);
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
-  display: flex;
-  align-items: center;
-  gap: 4px;
   transition:
     opacity 0.22s ease,
     transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.mobile-tab-btn {
-  flex: 1;
-  height: 100%;
-  min-height: 44px;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  color: #64748b;
-  font-size: 14px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  white-space: nowrap;
-  transition:
-    background 0.2s ease,
-    color 0.2s ease,
-    box-shadow 0.2s ease;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.mobile-tab-btn.active {
-  background: rgba(15, 23, 42, 0.08);
-  color: #0f172a;
-  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.06);
 }
 
 /* 右侧独立圆形搜索按钮：锚定在 right: 0，展开时从右侧向左平滑滑出成整条搜索框 */
