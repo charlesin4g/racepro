@@ -76,7 +76,7 @@ function DetailView({ race }) {
             </div>
           )}
           {race.deadlineText && (
-            <div className="mobile-fact-item">
+            <div className="mobile-fact-item mobile-fact-deadline">
               <span className="mobile-fact-label">报名截止</span>
               <span className="mobile-fact-val">{race.deadlineText}</span>
             </div>

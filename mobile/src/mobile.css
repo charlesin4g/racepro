@@ -475,6 +475,11 @@ button {
   font-size: 12px;
 }
 
+.mobile-fact-deadline {
+  justify-content: flex-end;
+  gap: 6px;
+}
+
 .mobile-fact-label {
   color: #64748b;
   flex-shrink: 0;
