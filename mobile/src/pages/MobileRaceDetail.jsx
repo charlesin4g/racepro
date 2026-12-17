@@ -3,7 +3,11 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Resource } from '../api'
 import {
   IconArrowLeft,
+  IconAscent,
   IconCalendar,
+  IconClock,
+  IconCoin,
+  IconDescent,
   IconExternalLink,
   IconPin,
 } from '../components/Icons'
@@ -15,8 +19,8 @@ function withUnit(value, unit) {
 
 function groupMetrics(group, isTrail) {
   const registration = [
-    ['关门时间', withUnit(group.cutoff, '小时')],
-    ['报名费', String(group.fee ?? '').trim()],
+    ['关门时间', withUnit(group.cutoff, '小时'), IconClock],
+    ['报名费', String(group.fee ?? '').trim(), IconCoin],
   ]
   if (!isTrail) return registration.filter(([, value]) => value)
 
@@ -27,8 +31,8 @@ function groupMetrics(group, isTrail) {
   const actualDistance = group.actualDistance?.trim()
   return [
     [actualDistance ? '实际距离' : '官方距离', withUnit(actualDistance || group.distance, 'km')],
-    ['累计爬升', withUnit(climb, 'm')],
-    ['累计下降', withUnit(descent, 'm')],
+    ['累计爬升', withUnit(climb, 'm'), IconAscent],
+    ['累计下降', withUnit(descent, 'm'), IconDescent],
     ...registration,
   ]
 }
@@ -136,9 +140,13 @@ function DetailView({ race }) {
                 </span>
                 {metrics.length > 0 && (
                   <dl className="mobile-group-metrics">
-                    {metrics.map(([label, value]) => (
-                      <div key={label}>
-                        <dt>{label}</dt>
+                    {metrics.map(([label, value, Icon], metricIndex) => (
+                      <div key={label} title={label}>
+                        <dt>
+                          {metricIndex > 0 && <span aria-hidden="true">·</span>}
+                          <span className="mobile-group-metric-label">{label}</span>
+                          {Icon && <Icon />}
+                        </dt>
                         <dd>{value || '待公布'}</dd>
                       </div>
                     ))}

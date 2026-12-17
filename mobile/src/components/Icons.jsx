@@ -90,6 +90,36 @@ export function IconPin({ size = 13, strokeWidth = 2 }) {
   )
 }
 
+export function IconAscent({ size = 13 }) {
+  return base(size, 2, <path d="m3 18 6-6 4 4 8-9M15 7h6v6" />)
+}
+
+export function IconDescent({ size = 13 }) {
+  return base(size, 2, <path d="m3 6 6 6 4-4 8 9m-6 0h6v-6" />)
+}
+
+export function IconClock({ size = 13 }) {
+  return base(
+    size,
+    2,
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </>,
+  )
+}
+
+export function IconCoin({ size = 13 }) {
+  return base(
+    size,
+    2,
+    <>
+      <ellipse cx="10" cy="6" rx="7" ry="3" />
+      <path d="M3 6v4c0 1.7 3.1 3 7 3s7-1.3 7-3V6M3 10v4c0 1.7 3.1 3 7 3m0-4v4c0 1.7 2.5 3 5.5 3S21 18.7 21 17v-4c0-1.4-1.7-2.5-4-2.9" />
+    </>,
+  )
+}
+
 export function IconArrowLeft({ size = 16, strokeWidth = 2.2 }) {
   return base(
     size,

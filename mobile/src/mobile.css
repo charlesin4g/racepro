@@ -320,24 +320,39 @@ button {
   gap: 4px;
 }
 
-.mobile-group-metrics,
-.mobile-group-metrics > div {
+.mobile-group-metrics {
   display: flex;
   flex-wrap: wrap;
   min-width: 0;
-}
-
-.mobile-group-metrics {
-  gap: 2px 12px;
+  gap: 2px 5px;
 }
 
 .mobile-group-metrics > div {
+  display: flex;
+  align-items: center;
+  min-width: 0;
   gap: 0 4px;
   overflow-wrap: anywhere;
 }
 
 .mobile-group-metrics dt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   color: #64748b;
+}
+
+.mobile-group-metrics dd {
+  min-width: 0;
+}
+
+.mobile-group-metric-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .mobile-group-empty {
