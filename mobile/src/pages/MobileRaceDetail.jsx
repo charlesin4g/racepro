@@ -115,35 +115,20 @@ function DetailView({ race }) {
         </div>
       </section>
 
-      <section className="mobile-detail-card mobile-source-card">
-        <h2 className="mobile-section-title">数据来源</h2>
-        <div className="mobile-detail-facts">
-          <div className="mobile-fact-item">
-            <span className="mobile-fact-label">来源</span>
-            <span className="mobile-fact-val">
-              {sourceUrl && /^https?:\/\//i.test(sourceUrl) ? (
-                <a
-                  href={sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mobile-source-name"
-                >
-                  {sourceName}
-                  <IconExternalLink size={12} />
-                </a>
-              ) : (
-                sourceName
-              )}
-            </span>
-          </div>
-          {race.sourceTime && (
-            <div className="mobile-fact-item">
-              <span className="mobile-fact-label">核对日期</span>
-              <span className="mobile-fact-val">{race.sourceTime}</span>
-            </div>
+      <footer className="mobile-source-footer">
+        <span>
+          数据来源{' '}
+          {sourceUrl && /^https?:\/\//i.test(sourceUrl) ? (
+            <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className="mobile-source-name">
+              {sourceName}{' '}
+              <IconExternalLink size={12} />
+            </a>
+          ) : (
+            sourceName
           )}
-        </div>
-      </section>
+        </span>
+        {race.sourceTime && <span>核对日期 {race.sourceTime}</span>}
+      </footer>
     </div>
   )
 }

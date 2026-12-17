@@ -509,24 +509,25 @@ button {
   color: #0f172a;
 }
 
-/* 赛事详情底部的数据来源卡片 */
-.mobile-source-card {
+.mobile-source-footer {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
+  padding: 4px 8px 8px;
+  color: #64748b;
+  font-size: 12px;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .mobile-source-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: #2563eb;
-  text-decoration: none;
-  -webkit-tap-highlight-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
-.mobile-source-name:active {
-  color: #1d4ed8;
+.mobile-source-name svg {
+  vertical-align: -2px;
 }
 
 /* ============================================================
