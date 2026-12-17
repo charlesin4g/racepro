@@ -20,6 +20,8 @@ curl --fail-with-body \
 
 `POST /api/v1/admin/races/ai-import` 请求体与管理端新增赛事一致，最大 256 KiB。成功返回 `201`；缺少、无效或已撤销密钥返回 `401`。该路由不使用管理员 session 作为备用认证。
 
+抓取方在请求前按[赛事说明整理规则](daily-race-import-task.md#赛事说明整理)处理赛事级 `description`。该字段接收最多 4000 字符的纯文本，段落换行在 JSON 中用 `\n\n` 表达。将说明对应的来源名与链接一并传入 `sourceName`、`sourceUrl`，以便记录来源证据。
+
 ## 冲突合并规则
 
 同一场比赛再次导入时，接口按赛事身份（名称 + 日期 + 地点，见 `backend/ai-import.mjs` 的 `raceIdentityKey`）**合并到已有赛事**，而不是新增一条记录。字段冲突按以下优先级处理：
