@@ -510,6 +510,17 @@ button {
   border-radius: 999px;
 }
 
+.mobile-official-btn-wide {
+  margin-top: 0;
+  border: 0;
+}
+
+.mobile-official-btn-wide:disabled {
+  background: #e2e8f0;
+  color: #475569;
+  cursor: default;
+}
+
 .mobile-section-title {
   font-size: 15px;
   font-weight: 700;

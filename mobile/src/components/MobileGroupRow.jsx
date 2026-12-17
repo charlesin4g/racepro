@@ -1,13 +1,14 @@
 import { IconAscent, IconClock, IconCoin, IconDescent } from './Icons'
 
-function withUnit(value, unit) {
+function withUnit(value, unit, unitPattern = unit) {
   const text = String(value ?? '').trim()
-  return /^\d+(\.\d+)?$/.test(text) ? `${text} ${unit}` : text
+  const match = text.match(new RegExp(`^(\\d+(?:\\.\\d+)?)(?:\\s*(?:${unitPattern}))?$`, 'i'))
+  return match ? `${match[1]}\u202f${unit}` : text
 }
 
 function groupMetrics(group, isTrail) {
   const registration = [
-    ['关门时间', withUnit(group.cutoff, '小时'), IconClock],
+    ['关门时间', withUnit(group.cutoff, 'h', '小时|h'), IconClock],
     ['报名费', String(group.fee ?? '').trim(), IconCoin],
   ]
   if (!isTrail) return registration
@@ -18,7 +19,7 @@ function groupMetrics(group, isTrail) {
   const descent = (first.startsWith('-') ? first : second).replace(/^-\s*/, '')
   const actualDistance = group.actualDistance?.trim()
   return [
-    [actualDistance ? '实际距离' : '官方距离', withUnit(actualDistance || group.distance, 'km')],
+    [actualDistance ? '实际距离' : '官方距离', withUnit(actualDistance || group.distance, 'km', '公里|km')],
     ['累计爬升', withUnit(climb, 'm'), IconAscent],
     ['累计下降', withUnit(descent, 'm'), IconDescent],
     ...registration,

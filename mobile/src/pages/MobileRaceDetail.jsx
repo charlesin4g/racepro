@@ -22,6 +22,7 @@ function DetailView({ race }) {
   const { state } = useLocation()
   const groups = race.groups || []
   const officialUrl = race.form?.officialUrl
+  const hasOfficialUrl = Boolean(officialUrl && /^https?:\/\//i.test(officialUrl))
   const sourceUrl = race.form?.sourceUrl
   const sourceName = (race.source || '').replace(/^AI\s*抓取\s*·\s*/, '') || '赛事信息平台'
 
@@ -83,7 +84,7 @@ function DetailView({ race }) {
           )}
         </div>
 
-        {officialUrl && /^https?:\/\//i.test(officialUrl) && (
+        {hasOfficialUrl && (
           <a
             href={officialUrl}
             target="_blank"
@@ -114,6 +115,21 @@ function DetailView({ race }) {
           {race.description || '赛事说明待公布，敬请关注赛事组委会公告。'}
         </div>
       </section>
+
+      {hasOfficialUrl ? (
+        <a
+          href={officialUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mobile-official-btn mobile-official-btn-wide"
+        >
+          去报名
+        </a>
+      ) : (
+        <button type="button" className="mobile-official-btn mobile-official-btn-wide" disabled>
+          去报名（链接待公布）
+        </button>
+      )}
 
       <footer className="mobile-source-footer">
         <span>
