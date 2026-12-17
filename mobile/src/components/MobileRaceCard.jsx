@@ -1,4 +1,5 @@
 import { IconCalendar, IconPin } from './Icons'
+import MobileGroupRow from './MobileGroupRow'
 
 export default function MobileRaceCard({ race, expanded, onToggle, onOpenDetail }) {
   const groups = race.groups || []
@@ -45,27 +46,15 @@ export default function MobileRaceCard({ race, expanded, onToggle, onOpenDetail 
       {expanded && (
         <div className="mobile-card-groups">
           {groups.length > 0 ? (
-            groups.map((group, index) => {
-              const metaParts = [
-                group.distance || '',
-                race.type === 'trail' && group.elevation
-                  ? `爬升 ${group.elevation}`
-                  : '',
-                group.cutoff || '',
-              ].filter(Boolean)
-              return (
-                <div className="mobile-group-row" key={index}>
-                  <span className="mobile-group-name">
-                    {group.name || group.code || `组别 ${index + 1}`}
-                  </span>
-                  {metaParts.length > 0 && (
-                    <span className="mobile-group-meta">
-                      {metaParts.join(' · ')}
-                    </span>
-                  )}
-                </div>
-              )
-            })
+            groups.map((group, index) => (
+              <MobileGroupRow
+                key={index}
+                group={group}
+                index={index}
+                isTrail={race.type === 'trail'}
+                showRoadDistance
+              />
+            ))
           ) : (
             <div className="mobile-group-empty">暂无组别详情</div>
           )}

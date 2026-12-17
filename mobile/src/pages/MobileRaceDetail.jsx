@@ -1,41 +1,8 @@
 import { useLayoutEffect } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Resource } from '../api'
-import {
-  IconArrowLeft,
-  IconAscent,
-  IconCalendar,
-  IconClock,
-  IconCoin,
-  IconDescent,
-  IconExternalLink,
-  IconPin,
-} from '../components/Icons'
-
-function withUnit(value, unit) {
-  const text = String(value ?? '').trim()
-  return /^\d+(\.\d+)?$/.test(text) ? `${text} ${unit}` : text
-}
-
-function groupMetrics(group, isTrail) {
-  const registration = [
-    ['关门时间', withUnit(group.cutoff, '小时'), IconClock],
-    ['报名费', String(group.fee ?? '').trim(), IconCoin],
-  ]
-  if (!isTrail) return registration
-
-  // The admin editor stores the two elevation values as "+climb / -descent".
-  const [first = '', second = ''] = (group.elevation || '').split('/').map((value) => value.trim())
-  const climb = first.startsWith('-') ? '' : first.replace(/^\+\s*/, '')
-  const descent = (first.startsWith('-') ? first : second).replace(/^-\s*/, '')
-  const actualDistance = group.actualDistance?.trim()
-  return [
-    [actualDistance ? '实际距离' : '官方距离', withUnit(actualDistance || group.distance, 'km')],
-    ['累计爬升', withUnit(climb, 'm'), IconAscent],
-    ['累计下降', withUnit(descent, 'm'), IconDescent],
-    ...registration,
-  ]
-}
+import { IconArrowLeft, IconCalendar, IconExternalLink, IconPin } from '../components/Icons'
+import MobileGroupRow from '../components/MobileGroupRow'
 
 export default function MobileRaceDetail() {
   const { id } = useParams()
@@ -131,30 +98,9 @@ function DetailView({ race }) {
       <section className="mobile-detail-card">
         <h2 className="mobile-section-title">赛事组别（{groups.length}）</h2>
         <div className="mobile-card-groups" style={{ borderTop: 'none', marginTop: 8, paddingTop: 0 }}>
-          {groups.map((group, index) => {
-            const metrics = groupMetrics(group, race.type === 'trail').filter(([, value]) => value)
-            return (
-              <div className="mobile-group-row" key={group.code || index}>
-                <span className="mobile-group-name">
-                  {group.name || group.code || `组别 ${index + 1}`}
-                </span>
-                {metrics.length > 0 && (
-                  <dl className="mobile-group-metrics">
-                    {metrics.map(([label, value, Icon], metricIndex) => (
-                      <div key={label} title={label}>
-                        <dt>
-                          {metricIndex > 0 && <span aria-hidden="true">·</span>}
-                          <span className="mobile-group-metric-label">{label}</span>
-                          {Icon && <Icon />}
-                        </dt>
-                        <dd>{value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                )}
-              </div>
-            )
-          })}
+          {groups.map((group, index) => (
+            <MobileGroupRow key={group.code || index} group={group} index={index} isTrail={race.type === 'trail'} />
+          ))}
         </div>
       </section>
 
