@@ -25,23 +25,24 @@ export function IconLogo({ size = 18 }) {
   )
 }
 
-export function IconMountain({ size = 16, strokeWidth = 2.2 }) {
+export function IconTrail() {
   return base(
-    size,
-    strokeWidth,
-    <path d="m8 3 4 8 5-5 5 15H2L8 3z" />,
+    undefined,
+    1.9,
+    <>
+      <path d="M2.5 16.5 9 5l4 7 2.7-4.3 5.8 8.8M6.6 9.3 9 11.5l2.4-2.2" />
+      <path d="M14 14.5c-3.4 0-5.5.8-5.5 2s2.1 1.6 4.6 1.6c2.4 0 3.9 1 3.9 2.4H4" />
+    </>,
   )
 }
 
-export function IconRunner({ size = 16, strokeWidth = 2.2 }) {
+export function IconRunningShoe() {
   return base(
-    size,
-    strokeWidth,
+    undefined,
+    1.9,
     <>
-      <circle cx="17" cy="4" r="2" />
-      <path d="M15 7l-3 3-3-1-3 4" />
-      <path d="M12 10l2 4-3 5" />
-      <path d="M14 14l4 1 2 4" />
+      <path d="M3 8.7 7.1 10l2.2-4.3 5.8 6.6 4.4 1.5a3 3 0 0 1 2 2.8V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+      <path d="M3 16.5h18.5M10 12l2-1.6m.3 3.7 2-1.6" />
     </>,
   )
 }

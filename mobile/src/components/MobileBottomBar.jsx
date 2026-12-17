@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Glass, TabBar } from 'glisse'
-import { IconMountain, IconRunner, IconSearch, IconX } from './Icons'
+import { IconTrail, IconRunningShoe, IconSearch, IconX } from './Icons'
 
 export default function MobileBottomBar({
   activeType,
@@ -40,8 +40,8 @@ export default function MobileBottomBar({
           value={activeType}
           onValueChange={onTypeChange}
           items={[
-            { value: 'trail', label: '越野赛', icon: <IconMountain /> },
-            { value: 'marathon', label: '马拉松', icon: <IconRunner /> },
+            { value: 'trail', label: '越野赛', icon: <IconTrail /> },
+            { value: 'marathon', label: '马拉松', icon: <IconRunningShoe /> },
           ]}
         />
 
