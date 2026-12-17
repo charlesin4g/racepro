@@ -22,24 +22,6 @@ function DetailView({ race }) {
   const officialUrl = race.form?.officialUrl
   const sourceUrl = race.form?.sourceUrl
   const sourceName = (race.source || '').replace(/^AI\s*抓取\s*·\s*/, '') || '赛事信息平台'
-  const levelTag = (race.tags || []).find((tag) => tag.startsWith('级别：'))
-  const distance = (race.distanceShort || race.distance || '')
-    .split(' / ')
-    .map((part) => (/^\d+(\.\d+)?$/.test(part.trim()) ? `${part.trim()}km` : part.trim()))
-    .filter(Boolean)
-    .join(' / ')
-  const elevation =
-    race.elevation && race.elevation !== '待公布'
-      ? race.elevation
-      : groups.map((group) => group.elevation).filter(Boolean).join(' / ') || '待公布'
-  const detailFacts = [
-    ['赛事级别', levelTag ? levelTag.slice(3) : '待公布'],
-    ['赛事规模', race.scale || '待公布'],
-    ['赛程距离', distance || '待公布'],
-    ['累计爬升', elevation],
-    ['报名状态', groups[0]?.status || '待公布'],
-    ['赛事类别', race.series || '待公布'],
-  ]
 
   return (
     <div className="mobile-detail-page">
@@ -104,18 +86,6 @@ function DetailView({ race }) {
             前往官方报名 ↗
           </a>
         )}
-      </section>
-
-      <section className="mobile-detail-card">
-        <h2 className="mobile-section-title">赛事详情</h2>
-        <div className="mobile-detail-facts">
-          {detailFacts.map(([label, value]) => (
-            <div className="mobile-fact-item" key={label}>
-              <span className="mobile-fact-label">{label}</span>
-              <span className="mobile-fact-val">{value}</span>
-            </div>
-          ))}
-        </div>
       </section>
 
       {race.description && (
