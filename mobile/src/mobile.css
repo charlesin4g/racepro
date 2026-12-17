@@ -148,6 +148,10 @@ button {
   gap: 12px;
 }
 
+.mobile-feed-view:not([hidden]) {
+  display: contents;
+}
+
 .lg-combobox.mobile-status-combobox {
   align-self: flex-end;
   width: 116px;
@@ -354,7 +358,8 @@ button {
   min-width: 0;
 }
 
-.mobile-group-metric-label {
+.mobile-group-metric-label,
+.mobile-sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -578,8 +583,8 @@ button {
   background: linear-gradient(
     180deg,
     transparent,
-    rgb(255 231 239 / 0.76) 75%,
-    rgb(255 229 236 / 0.94)
+    rgb(244 230 255 / 0.16) 45%,
+    rgb(255 229 236 / 0.68)
   );
   pointer-events: none;
   z-index: 50;
@@ -597,6 +602,8 @@ button {
 
 /* 左侧赛事类型切换（Glisse TabBar 提供液态玻璃与选中透镜），右侧预留 54px + 12px 间距 */
 .lg-tab-bar.mobile-tab-pill {
+  --lg-glass-bend: 1.28;
+  --lg-glass-dispersion: 1.15;
   --lg-tab-height: 44px;
   --lg-tab-inset: 5px;
   --lg-tab-width: calc((100cqw - var(--mobile-dock-search-space) - 2 * var(--lg-tab-inset)) / 2);
@@ -605,6 +612,12 @@ button {
   transition:
     opacity 0.22s ease,
     transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mobile-tab-pill > .lg-tab-bar-glass {
+  --lg-glass: rgb(215 226 255 / 0.55);
+  --lg-blur: 8px;
+  --lg-rim-shine: 0.85;
 }
 
 /* 右侧独立圆形搜索按钮：锚定在 right: 0，展开时从右侧向左平滑滑出成整条搜索框 */
@@ -624,6 +637,9 @@ button {
 }
 
 .mobile-search-glass {
+  --lg-glass-bend: 1.28;
+  --lg-glass-dispersion: 1.15;
+  --lg-rim-shine: 0.85;
   position: absolute;
   inset: 0;
   border-radius: 999px;

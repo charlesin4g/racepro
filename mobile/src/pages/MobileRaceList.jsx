@@ -34,7 +34,22 @@ export default function MobileRaceList({ snapshotRef }) {
   const filters = new URLSearchParams({ type: activeType, limit: PAGE_SIZE })
   if (activeStatus !== 'all') filters.set('status', activeStatus)
   if (query.trim()) filters.set('q', query.trim())
-  const filterQuery = filters.toString()
+  const requested = {
+    filterQuery: filters.toString(),
+    type: activeType,
+    typeLabel: activeType === 'trail' ? '越野赛' : '马拉松',
+    statusLabel: activeStatus === 'all' ? '' : STATUS_LABELS[activeStatus],
+    query: query.trim(),
+  }
+  const [visible, setVisible] = useState(requested)
+  const switching = requested.filterQuery !== visible.filterQuery
+
+  function showRequested() {
+    if (requested.type !== visible.type) {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    }
+    setVisible(requested)
+  }
 
   return (
     <div className="mobile-list-page">
@@ -50,22 +65,31 @@ export default function MobileRaceList({ snapshotRef }) {
         size="sm"
       />
 
-      <RaceFeed
-        key={filterQuery}
-        snapshotRef={snapshotRef}
-        filterQuery={filterQuery}
-        typeLabel={activeType === 'trail' ? '越野赛' : '马拉松'}
-        statusLabel={activeStatus === 'all' ? '' : STATUS_LABELS[activeStatus]}
-        query={query.trim()}
-        onClearSearch={() => setFilter('q', '')}
-      />
+      {/* Keep the current feed mounted while the next filter loads. */}
+      {(switching ? [visible, requested] : [visible]).map((filter) => {
+        const pending = filter.filterQuery !== visible.filterQuery
+        return (
+          <div
+            key={filter.filterQuery}
+            className="mobile-feed-view"
+            hidden={pending}
+            inert={switching && !pending}
+          >
+            <RaceFeed
+              filter={filter}
+              visible={!switching}
+              snapshotRef={snapshotRef}
+              onReady={pending ? showRequested : undefined}
+              onClearSearch={() => setFilter('q', '')}
+            />
+          </div>
+        )
+      })}
+      <span className="mobile-sr-only" role="status">{switching ? '正在更新赛事…' : ''}</span>
 
       <MobileBottomBar
         activeType={activeType}
-        onTypeChange={(nextType) => {
-          setFilter('type', nextType, 'trail')
-          window.scrollTo({ top: 0, behavior: 'smooth' })
-        }}
+        onTypeChange={(nextType) => setFilter('type', nextType, 'trail')}
         query={query}
         onQueryChange={(value) => setFilter('q', value)}
       />
@@ -73,7 +97,8 @@ export default function MobileRaceList({ snapshotRef }) {
   )
 }
 
-function RaceFeed({ snapshotRef, filterQuery, typeLabel, statusLabel, query, onClearSearch }) {
+function RaceFeed({ snapshotRef, filter, visible, onReady, onClearSearch }) {
+  const { filterQuery, typeLabel, statusLabel, query } = filter
   const { key: locationKey } = useLocation()
   const navigate = useNavigate()
   const sentinel = useRef(null)
@@ -116,8 +141,12 @@ function RaceFeed({ snapshotRef, filterQuery, typeLabel, statusLabel, query, onC
     return () => controller.abort()
   }, [batch, filterQuery, loading])
 
+  useLayoutEffect(() => {
+    if (!loading) onReady?.()
+  }, [loading, onReady])
+
   useEffect(() => {
-    if (loading || error || !hasMore || !sentinel.current) return
+    if (!visible || loading || error || !hasMore || !sentinel.current) return
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return
       observer.disconnect()
@@ -125,7 +154,7 @@ function RaceFeed({ snapshotRef, filterQuery, typeLabel, statusLabel, query, onC
     }, { rootMargin: '0px 0px -76px 0px' })
     observer.observe(sentinel.current)
     return () => observer.disconnect()
-  }, [loading, error, hasMore, result.nextOffset])
+  }, [visible, loading, error, hasMore, result.nextOffset])
 
   function openDetail(id) {
     snapshotRef.current = { locationKey, filterQuery, scrollY: window.scrollY, expandedId, batch, result }

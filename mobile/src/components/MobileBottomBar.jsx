@@ -46,7 +46,7 @@ export default function MobileBottomBar({
         />
 
         <div className="mobile-search-slot" role="search">
-          <Glass variant="regular" tint="#fff0f8" className="mobile-search-glass" aria-hidden="true" />
+          <Glass variant="regular" tint="rgb(255 240 248 / 0.55)" className="mobile-search-glass" aria-hidden="true" />
           <button
             type="button"
             className="mobile-search-trigger"
