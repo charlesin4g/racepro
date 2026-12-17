@@ -105,6 +105,23 @@ function DetailView({ race }) {
         </div>
       </section>
 
+      <div className="mobile-registration-bar">
+        {hasOfficialUrl ? (
+          <a
+            href={officialUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mobile-official-btn"
+          >
+            去报名
+          </a>
+        ) : (
+          <button type="button" className="mobile-official-btn" disabled>
+            去报名（链接待公布）
+          </button>
+        )}
+      </div>
+
       <footer className="mobile-source-footer">
         <span>
           数据来源{' '}
@@ -123,23 +140,6 @@ function DetailView({ race }) {
           </span>
         )}
       </footer>
-
-      <div className="mobile-registration-bar">
-        {hasOfficialUrl ? (
-          <a
-            href={officialUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mobile-official-btn"
-          >
-            去报名
-          </a>
-        ) : (
-          <button type="button" className="mobile-official-btn" disabled>
-            去报名（链接待公布）
-          </button>
-        )}
-      </div>
     </div>
   )
 }
