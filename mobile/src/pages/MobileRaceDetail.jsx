@@ -37,11 +37,16 @@ function DetailView({ race }) {
       <section className="mobile-detail-card">
         <div className="mobile-card-top">
           <h1 className="mobile-detail-title">{race.name}</h1>
-          <span
-            className={`mobile-type-tag ${race.type === 'trail' ? 'is-trail' : 'is-marathon'}`}
-          >
-            {race.type === 'trail' ? '越野赛' : '马拉松'}
-          </span>
+          <div className="mobile-detail-tags">
+            <span
+              className={`mobile-type-tag ${race.type === 'trail' ? 'is-trail' : 'is-marathon'}`}
+            >
+              {race.type === 'trail' ? '越野赛' : '马拉松'}
+            </span>
+            <span className={`mobile-status-tag is-${race.status || 'soon'}`}>
+              {groups[0]?.status || '待公布'}
+            </span>
+          </div>
         </div>
 
         <div className="mobile-card-meta">

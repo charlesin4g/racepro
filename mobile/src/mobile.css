@@ -221,6 +221,42 @@ button {
   color: #1d4ed8;
 }
 
+.mobile-detail-tags {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.mobile-status-tag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.mobile-status-tag.is-open {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.mobile-status-tag.is-soon {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.mobile-status-tag.is-closed {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.mobile-status-tag.is-full {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
 /* 展开的组别区域 */
 .mobile-card-groups {
   margin-top: 10px;
