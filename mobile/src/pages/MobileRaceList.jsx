@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Select } from 'glisse'
+import { Combobox } from 'glisse'
 import MobileRaceCard from '../components/MobileRaceCard'
 import MobileBottomBar from '../components/MobileBottomBar'
 import { Resource } from '../api'
@@ -102,12 +102,15 @@ function MobileListContent({
 
   return (
     <>
-      <Select
-        className="mobile-status-select"
+      <Combobox
+        className="mobile-status-combobox"
         items={STATUS_OPTIONS}
         value={activeStatus}
         onValueChange={onStatusChange}
         aria-label="按报名状态筛选"
+        aria-autocomplete="none"
+        readOnly
+        inputMode="none"
         size="sm"
       />
 

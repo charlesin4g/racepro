@@ -137,8 +137,14 @@ button {
   gap: 12px;
 }
 
-.mobile-status-select {
+.lg-combobox.mobile-status-combobox {
   align-self: flex-end;
+  width: 116px;
+}
+
+.mobile-status-combobox input {
+  caret-color: transparent;
+  cursor: pointer;
 }
 
 .mobile-search-banner {
