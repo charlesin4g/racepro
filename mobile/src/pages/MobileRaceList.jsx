@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Combobox } from 'glisse'
+import { Select } from 'glisse'
 import MobileRaceCard from '../components/MobileRaceCard'
 import MobileBottomBar from '../components/MobileBottomBar'
 import { Resource } from '../api'
@@ -102,18 +102,14 @@ function MobileListContent({
 
   return (
     <>
-      <div className="mobile-filter-bar">
-        <span className="mobile-filter-label">报名状态</span>
-        <Combobox
-          className="mobile-status-combobox"
-          items={STATUS_OPTIONS}
-          value={activeStatus}
-          onValueChange={(value) => onStatusChange(value ?? 'all')}
-          aria-label="按报名状态筛选"
-          empty="未找到匹配的报名状态"
-          size="sm"
-        />
-      </div>
+      <Select
+        className="mobile-status-select"
+        items={STATUS_OPTIONS}
+        value={activeStatus}
+        onValueChange={onStatusChange}
+        aria-label="按报名状态筛选"
+        size="sm"
+      />
 
       {query.trim() && (
         <div className="mobile-search-banner">

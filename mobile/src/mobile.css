@@ -137,26 +137,8 @@ button {
   gap: 12px;
 }
 
-.mobile-filter-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 12px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.95);
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
-}
-
-.mobile-filter-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: #64748b;
-}
-
-.lg-combobox.mobile-status-combobox {
-  width: 136px;
+.mobile-status-select {
+  align-self: flex-end;
 }
 
 .mobile-search-banner {
