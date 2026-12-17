@@ -73,10 +73,6 @@ function DetailView({ race }) {
           </span>
         </div>
 
-        {race.description && (
-          <p className="mobile-detail-desc">{race.description}</p>
-        )}
-
         <div className="mobile-detail-facts">
           {race.form?.organizer && (
             <div className="mobile-fact-item">
@@ -121,6 +117,15 @@ function DetailView({ race }) {
           ))}
         </div>
       </section>
+
+      {race.description && (
+        <section className="mobile-detail-card">
+          <h2 className="mobile-section-title">赛事说明</h2>
+          <div className="mobile-detail-desc mobile-detail-description">
+            {race.description}
+          </div>
+        </section>
+      )}
 
       <section className="mobile-detail-card">
         <h2 className="mobile-section-title">赛事组别（{groups.length}）</h2>

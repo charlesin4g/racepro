@@ -354,6 +354,12 @@ button {
   line-height: 1.6;
 }
 
+.mobile-detail-description {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 8px;
+}
+
 .mobile-detail-facts {
   margin-top: 12px;
   padding-top: 12px;
