@@ -201,6 +201,24 @@ button {
   gap: 4px;
 }
 
+.mobile-type-tag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.mobile-type-tag.is-trail {
+  background: #fff1e6;
+  color: #c2410c;
+}
+
+.mobile-type-tag.is-marathon {
+  background: #e6f0ff;
+  color: #1d4ed8;
+}
+
 /* 展开的组别区域 */
 .mobile-card-groups {
   margin-top: 10px;

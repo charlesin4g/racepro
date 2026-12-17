@@ -37,6 +37,11 @@ export default function MobileRaceCard({ race, expanded, onToggle }) {
           <IconPin size={13} />
           {race.location}
         </span>
+        <span
+          className={`mobile-type-tag ${race.type === 'trail' ? 'is-trail' : 'is-marathon'}`}
+        >
+          {race.type === 'trail' ? '越野赛' : '马拉松'}
+        </span>
       </div>
 
       {expanded && (
