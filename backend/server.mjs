@@ -257,6 +257,20 @@ async function api(req, url, res, trustedPrivateImport = false) {
   if (req.method === 'GET') {
     if (id) return record(await db.find(id, admin), admin)
     const q = url.searchParams
+    if (!admin && q.has('limit')) {
+      const limit = Number(q.get('limit'))
+      const offset = Number(q.get('offset') ?? 0)
+      check(Number.isInteger(limit) && limit >= 1 && limit <= 100, '每页条数必须在 1 到 100 之间')
+      check(Number.isSafeInteger(offset) && offset >= 0, '分页偏移无效')
+      const rows = await db.listPage({
+        limit,
+        offset,
+        type: q.get('type') || '',
+        status: q.get('status') || '',
+        keyword: (q.get('q') || '').trim().toLowerCase(),
+      })
+      return { races: rows.slice(0, limit).map((row) => record(row, false)), hasMore: rows.length > limit }
+    }
     return (await db.list(admin))
       .map((row) => record(row, admin))
       .filter(

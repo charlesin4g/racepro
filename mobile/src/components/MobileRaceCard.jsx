@@ -7,7 +7,7 @@ export default function MobileRaceCard({ race, expanded, onToggle }) {
 
   function handleDetailClick(event) {
     event.stopPropagation()
-    navigate(`/races/${race.id}`)
+    navigate(`/races/${race.id}`, { state: { fromRaceList: true } })
   }
 
   return (

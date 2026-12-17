@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
-export async function request(path) {
-  const response = await fetch('/api/v1/' + path)
+export async function request(path, { signal } = {}) {
+  const response = await fetch('/api/v1/' + path, { signal })
   if (!response.headers.get('content-type')?.includes('application/json'))
     throw Error('无法连接赛事服务，请检查后端。')
   const value = await response.json()

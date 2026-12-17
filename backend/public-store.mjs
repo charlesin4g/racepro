@@ -65,8 +65,9 @@ export async function publicStore(pool, statusMap) {
       (SELECT count(*) FROM race_groups) AS groups,
       (SELECT count(*) FROM race_editor) AS extensions`)
   console.error('PostgreSQL source', source)
-  async function list(admin, id = null, client = pool) {
+  async function list(admin, id = null, client = pool, page) {
     const privileged = Boolean(admin)
+    const params = page ? [id, page.type, page.status, page.keyword, page.limit + 1, page.offset] : [id]
     const { rows } = await client.query(`
       SELECT ${privileged ? 'e.note,e.hidden,e.version,e.review_status,' : ''}
         e.recommendation_stars,
@@ -91,8 +92,20 @@ export async function publicStore(pool, statusMap) {
           FROM race_groups g WHERE g.race_id=r.id),'[]') AS groups
       FROM races r LEFT JOIN race_editor e ON e.race_id=r.id
       WHERE ${privileged ? '' : 'e.hidden IS NOT TRUE AND'} ($1::text IS NULL OR r.id=$1)
-      ORDER BY r.created_at DESC,r.id`, [id])
+      ${page ? `
+        AND ($2 = '' OR r.race_type::text = $2)
+        AND ($3 = '' OR CASE WHEN r.status IN ('upcoming','not_started','pending') THEN 'soon'
+          ELSE r.status::text END = $3)
+        AND ($4 = '' OR strpos(lower(concat(r.name,' ',r.location,' ',r.region,' ',
+          (SELECT string_agg(concat(g.name,' ',g.distance),' ' ORDER BY g.sort_order,g.code)
+            FROM race_groups g WHERE g.race_id=r.id))), $4) > 0)` : ''}
+      ORDER BY ${page ? "(r.deadline AT TIME ZONE 'Asia/Shanghai')::date ASC NULLS LAST," : ''} r.created_at DESC,r.id
+      ${page ? 'LIMIT $5 OFFSET $6' : ''}`, params)
     return rows.map(row => publicRecord(row, statusMap))
   }
-  return { list, find: async (id, admin, client) => (await list(admin, id, client))[0] }
+  return {
+    list,
+    listPage: (page) => list(false, null, pool, page),
+    find: async (id, admin, client) => (await list(admin, id, client))[0],
+  }
 }

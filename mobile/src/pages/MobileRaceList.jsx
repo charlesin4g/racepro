@@ -1,12 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Combobox } from 'glisse'
 import MobileRaceCard from '../components/MobileRaceCard'
 import MobileBottomBar from '../components/MobileBottomBar'
-import { Resource } from '../api'
+import { request } from '../api'
 
-const deadline = (r) =>
-  r.deadline?.match(/\d{4}-\d{2}-\d{2}/)?.[0] || '9999-12-31'
+const PAGE_SIZE = 20
 
 const STATUS_LABELS = {
   all: '全部状态',
@@ -21,92 +20,29 @@ const STATUS_OPTIONS = Object.entries(STATUS_LABELS).map(([value, label]) => ({ 
 export default function MobileRaceList() {
   const [searchParams, setSearchParams] = useSearchParams()
   const query = searchParams.get('q') || ''
+  const activeType = searchParams.get('type') === 'marathon' ? 'marathon' : 'trail'
+  const status = searchParams.get('status')
+  const activeStatus = Object.hasOwn(STATUS_LABELS, status) ? status : 'open'
 
-  const [activeType, setActiveType] = useState('trail')
-  const [activeStatus, setActiveStatus] = useState('open')
-  const [expandedId, setExpandedId] = useState(null)
-
-  function setMobileQuery(value) {
+  function setFilter(key, value, defaultValue) {
     const next = new URLSearchParams(searchParams)
-    if (value) next.set('q', value)
-    else next.delete('q')
+    if (value && value !== defaultValue) next.set(key, value)
+    else next.delete(key)
     setSearchParams(next, { replace: true })
   }
 
-  function clearSearch() {
-    const next = new URLSearchParams(searchParams)
-    next.delete('q')
-    setSearchParams(next)
-  }
+  const filters = new URLSearchParams({ type: activeType, limit: PAGE_SIZE })
+  if (activeStatus !== 'all') filters.set('status', activeStatus)
+  if (query.trim()) filters.set('q', query.trim())
+  const filterQuery = filters.toString()
 
   return (
     <div className="mobile-list-page">
-      <Resource path="races">
-        {(rows) => (
-          <MobileListContent
-            races={rows}
-            activeType={activeType}
-            activeStatus={activeStatus}
-            onStatusChange={setActiveStatus}
-            query={query}
-            expandedId={expandedId}
-            onToggle={(id) =>
-              setExpandedId((prev) => (prev === id ? null : id))
-            }
-            onClearSearch={clearSearch}
-          />
-        )}
-      </Resource>
-
-      <MobileBottomBar
-        activeType={activeType}
-        onTypeChange={(nextType) => {
-          setActiveType(nextType)
-          setExpandedId(null)
-          window.scrollTo({ top: 0, behavior: 'smooth' })
-        }}
-        query={query}
-        onQueryChange={setMobileQuery}
-      />
-    </div>
-  )
-}
-
-function MobileListContent({
-  races,
-  activeType,
-  activeStatus,
-  onStatusChange,
-  query,
-  expandedId,
-  onToggle,
-  onClearSearch,
-}) {
-  const filtered = useMemo(() => {
-    const keyword = query.trim().toLowerCase()
-    const result = races.filter((race) => {
-      if (race.type !== activeType) return false
-      if (activeStatus !== 'all' && race.status !== activeStatus) return false
-      if (!keyword) return true
-      const groupText = (race.groups || [])
-        .map((g) => `${g.name || ''} ${g.distance || ''}`)
-        .join(' ')
-      const haystack =
-        `${race.name} ${race.location} ${race.region} ${groupText}`.toLowerCase()
-      return haystack.includes(keyword)
-    })
-    return [...result].sort((a, b) => deadline(a).localeCompare(deadline(b)))
-  }, [races, activeType, activeStatus, query])
-
-  const typeLabel = activeType === 'trail' ? '越野赛' : '马拉松'
-
-  return (
-    <>
       <Combobox
         className="mobile-status-combobox"
         items={STATUS_OPTIONS}
         value={activeStatus}
-        onValueChange={onStatusChange}
+        onValueChange={(value) => setFilter('status', value, 'open')}
         aria-label="按报名状态筛选"
         aria-autocomplete="none"
         readOnly
@@ -114,45 +50,122 @@ function MobileListContent({
         size="sm"
       />
 
-      {query.trim() && (
+      <RaceFeed
+        key={filterQuery}
+        filterQuery={filterQuery}
+        typeLabel={activeType === 'trail' ? '越野赛' : '马拉松'}
+        statusLabel={activeStatus === 'all' ? '' : STATUS_LABELS[activeStatus]}
+        query={query.trim()}
+        onClearSearch={() => setFilter('q', '')}
+      />
+
+      <MobileBottomBar
+        activeType={activeType}
+        onTypeChange={(nextType) => {
+          setFilter('type', nextType, 'trail')
+          window.scrollTo({ top: 0, behavior: 'smooth' })
+        }}
+        query={query}
+        onQueryChange={(value) => setFilter('q', value)}
+      />
+    </div>
+  )
+}
+
+function RaceFeed({ filterQuery, typeLabel, statusLabel, query, onClearSearch }) {
+  const sentinel = useRef(null)
+  const [expandedId, setExpandedId] = useState(null)
+  const [batch, setBatch] = useState({ offset: 0 })
+  const [result, setResult] = useState({ races: [] })
+  const { races, hasMore, error } = result
+  const loading = result.batch !== batch
+
+  useEffect(() => {
+    const controller = new AbortController()
+    request(`races?${filterQuery}&offset=${batch.offset}`, { signal: controller.signal }).then(
+      (page) => {
+        if (controller.signal.aborted) return
+        setResult((previous) => {
+          const knownIds = new Set(previous.races.map((race) => race.id))
+          return {
+            races: [...previous.races, ...page.races.filter((race) => !knownIds.has(race.id))],
+            hasMore: page.hasMore,
+            nextOffset: batch.offset + page.races.length,
+            batch,
+          }
+        })
+      },
+      (error) => {
+        if (!controller.signal.aborted)
+          setResult((previous) => ({ ...previous, error, batch }))
+      },
+    )
+    return () => controller.abort()
+  }, [batch, filterQuery])
+
+  useEffect(() => {
+    if (loading || error || !hasMore || !sentinel.current) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      observer.disconnect()
+      setBatch({ offset: result.nextOffset })
+    }, { rootMargin: '0px 0px -76px 0px' })
+    observer.observe(sentinel.current)
+    return () => observer.disconnect()
+  }, [loading, error, hasMore, result.nextOffset])
+
+  return (
+    <>
+      {query && (
         <div className="mobile-search-banner">
-          <span>
-            检索关键词：<b>{query.trim()}</b>
-          </span>
-          <span>{filtered.length} 条结果</span>
+          <span>检索关键词：<b>{query}</b></span>
+          {!loading && !error && (
+            <span>{hasMore ? `已显示 ${races.length} 条` : `${races.length} 条结果`}</span>
+          )}
         </div>
       )}
 
-      {filtered.length > 0 ? (
+      {races.length > 0 && (
         <div className="mobile-race-feed">
-          {filtered.map((race) => (
+          {races.map((race) => (
             <MobileRaceCard
               key={race.id}
               race={race}
               expanded={expandedId === race.id}
-              onToggle={onToggle}
+              onToggle={(id) => setExpandedId((previous) => previous === id ? null : id)}
             />
           ))}
         </div>
-      ) : (
+      )}
+
+      {loading ? (
+        <div className="mobile-empty-state" role="status">
+          {races.length ? '正在加载更多赛事…' : '正在加载赛事…'}
+        </div>
+      ) : error ? (
+        <div className="mobile-empty-state" role="alert">
+          <p>{error.message}</p>
+          <button type="button" className="mobile-retry-btn" onClick={() => setBatch({ offset: batch.offset })}>
+            重新加载
+          </button>
+        </div>
+      ) : races.length === 0 ? (
         <div className="mobile-empty-state">
           <p>
-            {query.trim()
-              ? `未找到与“${query.trim()}”相关的${typeLabel}`
-              : activeStatus !== 'all'
-                ? `暂无${STATUS_LABELS[activeStatus]}的${typeLabel}`
+            {query
+              ? `未找到与“${query}”相关的${typeLabel}`
+              : statusLabel
+                ? `暂无${statusLabel}的${typeLabel}`
                 : `暂无${typeLabel}数据`}
           </p>
-          {query.trim() && (
-            <button
-              type="button"
-              className="mobile-retry-btn"
-              onClick={onClearSearch}
-            >
+          {query && (
+            <button type="button" className="mobile-retry-btn" onClick={onClearSearch}>
               清空搜索
             </button>
           )}
         </div>
+      ) : hasMore && (
+        <div ref={sentinel} className="mobile-feed-sentinel" aria-hidden="true" />
       )}
     </>
   )

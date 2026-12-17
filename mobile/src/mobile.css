@@ -147,6 +147,10 @@ button {
   cursor: pointer;
 }
 
+.mobile-feed-sentinel {
+  height: 1px;
+}
+
 .mobile-search-banner {
   display: flex;
   align-items: center;

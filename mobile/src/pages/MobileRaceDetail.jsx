@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Resource } from '../api'
 import {
   IconArrowLeft,
@@ -18,6 +18,7 @@ export default function MobileRaceDetail() {
 
 function DetailView({ race }) {
   const navigate = useNavigate()
+  const { state } = useLocation()
   const groups = race.groups || []
   const officialUrl = race.form?.officialUrl
   const sourceUrl = race.form?.sourceUrl
@@ -28,7 +29,7 @@ function DetailView({ race }) {
       <button
         type="button"
         className="mobile-back-btn"
-        onClick={() => navigate('/')}
+        onClick={() => state?.fromRaceList ? navigate(-1) : navigate('/', { replace: true })}
       >
         <IconArrowLeft size={16} />
         <span>返回赛事列表</span>
