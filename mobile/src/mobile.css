@@ -315,17 +315,20 @@ button {
 }
 
 .mobile-detail-group {
-  align-items: flex-start;
-  flex-direction: column;
-  gap: 4px;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.mobile-detail-group .mobile-group-name {
+  overflow-wrap: anywhere;
 }
 
 .mobile-group-metrics {
   display: flex;
   flex-wrap: wrap;
-  align-self: flex-end;
   justify-content: flex-end;
   min-width: 0;
+  margin-inline-start: auto;
   gap: 2px 5px;
 }
 
