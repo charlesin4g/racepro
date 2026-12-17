@@ -44,7 +44,7 @@ export default function MobileBottomBar({
             { value: 'marathon', label: '马拉松', icon: <IconRunner /> },
           ]}
           style={{
-            '--lg-tab-width': 'calc((100% - 10px) / 2)',
+            '--lg-tab-width': 'calc((min(480px, 100vw) - 132px) / 2)',
             '--lg-tab-height': '44px',
             '--lg-tab-inset': '5px',
           }}
