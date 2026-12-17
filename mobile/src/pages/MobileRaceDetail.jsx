@@ -127,7 +127,11 @@ function DetailView({ race }) {
             sourceName
           )}
         </span>
-        {race.sourceTime && <span>核对日期 {race.sourceTime}</span>}
+        {race.sourceTime && (
+          <span className="mobile-source-date">
+            {' '}<span aria-hidden="true">·</span>{' '}核对日期 {race.sourceTime}
+          </span>
+        )}
       </footer>
     </div>
   )
