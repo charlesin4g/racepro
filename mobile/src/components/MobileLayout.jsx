@@ -3,7 +3,7 @@ import { IconLogo } from './Icons'
 
 export default function MobileLayout() {
   return (
-    <div className="mobile-shell">
+    <div className="mobile-shell" data-theme="light">
       <header className="mobile-header">
         <Link to="/" className="mobile-brand" aria-label="RacePro 首页">
           <span className="mobile-brand-badge">

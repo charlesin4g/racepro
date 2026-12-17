@@ -32,23 +32,23 @@ export default function MobileBottomBar({
   return (
     <div className="mobile-bottom-wrap">
       <div className={`mobile-bottom-dock${searchOpen ? ' is-searching' : ''}`}>
-        <div aria-hidden={searchOpen} inert={searchOpen}>
-          <TabBar
-            className="mobile-tab-pill"
-            aria-label="赛事分类"
-            value={activeType}
-            onValueChange={onTypeChange}
-            items={[
-              { value: 'trail', label: '越野赛', icon: <IconMountain /> },
-              { value: 'marathon', label: '马拉松', icon: <IconRunner /> },
-            ]}
-            style={{
-              '--lg-tab-width': 'calc((100% - 10px) / 2)',
-              '--lg-tab-height': '44px',
-              '--lg-tab-inset': '5px',
-            }}
-          />
-        </div>
+        <TabBar
+          className="mobile-tab-pill"
+          aria-label="赛事分类"
+          aria-hidden={searchOpen}
+          inert={searchOpen}
+          value={activeType}
+          onValueChange={onTypeChange}
+          items={[
+            { value: 'trail', label: '越野赛', icon: <IconMountain /> },
+            { value: 'marathon', label: '马拉松', icon: <IconRunner /> },
+          ]}
+          style={{
+            '--lg-tab-width': 'calc((100% - 10px) / 2)',
+            '--lg-tab-height': '44px',
+            '--lg-tab-inset': '5px',
+          }}
+        />
 
         <div className="mobile-search-slot" role="search">
           <button
