@@ -26,6 +26,11 @@ export default function MobileRaceCard({ race, expanded, onToggle }) {
     >
       <div className="mobile-card-top">
         <h3 className="mobile-card-title">{race.name}</h3>
+        <span
+          className={`mobile-type-tag ${race.type === 'trail' ? 'is-trail' : 'is-marathon'}`}
+        >
+          {race.type === 'trail' ? '越野赛' : '马拉松'}
+        </span>
       </div>
 
       <div className="mobile-card-meta">
@@ -36,11 +41,6 @@ export default function MobileRaceCard({ race, expanded, onToggle }) {
         <span>
           <IconPin size={13} />
           {race.location}
-        </span>
-        <span
-          className={`mobile-type-tag ${race.type === 'trail' ? 'is-trail' : 'is-marathon'}`}
-        >
-          {race.type === 'trail' ? '越野赛' : '马拉松'}
         </span>
       </div>
 

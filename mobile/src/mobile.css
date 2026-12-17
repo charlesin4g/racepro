@@ -202,6 +202,8 @@ button {
 }
 
 .mobile-type-tag {
+  flex-shrink: 0;
+  align-self: flex-start;
   padding: 1px 8px;
   border-radius: 999px;
   font-size: 11px;

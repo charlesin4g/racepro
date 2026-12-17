@@ -35,7 +35,14 @@ function DetailView({ race }) {
       </button>
 
       <section className="mobile-detail-card">
-        <h1 className="mobile-detail-title">{race.name}</h1>
+        <div className="mobile-card-top">
+          <h1 className="mobile-detail-title">{race.name}</h1>
+          <span
+            className={`mobile-type-tag ${race.type === 'trail' ? 'is-trail' : 'is-marathon'}`}
+          >
+            {race.type === 'trail' ? '越野赛' : '马拉松'}
+          </span>
+        </div>
 
         <div className="mobile-card-meta">
           <span>
@@ -45,11 +52,6 @@ function DetailView({ race }) {
           <span>
             <IconPin size={13} />
             {race.location}
-          </span>
-          <span
-            className={`mobile-type-tag ${race.type === 'trail' ? 'is-trail' : 'is-marathon'}`}
-          >
-            {race.type === 'trail' ? '越野赛' : '马拉松'}
           </span>
         </div>
 
