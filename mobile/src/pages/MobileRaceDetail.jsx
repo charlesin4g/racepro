@@ -22,7 +22,7 @@ function groupMetrics(group, isTrail) {
     ['关门时间', withUnit(group.cutoff, '小时'), IconClock],
     ['报名费', String(group.fee ?? '').trim(), IconCoin],
   ]
-  if (!isTrail) return registration.filter(([, value]) => value)
+  if (!isTrail) return registration
 
   // The admin editor stores the two elevation values as "+climb / -descent".
   const [first = '', second = ''] = (group.elevation || '').split('/').map((value) => value.trim())
@@ -132,7 +132,7 @@ function DetailView({ race }) {
         <h2 className="mobile-section-title">赛事组别（{groups.length}）</h2>
         <div className="mobile-card-groups" style={{ borderTop: 'none', marginTop: 8, paddingTop: 0 }}>
           {groups.map((group, index) => {
-            const metrics = groupMetrics(group, race.type === 'trail')
+            const metrics = groupMetrics(group, race.type === 'trail').filter(([, value]) => value)
             return (
               <div className="mobile-group-row mobile-detail-group" key={group.code || index}>
                 <span className="mobile-group-name">
@@ -147,7 +147,7 @@ function DetailView({ race }) {
                           <span className="mobile-group-metric-label">{label}</span>
                           {Icon && <Icon />}
                         </dt>
-                        <dd>{value || '待公布'}</dd>
+                        <dd>{value}</dd>
                       </div>
                     ))}
                   </dl>
