@@ -1,6 +1,11 @@
 import { useNavigate, useParams } from 'react-router-dom'
 import { Resource } from '../api'
-import { IconArrowLeft, IconCalendar, IconPin } from '../components/Icons'
+import {
+  IconArrowLeft,
+  IconCalendar,
+  IconExternalLink,
+  IconPin,
+} from '../components/Icons'
 
 export default function MobileRaceDetail() {
   const { id } = useParams()
@@ -15,6 +20,8 @@ function DetailView({ race }) {
   const navigate = useNavigate()
   const groups = race.groups || []
   const officialUrl = race.form?.officialUrl
+  const sourceUrl = race.form?.sourceUrl
+  const sourceName = (race.source || '').replace(/^AI\s*抓取\s*·\s*/, '') || '赛事信息平台'
 
   return (
     <div className="mobile-detail-page">
@@ -104,6 +111,38 @@ function DetailView({ race }) {
             )
           })}
         </div>
+      </section>
+
+      <section className="mobile-detail-card mobile-source-card">
+        <h2 className="mobile-section-title">数据来源</h2>
+        <div className="mobile-detail-facts">
+          <div className="mobile-fact-item">
+            <span className="mobile-fact-label">来源</span>
+            <span className="mobile-fact-val">{sourceName}</span>
+          </div>
+          {race.sourceTime && (
+            <div className="mobile-fact-item">
+              <span className="mobile-fact-label">核对日期</span>
+              <span className="mobile-fact-val">{race.sourceTime}</span>
+            </div>
+          )}
+        </div>
+        {sourceUrl && /^https?:\/\//i.test(sourceUrl) ? (
+          <a
+            href={sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mobile-source-link"
+          >
+            <span className="mobile-source-link-main">
+              <IconExternalLink size={14} />
+              查看数据来源
+            </span>
+            <span className="mobile-source-link-url">{sourceUrl}</span>
+          </a>
+        ) : (
+          <p className="mobile-source-empty">来源链接待公布</p>
+        )}
       </section>
     </div>
   )

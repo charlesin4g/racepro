@@ -379,6 +379,54 @@ button {
   color: #0f172a;
 }
 
+/* 赛事详情底部的数据来源卡片 */
+.mobile-source-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mobile-source-link {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.03);
+  color: #0f172a;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-source-link:active {
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.mobile-source-link-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #2563eb;
+}
+
+.mobile-source-link-url {
+  font-size: 11px;
+  color: #64748b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-source-empty {
+  margin-top: 10px;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
 /* ============================================================
    底部导航与搜索栏：物理分离防误触设计
    ============================================================ */
