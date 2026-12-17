@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { TabBar } from 'glisse'
+import { Glass, TabBar } from 'glisse'
 import { IconMountain, IconRunner, IconSearch, IconX } from './Icons'
 
 export default function MobileBottomBar({
@@ -46,6 +46,7 @@ export default function MobileBottomBar({
         />
 
         <div className="mobile-search-slot" role="search">
+          <Glass variant="regular" tint="#fff0f8" className="mobile-search-glass" aria-hidden="true" />
           <button
             type="button"
             className="mobile-search-trigger"

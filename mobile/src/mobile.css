@@ -37,10 +37,22 @@ button {
   max-width: 480px;
   min-height: 100vh;
   margin: 0 auto;
-  background: linear-gradient(180deg, #f3f6fb 0%, #eef2f7 100%);
+  --lg-fill: #4338ca;
+  --mobile-accent-soft: #eef0ff;
   display: flex;
   flex-direction: column;
   position: relative;
+}
+
+.mobile-backdrop {
+  position: fixed;
+  inset: 0 0 auto;
+  width: 100%;
+  max-width: 480px;
+  height: 100%;
+  margin-inline: auto;
+  pointer-events: none;
+  background: linear-gradient(145deg, #a9eade 0%, #c5dcff 28%, #e5d7ff 58%, #ffd6e3 84%, #ffdeb9 100%);
 }
 
 /* 顶部品牌栏 */
@@ -48,12 +60,11 @@ button {
   position: sticky;
   top: 0;
   z-index: 20;
+}
+
+.mobile-header-glass {
   padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
-  background: rgba(255, 255, 255, 0.84);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
-  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.03);
+  border-radius: 0 0 18px 18px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -70,7 +81,7 @@ button {
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #2563eb 0%, #60a5fa 100%);
+  background: linear-gradient(145deg, #4338ca, #2563eb 68%, #087c88);
   color: #ffffff;
   display: grid;
   place-items: center;
@@ -92,7 +103,7 @@ button {
 }
 
 .mobile-brand-name span {
-  color: #2563eb;
+  color: var(--lg-fill);
 }
 
 .mobile-brand-sub {
@@ -109,11 +120,10 @@ button {
   gap: 6px;
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.05);
-  border: 1px solid rgba(15, 23, 42, 0.06);
+  background: var(--mobile-accent-soft);
   font-size: 11px;
   font-weight: 600;
-  color: #334155;
+  color: var(--lg-fill);
   flex-shrink: 0;
 }
 
@@ -126,6 +136,7 @@ button {
 }
 
 .mobile-main {
+  position: relative;
   flex: 1 0 auto;
   width: 100%;
   padding: 14px 14px calc(92px + env(safe-area-inset-bottom, 0px));
@@ -168,9 +179,9 @@ button {
   gap: 8px;
   padding: 8px 12px;
   border-radius: 12px;
-  background: rgba(15, 23, 42, 0.05);
+  background: var(--mobile-accent-soft);
   font-size: 12px;
-  color: #334155;
+  color: var(--lg-fill);
 }
 
 .mobile-race-feed {
@@ -217,6 +228,10 @@ button {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+.mobile-card-meta svg {
+  color: var(--lg-fill);
 }
 
 .mobile-card-meta span {
@@ -365,13 +380,13 @@ button {
 
 .mobile-expand-hint {
   font-size: 11px;
-  color: #94a3b8;
+  color: #64748b;
 }
 
 .mobile-detail-btn {
-  border: 1px solid rgba(15, 23, 42, 0.1);
-  background: rgba(15, 23, 42, 0.04);
-  color: #334155;
+  border: 1px solid #dce1ff;
+  background: var(--mobile-accent-soft);
+  color: var(--lg-fill);
   font-size: 12px;
   font-weight: 600;
   padding: 6px 13px;
@@ -380,7 +395,7 @@ button {
 }
 
 .mobile-detail-btn:active {
-  background: rgba(15, 23, 42, 0.1);
+  background: #dce1ff;
 }
 
 /* 空状态 */
@@ -463,7 +478,7 @@ button {
 }
 
 .mobile-detail-description.is-empty {
-  color: #94a3b8;
+  color: #64748b;
 }
 
 .mobile-detail-facts {
@@ -502,7 +517,7 @@ button {
   display: block;
   margin-top: 14px;
   text-align: center;
-  background: #0f172a;
+  background: var(--lg-fill);
   color: #ffffff;
   font-size: 13px;
   font-weight: 600;
@@ -562,9 +577,9 @@ button {
   padding: 8px 14px calc(14px + env(safe-area-inset-bottom, 0px));
   background: linear-gradient(
     180deg,
-    rgba(238, 242, 247, 0) 0%,
-    rgba(238, 242, 247, 0.85) 45%,
-    rgba(238, 242, 247, 0.96) 100%
+    transparent,
+    rgb(255 231 239 / 0.76) 75%,
+    rgb(255 229 236 / 0.94)
   );
   pointer-events: none;
   z-index: 50;
@@ -599,21 +614,24 @@ button {
   top: 0;
   width: 54px;
   height: 54px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.95);
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  overflow: hidden;
   z-index: 2;
   transition:
     width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    padding 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    background 0.2s ease;
+    padding 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mobile-search-glass {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.mobile-search-slot > :is(button, input) {
+  position: relative;
 }
 
 /* 搜索展开态：左侧双菜单淡出，搜索框从 right: 0 向左滑出铺满整行 */
@@ -627,7 +645,6 @@ button {
   width: 100%;
   padding: 0 8px 0 14px;
   justify-content: flex-start;
-  background: rgba(255, 255, 255, 0.96);
 }
 
 .mobile-search-trigger {
@@ -635,7 +652,7 @@ button {
   height: 54px;
   border: none;
   background: transparent;
-  color: #0f172a;
+  color: var(--lg-fill);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -664,7 +681,7 @@ button {
 }
 
 .mobile-search-input::placeholder {
-  color: #94a3b8;
+  color: #64748b;
 }
 
 .mobile-search-input::-webkit-search-cancel-button {
