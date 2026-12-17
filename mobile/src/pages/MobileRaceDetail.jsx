@@ -83,17 +83,6 @@ function DetailView({ race }) {
             </div>
           )}
         </div>
-
-        {hasOfficialUrl && (
-          <a
-            href={officialUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mobile-official-btn"
-          >
-            前往官方报名 ↗
-          </a>
-        )}
       </section>
 
       <section className="mobile-detail-card">
