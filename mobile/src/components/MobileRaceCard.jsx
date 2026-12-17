@@ -52,7 +52,6 @@ export default function MobileRaceCard({ race, expanded, onToggle, onOpenDetail 
                 group={group}
                 index={index}
                 isTrail={race.type === 'trail'}
-                showRoadDistance
               />
             ))
           ) : (
