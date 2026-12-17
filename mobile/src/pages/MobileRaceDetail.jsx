@@ -134,7 +134,7 @@ function DetailView({ race }) {
           {groups.map((group, index) => {
             const metrics = groupMetrics(group, race.type === 'trail').filter(([, value]) => value)
             return (
-              <div className="mobile-group-row mobile-detail-group" key={group.code || index}>
+              <div className="mobile-group-row" key={group.code || index}>
                 <span className="mobile-group-name">
                   {group.name || group.code || `组别 ${index + 1}`}
                 </span>
