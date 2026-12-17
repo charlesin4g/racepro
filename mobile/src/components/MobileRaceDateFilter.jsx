@@ -69,7 +69,7 @@ export default function MobileRaceDateFilter({ dateFrom, dateTo, onApply }) {
       >
         <span className="mobile-date-label">{label}</span>
       </Button>
-      <Sheet open={open} onOpenChange={setOpen} title="比赛日期" closeButton>
+      <Sheet className="mobile-date-sheet" open={open} onOpenChange={setOpen} title="比赛日期" closeButton>
         <form className="mobile-date-form" onSubmit={(event) => {
           event.preventDefault()
           if (!reversed) apply(draftFrom, draftTo)

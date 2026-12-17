@@ -187,6 +187,10 @@ button {
   padding: 4px 16px calc(16px + env(safe-area-inset-bottom, 0px));
 }
 
+.mobile-date-sheet .lg-sheet-panel {
+  --lg-sheet-gap: 10px;
+}
+
 .mobile-date-shortcuts {
   width: 100%;
   margin-bottom: 12px;
