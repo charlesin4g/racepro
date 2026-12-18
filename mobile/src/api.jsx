@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 
+const API_BASE = import.meta.env.VITE_API_BASE || ''
+
 export async function request(path, { signal } = {}) {
-  const response = await fetch('/api/v1/' + path, { signal })
+  const response = await fetch(API_BASE + '/api/v1/' + path, { signal })
   if (!response.headers.get('content-type')?.includes('application/json'))
     throw Error('无法连接赛事服务，请检查后端。')
   const value = await response.json()

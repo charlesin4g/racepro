@@ -57,3 +57,9 @@ backup-*/
 *.tgz
 *.zip
 *.7z
+mobile/android/local.properties
+mobile/android/.gradle/
+mobile/android/**/build/
+mobile/ios/Pods/
+mobile/ios/build/
+!mobile/.env.production
