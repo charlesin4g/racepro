@@ -1,9 +1,31 @@
 import { useEffect, useState } from 'react'
+import { Capacitor, CapacitorHttp } from '@capacitor/core'
 
 const API_BASE = import.meta.env.VITE_API_BASE || ''
 
 export async function request(path, { signal } = {}) {
-  const response = await fetch(API_BASE + '/api/v1/' + path, { signal })
+  const url = API_BASE + '/api/v1/' + path
+
+  // 原生 WebView 里跨域 fetch 会被 CORS 拦截，改用 CapacitorHttp 的原生请求通道。
+  if (Capacitor.isNativePlatform()) {
+    const response = await CapacitorHttp.get({ url, headers: { Accept: 'application/json' } })
+    const contentType = Object.entries(response.headers || {}).find(
+      ([key]) => key.toLowerCase() === 'content-type'
+    )?.[1]
+    if (!String(contentType || '').includes('application/json'))
+      throw Error('无法连接赛事服务，请检查后端。')
+    let value = response.data
+    if (typeof value === 'string') {
+      try { value = JSON.parse(value) } catch { /* keep as-is */ }
+    }
+    // 旧版后端忽略 limit 参数、直接返回赛事数组；兼容成统一的分页结构。
+    if (Array.isArray(value)) value = { races: value, hasMore: false }
+    if (response.status < 200 || response.status >= 300)
+      throw Error(value?.error || '请求失败')
+    return value
+  }
+
+  const response = await fetch(url, { signal })
   if (!response.headers.get('content-type')?.includes('application/json'))
     throw Error('无法连接赛事服务，请检查后端。')
   const value = await response.json()

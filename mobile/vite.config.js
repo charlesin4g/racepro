@@ -1,5 +1,23 @@
+import fs from 'node:fs'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+
+// Capacitor 的 WKWebView 从 capacitor://localhost 加载本地资源；Vite 默认给入口
+// 脚本/样式加 crossorigin 并使用绝对路径，会被 WebView 的 CORS 校验拒绝，页面空白。
+function capacitorLocalAssets() {
+  return {
+    name: 'capacitor-local-assets',
+    apply: 'build',
+    closeBundle() {
+      const file = 'dist/index.html'
+      if (!fs.existsSync(file)) return
+      let html = fs.readFileSync(file, 'utf8')
+      html = html.replace(/\s+crossorigin(?==|\s|>)/g, '')
+      html = html.replace(/(src|href)="\/assets\//g, '$1="./assets/')
+      fs.writeFileSync(file, html)
+    },
+  }
+}
 
 const proxy = {
   '/api': {
@@ -35,7 +53,7 @@ function glisseSlowTabSpring() {
 }
 
 export default defineConfig({
-  plugins: [react(), glisseSlowTabSpring()],
+  plugins: [react(), glisseSlowTabSpring(), capacitorLocalAssets()],
   optimizeDeps: {
     // 开发服务也要让 Glisse 经过上面的 Vite 转换。
     exclude: ['glisse'],
