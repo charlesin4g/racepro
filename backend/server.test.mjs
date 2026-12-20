@@ -2,6 +2,10 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { request as httpRequest } from 'node:http'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { fixture } from './fixture.mjs'
 import { fileURLToPath } from 'node:url'
 test('赛事写入、校验、并发、可见性和重启持久化', async (t) => {
@@ -327,4 +331,119 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   await database.query("UPDATE users SET role='viewer'")
   await call(path,"GET",undefined,401)
   assert.equal((await writes.find(r => r.ok).json()).version, after.version + 1)
+})
+
+test('/m 提供移动端 SPA 与静态资源，既有静态路由不回归', async (t) => {
+  const database = await fixture()
+  const root = mkdtempSync(join(tmpdir(), 'racepro-dist-'))
+  const write = (file, content) => {
+    mkdirSync(join(root, dirname(file)), { recursive: true })
+    writeFileSync(join(root, file), content)
+  }
+  const desktopHtml = '<!doctype html><title>desktop</title>'
+  const adminHtml = '<!doctype html><title>admin</title>'
+  const mobileHtml = '<!doctype html><title>mobile</title><script type="module" src="/m/assets/mobile-abc.js"></script>'
+  write('index.html', desktopHtml)
+  write('assets/app-abc.js', 'console.log("desktop")')
+  write('assets/app-abc.css', 'body{}')
+  write('admin/index.html', adminHtml)
+  write('admin/assets/admin-abc.js', 'console.log("admin")')
+  write('admin/assets/admin-abc.css', 'body{}')
+  write('m/index.html', mobileHtml)
+  write('m/assets/mobile-abc.js', 'console.log("mobile")')
+  write('m/assets/mobile-abc.css', 'body{}')
+  write('status.json', JSON.stringify({ version: '1.2.3', sha: 'a'.repeat(40) }))
+  const port = Number(process.env.STATIC_TEST_PORT || 18790)
+  const child = spawn(
+    process.execPath,
+    [fileURLToPath(new URL('./server.mjs', import.meta.url))],
+    {
+      env: { ...database.env, PORT: port, RACEPRO_DIST_ROOT: root },
+      windowsHide: true,
+    },
+  )
+  t.after(async () => {
+    if (child?.exitCode === null && child.signalCode === null) {
+      const done = once(child, 'exit')
+      child.kill()
+      await done
+    }
+    await database.close()
+    rmSync(root, { recursive: true, force: true })
+  })
+  await Promise.race([
+    once(child.stdout, 'data'),
+    once(child, 'exit').then(() => {
+      throw Error('服务未启动')
+    }),
+  ])
+  const base = 'http://127.0.0.1:' + port
+  const get = (path, init) => fetch(base + path, { redirect: 'manual', ...init })
+
+  for (const path of ['/m', '/admin']) {
+    const res = await get(path)
+    assert.equal(res.status, 302)
+    assert.equal(res.headers.get('location'), path + '/')
+    assert.equal(res.headers.get('cache-control'), 'no-store')
+    assert.equal(res.headers.get('x-frame-options'), 'DENY')
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff')
+  }
+  for (const path of ['/m/', '/m/races/abc', '/m/races/abc?tab=1', '/m/unknown/path']) {
+    const res = await get(path)
+    assert.equal(res.status, 200, path)
+    assert.equal(res.headers.get('content-type'), 'text/html; charset=utf-8')
+    assert.equal(res.headers.get('cache-control'), 'no-store')
+    assert.equal(await res.text(), mobileHtml)
+  }
+  for (const [path, type, body] of [
+    ['/m/assets/mobile-abc.js', 'text/javascript; charset=utf-8', 'console.log("mobile")'],
+    ['/m/assets/mobile-abc.css', 'text/css; charset=utf-8', 'body{}'],
+  ]) {
+    const res = await get(path)
+    assert.equal(res.status, 200, path)
+    assert.equal(res.headers.get('content-type'), type)
+    assert.equal(res.headers.get('cache-control'), 'no-store')
+    assert.equal(await res.text(), body)
+  }
+
+  let res = await get('/')
+  assert.equal(res.status, 200)
+  assert.equal(res.headers.get('content-type'), 'text/html; charset=utf-8')
+  assert.equal(await res.text(), desktopHtml)
+  res = await get('/admin/')
+  assert.equal(res.status, 200)
+  assert.equal(res.headers.get('content-type'), 'text/html; charset=utf-8')
+  assert.equal(await res.text(), adminHtml)
+  res = await get('/admin/races/new')
+  assert.equal(res.status, 200)
+  assert.equal(await res.text(), adminHtml)
+  res = await get('/assets/app-abc.js')
+  assert.equal(res.headers.get('content-type'), 'text/javascript; charset=utf-8')
+  assert.equal(await res.text(), 'console.log("desktop")')
+  res = await get('/admin/assets/admin-abc.css')
+  assert.equal(res.headers.get('content-type'), 'text/css; charset=utf-8')
+  assert.equal(await res.text(), 'body{}')
+  res = await get('/status.json')
+  assert.equal(res.status, 200)
+  assert.deepEqual(await res.json(), { version: '1.2.3', sha: 'a'.repeat(40) })
+  res = await get('/api/v1/races')
+  assert.equal(res.status, 200)
+  assert.deepEqual(await res.json(), [])
+
+  for (const path of ['/m', '/m/', '/m/races/abc', '/m/assets/mobile-abc.js']) {
+    const post = await get(path, { method: 'POST' })
+    assert.equal(post.status, 405, path)
+    assert.deepEqual(await post.json(), { error: '仅支持 GET' })
+  }
+  const rawStatus = (path, host) =>
+    new Promise((resolveStatus, reject) => {
+      const req = httpRequest({ hostname: '127.0.0.1', port, path, headers: { host } }, reply => {
+        reply.resume()
+        reply.on('end', () => resolveStatus(reply.statusCode))
+      })
+      req.on('error', reject)
+      req.end()
+    })
+  assert.equal(await rawStatus('/m/', 'evil.example'), 403)
+  assert.equal(await rawStatus('/m/', '127.0.0.1:' + port), 200)
 })

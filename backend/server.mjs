@@ -3,12 +3,18 @@ import { createServer } from 'node:http'
 import { openStore } from './store.mjs'
 import { randomUUID, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createAuth } from './auth.mjs'
 import { createPrivateAiImportServer, requireAiImportCredential } from './private-ai-import.mjs'
 import { raceIdentityKey } from './ai-import.mjs'
 const statusMap = JSON.parse(
   readFileSync(new URL('./status.json', import.meta.url), 'utf8'),
 )
+// Tests may point static serving at a fixture build; deployments use frontend/dist.
+const dist = process.env.RACEPRO_DIST_ROOT
+  ? resolve(process.env.RACEPRO_DIST_ROOT)
+  : fileURLToPath(new URL('../frontend/dist', import.meta.url))
 
 const port = Number(process.env.PORT || 8787)
 const db = await openStore(statusMap).catch(error => {
@@ -354,7 +360,7 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/status.json') {
       try {
         const { version, sha } = JSON.parse(
-          readFileSync(new URL('../frontend/dist/status.json', import.meta.url), 'utf8'),
+          readFileSync(join(dist, 'status.json'), 'utf8'),
         )
         if (!/^\d+\.\d+\.\d+$/.test(version) || !/^[a-f0-9]{40}$/.test(sha))
           fail(500, '发布信息无效')
@@ -370,13 +376,18 @@ const server = createServer(async (req, res) => {
       res.end()
       return
     }
-    const admin = url.pathname.startsWith('/admin/')
-    const local = admin ? url.pathname.slice(6) : url.pathname
+    if (url.pathname === '/m') {
+      res.writeHead(302, { Location: '/m/' })
+      res.end()
+      return
+    }
+    const prefix = url.pathname.startsWith('/m/')
+      ? '/m'
+      : url.pathname.startsWith('/admin/') ? '/admin' : ''
+    const local = url.pathname.slice(prefix.length)
     const asset = /^\/assets\/[\w.-]+\.(css|js)$/.exec(local)
-    const path = (admin ? '/admin' : '') + (asset ? local : '/index.html')
-    const file = readFileSync(
-      new URL('../frontend/dist' + path, import.meta.url),
-    )
+    const path = prefix + (asset ? local : '/index.html')
+    const file = readFileSync(join(dist, path))
     res.setHeader(
       'Content-Type',
       (asset

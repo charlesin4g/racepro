@@ -66,6 +66,11 @@ test('LAN gateway bypasses only import POST for the actual allowlisted peer', as
   assert.equal(importedBody.imported, true)
   const ordinaryApi = await lanCall('/api/v1/races', 'GET', 'server.example:8787', '203.0.113.9')
   assert.equal(JSON.parse(ordinaryApi.text).via, 'public-auth-gateway')
+  for (const path of ['/m', '/m/', '/m/races/example', '/m/assets/app.js']) {
+    const page = await lanCall(path, 'GET', 'server.example:8787', '203.0.113.9')
+    assert.equal(page.status, 200, path)
+    assert.equal(JSON.parse(page.text).via, 'public-auth-gateway')
+  }
   const otherPost = await lanCall('/api/v1/admin/races', 'POST', 'server.example:8787', '203.0.113.9')
   assert.equal(JSON.parse(otherPost.text).via, 'public-auth-gateway')
   const domainViaLan = await lanCall('/api/v1/admin/races/ai-import', 'POST',

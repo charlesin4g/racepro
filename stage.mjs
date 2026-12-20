@@ -36,6 +36,19 @@ if (process.env.RACEPRO_STAGE_CACHE) {
     ['ci','--no-audit','--no-fund'], {cwd:ui,stdio:'inherit',shell:process.platform === 'win32'})
 }
 assert.ok(existsSync(join(deps,'vite/bin/vite.js')))
+const mobile = join(source,'mobile')
+const mobileDeps = join(mobile,'node_modules')
+if (process.env.RACEPRO_STAGE_MOBILE_CACHE) {
+  // For offline rehearsals only, use a trusted install with the same lockfile.
+  const cache = resolve(process.env.RACEPRO_STAGE_MOBILE_CACHE)
+  const lock = dir => JSON.parse(readFileSync(join(dir,'package-lock.json')))
+  assert.deepEqual(lock(cache),lock(mobile))
+  cpSync(join(cache,'node_modules'),mobileDeps,{recursive:true})
+} else {
+  execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm',
+    ['ci','--no-audit','--no-fund'], {cwd:mobile,stdio:'inherit',shell:process.platform === 'win32'})
+}
+assert.ok(existsSync(join(mobileDeps,'vite/bin/vite.js')))
 const files = ['server.mjs','store.mjs','public-store.mjs','postgres.mjs','auth.mjs','package.json','package-lock.json','status.json']
 const config = ['Dockerfile','compose.yaml','.dockerignore','readonly.mjs']
 
@@ -55,7 +68,11 @@ function digest() {
   const paths = ['VERSION',...config,...files.map(f => 'backend/'+f),
     ...['src','admin'].flatMap(dir => readdirSync(join(ui,dir), {recursive:true})
       .filter(f=>statSync(join(ui,dir,f)).isFile()).map(f=>'frontend/'+dir+'/'+f.replaceAll('\\','/'))),
-    ...['package.json','package-lock.json','index.html','vite.config.js','offline.mjs'].map(f=>'frontend/'+f)]
+    ...['package.json','package-lock.json','index.html','vite.config.js','offline.mjs'].map(f=>'frontend/'+f),
+    ...readdirSync(join(mobile,'src'), {recursive:true})
+      .filter(f=>statSync(join(mobile,'src',f)).isFile()).map(f=>'mobile/src/'+f.replaceAll('\\','/')),
+    ...['package.json','package-lock.json','index.html','vite.config.js','capacitor.config.json','.env.production']
+      .map(f=>'mobile/'+f)]
   for (const path of paths.sort())
     hash.update(createHash('sha256').update(readFileSync(join(source,path))).digest('hex')+'  '+path+'\n')
   return hash.digest('hex')
@@ -84,6 +101,8 @@ for (const f of files) {
 for (const mode of ['production','admin'])
   execFileSync(process.execPath,[join(ui,'node_modules/vite/bin/vite.js'),'build','--mode',mode,
     '--configLoader','runner','--outDir',join(out,'frontend/dist',mode==='admin'?'admin':'')],{cwd:ui,stdio:'inherit'})
+execFileSync(process.execPath,[join(mobileDeps,'vite/bin/vite.js'),'build','--mode','web',
+  '--configLoader','runner','--outDir',join(out,'frontend/dist/m'),'--emptyOutDir'],{cwd:mobile,stdio:'inherit'})
 if (digest() !== sourceDigest) throw Error('Source changed during build. Discard this staging directory.')
 
 const raw = release('status')

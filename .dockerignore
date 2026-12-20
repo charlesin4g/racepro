@@ -16,6 +16,9 @@
 !frontend/dist/admin/index.html
 !frontend/dist/admin/assets/*.js
 !frontend/dist/admin/assets/*.css
+!frontend/dist/m/index.html
+!frontend/dist/m/assets/*.js
+!frontend/dist/m/assets/*.css
 !frontend/dist/status.json
 !backend/admin-proxy.mjs
 !backend/private-ai-import.mjs

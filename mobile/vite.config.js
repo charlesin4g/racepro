@@ -52,15 +52,25 @@ function glisseSlowTabSpring() {
   }
 }
 
-export default defineConfig({
-  plugins: [react(), glisseSlowTabSpring(), capacitorLocalAssets()],
-  optimizeDeps: {
-    // 开发服务也要让 Glisse 经过上面的 Vite 转换。
-    exclude: ['glisse'],
-  },
-  preview: { proxy },
-  server: {
-    port: 5175,
-    proxy,
-  },
+export default defineConfig(({ mode }) => {
+  // `--mode web` builds the server-hosted app under /m/ with same-origin /api.
+  // Native packages keep the default build plus capacitorLocalAssets().
+  const web = mode === 'web'
+  return {
+    ...(web ? { base: '/m/' } : {}),
+    plugins: [
+      react(),
+      glisseSlowTabSpring(),
+      ...(web ? [] : [capacitorLocalAssets()]),
+    ],
+    optimizeDeps: {
+      // 开发服务也要让 Glisse 经过上面的 Vite 转换。
+      exclude: ['glisse'],
+    },
+    preview: { proxy },
+    server: {
+      port: 5175,
+      proxy,
+    },
+  }
 })

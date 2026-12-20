@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:web": "vite build --mode web",
     "preview": "vite preview",
     "build:app": "vite build && cap sync",
     "cap:open:ios": "cap open ios",
