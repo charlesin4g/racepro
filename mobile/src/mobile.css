@@ -742,7 +742,7 @@ button {
 }
 
 /* ============================================================
-   底部导航：三图标 + 半透明底栏 + 双层玻璃镜片
+   底部导航：三图标 + 无底板 + 轻量选中态
    ============================================================ */
 .mobile-bottom-wrap {
   position: fixed;
@@ -752,12 +752,6 @@ button {
   max-width: 480px;
   bottom: 0;
   padding: 8px 14px calc(14px + env(safe-area-inset-bottom, 0px));
-  background: linear-gradient(
-    180deg,
-    transparent,
-    rgb(255 255 255 / 0.1) 50%,
-    rgb(255 255 255 / 0.46)
-  );
   pointer-events: none;
   z-index: 50;
 }
@@ -772,27 +766,6 @@ button {
   pointer-events: auto;
 }
 
-/* 底栏下方标记的原背景，供 TabBar 玻璃取样 */
-.mobile-nav-backdrop,
-.mobile-lens-source {
-  position: absolute;
-  border-radius: 999px;
-  pointer-events: none;
-  z-index: -1;
-  background: linear-gradient(
-    145deg,
-    #a9eade 0%,
-    #c5dcff 28%,
-    #e5d7ff 58%,
-    #ffd6e3 84%,
-    #ffdeb9 100%
-  );
-}
-
-.mobile-nav-backdrop {
-  inset: -10px -18px;
-}
-
 .lg-tab-bar.mobile-tab-pill {
   --lg-tab-height: 44px;
   --lg-tab-inset: 5px;
@@ -802,6 +775,9 @@ button {
   --lg-lens-grow-x: 18px;
   --lg-lens-grow-y: 10px;
   --lg-tab-selected: var(--lg-fill);
+  --lg-selection: transparent;
+  --lg-tab-selection: transparent;
+  --lg-lens: transparent;
   width: calc(100% - var(--mobile-dock-search-space));
   min-width: 0;
   z-index: 1;
@@ -810,14 +786,29 @@ button {
     transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.mobile-tab-pill > .lg-tab-bar-glass {
-  --lg-glass: rgb(255 255 255 / 0.4);
-  --lg-blur: 10px;
-  --lg-rim-shine: 0.85;
+.lg-tab-bar.mobile-tab-pill > .lg-tab-bar-glass.lg-glass {
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
 }
 
 .mobile-tab-pill .lg-tab-icon {
   transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.25, 1), filter 0.18s ease;
+}
+
+/* 无底板时页面内容会从导航下穿过，用白色描边保证图标文字仍清晰 */
+.mobile-tab-pill .lg-tab-face,
+.mobile-search-trigger svg {
+  filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.95))
+    drop-shadow(0 0 4px rgb(255 255 255 / 0.85));
+}
+
+.mobile-tab-pill .lg-tab-text,
+.mobile-tab-pill .lg-tab-label {
+  text-shadow:
+    0 1px 2px rgb(255 255 255 / 0.95),
+    0 0 6px rgb(255 255 255 / 0.9);
 }
 
 .mobile-tab-pill .lg-tab.is-lens-covered .lg-tab-icon {
@@ -830,7 +821,7 @@ button {
   font-weight: 650;
 }
 
-/* 两片独立玻璃：各自拥有 data-glisse-backdrop 原背景，互不取样 */
+/* 选中轻量投影与拖动高亮，不铺背景板 */
 .mobile-lens-stage {
   position: absolute;
   inset: 0;
@@ -845,37 +836,24 @@ button {
   will-change: transform, width, height;
 }
 
-.mobile-lens-source {
-  inset: 0;
-}
-
 .mobile-lens-glass {
   position: absolute;
   inset: 0;
   border-radius: 999px;
   pointer-events: none;
+  background: none;
+  background-image: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
   will-change: transform, width, height;
 }
 
 .mobile-lens-core {
-  --lg-glass: rgb(255 255 255 / 0.1);
-  --lg-blur: 0.5px;
-  --lg-glass-bend: 1.5;
-  --lg-glass-dispersion: 1.4;
-  --lg-glass-depth: 0.06;
-  --lg-glass-zoom: 1.02;
-  --lg-rim-shine: 0.75;
   z-index: 2;
 }
 
 .mobile-lens-rim {
-  --lg-glass: rgb(255 255 255 / 0.035);
-  --lg-blur: 0.8px;
-  --lg-glass-bend: -1.2;
-  --lg-glass-dispersion: 2.6;
-  --lg-glass-depth: 0.16;
-  --lg-glass-zoom: 1.04;
-  --lg-rim-shine: 0.55;
   z-index: 3;
 }
 
@@ -912,16 +890,6 @@ button {
   transition:
     width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
     padding 0.34s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.mobile-search-glass {
-  --lg-glass-bend: 1.28;
-  --lg-glass-dispersion: 1.15;
-  --lg-rim-shine: 0.85;
-  position: absolute;
-  inset: 0;
-  border-radius: 999px;
-  pointer-events: none;
 }
 
 .mobile-search-slot > :is(button, input) {

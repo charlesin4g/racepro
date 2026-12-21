@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Glass, TabBar } from 'glisse'
+import { TabBar } from 'glisse'
 import { IconBookmark, IconRunningShoe, IconSearch, IconTrail, IconX } from './Icons'
 
 const ITEMS = [
@@ -303,10 +303,7 @@ export default function MobileBottomBar({
       <div
         className={`mobile-bottom-dock${searchOpen ? ' is-searching' : ''}`}
         ref={dockRef}
-        data-glisse-refraction="on"
       >
-        <div className="mobile-nav-backdrop" data-glisse-backdrop="" aria-hidden="true" />
-
         <TabBar
           ref={tabRef}
           className="mobile-tab-pill"
@@ -320,16 +317,14 @@ export default function MobileBottomBar({
 
         <div className="mobile-lens-stage" aria-hidden="true">
           <div className="mobile-lens-slot" ref={rimSlotRef}>
-            <div className="mobile-lens-source" data-glisse-backdrop="" />
-            <Glass
+            <span
               ref={rimGlassRef}
               className="mobile-lens-glass mobile-lens-rim"
               style={{ '--lg-x': '20%' }}
             />
           </div>
           <div className="mobile-lens-slot" ref={coreSlotRef}>
-            <div className="mobile-lens-source" data-glisse-backdrop="" />
-            <Glass
+            <span
               ref={coreGlassRef}
               className="mobile-lens-glass mobile-lens-core"
               style={{ '--lg-x': '20%' }}
@@ -349,12 +344,6 @@ export default function MobileBottomBar({
 
         {/* 独立的搜索按钮：固定在右侧，不与「我的赛事」tab 共用命中区域 */}
         <div className="mobile-search-slot" role="search">
-          <Glass
-            variant="regular"
-            tint="rgb(255 240 248 / 0.55)"
-            className="mobile-search-glass"
-            aria-hidden="true"
-          />
           <button
             type="button"
             className="mobile-search-trigger"
