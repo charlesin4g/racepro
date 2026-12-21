@@ -309,7 +309,7 @@ async function api(req, url, res, trustedPrivateImport = false) {
       const offset = Number(q.get('offset') ?? 0)
       check(Number.isInteger(limit) && limit >= 1 && limit <= 100, '每页条数必须在 1 到 100 之间')
       check(Number.isSafeInteger(offset) && offset >= 0, '分页偏移无效')
-      const rows = await db.listPage({
+      const page = {
         limit,
         offset,
         type: q.get('type') || '',
@@ -317,8 +317,51 @@ async function api(req, url, res, trustedPrivateImport = false) {
         keyword: (q.get('q') || '').trim().toLowerCase(),
         dateFrom,
         dateTo,
-      })
-      return { races: rows.slice(0, limit).map((row) => record(row, false)), hasMore: rows.length > limit }
+      }
+      const rows = await db.listPage(page)
+      const result = {
+        races: rows.slice(0, limit).map((row) => record(row, false)),
+        hasMore: rows.length > limit,
+      }
+      if (q.get('summary') === '1') {
+        const today = q.get('today') || ''
+        if (today) validDate(today)
+        const summary = (await db.list(false))
+          .map((row) => record(row, false))
+          .filter(
+            (r) =>
+              ['type', 'region', 'status'].every(
+                (k) => !q.get(k) || q.get(k) === r[k],
+              ) &&
+              (!dateFrom || (r.date && r.date >= dateFrom)) &&
+              (!dateTo || (r.date && r.date <= dateTo)) &&
+              [r.name, r.location, r.region, r.source]
+                .join(' ')
+                .toLowerCase()
+                .includes((q.get('q') || '').trim().toLowerCase()),
+          )
+        const open = summary.filter((row) => row.status === 'open')
+        const localDay = (value) => String(value || '').match(/\d{4}-\d{2}-\d{2}/)?.[0] || ''
+        const eligible = (row) => {
+          const deadline = localDay(row.deadline)
+          return deadline >= today && deadline !== '' && deadline !== '9999-12-31'
+        }
+        result.summary = {
+          total: summary.length,
+          open: open.length,
+          today: summary.filter((row) => localDay(row.created) === today).length,
+          upcoming: open
+            .filter(eligible)
+            .sort((a, b) => localDay(a.deadline).localeCompare(localDay(b.deadline)))
+            .slice(0, 4)
+            .map((row) => ({
+              id: row.id,
+              date: localDay(row.deadline).slice(5),
+              title: row.name,
+            })),
+        }
+      }
+      return result
     }
     return (await db.list(admin))
       .map((row) => record(row, admin))

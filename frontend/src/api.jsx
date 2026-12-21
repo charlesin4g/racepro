@@ -1,12 +1,14 @@
 ﻿import { useEffect, useState } from 'react'
 
 export const offline = location.protocol === 'file:'
-export async function request(path, method = 'GET', data) {
+export async function request(path, method = 'GET', data, signal) {
   if (offline) throw Error('请通过本地服务查看赛事。')
+  // Keep the legacy (path, method, data) signature; new callers pass a signal.
   const response = await fetch('/api/v1/' + path, {
     method,
+    signal,
     headers: data ? { 'Content-Type': 'application/json' } : {},
-    body: JSON.stringify(data),
+    body: data ? JSON.stringify(data) : undefined,
   })
   if (!response.headers.get('content-type')?.includes('application/json'))
     throw Error('无法连接赛事服务，请检查后端。')

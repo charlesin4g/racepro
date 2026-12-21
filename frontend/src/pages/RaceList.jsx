@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import RaceCard from '../components/RaceCard'
@@ -11,7 +11,86 @@ import {
   IconStar,
   IconX,
 } from '../components/Icons'
-import { Resource } from '../api'
+import { request } from '../api'
+
+const PAGE_SIZE = 20
+const inFlight = new Map()
+
+function pageUrl(offset, today) {
+  const params = new URLSearchParams({
+    limit: String(PAGE_SIZE),
+    offset: String(offset),
+    summary: offset === 0 ? '1' : '0',
+    today,
+  })
+  return 'races?' + params
+}
+
+function fetchPage(offset, today) {
+  const key = `${today}:${offset}`
+  if (!inFlight.has(key)) {
+    inFlight.set(key, request(pageUrl(offset, today)).finally(() => {
+      inFlight.delete(key)
+    }))
+  }
+  return inFlight.get(key)
+}
+
+function useRaceFeed(today, onSummary) {
+  const [feed, setFeed] = useState({ races: [], offset: 0, hasMore: true })
+  const [pendingOffset, setPendingOffset] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [retryToken, setRetryToken] = useState(0)
+  const onSummaryRef = useRef(onSummary)
+  onSummaryRef.current = onSummary
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    fetchPage(pendingOffset, today).then(
+      (page) => {
+        if (!active) return
+        setFeed((previous) => ({
+          races: [
+            ...previous.races,
+            ...page.races.filter((race) => !previous.races.some((r) => r.id === race.id)),
+          ],
+          offset: pendingOffset + page.races.length,
+          hasMore: page.hasMore,
+        }))
+        if (page.summary) onSummaryRef.current(page.summary)
+        setLoading(false)
+      },
+      (error) => {
+        if (!active) return
+        setError(error)
+        setLoading(false)
+      },
+    )
+    return () => { active = false }
+  }, [pendingOffset, today, retryToken])
+
+  const sentinelRef = useRef(null)
+  useEffect(() => {
+    if (loading || error || !feed.hasMore || !sentinelRef.current) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      observer.disconnect()
+      setPendingOffset(feed.offset)
+    }, { rootMargin: '0px' })
+    observer.observe(sentinelRef.current)
+    return () => observer.disconnect()
+  }, [loading, error, feed.hasMore, feed.offset])
+
+  const retry = () => {
+    setError(null)
+    setPendingOffset(feed.offset)
+    setRetryToken((token) => token + 1)
+  }
+
+  return { ...feed, loading, error, sentinelRef, retry }
+}
 
 function distanceInKm(text) {
   text = (text || '').trim()
@@ -24,8 +103,10 @@ function distanceInKm(text) {
       : value
 }
 
+const todayString = () => new Date().toLocaleDateString('sv-SE')
+
 export default function RaceList() {
-  return <Resource path="races">{(rows) => <List races={rows} />}</Resource>
+  return <List />
 }
 const localDay = (d) => new Date(d).toLocaleDateString('sv-SE')
 const deadline = (r) =>
@@ -36,26 +117,35 @@ const statusFilters = [
   ['today', '今日新增'],
   ['closed', '已截止'],
 ]
-function List({ races }) {
-  const today = localDay(Date.now())
+function List() {
+  const today = todayString()
+  const [summary, setSummary] = useState(null)
+  const feed = useRaceFeed(today, setSummary)
+  const races = feed.races
   const isNew = (r) => r.created && localDay(r.created) === today
-  const opened = races.filter((r) => r.status === 'open')
   const stats = {
     races: [
-      [races.length, '收录赛事', ''],
-      [opened.length, '报名中', 'cta'],
-      [races.filter(isNew).length, '今日新增', ''],
+      [summary ? summary.total : races.length, '收录赛事', ''],
+      [summary ? summary.open : races.filter((r) => r.status === 'open').length, '报名中', 'cta'],
+      [summary ? summary.today : races.filter(isNew).length, '今日新增', ''],
     ],
   }
-  const upcomingDeadlines = opened
-    .filter((r) => deadline(r) >= today && deadline(r) !== '9999-12-31')
-    .sort((a, b) => deadline(a).localeCompare(deadline(b)))
-    .slice(0, 4)
-    .map((r) => ({
-      date: deadline(r).slice(5, 7) + '/' + deadline(r).slice(-2),
-      raceId: r.id,
-      title: r.name,
-    }))
+  const upcomingDeadlines = summary
+    ? summary.upcoming.map((item) => ({
+        date: item.date.replace('-', '/'),
+        raceId: item.id,
+        title: item.title,
+      }))
+    : races
+        .filter((r) => r.status === 'open')
+        .filter((r) => deadline(r) >= today && deadline(r) !== '9999-12-31')
+        .sort((a, b) => deadline(a).localeCompare(deadline(b)))
+        .slice(0, 4)
+        .map((r) => ({
+          date: deadline(r).slice(5, 7) + '/' + deadline(r).slice(-2),
+          raceId: r.id,
+          title: r.name,
+        }))
 
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -265,72 +355,98 @@ function List({ races }) {
             </div>
           ) : (
             <div className="empty-list">
-              <p>{races.length ? '没有符合条件的赛事，试试调整筛选条件。' : '暂无已核实的赛事'}</p>
-              <button
-                className="btn primary"
-                onClick={() => {
-                  setType('all')
-                  setStatuses(['open'])
-                  setRegion('all')
-                  setDistance('all')
-                  setSort('deadline')
-                  clearSearch()
-                }}
-              >
-                重置筛选
-              </button>
-            </div>
-          )}
-        </section>
-
-        <aside>
-          <button
-            className="deadline-toggle"
-            type="button"
-            aria-expanded={deadlinesOpen}
-            aria-controls="upcoming-deadlines"
-            onClick={() => setDeadlinesOpen((open) => !open)}
-          >
-            <span className="deadline-toggle-label">
-              <IconAlert size={18} />
-              <span>报名即将截止</span>
-            </span>
-            <span className="deadline-toggle-trailing">
-              <span className="deadline-count">{upcomingDeadlines.length}</span>
-              <IconChevronDown
-                className={deadlinesOpen ? 'expanded' : ''}
-                size={16}
-              />
-            </span>
-          </button>
-          <div
-            className="panel deadline-panel"
-            id="upcoming-deadlines"
-            hidden={!deadlinesOpen}
-          >
-            {!upcomingDeadlines.length ? (
-              <p>暂无即将截止的赛事</p>
-            ) : (
-              upcomingDeadlines.map((item) => (
-                <div
-                  className="mini"
-                  key={item.raceId}
-                  onClick={() => navigate(`/races/${item.raceId}`)}
-                  role="link"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') navigate(`/races/${item.raceId}`)
+              <p>{feed.loading
+                ? races.length ? '正在加载更多赛事…' : '正在加载赛事…'
+                : feed.error
+                  ? feed.error.message || '赛事加载失败'
+                  : feed.hasMore
+                    ? '正在继续加载赛事…'
+                    : races.length
+                      ? '没有符合条件的赛事，试试调整筛选条件。'
+                      : '暂无已核实的赛事'}</p>
+              {feed.error ? (
+                <button className="btn primary" onClick={feed.retry}>重新加载</button>
+              ) : !feed.loading && !feed.hasMore && (
+                <button
+                  className="btn primary"
+                  onClick={() => {
+                    setType('all')
+                    setStatuses(['open'])
+                    setRegion('all')
+                    setDistance('all')
+                    setSort('deadline')
+                    clearSearch()
                   }}
                 >
-                  <div className="mini-day">{item.date}</div>
-                  <div className="mini-body">
-                    <div className="t">{item.title}</div>
-                  </div>
-                </div>
-              ))
+                  重置筛选
+                </button>
+              )}
+            </div>
+          )}
+          <div className="feed-status" aria-live="polite" aria-busy={feed.loading}>
+            {feed.loading && races.length > 0 && <span role="status">正在加载更多赛事…</span>}
+            {feed.error && races.length > 0 && (
+              <span role="alert">
+                {feed.error.message || '赛事加载失败'}{' '}
+                <button className="btn sm" onClick={feed.retry}>重新加载</button>
+              </span>
+            )}
+            {!feed.loading && !feed.error && feed.hasMore && (
+              <span ref={feed.sentinelRef} className="feed-sentinel" aria-hidden="true" />
+            )}
+            {!feed.loading && !feed.error && !feed.hasMore && races.length > 0 && (
+              <span role="status">已加载全部赛事</span>
             )}
           </div>
-        </aside>
+          <aside>
+            <button
+              className="deadline-toggle"
+              type="button"
+              aria-expanded={deadlinesOpen}
+              aria-controls="upcoming-deadlines"
+              onClick={() => setDeadlinesOpen((open) => !open)}
+            >
+              <span className="deadline-toggle-label">
+                <IconAlert size={18} />
+                <span>报名即将截止</span>
+              </span>
+              <span className="deadline-toggle-trailing">
+                <span className="deadline-count">{upcomingDeadlines.length}</span>
+                <IconChevronDown
+                  className={deadlinesOpen ? 'expanded' : ''}
+                  size={16}
+                />
+              </span>
+            </button>
+            <div
+              className="panel deadline-panel"
+              id="upcoming-deadlines"
+              hidden={!deadlinesOpen}
+            >
+              {!upcomingDeadlines.length ? (
+                <p>暂无即将截止的赛事</p>
+              ) : (
+                upcomingDeadlines.map((item) => (
+                  <div
+                    className="mini"
+                    key={item.raceId}
+                    onClick={() => navigate(`/races/${item.raceId}`)}
+                    role="link"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') navigate(`/races/${item.raceId}`)
+                    }}
+                  >
+                    <div className="mini-day">{item.date}</div>
+                    <div className="mini-body">
+                      <div className="t">{item.title}</div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </aside>
+        </section>
       </div>
     </>
   )
