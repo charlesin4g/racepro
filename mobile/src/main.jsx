@@ -5,7 +5,9 @@ import './mobile.css'
 import App from './App'
 
 // Web deployments live under /m/; the Capacitor bundle keeps the default root.
-const basename = import.meta.env.BASE_URL.replace(/\/$/, '') || undefined
+// Keep the trailing slash so reloads of /m/?... are served by the static host.
+const base = import.meta.env.BASE_URL
+const basename = base === '/' ? undefined : base
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

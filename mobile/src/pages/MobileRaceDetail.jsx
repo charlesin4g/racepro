@@ -1,8 +1,16 @@
 import { useLayoutEffect } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Button } from 'glisse'
 import { Resource } from '../api'
-import { IconArrowLeft, IconCalendar, IconExternalLink, IconPin } from '../components/Icons'
+import {
+  IconArrowLeft,
+  IconBookmark,
+  IconCalendar,
+  IconExternalLink,
+  IconPin,
+} from '../components/Icons'
 import MobileGroupRow from '../components/MobileGroupRow'
+import { toggleSavedRace, useIsRaceSaved } from '../savedRaces'
 
 export default function MobileRaceDetail() {
   const { id } = useParams()
@@ -20,6 +28,7 @@ export default function MobileRaceDetail() {
 function DetailView({ race }) {
   const navigate = useNavigate()
   const { state } = useLocation()
+  const saved = useIsRaceSaved(race.id)
   const groups = race.groups || []
   const officialUrl = race.form?.officialUrl
   const hasOfficialUrl = Boolean(officialUrl && /^https?:\/\//i.test(officialUrl))
@@ -50,6 +59,15 @@ function DetailView({ race }) {
               {groups[0]?.status || '待公布'}
             </span>
           </div>
+          <Button
+            className="mobile-detail-save"
+            size="sm"
+            icon={<IconBookmark filled={saved} />}
+            aria-label={saved ? '取消收藏这场赛事' : '收藏这场赛事'}
+            aria-pressed={saved}
+            tint={saved ? 'var(--lg-fill)' : undefined}
+            onClick={() => toggleSavedRace(race)}
+          />
         </div>
 
         <div className="mobile-card-meta">

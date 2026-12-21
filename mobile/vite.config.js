@@ -32,7 +32,8 @@ const proxy = {
   },
 }
 
-// Glisse 1.0.2 未公开弹簧参数。调整其原生弹簧，让透镜和标签副本保持同步。
+// Glisse 1.0.2 未公开弹簧参数。调低阻尼，让 TabBar 自带透镜在越过目标后轻微回弹，
+// 与底部导航上叠加的双层玻璃镜片保持同步。
 function glisseSlowTabSpring() {
   const restPattern = /const REST = \[\s*1024,\s*58\.9,\s*676,\s*47\.8\s*\];/
   const dragPattern = /const DRAG = \[\s*2500,\s*94,\s*576,\s*44\.2\s*\];/
@@ -42,8 +43,8 @@ function glisseSlowTabSpring() {
       if (!id.includes('glisse/dist/index.js')) return null
       if (!restPattern.test(code) || !dragPattern.test(code)) return null
       const next = code
-        .replace(restPattern, 'const REST = [62, 15, 220, 27.3];')
-        .replace(dragPattern, 'const DRAG = [80, 17, 260, 29.7];')
+        .replace(restPattern, 'const REST = [120, 14, 320, 24];')
+        .replace(dragPattern, 'const DRAG = [180, 18, 380, 26];')
       return {
         code: next,
         map: null,

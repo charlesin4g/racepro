@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { Combobox, Spinner } from 'glisse'
+import { Combobox, SearchField, Spinner } from 'glisse'
 import MobileRaceCard from '../components/MobileRaceCard'
 import MobileBottomBar from '../components/MobileBottomBar'
 import MobileRaceDateFilter from '../components/MobileRaceDateFilter'
@@ -20,6 +20,7 @@ const STATUS_OPTIONS = Object.entries(STATUS_LABELS).map(([value, label]) => ({ 
 
 export default function MobileRaceList({ snapshotRef }) {
   const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
   const query = searchParams.get('q') || ''
   const activeType = searchParams.get('type') === 'marathon' ? 'marathon' : 'trail'
   const status = searchParams.get('status')
@@ -66,8 +67,23 @@ export default function MobileRaceList({ snapshotRef }) {
     setVisible(requested)
   }
 
+  function handleTab(value) {
+    if (value === 'saved') navigate('/my-races')
+    else setFilter('type', value, 'trail')
+  }
+
   return (
     <div className="mobile-list-page">
+      <div className="mobile-search-row">
+        <SearchField
+          className="mobile-top-search"
+          aria-label="搜索赛事关键词"
+          placeholder="搜索赛事名称、城市或组别…"
+          value={query}
+          onValueChange={(value) => setFilter('q', value)}
+        />
+      </div>
+
       <div className="mobile-race-filters">
         <MobileRaceDateFilter dateFrom={dateFrom} dateTo={dateTo} onApply={setDateRange} />
         <Combobox
@@ -105,12 +121,7 @@ export default function MobileRaceList({ snapshotRef }) {
       })}
       <span className="mobile-sr-only" role="status">{switching ? '正在更新赛事…' : ''}</span>
 
-      <MobileBottomBar
-        activeType={activeType}
-        onTypeChange={(nextType) => setFilter('type', nextType, 'trail')}
-        query={query}
-        onQueryChange={(value) => setFilter('q', value)}
-      />
+      <MobileBottomBar value={activeType} onValueChange={handleTab} />
     </div>
   )
 }

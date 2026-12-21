@@ -47,6 +47,17 @@ export function IconRunningShoe() {
   )
 }
 
+export function IconBookmark({ filled = false }) {
+  return base(
+    undefined,
+    1.9,
+    <path
+      d="M6.5 3.5h11a1 1 0 0 1 1 1v16l-6.5-4-6.5 4v-16a1 1 0 0 1 1-1Z"
+      fill={filled ? 'currentColor' : 'none'}
+    />,
+  )
+}
+
 export function IconSearch({ size = 19, strokeWidth = 2.2 }) {
   return base(
     size,

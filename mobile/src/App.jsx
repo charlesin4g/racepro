@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import MobileLayout from './components/MobileLayout'
 import MobileRaceList from './pages/MobileRaceList'
 import MobileRaceDetail from './pages/MobileRaceDetail'
+import MobileMyRaces from './pages/MobileMyRaces'
 
 export default function App() {
   const raceListSnapshot = useRef(null)
@@ -20,6 +21,7 @@ export default function App() {
     <Routes>
       <Route element={<MobileLayout />}>
         <Route path="/" element={<MobileRaceList snapshotRef={raceListSnapshot} />} />
+        <Route path="/my-races" element={<MobileMyRaces />} />
         <Route path="/races/:id" element={<MobileRaceDetail />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

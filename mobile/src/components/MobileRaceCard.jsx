@@ -1,8 +1,17 @@
-import { IconCalendar, IconPin } from './Icons'
+import { Button } from 'glisse'
+import { IconBookmark, IconCalendar, IconPin } from './Icons'
 import MobileGroupRow from './MobileGroupRow'
+import { toggleSavedRace, useIsRaceSaved } from '../savedRaces'
 
-export default function MobileRaceCard({ race, expanded, onToggle, onOpenDetail }) {
+export default function MobileRaceCard({
+  race,
+  expanded,
+  onToggle,
+  onOpenDetail,
+  showType = false,
+}) {
   const groups = race.groups || []
+  const saved = useIsRaceSaved(race.id)
 
   function handleDetailClick(event) {
     event.stopPropagation()
@@ -17,6 +26,7 @@ export default function MobileRaceCard({ race, expanded, onToggle, onOpenDetail 
       tabIndex={0}
       aria-expanded={expanded}
       onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
           onToggle(race.id)
@@ -26,6 +36,13 @@ export default function MobileRaceCard({ race, expanded, onToggle, onOpenDetail 
       <div className="mobile-card-top">
         <h3 className="mobile-card-title">{race.name}</h3>
         <div className="mobile-card-tags">
+          {showType && (
+            <span
+              className={`mobile-type-tag ${race.type === 'trail' ? 'is-trail' : 'is-marathon'}`}
+            >
+              {race.type === 'trail' ? '越野赛' : '马拉松'}
+            </span>
+          )}
           <span className={`mobile-status-tag is-${race.status || 'soon'}`}>
             {groups[0]?.status || '待公布'}
           </span>
@@ -65,13 +82,30 @@ export default function MobileRaceCard({ race, expanded, onToggle, onOpenDetail 
           {expanded ? '▲ 收起组别' : `▼ 查看 ${groups.length} 个组别`}
         </span>
 
-        <button
-          type="button"
-          className="mobile-detail-btn"
-          onClick={handleDetailClick}
-        >
-          查看详情
-        </button>
+        <div className="mobile-card-actions">
+          <Button
+            className="mobile-save-btn"
+            size="sm"
+            icon={<IconBookmark filled={saved} />}
+            aria-label={saved ? `取消收藏 ${race.name}` : `收藏 ${race.name}`}
+            aria-pressed={saved}
+            tint={saved ? 'var(--lg-fill)' : undefined}
+            onClick={(event) => {
+              event.stopPropagation()
+              toggleSavedRace(race)
+            }}
+            onKeyDown={(event) => event.stopPropagation()}
+          />
+
+          <button
+            type="button"
+            className="mobile-detail-btn"
+            onClick={handleDetailClick}
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            查看详情
+          </button>
+        </div>
       </div>
     </article>
   )

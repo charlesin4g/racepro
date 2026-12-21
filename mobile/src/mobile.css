@@ -649,7 +649,100 @@ button {
 }
 
 /* ============================================================
-   底部导航与搜索栏：物理分离防误触设计
+   搜索入口（从底栏移到页面顶部）
+   ============================================================ */
+.mobile-search-row {
+  display: flex;
+  width: 100%;
+}
+
+.lg-input.mobile-top-search {
+  width: 100%;
+  max-width: none;
+  --lg-glass: rgb(255 255 255 / 0.62);
+  --lg-blur: 12px;
+  --lg-rim-shine: 0.6;
+}
+
+.lg-input.mobile-top-search input {
+  font-size: 16px;
+}
+
+/* ============================================================
+   我的赛事
+   ============================================================ */
+.mobile-mine-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 4px 2px;
+}
+
+.mobile-mine-title {
+  font-size: 19px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  color: #0f172a;
+}
+
+.mobile-mine-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.mobile-mine-count {
+  min-width: 38px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--mobile-accent-soft);
+  color: var(--lg-fill);
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-mine-empty {
+  margin-top: 18px;
+  padding: 38px 22px;
+  border-radius: 18px;
+  background: rgb(255 255 255 / 0.62);
+  border: 1px solid rgb(255 255 255 / 0.8);
+}
+
+.mobile-mine-empty-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  color: var(--lg-fill);
+  background: var(--mobile-accent-soft);
+}
+
+.mobile-mine-empty-icon svg {
+  width: 28px;
+  height: 28px;
+}
+
+.mobile-mine-empty-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.mobile-mine-empty-hint {
+  max-width: 260px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* ============================================================
+   底部导航：三图标 + 半透明底栏 + 双层玻璃镜片
    ============================================================ */
 .mobile-bottom-wrap {
   position: fixed;
@@ -662,151 +755,156 @@ button {
   background: linear-gradient(
     180deg,
     transparent,
-    rgb(244 230 255 / 0.16) 45%,
-    rgb(255 229 236 / 0.68)
+    rgb(255 255 255 / 0.1) 50%,
+    rgb(255 255 255 / 0.46)
   );
   pointer-events: none;
   z-index: 50;
 }
 
 .mobile-bottom-dock {
-  --mobile-dock-search-space: 66px;
   container-type: inline-size;
   position: relative;
-  height: 54px;
+  height: 56px;
   display: flex;
   align-items: center;
   pointer-events: auto;
 }
 
-/* 左侧赛事类型切换（Glisse TabBar 提供液态玻璃与选中透镜），右侧预留 54px + 12px 间距 */
+/* 底栏下方标记的原背景，供 TabBar 玻璃取样 */
+.mobile-nav-backdrop,
+.mobile-lens-source {
+  position: absolute;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: -1;
+  background: linear-gradient(
+    145deg,
+    #a9eade 0%,
+    #c5dcff 28%,
+    #e5d7ff 58%,
+    #ffd6e3 84%,
+    #ffdeb9 100%
+  );
+}
+
+.mobile-nav-backdrop {
+  inset: -10px -18px;
+}
+
 .lg-tab-bar.mobile-tab-pill {
-  --lg-glass-bend: 1.28;
-  --lg-glass-dispersion: 1.15;
   --lg-tab-height: 44px;
   --lg-tab-inset: 5px;
-  --lg-tab-width: calc((100cqw - var(--mobile-dock-search-space) - 2 * var(--lg-tab-inset)) / 2);
-  width: calc(100% - var(--mobile-dock-search-space));
+  --lg-tab-width: calc((100cqw - 2 * var(--lg-tab-inset)) / 3);
+  --lg-lens-grow-x: 18px;
+  --lg-lens-grow-y: 10px;
+  --lg-tab-selected: var(--lg-fill);
+  width: 100%;
   min-width: 0;
-  transition:
-    opacity 0.22s ease,
-    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 1;
 }
 
 .mobile-tab-pill > .lg-tab-bar-glass {
-  --lg-glass: rgb(215 226 255 / 0.55);
-  --lg-blur: 8px;
+  --lg-glass: rgb(255 255 255 / 0.4);
+  --lg-blur: 10px;
   --lg-rim-shine: 0.85;
 }
 
-/* 右侧独立圆形搜索按钮：锚定在 right: 0，展开时从右侧向左平滑滑出成整条搜索框 */
-.mobile-search-slot {
+.mobile-tab-pill .lg-tab-icon {
+  transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.25, 1), filter 0.18s ease;
+}
+
+.mobile-tab-pill .lg-tab.is-lens-covered .lg-tab-icon {
+  transform: scale(1.18);
+  filter: brightness(1.24) drop-shadow(0 2px 6px rgb(67 56 202 / 0.35));
+}
+
+.mobile-tab-pill .lg-tab.is-lens-covered .lg-tab-label {
+  color: var(--lg-fill);
+  font-weight: 650;
+}
+
+/* 两片独立玻璃：各自拥有 data-glisse-backdrop 原背景，互不取样 */
+.mobile-lens-stage {
   position: absolute;
-  right: 0;
-  top: 0;
-  width: 54px;
-  height: 54px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  z-index: 2;
-  transition:
-    width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    padding 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  inset: 0;
+  pointer-events: none;
 }
 
-.mobile-search-glass {
-  --lg-glass-bend: 1.28;
-  --lg-glass-dispersion: 1.15;
-  --lg-rim-shine: 0.85;
+.mobile-lens-slot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 999px;
+  will-change: transform, width, height;
+}
+
+.mobile-lens-source {
+  inset: 0;
+}
+
+.mobile-lens-glass {
   position: absolute;
   inset: 0;
   border-radius: 999px;
   pointer-events: none;
+  will-change: transform, width, height;
 }
 
-.mobile-search-slot > :is(button, input) {
-  position: relative;
+.mobile-lens-core {
+  --lg-glass: rgb(255 255 255 / 0.1);
+  --lg-blur: 0.5px;
+  --lg-glass-bend: 1.5;
+  --lg-glass-dispersion: 1.4;
+  --lg-glass-depth: 0.06;
+  --lg-glass-zoom: 1.02;
+  --lg-rim-shine: 0.75;
+  z-index: 2;
 }
 
-/* 搜索展开态：左侧双菜单淡出，搜索框从 right: 0 向左滑出铺满整行 */
-.mobile-bottom-dock.is-searching .mobile-tab-pill {
-  opacity: 0;
-  pointer-events: none;
-  transform: scale(0.94);
+.mobile-lens-rim {
+  --lg-glass: rgb(255 255 255 / 0.035);
+  --lg-blur: 0.8px;
+  --lg-glass-bend: -1.2;
+  --lg-glass-dispersion: 2.6;
+  --lg-glass-depth: 0.16;
+  --lg-glass-zoom: 1.04;
+  --lg-rim-shine: 0.55;
+  z-index: 3;
 }
 
-.mobile-bottom-dock.is-searching .mobile-search-slot {
-  width: 100%;
-  padding: 0 8px 0 14px;
-  justify-content: flex-start;
-}
-
-.mobile-search-trigger {
-  width: 54px;
-  height: 54px;
-  border: none;
-  background: transparent;
-  color: var(--lg-fill);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+.mobile-lens-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  border-radius: 999px;
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
 
-.mobile-bottom-dock.is-searching .mobile-search-trigger {
-  width: 24px;
-  height: 24px;
-  color: #64748b;
-  margin-right: 8px;
-  pointer-events: none;
+.mobile-lens-hit[data-pressed] {
+  cursor: grabbing;
 }
 
-.mobile-search-input {
-  display: none;
-  flex: 1;
-  min-width: 0;
-  height: 44px;
-  border: none;
-  outline: none;
-  background: transparent;
-  font-size: 14px;
-  color: #0f172a;
+.mobile-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
-.mobile-search-input::placeholder {
-  color: #64748b;
-}
-
-.mobile-search-input::-webkit-search-cancel-button {
-  -webkit-appearance: none;
-  appearance: none;
-}
-
-.mobile-bottom-dock.is-searching .mobile-search-input {
-  display: block;
-}
-
-.mobile-search-close {
-  display: none;
-  width: 28px;
-  height: 28px;
+.lg-button.mobile-save-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
   border-radius: 50%;
-  border: none;
-  background: rgba(15, 23, 42, 0.08);
-  color: #475569;
-  align-items: center;
-  justify-content: center;
+  color: var(--lg-fill);
+}
+
+.lg-button.mobile-detail-save {
+  align-self: flex-start;
   flex-shrink: 0;
-  margin-left: 6px;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.mobile-search-close:active {
-  background: rgba(15, 23, 42, 0.16);
-}
-
-.mobile-bottom-dock.is-searching .mobile-search-close {
-  display: flex;
 }
