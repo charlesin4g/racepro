@@ -276,16 +276,17 @@ h1 { font-size: 30px; font-weight: 700; margin: 12px 0 6px; letter-spacing: -.8p
 .deadline-count { min-width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; background: rgba(255,255,255,.2); font-family: var(--font-head); font-size: 13px }
 .deadline-toggle svg:last-child { transition: transform .18s }
 .deadline-toggle svg.expanded { transform: rotate(180deg) }
-/* The toggle belongs to the list panel, not the viewport. */
+/* Keep the toggle in view while reading the list, anchored to the list column. */
 #race-results { position: relative }
-#race-results .grid { padding-bottom: 96px }
+#race-results .grid { padding-bottom: 24px }
 #race-results > aside {
-  position: absolute; z-index: 100; right: 0; bottom: 24px; width: max-content;
+  position: sticky; z-index: 100; top: auto; bottom: 24px; width: max-content;
+  margin: 24px 0 24px auto;
 }
 #race-results > aside:has(.deadline-toggle[aria-expanded="true"]) { z-index: 101 }
 .deadline-panel {
   position: absolute; z-index: 102; bottom: calc(100% + 10px); top: auto; right: 0;
-  width: min(360px, calc(100vw - 32px)); margin: 0;
+  width: min(360px, calc(100vw - 32px)); max-height: min(360px, calc(100vh - 140px)); overflow-y: auto; margin: 0;
 }
 .deadline-panel .mini { align-items: center }
 .deadline-panel .mini-day { display: flex; align-items: center; justify-content: center; width: 64px; min-width: 64px; height: 32px; white-space: nowrap }
@@ -770,8 +771,11 @@ details p { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 
   .hero { padding-top: 24px }
   .grid, .race-grid, .gear-grid, .weather, .form-grid, .preview-facts { grid-template-columns: 1fr }
   #race-results .grid { grid-template-columns: 1fr }
-  #race-results .grid { padding-bottom: 80px }
-  #race-results > aside { bottom: 16px }
+  #race-results .grid { padding-bottom: 16px }
+  #race-results > aside {
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    margin: 16px 0 16px auto;
+  }
   .form-grid .full { grid-column: auto }
   .form-actions .save-note { margin-left: 0; width: 100% }
   .filters .seg { flex-wrap: wrap; max-width: 100% }
