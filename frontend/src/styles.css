@@ -772,6 +772,7 @@ details p { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 
   .grid, .race-grid, .gear-grid, .weather, .form-grid, .preview-facts { grid-template-columns: 1fr }
   #race-results .grid { grid-template-columns: 1fr }
   #race-results .grid { padding-bottom: 16px }
+  #race-results .grid > .card { margin-right: 210px }
   #race-results > aside {
     bottom: calc(16px + env(safe-area-inset-bottom, 0px));
     margin: 16px 0 16px auto;
