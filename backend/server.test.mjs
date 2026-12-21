@@ -127,8 +127,10 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
     note: '内部备注',
   }
   await call('/admin/races/ai-import', 'POST', input, 401)
-  const apiKey = (await call(keyPath, 'POST', {})).key
+  const createdKey = await call('/admin/ai-import-keys', 'POST', { label: 'racepro-bot' }, 201)
+  const apiKey = createdKey.key
   assert.match(apiKey, /^[a-f0-9]{64}$/)
+  assert.equal(createdKey.label, 'racepro-bot')
   async function aiImport(key) {
     return fetch('http://127.0.0.1:' + port + '/api/v1/admin/races/ai-import', {
       method: 'POST', headers: { origin: 'http://127.0.0.1:' + port,
@@ -174,7 +176,7 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   assert.equal(resolved.reviewStatus, 'reviewed')
   assert.equal(resolved.deadline, '2027-01-21T00:00')
   assert.equal((await database.query("SELECT count(*) FROM races WHERE name='政府越野赛事'")).rows[0].count, '1')
-  await call(keyPath, 'DELETE', {})
+  await call('/admin/ai-import-keys/' + createdKey.id, 'DELETE')
   assert.equal((await aiImport(apiKey)).status, 401)
   assert.equal((await call('/admin/races/ai-import', 'POST', input, 401)).error !== undefined, true)
   for (const bad of [

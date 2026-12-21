@@ -1,13 +1,18 @@
 import { databaseError } from './postgres.mjs'
 import { createServer } from 'node:http'
 import { openStore } from './store.mjs'
-import { randomUUID, randomBytes } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createAuth } from './auth.mjs'
 import { createPrivateAiImportServer, requireAiImportCredential } from './private-ai-import.mjs'
 import { raceIdentityKey } from './ai-import.mjs'
+import {
+  AI_IMPORT_SCOPE,
+  normalizeAiImportKeyLabel,
+  validAiImportKeyLabel,
+} from './ai-import-keys.mjs'
 const statusMap = JSON.parse(
   readFileSync(new URL('./status.json', import.meta.url), 'utf8'),
 )
@@ -222,18 +227,42 @@ const auth = createAuth(db, fail, body)
 async function api(req, url, res, trustedPrivateImport = false) {
   if (url.pathname.startsWith('/api/v1/auth/'))
     return auth.handle(req, res, url.pathname.slice('/api/v1/auth/'.length))
+  if (url.pathname === '/api/v1/admin/ai-import-keys') {
+    const createdBy = await auth.requireAdmin(req)
+    if (req.method === 'GET') return db.listAiImportKeys()
+    if (req.method === 'POST') {
+      const data = await body(req)
+      const label = normalizeAiImportKeyLabel(data.label)
+      check(validAiImportKeyLabel(label), '标签不能为空、超过 64 个字符或包含控制字符')
+      try {
+        return await db.createAiImportKey({
+          label,
+          scope: AI_IMPORT_SCOPE,
+          createdBy: createdBy || 'admin',
+        })
+      } catch (error) {
+        if (error.code === '23505') fail(409, '同名标签的有效密钥已存在')
+        throw error
+      }
+    }
+    fail(405, 'Method not allowed')
+  }
+  const aiImportKeyMatch = /^\/api\/v1\/admin\/ai-import-keys\/([^/]+)$/.exec(url.pathname)
+  if (aiImportKeyMatch) {
+    await auth.requireAdmin(req)
+    if (req.method !== 'DELETE') fail(405, 'Method not allowed')
+    const id = aiImportKeyMatch[1]
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
+      fail(404, '密钥不存在')
+    const key = await db.revokeAiImportKey(id)
+    if (!key) fail(404, '密钥不存在')
+    return { revoked: true, key }
+  }
   if (url.pathname === '/api/v1/admin/ai-import-key') {
     await auth.requireAdmin(req)
     if (req.method === 'GET') return { configured: await db.hasAiImportKey() }
-    if (req.method === 'POST') {
-      const key = randomBytes(32).toString('hex')
-      await db.createAiImportKey(key)
-      return { key }
-    }
-    if (req.method === 'DELETE') {
-      await db.revokeAiImportKey()
-      return { revoked: true }
-    }
+    if (req.method === 'POST' || req.method === 'DELETE')
+      fail(410, '旧版全局密钥接口已停用，请使用 /api/v1/admin/ai-import-keys 管理每把专属密钥')
     fail(405, 'Method not allowed')
   }
   if (url.pathname === '/api/v1/admin/races/ai-import') {
@@ -350,7 +379,9 @@ const server = createServer(async (req, res) => {
       const result = await api(req, url, res)
       res.statusCode =
         req.method === 'POST' &&
-        (url.pathname.endsWith('/races') || url.pathname.endsWith('/races/ai-import'))
+        (url.pathname.endsWith('/races') ||
+          url.pathname.endsWith('/races/ai-import') ||
+          url.pathname === '/api/v1/admin/ai-import-keys')
           ? 201
           : 200
       res.end(JSON.stringify(result))

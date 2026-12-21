@@ -53,7 +53,7 @@ test('LAN gateway bypasses only import POST for the actual allowlisted peer', as
         res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString() }))
       })
       req.on('error', reject)
-      if (method === 'GET') req.end()
+      if (method === 'GET' || method === 'DELETE') req.end()
       else req.end('{}')
     })
   }
@@ -66,6 +66,15 @@ test('LAN gateway bypasses only import POST for the actual allowlisted peer', as
   assert.equal(importedBody.imported, true)
   const ordinaryApi = await lanCall('/api/v1/races', 'GET', 'server.example:8787', '203.0.113.9')
   assert.equal(JSON.parse(ordinaryApi.text).via, 'public-auth-gateway')
+  for (const [path, method] of [
+    ['/api/v1/admin/ai-import-keys', 'GET'],
+    ['/api/v1/admin/ai-import-keys', 'POST'],
+    ['/api/v1/admin/ai-import-keys/00000000-0000-0000-0000-000000000000', 'DELETE'],
+  ]) {
+    const result = await lanCall(path, method, 'races.example.test', '203.0.113.9')
+    assert.equal(result.status, 200, path)
+    assert.equal(JSON.parse(result.text).via, 'public-auth-gateway')
+  }
   for (const path of ['/m', '/m/', '/m/races/example', '/m/assets/app.js']) {
     const page = await lanCall(path, 'GET', 'server.example:8787', '203.0.113.9')
     assert.equal(page.status, 200, path)

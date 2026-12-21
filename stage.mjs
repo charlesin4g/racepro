@@ -49,7 +49,7 @@ if (process.env.RACEPRO_STAGE_MOBILE_CACHE) {
     ['ci','--no-audit','--no-fund'], {cwd:mobile,stdio:'inherit',shell:process.platform === 'win32'})
 }
 assert.ok(existsSync(join(mobileDeps,'vite/bin/vite.js')))
-const files = ['server.mjs','store.mjs','public-store.mjs','postgres.mjs','auth.mjs','package.json','package-lock.json','status.json']
+const files = ['server.mjs','store.mjs','public-store.mjs','postgres.mjs','auth.mjs','ai-import-keys.mjs','package.json','package-lock.json','status.json']
 const config = ['Dockerfile','compose.yaml','.dockerignore','readonly.mjs']
 
 if (admin) {

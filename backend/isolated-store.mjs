@@ -1,5 +1,6 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { timingSafeEqual } from 'node:crypto'
 import { mergeScrapedForm, nonEmptyFields, observedFields, hasSourceConflict } from './ai-import.mjs'
+import { AI_IMPORT_KEY_PATTERN, AI_IMPORT_SCOPE, generateAiImportKey, hashAiImportKey } from './ai-import-keys.mjs'
 
 export const encode = (salt, digest) => ['racepro-scrypt-v1',salt.toString('hex'),digest.toString('hex')].join('$')
 const status = value => value === 'soon' ? 'upcoming' : value
@@ -297,18 +298,64 @@ export function isolatedStore(pool, reads, allowSetup) {
       return (await pool.query(`UPDATE users SET password_hash=$1 WHERE role='admin'
         AND id=$3 AND password_hash=$2`,[encode(salt,digest),encode(previous.salt,previous.digest),previous.id])).rowCount
     },
-    async createAiImportKey(key) {
-      const digest = createHash('sha256').update(key).digest()
-      await pool.query(`INSERT INTO ai_import_keys(id,digest) VALUES(true,$1)
-        ON CONFLICT(id) DO UPDATE SET digest=excluded.digest,created_at=now()`, [digest])
+    async createAiImportKey({ label, scope = AI_IMPORT_SCOPE, createdBy = 'admin' }) {
+      const key = generateAiImportKey()
+      const { rows } = await pool.query(
+        `INSERT INTO ai_import_keys(key_hash,label,scope,created_by)
+         VALUES($1,$2,$3,$4)
+         RETURNING id,label,scope,created_at`,
+        [hashAiImportKey(key), label, scope, createdBy],
+      )
+      return { ...rows[0], key }
     },
-    async revokeAiImportKey() { await pool.query('DELETE FROM ai_import_keys WHERE id=true') },
-    async verifyAiImportKey(key) {
-      if (typeof key !== 'string' || key.length !== 64 || !/^[a-f0-9]+$/.test(key)) return false
-      const { rows } = await pool.query('SELECT digest FROM ai_import_keys WHERE id=true')
-      if (!rows.length || rows[0].digest.length !== 32) return false
-      return timingSafeEqual(createHash('sha256').update(key).digest(), rows[0].digest)
+    async listAiImportKeys() {
+      const { rows } = await pool.query(
+        `SELECT id,label,scope,created_at,last_used_at,revoked_at
+         FROM ai_import_keys ORDER BY created_at DESC, id`,
+      )
+      return rows
     },
-    async hasAiImportKey() { return (await pool.query('SELECT 1 FROM ai_import_keys WHERE id=true')).rowCount > 0 },
+    async revokeAiImportKey(id) {
+      const { rows } = await pool.query(
+        `UPDATE ai_import_keys SET revoked_at=now()
+         WHERE id=$1 AND revoked_at IS NULL
+         RETURNING id,label,scope,created_at,last_used_at,revoked_at`,
+        [id],
+      )
+      if (rows.length) return rows[0]
+      const existing = await pool.query(
+        `SELECT id,label,scope,created_at,last_used_at,revoked_at
+         FROM ai_import_keys WHERE id=$1`,
+        [id],
+      )
+      return existing.rows[0] || null
+    },
+    async verifyAiImportKey(key, scope = AI_IMPORT_SCOPE) {
+      if (typeof key !== 'string' || !AI_IMPORT_KEY_PATTERN.test(key)) return null
+      const digest = hashAiImportKey(key)
+      const { rows } = await pool.query(
+        `SELECT id,label,scope,key_hash FROM ai_import_keys
+         WHERE scope=$1 AND revoked_at IS NULL`,
+        [scope],
+      )
+      let matched = null
+      for (const row of rows) {
+        if (row.key_hash?.length === digest.length && timingSafeEqual(digest, row.key_hash))
+          matched = row
+      }
+      if (!matched) return null
+      try {
+        await pool.query('UPDATE ai_import_keys SET last_used_at=now() WHERE id=$1', [matched.id])
+      } catch {
+        console.error('Failed to update AI import key last_used_at')
+      }
+      return { id: matched.id, label: matched.label, scope: matched.scope }
+    },
+    async hasAiImportKey() {
+      return (await pool.query(
+        `SELECT 1 FROM ai_import_keys WHERE scope=$1 AND revoked_at IS NULL LIMIT 1`,
+        [AI_IMPORT_SCOPE],
+      )).rowCount > 0
+    },
   }
 }

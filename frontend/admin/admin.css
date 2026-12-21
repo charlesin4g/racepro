@@ -234,3 +234,45 @@
     font-size: 12px;
   }
 }
+
+.ai-key-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+.ai-key-form label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #485771;
+}
+.ai-key-form input {
+  min-width: min(260px, 70vw);
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #cad6e7;
+  border-radius: 10px;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+}
+.ai-key-form input:focus {
+  outline: 2px solid #2563eb;
+}
+.ai-key-created {
+  margin: 0 0 16px;
+  padding: 12px;
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+  background: #eff6ff;
+  font-size: 13px;
+}
+.ai-key-created code {
+  margin: 0 8px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: #fff;
+  overflow-wrap: anywhere;
+  user-select: all;
+}

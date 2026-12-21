@@ -72,7 +72,7 @@ export async function fixture(withExamples = false) {
       RACEPRO_TEST_PORT: String(socket.port),
       RACEPRO_TEST_PGLITE: '1',
     },
-    query: sql => db.query(sql),
+    query: (sql, params) => db.query(sql, params),
     async close() {
       try {
         await db.end()

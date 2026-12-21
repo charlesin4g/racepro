@@ -4,7 +4,25 @@
 
 ## 密钥管理
 
-在管理平台登录后打开“AI 导入密钥”。生成/轮换会生成 256 位随机密钥，数据库只保存 SHA-256 摘要，密钥明文只在生成响应和管理页显示一次。复制到调用方的密钥管理设施；页面关闭或刷新后不能再次读取。生成新密钥会立即使旧密钥失效。“撤销密钥”立即使当前密钥失效。管理操作 API 为 `GET|POST|DELETE /api/v1/admin/ai-import-key`，全部要求有效管理员 session。
+在管理平台登录后打开“AI 导入密钥”。每把密钥都有自己的标签（例如 `racepro-bot` 或某台抓取机名称），只用于 `POST /api/v1/admin/races/ai-import`；不能当作管理员 session 调用其他后台接口。密钥为 256 位随机值（64 位小写十六进制），数据库只保存 SHA-256 摘要，明文只在创建响应和管理页生成时显示一次。复制到调用方的密钥管理设施；页面关闭或刷新后不能再次读取。每把密钥可单独吊销，吊销后立即失效，不影响其他密钥；服务会记录每次鉴权成功的 `last_used_at`，便于识别从未使用或异常使用的密钥。
+
+管理 API 全部要求有效管理员 session：
+
+- `GET /api/v1/admin/ai-import-keys`：返回密钥数组，字段为 `id`、`label`、`scope`、`created_at`、`last_used_at`、`revoked_at`，不返回摘要或明文。
+- `POST /api/v1/admin/ai-import-keys`：请求体 `{ "label": "racepro-bot" }`。标签必填，去除首尾空白后长度为 1 至 64 个字符，不能包含控制字符/换行；有效密钥中标签不能重名（同名标签在吊销后可重新创建）。成功返回 `201` 和 `{ id, label, scope, created_at, key }`，其中 `key` 明文只在此响应出现一次。不会影响其他密钥。
+- `DELETE /api/v1/admin/ai-import-keys/:id`：只软吊销这一把（写入 `revoked_at`）。不存在的 id 返回 `404`；对已吊销的同一 id 再次调用是幂等的，返回 `200` 且不改变原吊销时间。
+
+旧版单密钥端点 `GET|POST|DELETE /api/v1/admin/ai-import-key` 的兼容行为：`GET` 仍返回 `{ "configured": <是否存在任意有效密钥> }`；`POST`（旧的全量轮换）和 `DELETE`（旧的全局撤销）已停用并返回 `410`，请改用上面的多密钥 API。旧管理页如仍调用旧接口，需要更新；当前管理平台页面已改用新接口。数据库中已有的全局密钥由 `backend/editor-details.sql` 幂等迁移为 `label = 'legacy'`、`scope = 'ai-import'`、`created_by = 'legacy'` 的记录，继续可用，不破坏线上现有调用方；确认新调用方切换后可单独吊销它。新表结构（`public.ai_import_keys`）包含 `id`、`key_hash`（唯一索引）、`label`、`scope`（仅允许 `ai-import`）、`created_at`、`created_by`、`last_used_at`、`revoked_at`。
+
+### 本地生成专属密钥（运维/联调）
+
+本地服务可用现有数据库连接配置（环境变量 `RACEPRO_DB_*` 或 `backend/.env.local`，与后端一致）直接创建一把带标签的密钥，无需走管理员登录页面：
+
+```sh
+node backend/ai-import-key-cli.mjs --label racepro-bot-local --scope ai-import
+```
+
+脚本把明文密钥只打印到当前终端一次（不写文件或日志），`created_by` 记为 `local-cli`，并把摘要写入 `public.ai_import_keys`。请先确保已执行 `backend/editor-details.sql`。数据库连接配置缺失或不可用时会直接报错退出；同名有效标签已存在时也会报错，需换标签或先吊销旧密钥。
 
 ## 调用
 
@@ -18,7 +36,7 @@ curl --fail-with-body \
 
 从部署的公网入口调用时，`PUBLIC_HOST` 必须是管理平台配置的确切 Host；当前 `admin.mjs` 会校验 Host 和 Origin，并将 Authorization 原样转发到只监听 loopback 的应用服务。自动化客户端需发送与 `PUBLIC_HOST` 匹配的 `Origin`，例如 `https://<PUBLIC_HOST>`。不要把密钥放在 URL、命令历史、源码或日志中；通过环境变量/secret manager 注入，并确保调用方不输出请求头。
 
-`POST /api/v1/admin/races/ai-import` 请求体与管理端新增赛事一致，最大 256 KiB。成功返回 `201`；缺少、无效或已撤销密钥返回 `401`。该路由不使用管理员 session 作为备用认证。
+`POST /api/v1/admin/races/ai-import` 请求体与管理端新增赛事一致，最大 256 KiB。成功返回 `201`；缺少、无效、格式不符（必须为 64 位小写十六进制）或已吊销密钥返回 `401 {"error":"Invalid API key"}`，不区分具体原因。该路由不使用管理员 session 作为备用认证。调用方应使用专属标签密钥，不要把同一把密钥混用于多个 bot；需要排查时可在管理页或 `GET /api/v1/admin/ai-import-keys` 查看 `last_used_at`。不要记录 Authorization 头或密钥明文。
 
 抓取方在请求前按[赛事说明整理规则](daily-race-import-task.md#赛事说明整理)处理赛事级 `description`。该字段接收最多 4000 字符的纯文本，段落换行在 JSON 中用 `\n\n` 表达。将说明对应的来源名与链接一并传入 `sourceName`、`sourceUrl`，以便记录来源证据。
 
@@ -98,6 +116,6 @@ curl -i -X POST https://<PUBLIC_HOST>/api/v1/admin/races/ai-import \
 
 还需确认 `GET /`、`GET /api/v1/races` 及管理页面仍经 `8787` 正常提供，非目标写接口仍要求原管理员 session；不要用有效赛事请求做生产验收。仓库不包含服务器上的 Caddy 配置，实际 Caddy upstream 和防火墙规则必须只读核对后再启用。
 
-要应用数据库结构，按现有管理端 schema 升级流程执行 `backend/editor-details.sql`，其中创建 `public.ai_import_keys`；该表只保存一个当前 key 的摘要。
+要应用数据库结构，按现有管理端 schema 升级流程执行 `backend/editor-details.sql`，其中创建或幂等升级 `public.ai_import_keys` 多密钥表（含旧单密钥记录的 `legacy` 迁移）。
 
 旧调用脚本必须迁移为 Bearer key，session cookie 不再适用于此端点。其他管理 API 和浏览器管理平台保持原 session 鉴权。

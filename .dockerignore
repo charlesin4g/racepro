@@ -23,3 +23,4 @@
 !backend/admin-proxy.mjs
 !backend/private-ai-import.mjs
 !backend/ai-import.mjs
+!backend/ai-import-keys.mjs
