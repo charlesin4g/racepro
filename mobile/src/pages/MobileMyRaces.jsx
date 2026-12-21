@@ -68,7 +68,13 @@ export default function MobileMyRaces() {
         </div>
       )}
 
-      <MobileBottomBar value="saved" onValueChange={handleTab} />
+      <MobileBottomBar
+        value="saved"
+        onValueChange={handleTab}
+        onSearchSubmit={(value) =>
+          navigate(value.trim() ? `/?q=${encodeURIComponent(value.trim())}` : '/')
+        }
+      />
     </div>
   )
 }

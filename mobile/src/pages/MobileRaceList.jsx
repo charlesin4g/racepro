@@ -121,7 +121,12 @@ export default function MobileRaceList({ snapshotRef }) {
       })}
       <span className="mobile-sr-only" role="status">{switching ? '正在更新赛事…' : ''}</span>
 
-      <MobileBottomBar value={activeType} onValueChange={handleTab} />
+      <MobileBottomBar
+        value={activeType}
+        onValueChange={handleTab}
+        query={query}
+        onQueryChange={(value) => setFilter('q', value)}
+      />
     </div>
   )
 }

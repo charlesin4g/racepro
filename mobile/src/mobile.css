@@ -763,6 +763,7 @@ button {
 }
 
 .mobile-bottom-dock {
+  --mobile-dock-search-space: 66px;
   container-type: inline-size;
   position: relative;
   height: 56px;
@@ -795,13 +796,18 @@ button {
 .lg-tab-bar.mobile-tab-pill {
   --lg-tab-height: 44px;
   --lg-tab-inset: 5px;
-  --lg-tab-width: calc((100cqw - 2 * var(--lg-tab-inset)) / 3);
+  --lg-tab-width: calc(
+    (100cqw - var(--mobile-dock-search-space) - 2 * var(--lg-tab-inset)) / 3
+  );
   --lg-lens-grow-x: 18px;
   --lg-lens-grow-y: 10px;
   --lg-tab-selected: var(--lg-fill);
-  width: 100%;
+  width: calc(100% - var(--mobile-dock-search-space));
   min-width: 0;
   z-index: 1;
+  transition:
+    opacity 0.22s ease,
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .mobile-tab-pill > .lg-tab-bar-glass {
@@ -876,6 +882,8 @@ button {
 .mobile-lens-hit {
   position: absolute;
   inset: 0;
+  /* 命中层只覆盖三个 tab，右侧搜索按钮独立可点 */
+  right: var(--mobile-dock-search-space);
   z-index: 6;
   border-radius: 999px;
   cursor: grab;
@@ -887,6 +895,127 @@ button {
 
 .mobile-lens-hit[data-pressed] {
   cursor: grabbing;
+}
+
+/* 底栏右侧独立的搜索按钮：与 tab 物理分离，展开时向左铺满成搜索框 */
+.mobile-search-slot {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  z-index: 7;
+  pointer-events: auto;
+  transition:
+    width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mobile-search-glass {
+  --lg-glass-bend: 1.28;
+  --lg-glass-dispersion: 1.15;
+  --lg-rim-shine: 0.85;
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.mobile-search-slot > :is(button, input) {
+  position: relative;
+}
+
+.mobile-bottom-dock.is-searching .mobile-tab-pill,
+.mobile-bottom-dock.is-searching .mobile-lens-stage,
+.mobile-bottom-dock.is-searching .mobile-lens-hit {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mobile-bottom-dock.is-searching .mobile-tab-pill {
+  transform: scale(0.94);
+}
+
+.mobile-bottom-dock.is-searching .mobile-search-slot {
+  width: 100%;
+  padding: 0 8px 0 14px;
+  justify-content: flex-start;
+}
+
+.mobile-search-trigger {
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--lg-fill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-bottom-dock.is-searching .mobile-search-trigger {
+  width: 24px;
+  height: 24px;
+  color: #64748b;
+  margin-right: 8px;
+  pointer-events: none;
+}
+
+.mobile-search-input {
+  display: none;
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 14px;
+  color: #0f172a;
+}
+
+.mobile-search-input::placeholder {
+  color: #64748b;
+}
+
+.mobile-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.mobile-bottom-dock.is-searching .mobile-search-input {
+  display: block;
+}
+
+.mobile-search-close {
+  display: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  border: none;
+  background: rgba(15, 23, 42, 0.08);
+  color: #475569;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-left: 6px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-search-close:active {
+  background: rgba(15, 23, 42, 0.16);
+}
+
+.mobile-bottom-dock.is-searching .mobile-search-close {
+  display: flex;
 }
 
 .mobile-card-actions {

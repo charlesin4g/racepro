@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Glass, TabBar } from 'glisse'
-import { IconBookmark, IconRunningShoe, IconTrail } from './Icons'
+import { IconBookmark, IconRunningShoe, IconSearch, IconTrail, IconX } from './Icons'
 
 const ITEMS = [
   { value: 'trail', label: '越野赛', icon: <IconTrail /> },
@@ -10,7 +10,13 @@ const ITEMS = [
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
 
-export default function MobileBottomBar({ value, onValueChange }) {
+export default function MobileBottomBar({
+  value,
+  onValueChange,
+  query = '',
+  onQueryChange,
+  onSearchSubmit,
+}) {
   const dockRef = useRef(null)
   const tabRef = useRef(null)
   const hitRef = useRef(null)
@@ -18,6 +24,41 @@ export default function MobileBottomBar({ value, onValueChange }) {
   const rimSlotRef = useRef(null)
   const coreGlassRef = useRef(null)
   const rimGlassRef = useRef(null)
+  const inputRef = useRef(null)
+
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [draftQuery, setDraftQuery] = useState(query)
+
+  useEffect(() => {
+    setDraftQuery(query)
+  }, [query])
+
+  useEffect(() => {
+    if (!searchOpen) return undefined
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 180)
+    return () => window.clearTimeout(timer)
+  }, [searchOpen])
+
+  function openSearch() {
+    setSearchOpen(true)
+  }
+
+  function closeSearch() {
+    setSearchOpen(false)
+    setDraftQuery('')
+    onQueryChange?.('')
+  }
+
+  function changeQuery(next) {
+    setDraftQuery(next)
+    onQueryChange?.(next)
+  }
+
+  function submitSearch(event) {
+    if (event.key !== 'Enter') return
+    event.preventDefault()
+    onSearchSubmit?.(draftQuery)
+  }
 
   const selectedIndex = Math.max(
     0,
@@ -259,13 +300,19 @@ export default function MobileBottomBar({ value, onValueChange }) {
 
   return (
     <div className="mobile-bottom-wrap">
-      <div className="mobile-bottom-dock" ref={dockRef} data-glisse-refraction="on">
+      <div
+        className={`mobile-bottom-dock${searchOpen ? ' is-searching' : ''}`}
+        ref={dockRef}
+        data-glisse-refraction="on"
+      >
         <div className="mobile-nav-backdrop" data-glisse-backdrop="" aria-hidden="true" />
 
         <TabBar
           ref={tabRef}
           className="mobile-tab-pill"
           aria-label="底部导航"
+          aria-hidden={searchOpen}
+          inert={searchOpen}
           value={value}
           onValueChange={onValueChange}
           items={ITEMS}
@@ -299,6 +346,47 @@ export default function MobileBottomBar({ value, onValueChange }) {
           onPointerUp={finishPointer}
           onPointerCancel={(event) => finishPointer(event, true)}
         />
+
+        {/* 独立的搜索按钮：固定在右侧，不与「我的赛事」tab 共用命中区域 */}
+        <div className="mobile-search-slot" role="search">
+          <Glass
+            variant="regular"
+            tint="rgb(255 240 248 / 0.55)"
+            className="mobile-search-glass"
+            aria-hidden="true"
+          />
+          <button
+            type="button"
+            className="mobile-search-trigger"
+            onClick={openSearch}
+            aria-label="展开搜索框"
+            aria-expanded={searchOpen}
+          >
+            <IconSearch size={19} strokeWidth={2.2} />
+          </button>
+
+          <input
+            ref={inputRef}
+            type="search"
+            className="mobile-search-input"
+            value={draftQuery}
+            onChange={(event) => changeQuery(event.target.value)}
+            onKeyDown={submitSearch}
+            placeholder="搜索赛事名称、城市或组别…"
+            aria-label="搜索赛事关键词"
+            tabIndex={searchOpen ? 0 : -1}
+          />
+
+          <button
+            type="button"
+            className="mobile-search-close"
+            onClick={closeSearch}
+            aria-label="关闭搜索框"
+            tabIndex={searchOpen ? 0 : -1}
+          >
+            <IconX size={14} strokeWidth={2.4} />
+          </button>
+        </div>
       </div>
     </div>
   )
