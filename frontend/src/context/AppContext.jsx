@@ -1,5 +1,6 @@
-﻿import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+﻿import { createContext, useContext, useEffect, useState } from 'react'
 import { groupCode } from '../data/groupCode'
+import { request } from '../api'
 
 const STORAGE_KEY = 'race-assistant-subscriptions-v2'
 const MY_RACES_KEY = 'race-assistant-my-races-v1'
@@ -42,6 +43,21 @@ function defaultReminderLabels(race) {
 export function AppProvider({ children }) {
   const [subscriptions, setSubscriptions] = useState(loadSubscriptions)
   const [myRaces, setMyRaces] = useState(() => loadList(MY_RACES_KEY))
+  const [session, setSession] = useState({ loading: true, username: null, setup: false, needsReset: false })
+  const [loginOpen, setLoginOpen] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    request('auth/session').then(
+      (data) => {
+        if (active) setSession({ loading: false, username: data.username || null, setup: !!data.setup, needsReset: !!data.needsReset })
+      },
+      () => {
+        if (active) setSession({ loading: false, username: null, setup: false, needsReset: false })
+      },
+    )
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     try {
@@ -59,94 +75,116 @@ export function AppProvider({ children }) {
     }
   }, [myRaces])
 
-  const value = useMemo(() => {
-    const isSubscribed = (raceId) => subscriptions.some((s) => s.raceId === raceId)
-    const isMyRace = (raceId) => myRaces.some((s) => s.raceId === raceId)
+  const isLoggedIn = Boolean(session.username)
+  const openLogin = () => setLoginOpen(true)
+  const closeLogin = () => setLoginOpen(false)
 
-    const addMyRace = (race) => {
-      const raceId = typeof race === 'string' ? race : race?.id
-      if (!raceId) return
-      setMyRaces((prev) => {
-        if (prev.some((s) => s.raceId === raceId)) return prev
-        const now = new Date()
-        const addedAt = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-        const snapshot = typeof race === 'string'
-          ? {}
-          : {
-              name: race.name,
-              date: race.date,
-              location: race.location,
-              region: race.region,
-              status: race.status,
-              type: race.type,
-              deadline: race.deadline,
-              groups: (race.groups || []).map((g) => groupCode(g) || g.name),
-            }
-        return [...prev, { raceId, addedAt, ...snapshot }]
-      })
-    }
+  const login = async (username, password) => {
+    const data = await request('auth/login', 'POST', { username, password })
+    setSession({ loading: false, username: data.username || null, setup: false, needsReset: false })
+    setLoginOpen(false)
+    return data
+  }
 
-    const removeMyRace = (raceId) => {
-      setMyRaces((prev) => prev.filter((s) => s.raceId !== raceId))
-    }
+  const logout = async () => {
+    await request('auth/logout', 'POST', {})
+    setSession((prev) => ({ ...prev, username: null }))
+    setLoginOpen(false)
+  }
 
-    const toggleMyRace = (race) => {
-      const raceId = typeof race === 'string' ? race : race?.id
-      if (!raceId) return
-      if (isMyRace(raceId)) removeMyRace(raceId)
-      else addMyRace(race)
-    }
+  const isSubscribed = (raceId) => subscriptions.some((s) => s.raceId === raceId)
+  const isMyRace = (raceId) => myRaces.some((s) => s.raceId === raceId)
 
-    const addSubscription = (raceId) => {
-      setSubscriptions((prev) => {
-        if (prev.some((s) => s.raceId === raceId)) return prev
-        const now = new Date()
-        const subscribedAt = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-        return [
-          ...prev,
-          {
-            raceId,
-            subscribedAt,
-            reminders: { deadline: true, status: true, draw: false },
-            reminderLabels: defaultReminderLabels(),
-          },
-        ]
-      })
-    }
+  const addMyRace = (race) => {
+    const raceId = typeof race === 'string' ? race : race?.id
+    if (!raceId) return
+    setMyRaces((prev) => {
+      if (prev.some((s) => s.raceId === raceId)) return prev
+      const now = new Date()
+      const addedAt = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+      const snapshot = typeof race === 'string'
+        ? {}
+        : {
+            name: race.name,
+            date: race.date,
+            location: race.location,
+            region: race.region,
+            status: race.status,
+            type: race.type,
+            deadline: race.deadline,
+            groups: (race.groups || []).map((g) => groupCode(g) || g.name),
+          }
+      return [...prev, { raceId, addedAt, ...snapshot }]
+    })
+  }
 
-    const removeSubscription = (raceId) => {
-      setSubscriptions((prev) => prev.filter((s) => s.raceId !== raceId))
-    }
+  const removeMyRace = (raceId) => {
+    setMyRaces((prev) => prev.filter((s) => s.raceId !== raceId))
+  }
 
-    const toggleSubscription = (raceId) => {
-      if (isSubscribed(raceId)) removeSubscription(raceId)
-      else addSubscription(raceId)
-    }
+  const toggleMyRace = (race) => {
+    const raceId = typeof race === 'string' ? race : race?.id
+    if (!raceId) return
+    if (isMyRace(raceId)) removeMyRace(raceId)
+    else addMyRace(race)
+  }
 
-    const toggleReminder = (raceId, key) => {
-      setSubscriptions((prev) =>
-        prev.map((s) =>
-          s.raceId === raceId
-            ? { ...s, reminders: { ...s.reminders, [key]: !s.reminders?.[key] } }
-            : s,
-        ),
-      )
-    }
+  const addSubscription = (raceId) => {
+    setSubscriptions((prev) => {
+      if (prev.some((s) => s.raceId === raceId)) return prev
+      const now = new Date()
+      const subscribedAt = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+      return [
+        ...prev,
+        {
+          raceId,
+          subscribedAt,
+          reminders: { deadline: true, status: true, draw: false },
+          reminderLabels: defaultReminderLabels(),
+        },
+      ]
+    })
+  }
 
-    return {
-      subscriptions,
-      isSubscribed,
-      addSubscription,
-      removeSubscription,
-      toggleSubscription,
-      toggleReminder,
-      myRaces,
-      isMyRace,
-      addMyRace,
-      removeMyRace,
-      toggleMyRace,
-    }
-  }, [subscriptions, myRaces])
+  const removeSubscription = (raceId) => {
+    setSubscriptions((prev) => prev.filter((s) => s.raceId !== raceId))
+  }
+
+  const toggleSubscription = (raceId) => {
+    if (isSubscribed(raceId)) removeSubscription(raceId)
+    else addSubscription(raceId)
+  }
+
+  const toggleReminder = (raceId, key) => {
+    setSubscriptions((prev) =>
+      prev.map((s) =>
+        s.raceId === raceId
+          ? { ...s, reminders: { ...s.reminders, [key]: !s.reminders?.[key] } }
+          : s,
+      ),
+    )
+  }
+
+  const value = {
+    subscriptions,
+    isSubscribed,
+    addSubscription,
+    removeSubscription,
+    toggleSubscription,
+    toggleReminder,
+    myRaces,
+    isMyRace,
+    addMyRace,
+    removeMyRace,
+    toggleMyRace,
+    session,
+    isLoggedIn,
+    loginOpen,
+    openLogin,
+    closeLogin,
+    login,
+    logout,
+  }
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
 }

@@ -68,7 +68,7 @@ export default function RaceDetail() {
 }
 function Detail({ race }) {
   const [copied, setCopied] = useState(false)
-  const { isMyRace, toggleMyRace } = useApp()
+  const { isMyRace, toggleMyRace, isLoggedIn, openLogin } = useApp()
   const joined = isMyRace(race.id)
   const overview = overviewLines(race.description)
   const eventText = [race.name, ...(race.groups || []).map((group) => group.name)].join(' ')
@@ -180,7 +180,7 @@ function Detail({ race }) {
             type="button"
             className={`btn my-race-btn${joined ? ' joined' : ''}`}
             aria-pressed={joined}
-            onClick={() => toggleMyRace(race)}
+            onClick={() => isLoggedIn ? toggleMyRace(race) : openLogin()}
           >
             {joined ? <><IconCheck size={13} /> 已参加 · 移出我的赛事</> : <><IconPlus size={13} /> 加入我的赛事</>}
           </button>

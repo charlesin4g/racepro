@@ -70,7 +70,40 @@ header {
 }
 .nav-link:hover { background: var(--slate-bg); color: var(--text) }
 .nav-link.active { background: var(--primary-light); color: var(--primary) }
+.nav-link-my-races.locked { color: var(--dim) }
+.nav-link-my-races.locked:hover { background: var(--slate-bg); color: var(--muted) }
 .nav-count { background: var(--cta); color: #fff; border-radius: 8px; padding: 0 5px; font-size: 10px; font-weight: 700 }
+.nav-account { display: flex; align-items: center; gap: 8px; flex-shrink: 0 }
+.nav-user { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--primary); white-space: nowrap }
+.nav-auth-btn { padding: 6px 11px; font-size: 12px; white-space: nowrap }
+.login-overlay {
+  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
+  padding: 20px; background: rgba(15, 23, 42, .48); backdrop-filter: blur(3px);
+}
+.login-dialog {
+  width: 100%; max-width: 380px; background: var(--surface); border-radius: 16px;
+  border: 1px solid var(--border); box-shadow: 0 24px 60px rgba(15, 23, 42, .22);
+  padding: 28px 26px 24px; position: relative;
+}
+.login-close {
+  position: absolute; top: 14px; right: 14px; width: 30px; height: 30px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--dim);
+  display: grid; place-items: center;
+}
+.login-close:hover { background: var(--slate-bg); color: var(--text) }
+.login-head { text-align: center; margin-bottom: 22px }
+.login-icon {
+  width: 44px; height: 44px; margin: 0 auto 12px; border-radius: 12px;
+  display: grid; place-items: center; color: #fff;
+  background: linear-gradient(135deg, var(--primary), #60A5FA);
+  box-shadow: 0 6px 14px rgba(37, 99, 235, .22);
+}
+.login-head h2 { font-size: 18px; font-weight: 700; margin-bottom: 6px }
+.login-head p { font-size: 12px; color: var(--muted); line-height: 1.6 }
+.login-dialog .field-block + .field-block { margin-top: 14px }
+.login-dialog .field-error { margin-top: 12px }
+.login-note { font-size: 11px; color: var(--muted); margin-top: 10px; line-height: 1.6 }
+.login-submit { width: 100%; justify-content: center; margin-top: 18px; padding: 10px 14px; font-size: 13px }
 .nav-spacer { flex: 1 }
 .nav-search { position: relative; width: 260px }
 .nav-search input {
@@ -829,6 +862,8 @@ details p { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 
   .wrap { padding: 0 16px }
   .nav-links { display: none }
   .nav { gap: 12px }
+  .nav-user { display: none }
+  .login-dialog { padding: 24px 20px 20px }
   h1 { font-size: 24px }
   .hero { padding-top: 24px }
   .grid, .race-grid, .gear-grid, .weather, .form-grid, .preview-facts { grid-template-columns: 1fr }

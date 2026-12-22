@@ -4,10 +4,26 @@ import RaceList from './pages/RaceList'
 import MyRaces from './pages/MyRaces'
 import RaceDetail from './pages/RaceDetail'
 import NotFound from './pages/NotFound'
+import { useApp } from './context/AppContext'
 
 function Root() {
   const { hash } = useLocation()
-  return hash === '#my-races' ? <MyRaces /> : <RaceList />
+  const { isLoggedIn, session, openLogin } = useApp()
+
+  if (hash === '#my-races') {
+    if (session.loading) return <section className="empty-state">正在检查登录状态…</section>
+    if (!isLoggedIn) {
+      return (
+        <section className="empty-state" role="alert">
+          <h1>请先登录</h1>
+          <p>登录后才能查看「我的赛事」标签页。</p>
+          <button type="button" className="btn primary" onClick={openLogin}>登录</button>
+        </section>
+      )
+    }
+    return <MyRaces />
+  }
+  return <RaceList />
 }
 
 export default function App() {

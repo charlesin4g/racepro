@@ -1,25 +1,37 @@
 import { useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { IconGrid, IconLogo, IconSearch, IconStar } from './Icons'
+import { IconGrid, IconLogo, IconSearch, IconShield, IconStar } from './Icons'
 import { useApp } from '../context/AppContext'
+import LoginDialog from './LoginDialog'
 
 function Navbar() {
   const navigate = useNavigate()
   const location = useLocation()
   const [query, setQuery] = useState('')
-  const { myRaces } = useApp()
+  const { myRaces, isLoggedIn, session, openLogin, logout } = useApp()
+  const username = session.username
 
   const onListRoute =
     location.pathname === '/' || location.pathname.startsWith('/races/')
   const onMyRacesRoute =
     location.pathname === '/my-races' ||
     (location.pathname === '/' && location.hash === '#my-races')
+  const myRacesHref = isLoggedIn ? '/#my-races' : '/'
 
   function handleSearch(event) {
     event.preventDefault()
     const trimmed = query.trim()
     navigate(trimmed ? `/?q=${encodeURIComponent(trimmed)}` : '/')
     setQuery('')
+  }
+
+  async function handleLogout() {
+    try {
+      await logout()
+      if (onMyRacesRoute) navigate('/')
+    } catch {
+      // 退出失败时保持当前页面
+    }
   }
 
   return (
@@ -39,10 +51,21 @@ function Navbar() {
             <IconGrid size={15} />
             赛事广场
           </Link>
-          <Link to="/#my-races" className={`nav-link${onMyRacesRoute ? ' active' : ''}`}>
+          <Link
+            to={myRacesHref}
+            className={`nav-link nav-link-my-races${!isLoggedIn ? ' locked' : ''}${onMyRacesRoute ? ' active' : ''}`}
+            aria-disabled={!isLoggedIn}
+            title={isLoggedIn ? '我的赛事' : '登录后才能查看我的赛事'}
+            onClick={(event) => {
+              if (!isLoggedIn) {
+                event.preventDefault()
+                openLogin()
+              }
+            }}
+          >
             <IconStar size={13} />
             我的赛事
-            {myRaces.length > 0 && <span className="nav-count">{myRaces.length}</span>}
+            {isLoggedIn && myRaces.length > 0 && <span className="nav-count">{myRaces.length}</span>}
           </Link>
         </nav>
 
@@ -63,6 +86,22 @@ function Navbar() {
             <IconSearch size={15} />
           </button>
         </form>
+
+        {isLoggedIn ? (
+          <div className="nav-account">
+            <span className="nav-user" title={`已登录：${username}`}>
+              <IconShield size={13} />
+              {username}
+            </span>
+            <button type="button" className="btn nav-auth-btn" onClick={handleLogout}>
+              退出登录
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="btn primary nav-auth-btn" onClick={openLogin}>
+            登录
+          </button>
+        )}
       </div>
     </header>
   )
@@ -85,6 +124,7 @@ export default function Layout() {
         <Outlet />
       </main>
       <Footer />
+      <LoginDialog />
     </>
   )
 }
