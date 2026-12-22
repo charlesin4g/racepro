@@ -66,16 +66,23 @@ export function carryGroupCodes(currentGroups = [], incomingGroups = []) {
   const currentNames = new Set(current.map(group => normalize(group.name)).filter(Boolean))
   const available = new Map(current.map(group => [normalize(group.name), group.code]).filter(([name]) => name))
   const used = new Set()
+  const usedCodes = new Set()
   return incoming.map((group, index) => {
     const name = normalize(group.name)
     if (group.code) return group
-    if (available.has(name) && !used.has(name)) {
+    const availableCode = available.get(name)
+    if (available.has(name) && !used.has(name) &&
+        (!availableCode || !usedCodes.has(String(availableCode).toLowerCase()))) {
       used.add(name)
-      return { ...group, code: available.get(name) || '' }
+      if (availableCode) usedCodes.add(String(availableCode).toLowerCase())
+      return { ...group, code: availableCode || '' }
     }
-    if (incoming.length === current.length && !currentNames.has(name) && !used.has(index)) {
+    const candidate = current[index]?.code
+    if (incoming.length === current.length && !currentNames.has(name) && !used.has(index) &&
+        (!candidate || !usedCodes.has(String(candidate).toLowerCase()))) {
       used.add(index)
-      return { ...group, code: current[index]?.code || '' }
+      if (candidate) usedCodes.add(String(candidate).toLowerCase())
+      return { ...group, code: candidate || '' }
     }
     return { ...group, code: '' }
   })

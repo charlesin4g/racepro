@@ -59,6 +59,8 @@ test('re-import carries group codes by name, or by index for a renamed group onl
   assert.deepEqual(carryGroupCodes(current, [{ name: 'B' }, { name: 'A' }]).map(g => g.code), ['HM', '10K'])
   assert.deepEqual(carryGroupCodes(current, [{ name: '新名称' }, { name: 'B' }]).map(g => g.code), ['10K', 'HM'])
   assert.deepEqual(carryGroupCodes(current, [{ name: '新组' }, ...current]).map(g => g.code), ['', '10K', 'HM'])
+  assert.deepEqual(carryGroupCodes(current, [{ name: '新组' }, { name: 'B' }]).map(g => g.code), ['10K', 'HM'])
+  assert.deepEqual(carryGroupCodes(current, [{ name: 'B' }, { name: '新组' }]).map(g => g.code), ['HM', ''])
   assert.deepEqual(carryGroupCodes(current, [{ name: 'A', code: 'CUSTOM' }, { name: 'B' }]).map(g => g.code), ['CUSTOM', 'HM'])
 })
 
