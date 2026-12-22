@@ -134,6 +134,42 @@ export function carryGroupCodes(currentGroups = [], incomingGroups = []) {
   })
 }
 
+// 说明文字中只提取无歧义的统一报名费；「X元起」、多个不同金额均不视为统一费用。
+export function uniformFeeFromDescription(description, groupCount = 1) {
+  const text = String(description || '').normalize('NFKC')
+  if (/元起|起价|不等|另议|详见/.test(text)) return ''
+  const amounts = new Set()
+  const pattern = /(?:报名费|参赛费|报名费用|费用|报名价|参赛价)[^\d\n]{0,8}(\d+(?:\.\d+)?)\s*元/g
+  for (const match of text.matchAll(pattern)) amounts.add(match[1])
+  if (amounts.size !== 1) return ''
+  const amount = [...amounts][0]
+  if (groupCount === 1 || /(?:统一|均为|所有组别|各组(?:别)?|全程)(?:报名费|参赛费|费用)?(?:为|是|均)?\s*\d+(?:\.\d+)?\s*元/.test(text))
+    return amount
+  return ''
+}
+
+// 仅在无歧义的统一费用场景下回填空白组别费用，绝不覆盖已填组别。
+export function normalizeUniformGroupFees(form) {
+  if (!Array.isArray(form?.groups) || form.groups.length === 0) return form
+  const groups = form.groups
+  const filled = groups.map(group => String(group?.fee || '').trim()).filter(Boolean)
+  if (filled.length === groups.length) return form
+  const candidates = new Set(filled)
+  const topFee = String(form.fee || '').trim()
+  if (/^\d+(\.\d+)?$/.test(topFee)) candidates.add(topFee)
+  const fromDescription = uniformFeeFromDescription(form.description, groups.length)
+  if (fromDescription) candidates.add(fromDescription)
+  if (candidates.size !== 1) return form
+  const [uniform] = candidates
+  if (!/^\d+(\.\d+)?$/.test(uniform)) return form
+  return {
+    ...form,
+    groups: groups.map(group => String(group?.fee || '').trim()
+      ? group
+      : { ...group, fee: uniform }),
+  }
+}
+
 export function raceIdentityKey(form) {
   const name = normalize(form?.name)
   const location = normalize(form?.location)

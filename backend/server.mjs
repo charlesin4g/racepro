@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createAuth } from './auth.mjs'
 import { createPrivateAiImportServer, requireAiImportCredential } from './private-ai-import.mjs'
-import { raceIdentityKey } from './ai-import.mjs'
+import { raceIdentityKey, normalizeUniformGroupFees } from './ai-import.mjs'
 import {
   AI_IMPORT_SCOPE,
   normalizeAiImportKeyLabel,
@@ -149,14 +149,15 @@ function validate(input) {
       '名额应为整数，费用应为非负数字',
     )
   }
-  const prices = f.groups.flatMap(g => [g.earlyBirdFee,g.fee]).filter(Boolean)
-  const counts = f.groups.map(g=>g.capacity).filter(Boolean)
-  f.category = f.groups.map(g=>g.name).join(' / ')
-  f.distance = f.groups.map(g=>g.distance).filter(Boolean).join(' / ') || f.distance
-  f.elevation = (f.groups[0].elevation || f.elevation).replace(/^\+/,'')
-  if(prices.length) f.fee = String(Math.min(...prices))
-  if(counts.length) f.capacity = String(counts.reduce((sum,n)=>sum+Number(n),0))
-  return f
+  const normalized = input.aiFetched === true ? normalizeUniformGroupFees(f) : f
+  const prices = normalized.groups.flatMap(g => [g.earlyBirdFee,g.fee]).filter(Boolean)
+  const counts = normalized.groups.map(g=>g.capacity).filter(Boolean)
+  normalized.category = normalized.groups.map(g=>g.name).join(' / ')
+  normalized.distance = normalized.groups.map(g=>g.distance).filter(Boolean).join(' / ') || normalized.distance
+  normalized.elevation = (normalized.groups[0].elevation || normalized.elevation).replace(/^\+/, '')
+  if(prices.length) normalized.fee = String(Math.min(...prices))
+  if(counts.length) normalized.capacity = String(counts.reduce((sum,n)=>sum+Number(n),0))
+  return normalized
 }
 function manual(f, demo) {
   const distance =

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { hasSourceConflict, mergeScrapedForm, observedFields, raceIdentityKey, generateGroupCode, carryGroupCodes, assignGroupCodes, planGroupCodes, isLegacyGroupCode, marathonCode, isReplaceableGroupCode } from './ai-import.mjs'
+import { hasSourceConflict, mergeScrapedForm, observedFields, raceIdentityKey, generateGroupCode, carryGroupCodes, assignGroupCodes, planGroupCodes, isLegacyGroupCode, marathonCode, isReplaceableGroupCode, uniformFeeFromDescription, normalizeUniformGroupFees } from './ai-import.mjs'
 
 test('race identity is stable for a race year and location but distinguishes other editions', () => {
   const first = { name: '城市越野 2027', date: '2027-03-01', location: '杭州' }
@@ -103,6 +103,29 @@ test('legacy group-N codes are upgraded to readable codes while keeping row iden
   assert.deepEqual(planGroupCodes([{ name: '50K' }, { name: '100K' }], [
     { name: '50K', code: 'group-1' }, { name: '100K', code: 'group-2' },
   ], false), [{ code: 'group-1', existingIndex: 0 }, { code: 'group-2', existingIndex: 1 }])
+})
+
+test('uniform fee from description or race level backfills only empty group fees', () => {
+  assert.equal(uniformFeeFromDescription('先报先得、额满即止，报名费268元；名额有限'), '268')
+  assert.equal(uniformFeeFromDescription('组别费用分别为198元起', 2), '')
+  assert.equal(uniformFeeFromDescription('报名费100元、报名费120元', 2), '')
+  assert.equal(uniformFeeFromDescription('报名费268元', 2), '')
+  assert.equal(uniformFeeFromDescription('各组报名费均为100元', 2), '100')
+
+  const single = { fee: '268', description: '报名费268元', groups: [{ name: '22公里组', fee: '' }] }
+  assert.deepEqual(normalizeUniformGroupFees(single).groups.map(g => g.fee), ['268'])
+  const two = { fee: '100', groups: [{ name: 'A', fee: '' }, { name: 'B', fee: '' }] }
+  assert.deepEqual(normalizeUniformGroupFees(two).groups.map(g => g.fee), ['100', '100'])
+  const partial = { groups: [{ name: 'A', fee: '100' }, { name: 'B', fee: '' }] }
+  assert.deepEqual(normalizeUniformGroupFees(partial).groups.map(g => g.fee), ['100', '100'])
+  const mixed = { fee: '100', groups: [{ name: 'A', fee: '80' }, { name: 'B', fee: '' }] }
+  assert.deepEqual(normalizeUniformGroupFees(mixed).groups.map(g => g.fee), ['80', ''])
+  const conflicting = { fee: '300', description: '报名费268元', groups: [{ name: 'A', fee: '' }] }
+  assert.deepEqual(normalizeUniformGroupFees(conflicting).groups.map(g => g.fee), [''])
+  const descOnly = { description: '报名费268元', groups: [{ name: 'A', fee: '' }] }
+  assert.deepEqual(normalizeUniformGroupFees(descOnly).groups.map(g => g.fee), ['268'])
+  const explicit = { fee: '268', description: '报名费268元', groups: [{ name: 'A', fee: '300' }] }
+  assert.deepEqual(normalizeUniformGroupFees(explicit).groups.map(g => g.fee), ['300'])
 })
 
 test('source conflicts compare determinable values and respect an explicit resolution', () => {

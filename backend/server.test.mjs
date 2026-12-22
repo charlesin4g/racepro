@@ -217,6 +217,44 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   assert.equal(explicit.form.groups[0].code, 'CUSTOM')
   assert.deepEqual(explicit.form.groups.slice(1).map(g => g.code), renamed.form.groups.slice(1).map(g => g.code))
 
+  // 描述或赛事级明确给出统一报名费时，AI 导入应回填空白的组别费用；混合费用不盲目复制。
+  const uniformFee = await (await scrape({
+    ...government, name: '统一费用测试', date: '2028-09-01', deadline: '2028-08-01',
+    sourceName: '统一费用来源',
+    description: '· 先报先得、额满即止，报名费268元；名额有限。',
+    fee: '268',
+    groups: [{ name: '22公里组' }],
+  })).json()
+  assert.equal(uniformFee.form.groups[0].fee, '268')
+  const uniformTwo = await (await scrape({
+    ...government, name: '两组统一费用测试', date: '2028-09-02', deadline: '2028-08-02',
+    sourceName: '两组统一费用来源',
+    fee: '100',
+    groups: [{ name: 'A组' }, { name: 'B组' }],
+  })).json()
+  assert.deepEqual(uniformTwo.form.groups.map(g => g.fee), ['100', '100'])
+  const mixedFee = await (await scrape({
+    ...government, name: '混合费用测试', date: '2028-09-03', deadline: '2028-08-03',
+    sourceName: '混合费用来源',
+    fee: '100',
+    groups: [{ name: 'A组', fee: '80' }, { name: 'B组' }],
+  })).json()
+  assert.deepEqual(mixedFee.form.groups.map(g => g.fee), ['80', ''])
+  const descOnlyFee = await (await scrape({
+    ...government, name: '仅描述统一费用测试', date: '2028-09-04', deadline: '2028-08-04',
+    sourceName: '仅描述费用来源',
+    description: '· 报名费268元。',
+    groups: [{ name: '22公里组' }],
+  })).json()
+  assert.equal(descOnlyFee.form.groups[0].fee, '268')
+  const explicitFee = await (await scrape({
+    ...government, name: '明确组别费用测试', date: '2028-09-05', deadline: '2028-08-05',
+    sourceName: '明确组别费用来源',
+    fee: '268', description: '报名费268元',
+    groups: [{ name: '22公里组', fee: '300' }],
+  })).json()
+  assert.equal(explicitFee.form.groups[0].fee, '300')
+
   // 存量 group-N 代号经 AI 重抓后应升级为可读代号，同时保留原组别行与关联历史。
   const legacyRace = await call(path, 'POST', {
     ...input, sourceType: '人工录入', name: '存量占位代号测试', date: '2028-07-01', deadline: '2028-06-01',
