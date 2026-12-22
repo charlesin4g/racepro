@@ -452,11 +452,11 @@ details p { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 
 .race-head .status { flex: none; margin-left: 0; white-space: nowrap }
 .race-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0 10px }
 .race-metrics > div {
-  display: flex; align-items: center; gap: 7px; min-width: 0; padding: 8px 10px;
+  display: flex; align-items: center; justify-content: space-between; gap: 7px; min-width: 0; padding: 8px 10px;
   border: 1px solid var(--border); border-radius: 9px; background: var(--surface);
 }
 .race-metrics svg { flex: none; color: var(--primary) }
-.race-metrics b { min-width: 0; font-size: 12px; font-weight: 700; font-family: var(--font-head); overflow-wrap: anywhere }
+.race-metrics b { min-width: 0; margin-left: auto; text-align: right; font-size: 12px; font-weight: 700; font-family: var(--font-head); overflow-wrap: anywhere }
 .race-metrics b.pending { font-family: var(--font-body); font-size: 12px; font-weight: 500; color: var(--dim) }
 @media (max-width: 680px) {
   .race-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px }
@@ -465,11 +465,18 @@ details p { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 
   .race-metrics b { font-size: 11px }
 }
 .race-times { display: grid; grid-template-columns: 1fr; gap: 6px 14px; font-size: 11px }
-.race-times > div { display: flex; gap: 8px; min-width: 0 }
-.race-times .k { flex: none; color: var(--muted) }
-.race-times span:last-child { color: var(--text) }
-.race-requirement { display: flex; gap: 8px; margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border); font-size: 11px; color: var(--muted) }
-.race-requirement .k { flex: none }
+.race-times > div,
+.race-requirement { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 2px 0 }
+.race-times svg,
+.race-requirement svg { flex: none; color: var(--primary) }
+.race-times span:last-child,
+.race-requirement span:last-child {
+  flex: 1; min-width: 0; margin-left: auto; padding: 0 8px; text-align: right;
+  color: var(--text); overflow-wrap: anywhere; border-bottom: 1px dashed var(--border);
+}
+.race-times span.pending,
+.race-requirement span.pending { color: var(--dim); font-weight: 400 }
+.race-requirement { margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border); font-size: 11px }
 .race .h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px }
 .race .h b { font-size: 14px }
 .race .m { display: flex; gap: 14px; font-size: 11px; color: var(--muted); margin-bottom: 8px; flex-wrap: wrap }

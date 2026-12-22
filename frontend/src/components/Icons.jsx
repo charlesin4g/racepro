@@ -289,10 +289,46 @@ export const IconEye = (p) => (
   </Svg>
 )
 
-export const IconTicket = (p) => (
+export const IconRuler = (p) => (
   <Svg {...p}>
-    <path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z" />
-    <path d="M14 6v12" strokeDasharray="2 2" />
+    <path d="M3 15l12-12 6 6-12 12z" />
+    <path d="M8 10l2 2M11 7l2 2M14 4l2 2" />
+  </Svg>
+)
+
+export const IconTrendingUp = (p) => (
+  <Svg {...p}>
+    <path d="M3 17l6-6 4 4 8-8" />
+    <path d="M15 7h6v6" />
+  </Svg>
+)
+
+export const IconWallet = (p) => (
+  <Svg {...p}>
+    <rect x="3" y="6" width="18" height="14" rx="2" />
+    <path d="M3 10h18M16 14h2" />
+    <path d="M6 6V4a1 1 0 0 1 1-1h11" />
+  </Svg>
+)
+
+export const IconPlayCircle = (p) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M10 8.5l6 3.5-6 3.5z" />
+  </Svg>
+)
+
+export const IconHourglass = (p) => (
+  <Svg {...p}>
+    <path d="M6 3h12M6 21h12" />
+    <path d="M7 3v4l5 5-5 5v4M17 3v4l-5 5 5 5v4" />
+  </Svg>
+)
+
+export const IconClipboardList = (p) => (
+  <Svg {...p}>
+    <rect x="5" y="4" width="14" height="17" rx="2" />
+    <path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h4" />
   </Svg>
 )
 
