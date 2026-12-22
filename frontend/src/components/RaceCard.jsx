@@ -1,11 +1,14 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { statusMap } from '../data/status'
 import { groupCode } from '../data/groupCode'
-import { IconCalendar, IconMountain, IconPin, IconRunner } from './Icons'
+import { IconCalendar, IconCheck, IconMountain, IconPin, IconPlus, IconRunner } from './Icons'
 import RecommendationRating from './RecommendationRating'
+import { useApp } from '../context/AppContext'
 
 export default function RaceCard({ race }) {
   const navigate = useNavigate()
+  const { isMyRace, toggleMyRace } = useApp()
+  const joined = isMyRace(race.id)
   const status = statusMap[race.status] || statusMap.closed
   const isTrail = race.type === 'trail'
   const eventText = [race.name, ...(race.groups || []).map((group) => group.name)]
@@ -85,6 +88,18 @@ export default function RaceCard({ race }) {
             <b>{race.date}</b>
           </span>
         </div>
+        <button
+          type="button"
+          className={`btn my-race-btn${joined ? ' joined' : ''}`}
+          aria-pressed={joined}
+          onClick={(event) => {
+            event.stopPropagation()
+            toggleMyRace(race)
+          }}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          {joined ? <><IconCheck size={12} /> 已参加</> : <><IconPlus size={12} /> 加入我的赛事</>}
+        </button>
       </div>
     </article>
   )

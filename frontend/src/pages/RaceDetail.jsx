@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { IconCalendar, IconClock, IconMountain, IconPin, IconUsers, IconShare, IconRuler, IconTrendingUp, IconWallet, IconPlayCircle, IconHourglass, IconClipboardList } from '../components/Icons'
+import { IconCalendar, IconCheck, IconClock, IconMountain, IconPin, IconUsers, IconShare, IconRuler, IconTrendingUp, IconWallet, IconPlayCircle, IconHourglass, IconClipboardList, IconPlus } from '../components/Icons'
 import { Resource, Official } from '../api'
 import RecommendationRating from '../components/RecommendationRating'
+import { useApp } from '../context/AppContext'
 
 // 数值缺少单位时补上，已有字母或中文单位的原样保留
 const withUnit = (value, unit) => {
@@ -67,6 +68,8 @@ export default function RaceDetail() {
 }
 function Detail({ race }) {
   const [copied, setCopied] = useState(false)
+  const { isMyRace, toggleMyRace } = useApp()
+  const joined = isMyRace(race.id)
   const overview = overviewLines(race.description)
   const eventText = [race.name, ...(race.groups || []).map((group) => group.name)].join(' ')
   const specialLabels = [
@@ -173,6 +176,14 @@ function Detail({ race }) {
           </div>
         </div>
         <div className="hero-actions">
+          <button
+            type="button"
+            className={`btn my-race-btn${joined ? ' joined' : ''}`}
+            aria-pressed={joined}
+            onClick={() => toggleMyRace(race)}
+          >
+            {joined ? <><IconCheck size={13} /> 已参加 · 移出我的赛事</> : <><IconPlus size={13} /> 加入我的赛事</>}
+          </button>
           <Official race={race} />
         </div>
       </section>

@@ -256,6 +256,21 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 .card-foot .foot-meta .event-date { line-height: 1 }
 .card-foot .foot-meta .event-date svg { flex: none; align-self: center; transform: translateY(-1px) }
 .card-foot .foot-meta .event-date b { color: var(--cta); font-family: var(--font-head); font-weight: 600; line-height: 13px }
+.my-race-btn { flex: none; padding: 5px 9px; font-size: 11px }
+.my-race-btn:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-light) }
+.my-race-btn.joined { border-color: #BFDBFE; background: #EFF6FF; color: var(--primary) }
+.my-race-btn.joined:hover { background: #DBEAFE }
+.card-foot .my-race-btn.joined:hover { background: #FEF2F2; border-color: #FECACA; color: var(--red) }
+.my-races-search { width: 100%; height: 38px; border: 1px solid var(--border); background: var(--bg); border-radius: 10px; padding: 0 14px; font-size: 13px; outline: none; transition: .18s }
+.my-races-search:focus { border-color: var(--primary); background: #fff; box-shadow: 0 0 0 3px rgba(37, 99, 235, .10) }
+.my-race-card { display: flex; flex-direction: column }
+.my-race-card .card-foot { margin-top: auto; flex-wrap: wrap }
+.my-race-joined { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--primary) }
+.my-race-actions { display: flex; gap: 7px; flex-wrap: wrap }
+.my-race-actions .btn { padding: 5px 9px; font-size: 11px }
+.hero-actions .my-race-btn { padding: 9px 14px; font-size: 12px; border-color: rgba(255, 255, 255, .35); background: rgba(255, 255, 255, .12); color: #fff }
+.hero-actions .my-race-btn:hover { background: rgba(255, 255, 255, .22); border-color: #fff; color: #fff }
+.hero-actions .my-race-btn.joined { background: rgba(255, 255, 255, .9); border-color: #fff; color: #1D4ED8 }
 .acts { display: flex; gap: 7px; flex-wrap: wrap }
 .btn {
   border-radius: 8px; padding: 7px 12px; font-size: 11px; font-weight: 600; cursor: pointer;

@@ -1,6 +1,8 @@
 ﻿import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { groupCode } from '../data/groupCode'
 
 const STORAGE_KEY = 'race-assistant-subscriptions-v2'
+const MY_RACES_KEY = 'race-assistant-my-races-v1'
 
 const AppContext = createContext(null)
 
@@ -17,6 +19,19 @@ function loadSubscriptions() {
   return []
 }
 
+function loadList(key) {
+  try {
+    const stored = window.localStorage.getItem(key)
+    if (stored) {
+      const parsed = JSON.parse(stored)
+      if (Array.isArray(parsed)) return parsed
+    }
+  } catch {
+    // localStorage 不可用时使用空列表
+  }
+  return []
+}
+
 function defaultReminderLabels(race) {
   if (!race) return ['报名截止', '状态变更', '抽签结果']
   return race.status === 'soon' || race.status === 'full'
@@ -26,6 +41,7 @@ function defaultReminderLabels(race) {
 
 export function AppProvider({ children }) {
   const [subscriptions, setSubscriptions] = useState(loadSubscriptions)
+  const [myRaces, setMyRaces] = useState(() => loadList(MY_RACES_KEY))
 
   useEffect(() => {
     try {
@@ -35,8 +51,51 @@ export function AppProvider({ children }) {
     }
   }, [subscriptions])
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(MY_RACES_KEY, JSON.stringify(myRaces))
+    } catch {
+      // 忽略写入失败
+    }
+  }, [myRaces])
+
   const value = useMemo(() => {
     const isSubscribed = (raceId) => subscriptions.some((s) => s.raceId === raceId)
+    const isMyRace = (raceId) => myRaces.some((s) => s.raceId === raceId)
+
+    const addMyRace = (race) => {
+      const raceId = typeof race === 'string' ? race : race?.id
+      if (!raceId) return
+      setMyRaces((prev) => {
+        if (prev.some((s) => s.raceId === raceId)) return prev
+        const now = new Date()
+        const addedAt = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+        const snapshot = typeof race === 'string'
+          ? {}
+          : {
+              name: race.name,
+              date: race.date,
+              location: race.location,
+              region: race.region,
+              status: race.status,
+              type: race.type,
+              deadline: race.deadline,
+              groups: (race.groups || []).map((g) => groupCode(g) || g.name),
+            }
+        return [...prev, { raceId, addedAt, ...snapshot }]
+      })
+    }
+
+    const removeMyRace = (raceId) => {
+      setMyRaces((prev) => prev.filter((s) => s.raceId !== raceId))
+    }
+
+    const toggleMyRace = (race) => {
+      const raceId = typeof race === 'string' ? race : race?.id
+      if (!raceId) return
+      if (isMyRace(raceId)) removeMyRace(raceId)
+      else addMyRace(race)
+    }
 
     const addSubscription = (raceId) => {
       setSubscriptions((prev) => {
@@ -81,8 +140,13 @@ export function AppProvider({ children }) {
       removeSubscription,
       toggleSubscription,
       toggleReminder,
+      myRaces,
+      isMyRace,
+      addMyRace,
+      removeMyRace,
+      toggleMyRace,
     }
-  }, [subscriptions])
+  }, [subscriptions, myRaces])
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
 }
@@ -92,4 +156,3 @@ export function useApp() {
   if (!ctx) throw new Error('useApp 必须在 AppProvider 内使用')
   return ctx
 }
-

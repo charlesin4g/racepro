@@ -1,14 +1,19 @@
 import { useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { IconGrid, IconLogo, IconSearch } from './Icons'
+import { IconGrid, IconLogo, IconSearch, IconStar } from './Icons'
+import { useApp } from '../context/AppContext'
 
 function Navbar() {
   const navigate = useNavigate()
   const location = useLocation()
   const [query, setQuery] = useState('')
+  const { myRaces } = useApp()
 
   const onListRoute =
     location.pathname === '/' || location.pathname.startsWith('/races/')
+  const onMyRacesRoute =
+    location.pathname === '/my-races' ||
+    (location.pathname === '/' && location.hash === '#my-races')
 
   function handleSearch(event) {
     event.preventDefault()
@@ -33,6 +38,11 @@ function Navbar() {
           <Link to="/" className={`nav-link${onListRoute ? ' active' : ''}`}>
             <IconGrid size={15} />
             赛事广场
+          </Link>
+          <Link to="/#my-races" className={`nav-link${onMyRacesRoute ? ' active' : ''}`}>
+            <IconStar size={13} />
+            我的赛事
+            {myRaces.length > 0 && <span className="nav-count">{myRaces.length}</span>}
           </Link>
         </nav>
 
