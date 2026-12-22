@@ -250,11 +250,12 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 12px; margin-bottom: 13px }
 .meta span { display: inline-flex; align-items: center; gap: 5px }
 .meta svg { color: var(--dim) }
-.card-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px dashed var(--border); padding-top: 12px }
+.card-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px dashed var(--border); padding-top: 14px; padding-bottom: 4px }
 .card-foot .foot-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; min-width: 0 }
 .card-foot .foot-meta span { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--dim) }
-.card-foot .foot-meta .event-date { margin-top: 5px }
-.card-foot .foot-meta .event-date b { color: var(--cta); font-family: var(--font-head); font-weight: 600 }
+.card-foot .foot-meta .event-date { line-height: 1 }
+.card-foot .foot-meta .event-date svg { flex: none; align-self: center; transform: translateY(-1px) }
+.card-foot .foot-meta .event-date b { color: var(--cta); font-family: var(--font-head); font-weight: 600; line-height: 13px }
 .acts { display: flex; gap: 7px; flex-wrap: wrap }
 .btn {
   border-radius: 8px; padding: 7px 12px; font-size: 11px; font-weight: 600; cursor: pointer;
