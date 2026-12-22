@@ -170,6 +170,58 @@ export function normalizeUniformGroupFees(form) {
   }
 }
 
+const pad2 = value => String(value).padStart(2, '0')
+
+function uniqueMatch(text, pattern) {
+  const values = new Set([...text.matchAll(pattern)].map(match => match[1]))
+  return values.size === 1 ? [...values][0] : ''
+}
+
+// 说明文字中提取无歧义的统一发枪/起跑时间、关门时长与累计爬升。
+export function uniformScheduleFromDescription(description) {
+  const text = String(description || '').normalize('NFKC')
+  if (/分波次|分批起跑|多个发车|不同时间|待公布|另行通知/.test(text))
+    return { startTime: '', cutoff: '', elevation: '' }
+  const hour = (value) => /^([01]?\d|2[0-3]):([0-5]\d)$/.test(value) ? value : ''
+  const start = uniqueMatch(text, /(?:\d{1,2}月\d{1,2}日\s*)?(\d{1,2}:\d{2})(?=\s*(?:发枪|起跑|开跑|出发|鸣枪|在))/g)
+  // 关门以「X小时」为准；「15:00关门」若同时写了（6小时）可换算，否则不把时刻当作时长。
+  const duration = uniqueMatch(text, /(?:关门[^\d\n]{0,8}|[（(]\s*)(\d+(?:\.\d+)?)\s*小时/g)
+  const clock = uniqueMatch(text, /(\d{1,2}:\d{2})\s*关门/g)
+  const elevation = uniqueMatch(text, /累计爬升\s*(\d+(?:\.\d+)?)\s*米/g)
+  let cutoff = duration || ''
+  if (!cutoff && clock && start) {
+    const toMinutes = value => {
+      const [h, m] = value.split(':').map(Number)
+      return h * 60 + m
+    }
+    const minutes = toMinutes(clock) - toMinutes(start)
+    if (minutes > 0 && minutes <= 24 * 60) cutoff = String(Number((minutes / 60).toFixed(2)))
+  }
+  return {
+    startTime: hour(start) ? pad2(start.split(':')[0]) + ':' + start.split(':')[1] : '',
+    cutoff,
+    elevation,
+  }
+}
+
+// 仅在说明给出无歧义的统一信息时回填空白组别字段，绝不覆盖已有值。
+export function normalizeUniformGroupSchedule(form) {
+  if (!Array.isArray(form?.groups) || form.groups.length === 0) return form
+  const groups = form.groups
+  const fields = ['startTime', 'cutoff', 'elevation']
+  if (fields.every(field => groups.every(group => String(group?.[field] || '').trim()))) return form
+  const fromDescription = uniformScheduleFromDescription(form.description)
+  for (const field of fields) {
+    const filled = new Set(groups.map(group => String(group?.[field] || '').trim()).filter(Boolean))
+    if (filled.size > 0 || !fromDescription[field]) continue
+    const value = field === 'cutoff' && /^\d+(\.\d+)?$/.test(fromDescription[field])
+      ? `${fromDescription[field]} 小时`
+      : fromDescription[field]
+    for (const group of groups) group[field] = value
+  }
+  return form
+}
+
 export function raceIdentityKey(form) {
   const name = normalize(form?.name)
   const location = normalize(form?.location)

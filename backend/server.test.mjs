@@ -254,6 +254,25 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
     groups: [{ name: '22公里组', fee: '300' }],
   })).json()
   assert.equal(explicitFee.form.groups[0].fee, '300')
+  const scheduleFee = await (await scrape({
+    ...government, name: '统一发枪关门测试', date: '2028-09-06', deadline: '2028-08-06',
+    sourceName: '统一时间来源',
+    description: '· 设22公里组，累计爬升1233米，9:00发枪，15:00关门（6小时）。\n· 报名费268元。',
+    groups: [{ name: '22公里组' }],
+  })).json()
+  assert.equal(scheduleFee.form.groups[0].startTime, '09:00')
+  assert.equal(scheduleFee.form.groups[0].cutoff, '6 小时')
+  assert.equal(scheduleFee.form.groups[0].elevation, '1233')
+  assert.equal(scheduleFee.form.groups[0].fee, '268')
+  const noGuess = await (await scrape({
+    ...government, name: '分波次不猜测测试', date: '2028-09-07', deadline: '2028-08-07',
+    sourceName: '分波次来源',
+    description: '比赛分波次起跑，具体关门时间另行通知。',
+    groups: [{ name: '10K组' }],
+  })).json()
+  assert.equal(noGuess.form.groups[0].startTime, '')
+  assert.equal(noGuess.form.groups[0].cutoff, '')
+  assert.equal(noGuess.form.groups[0].elevation, '')
 
   // 存量 group-N 代号经 AI 重抓后应升级为可读代号，同时保留原组别行与关联历史。
   const legacyRace = await call(path, 'POST', {

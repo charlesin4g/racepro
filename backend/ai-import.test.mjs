@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { hasSourceConflict, mergeScrapedForm, observedFields, raceIdentityKey, generateGroupCode, carryGroupCodes, assignGroupCodes, planGroupCodes, isLegacyGroupCode, marathonCode, isReplaceableGroupCode, uniformFeeFromDescription, normalizeUniformGroupFees } from './ai-import.mjs'
+import { hasSourceConflict, mergeScrapedForm, observedFields, raceIdentityKey, generateGroupCode, carryGroupCodes, assignGroupCodes, planGroupCodes, isLegacyGroupCode, marathonCode, isReplaceableGroupCode, uniformFeeFromDescription, normalizeUniformGroupFees, uniformScheduleFromDescription, normalizeUniformGroupSchedule } from './ai-import.mjs'
 
 test('race identity is stable for a race year and location but distinguishes other editions', () => {
   const first = { name: '城市越野 2027', date: '2027-03-01', location: '杭州' }
@@ -126,6 +126,45 @@ test('uniform fee from description or race level backfills only empty group fees
   assert.deepEqual(normalizeUniformGroupFees(descOnly).groups.map(g => g.fee), ['268'])
   const explicit = { fee: '268', description: '报名费268元', groups: [{ name: 'A', fee: '300' }] }
   assert.deepEqual(normalizeUniformGroupFees(explicit).groups.map(g => g.fee), ['300'])
+})
+
+test('uniform schedule from description backfills only empty group fields', () => {
+  assert.deepEqual(uniformScheduleFromDescription(
+    '· 设22公里组，实际距离21.37公里，累计爬升1233米，ITRA拟1分，9:00发枪，15:00关门（6小时）。',
+  ), { startTime: '09:00', cutoff: '6', elevation: '1233' })
+  assert.deepEqual(uniformScheduleFromDescription('2027重庆铜梁马拉松于2月28日8:00在龙城天街南广场起跑'),
+    { startTime: '08:00', cutoff: '', elevation: '' })
+  assert.deepEqual(uniformScheduleFromDescription('9:00发枪，15:00关门'),
+    { startTime: '09:00', cutoff: '6', elevation: '' })
+  assert.deepEqual(uniformScheduleFromDescription('分波次起跑'), { startTime: '', cutoff: '', elevation: '' })
+  assert.deepEqual(uniformScheduleFromDescription('1月16日 4公里健跑，1月17日 马拉松'),
+    { startTime: '', cutoff: '', elevation: '' })
+  assert.deepEqual(uniformScheduleFromDescription('9:00发枪，10:30发枪，15:00关门（6小时）'),
+    { startTime: '', cutoff: '6', elevation: '' })
+
+  const detailed = {
+    description: '累计爬升1233米，9:00发枪，15:00关门（6小时）',
+    groups: [{ name: '22公里组', startTime: '', cutoff: '', elevation: '' }],
+  }
+  assert.deepEqual(normalizeUniformGroupSchedule(detailed).groups[0],
+    { name: '22公里组', startTime: '09:00', cutoff: '6 小时', elevation: '1233' })
+  const twoGroups = {
+    description: '2月28日8:00在龙城天街南广场起跑',
+    groups: [{ name: 'A', startTime: '', cutoff: '', elevation: '' }, { name: 'B', startTime: '', cutoff: '', elevation: '' }],
+  }
+  assert.deepEqual(normalizeUniformGroupSchedule(twoGroups).groups.map(g => g.startTime), ['08:00', '08:00'])
+  const filled = {
+    description: '累计爬升1233米，9:00发枪，15:00关门（6小时）',
+    groups: [{ name: 'A', startTime: '', cutoff: '5 小时', elevation: '800' }],
+  }
+  assert.deepEqual(normalizeUniformGroupSchedule(filled).groups[0],
+    { name: 'A', startTime: '09:00', cutoff: '5 小时', elevation: '800' })
+  const guess = {
+    description: '分波次起跑',
+    groups: [{ name: 'A', startTime: '', cutoff: '', elevation: '' }],
+  }
+  assert.deepEqual(normalizeUniformGroupSchedule(guess).groups[0],
+    { name: 'A', startTime: '', cutoff: '', elevation: '' })
 })
 
 test('source conflicts compare determinable values and respect an explicit resolution', () => {

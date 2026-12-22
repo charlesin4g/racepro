@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createAuth } from './auth.mjs'
 import { createPrivateAiImportServer, requireAiImportCredential } from './private-ai-import.mjs'
-import { raceIdentityKey, normalizeUniformGroupFees } from './ai-import.mjs'
+import { raceIdentityKey, normalizeUniformGroupFees, normalizeUniformGroupSchedule } from './ai-import.mjs'
 import {
   AI_IMPORT_SCOPE,
   normalizeAiImportKeyLabel,
@@ -149,7 +149,8 @@ function validate(input) {
       '名额应为整数，费用应为非负数字',
     )
   }
-  const normalized = input.aiFetched === true ? normalizeUniformGroupFees(f) : f
+  const normalized = input.aiFetched === true
+    ? normalizeUniformGroupSchedule(normalizeUniformGroupFees(f)) : f
   const prices = normalized.groups.flatMap(g => [g.earlyBirdFee,g.fee]).filter(Boolean)
   const counts = normalized.groups.map(g=>g.capacity).filter(Boolean)
   normalized.category = normalized.groups.map(g=>g.name).join(' / ')
