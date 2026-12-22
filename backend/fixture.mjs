@@ -74,6 +74,7 @@ export async function fixture(withExamples = false) {
       RACEPRO_TEST_PGLITE: '1',
     },
     query: (sql, params) => db.query(sql, params),
+    pool: { connect: () => Promise.resolve({ query: (sql, params) => db.query(sql, params), release: () => {} }) },
     async close() {
       try {
         await db.end()

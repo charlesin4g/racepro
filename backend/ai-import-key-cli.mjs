@@ -56,9 +56,7 @@ async function main() {
     let rows
     try {
       ({ rows } = await db.query(
-        `INSERT INTO public.ai_import_keys_v2(key_hash,label,scope,created_by)
-         VALUES($1,$2,$3,$4)
-         RETURNING id,label,scope,created_at`,
+        `SELECT id,label_name AS label,scope_name AS scope,created_at FROM public.racepro_create_ai_import_key($1,$2,$3,$4)`,
         [hashAiImportKey(key), options.label, options.scope, 'local-cli'],
       ))
     } catch (error) {

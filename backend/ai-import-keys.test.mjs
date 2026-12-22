@@ -72,7 +72,9 @@ test('AI import keys: legacy migration, per-bot keys, scopes and CLI', async t =
   child = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], {
     env: { ...database.env, PORT: port },
     windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
   })
+  child.stderr.on('data', chunk => process.stderr.write(chunk))
   await Promise.race([
     once(child.stdout, 'data'),
     once(child, 'exit').then(() => { throw Error('服务未启动') }),
@@ -259,12 +261,31 @@ test('AI import keys: legacy migration, per-bot keys, scopes and CLI', async t =
 
   keys = await call('/admin/ai-import-keys')
   const legacyRow = keys.find(row => row.label === 'legacy')
+  const cliRow = keys.find(row => row.label === 'cli-bot')
   await call('/admin/ai-import-keys/' + legacyRow.id, 'DELETE')
   assert.deepEqual(await call('/admin/ai-import-key'), { configured: true })
   await call('/admin/ai-import-keys/' + second.id, 'DELETE')
   assert.deepEqual(await call('/admin/ai-import-key'), { configured: true }) // cli-bot still active
-  const cliRow = keys.find(row => row.label === 'cli-bot')
   await call('/admin/ai-import-keys/' + cliRow.id, 'DELETE')
   assert.deepEqual(await call('/admin/ai-import-key'), { configured: false })
   assert.equal((await database.query('SELECT count(*)::int AS n FROM public.ai_import_keys WHERE id=true')).rows[0].n, 0)
+  assert.equal(await legacyVerify(legacyKey), false)
+  assert.equal(await legacyVerify(first.key), false)
+  assert.equal(await legacyVerify(second.key), false)
+  assert.equal(await legacyVerify(cliKey), false)
+  const client = await database.pool.connect()
+  try {
+    const txHash = sha256('c'.repeat(64))
+    await client.query('BEGIN')
+    const txKey = (await client.query(
+      `SELECT id,label_name AS label,scope_name AS scope FROM public.racepro_create_ai_import_key($1,$2,$3,$4)`,
+      [txHash, 'tx-bot', 'ai-import', 'admin'],
+    )).rows[0]
+    await client.query('SELECT public.racepro_revoke_ai_import_key($1)', [txKey.id])
+    assert.equal((await client.query('SELECT count(*)::int AS n FROM public.ai_import_keys WHERE id=true')).rows[0].n, 0)
+    await client.query('COMMIT')
+    assert.equal((await database.query('SELECT count(*)::int AS n FROM public.ai_import_keys WHERE id=true')).rows[0].n, 0)
+  } finally {
+    client.release()
+  }
 })

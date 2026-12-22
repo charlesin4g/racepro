@@ -310,9 +310,7 @@ export function isolatedStore(pool, reads, allowSetup) {
     async createAiImportKey({ label, scope = AI_IMPORT_SCOPE, createdBy = 'admin' }) {
       const key = generateAiImportKey()
       const { rows } = await pool.query(
-        `INSERT INTO ai_import_keys_v2(key_hash,label,scope,created_by)
-         VALUES($1,$2,$3,$4)
-         RETURNING id,label,scope,created_at`,
+        `SELECT id,label_name AS label,scope_name AS scope,created_at FROM public.racepro_create_ai_import_key($1,$2,$3,$4)`,
         [hashAiImportKey(key), label, scope, createdBy],
       )
       return { ...rows[0], key }
@@ -326,9 +324,8 @@ export function isolatedStore(pool, reads, allowSetup) {
     },
     async revokeAiImportKey(id) {
       const { rows } = await pool.query(
-        `UPDATE ai_import_keys_v2 SET revoked_at=now()
-         WHERE id=$1 AND revoked_at IS NULL
-         RETURNING id,label,scope,created_at,last_used_at,revoked_at`,
+        `SELECT id,label_name AS label,scope_name AS scope,created_at,last_used_at,revoked_at
+         FROM public.racepro_revoke_ai_import_key($1)`,
         [id],
       )
       if (rows.length) return rows[0]
