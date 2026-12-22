@@ -1,11 +1,11 @@
 import { timingSafeEqual } from 'node:crypto'
-import { mergeScrapedForm, nonEmptyFields, observedFields, hasSourceConflict } from './ai-import.mjs'
+import { mergeScrapedForm, nonEmptyFields, observedFields, hasSourceConflict, carryGroupCodes, assignGroupCodes } from './ai-import.mjs'
 import { AI_IMPORT_KEY_PATTERN, AI_IMPORT_SCOPE, generateAiImportKey, hashAiImportKey } from './ai-import-keys.mjs'
 
 export const encode = (salt, digest) => ['racepro-scrypt-v1',salt.toString('hex'),digest.toString('hex')].join('$')
 const status = value => value === 'soon' ? 'upcoming' : value
 
-async function save(client, id, payload, create) {
+async function save(client, id, payload, create, options = {}) {
   const r = JSON.parse(payload)
   const f = r.form
   const args = [id,r.name,r.type,status(r.status),r.series,r.date,r.location,r.region,r.distance,
@@ -31,17 +31,12 @@ async function save(client, id, payload, create) {
     const temporary = '__editing__' + group.id
     await client.query('UPDATE race_groups SET code=$2,name=$2 WHERE id=$1',[group.id,temporary])
   }
-  const codes = []
+  const codes = assignGroupCodes(f.groups, existing, Boolean(options.generateCodes))
   const keptIds = new Set()
   for (const [i,g] of f.groups.entries()) {
-    let code = g.code || existing.find(row=>row.name===g.name)?.code
-    if (!code && !g.code && existing[i]?.code === 'group-'+(i+1) && !f.groups.some(x=>x.code)) code=existing[i].code
-    for(let n=i+1; !code; n++) {
-      const candidate='group-'+n
-      if(!codes.includes(candidate) && !existing.some(row=>row.code===candidate) && !f.groups.some(x=>x.code===candidate)) code=candidate
-    }
-    if (codes.includes(code)) throw Object.assign(Error('Duplicate group code'), {status:422})
-    codes.push(code)
+    const code = codes[i]
+    if (codes.slice(0, i).some(c => c.toLowerCase() === code.toLowerCase()))
+      throw Object.assign(Error('Duplicate group code'), {status:422})
     const { qualifying,experience,other,teamFee,specialFee,itraPoints,utmbPoints,extraPoints,earlyBirdUntil,description } = g
     const values = [code,g.name,g.distance,g.elevation,status(g.status),g.cutoff,g.startTime,g.fee,g.capacity,
       { qualifying,experience,other,earlyBirdUntil,description },i,g.earlyBirdFee,
@@ -70,7 +65,7 @@ async function save(client, id, payload, create) {
 }
 
 export function isolatedStore(pool, reads, allowSetup) {
-  async function importRace({ id, payload, identityKey, sourceName, sourceUrl }) {
+  async function importRace({ id, payload, identityKey, sourceName, sourceUrl, generateCodes = false }) {
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
@@ -153,9 +148,16 @@ export function isolatedStore(pool, reads, allowSetup) {
           else if (path.length === 2 && current.form.groups?.[Number(path[0])])
             next.form.groups[Number(path[0])][path[1]] = current.form.groups[Number(path[0])][path[1]]
         }
+        if (generateCodes) {
+          next.form.groups = next.form.groups.map((group, i) => {
+            const { code, ...rest } = group
+            return { ...rest, code: incoming.form.groups?.[i]?.code || '' }
+          })
+          next.form.groups = carryGroupCodes(current.form.groups, next.form.groups)
+        }
       }
       const existingRace = Boolean(existing)
-      await save(client, raceId, JSON.stringify(next), !existingRace)
+      await save(client, raceId, JSON.stringify(next), !existingRace, { generateCodes })
       await client.query(`INSERT INTO race_import_identities(identity_key,race_id) VALUES($1,$2)
         ON CONFLICT(identity_key) DO UPDATE SET race_id=excluded.race_id`, [identityKey, raceId])
       const evidenceValues = observedFields(incoming.form)

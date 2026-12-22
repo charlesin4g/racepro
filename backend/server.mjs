@@ -276,7 +276,7 @@ async function api(req, url, res, trustedPrivateImport = false) {
       ? data.sourceName.trim().slice(0, 120) : 'AI 抓取'
     return record(await db.importRace({
       id: randomUUID(), identityKey, sourceName, sourceUrl: form.sourceUrl,
-      payload: JSON.stringify(manual(form, false)),
+      payload: JSON.stringify(manual(form, false)), generateCodes: true,
     }), true)
   }
   const evidenceMatch = /^\/api\/v1\/admin\/races\/([a-zA-Z0-9_-]+)\/import-evidence$/.exec(url.pathname)

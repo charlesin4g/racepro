@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { hasSourceConflict, mergeScrapedForm, observedFields, raceIdentityKey } from './ai-import.mjs'
+import { hasSourceConflict, mergeScrapedForm, observedFields, raceIdentityKey, generateGroupCode, carryGroupCodes, assignGroupCodes } from './ai-import.mjs'
 
 test('race identity is stable for a race year and location but distinguishes other editions', () => {
   const first = { name: '城市越野 2027', date: '2027-03-01', location: '杭州' }
@@ -20,6 +20,46 @@ test('nonempty scrape values replace existing values, while blank values preserv
   assert.equal(result.organizer, '旧主办方')
   assert.equal(result.note, '人工备注')
   assert.deepEqual(result.groups, [{ name: '50K', fee: '350', qualifying: '有经验' }])
+})
+
+test('scraped group codes are readable, unique and preserve explicit values', () => {
+  assert.equal(generateGroupCode({ name: '22公里组' }), '22K')
+  assert.equal(generateGroupCode({ name: '22K组' }), '22K')
+  assert.equal(generateGroupCode({ name: '10公里精英赛' }), '10K')
+  assert.equal(generateGroupCode({ name: '家庭跑（约3.5公里）' }), '3.5K')
+  assert.equal(generateGroupCode({ name: '半程马拉松' }), 'HM')
+  assert.equal(generateGroupCode({ name: '全程马拉松' }), 'FM')
+  assert.equal(generateGroupCode({ name: '欢乐跑' }), '')
+  assert.equal(generateGroupCode({ name: '欢乐跑', distance: '5' }), '5K')
+  assert.equal(generateGroupCode({ name: '组别', code: 'CUSTOM-1' }, ['CUSTOM-1']), 'CUSTOM-1')
+  assert.equal(generateGroupCode({ name: '22K组' }, ['22k']), '22K-2')
+  assert.equal(generateGroupCode({ name: '10K', code: '' }, ['10K', '10K-2']), '10K-3')
+})
+
+test('group code assignment avoids collisions and preserves legacy identity', () => {
+  const groups = [
+    { name: '22公里组' }, { name: '22K组' }, { name: '10公里精英赛' },
+    { name: '家庭跑（约3.5公里）' }, { name: '半程马拉松' }, { name: '欢乐跑', code: 'FM' },
+    { name: '自定义' },
+  ]
+  assert.deepEqual(assignGroupCodes(groups, [], true),
+    ['22K', '22K-2', '10K', '3.5K', 'HM', 'FM', 'group-7'])
+  assert.deepEqual(assignGroupCodes(groups, [], false),
+    ['group-1', 'group-2', 'group-3', 'group-4', 'group-5', 'FM', 'group-7'])
+  const existing = [
+    { name: '22公里组', code: '22K' }, { name: '半程马拉松', code: 'HM' },
+  ]
+  assert.deepEqual(assignGroupCodes([
+    { name: '22公里组' }, { name: '半程马拉松' }, { name: '22K组' },
+  ], existing, true), ['22K', 'HM', '22K-2'])
+})
+
+test('re-import carries group codes by name, or by index for a renamed group only', () => {
+  const current = [{ name: 'A', code: '10K' }, { name: 'B', code: 'HM' }]
+  assert.deepEqual(carryGroupCodes(current, [{ name: 'B' }, { name: 'A' }]).map(g => g.code), ['HM', '10K'])
+  assert.deepEqual(carryGroupCodes(current, [{ name: '新名称' }, { name: 'B' }]).map(g => g.code), ['10K', 'HM'])
+  assert.deepEqual(carryGroupCodes(current, [{ name: '新组' }, ...current]).map(g => g.code), ['', '10K', 'HM'])
+  assert.deepEqual(carryGroupCodes(current, [{ name: 'A', code: 'CUSTOM' }, { name: 'B' }]).map(g => g.code), ['CUSTOM', 'HM'])
 })
 
 test('source conflicts compare determinable values and respect an explicit resolution', () => {

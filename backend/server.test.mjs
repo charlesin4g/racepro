@@ -182,6 +182,40 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   assert.equal(resolved.reviewStatus, 'reviewed')
   assert.equal(resolved.deadline, '2027-01-21T00:00')
   assert.equal((await database.query("SELECT count(*) FROM races WHERE name='政府越野赛事'")).rows[0].count, '1')
+
+  // AI 抓取时自动生成可读组别代号，但重新抓取不能改掉已有关联的代号。
+  const coded = await (await scrape({ ...government, name: '组别代号测试', date: '2028-06-01',
+    deadline: '2028-05-01', groups: [
+      { name: '22公里组' }, { name: '22K组' }, { name: '10公里精英赛' },
+      { name: '家庭跑（约3.5公里）' }, { name: '半程马拉松' }, { name: '欢乐跑', code: 'FM' },
+      { name: '自定义' },
+    ] })).json()
+  assert.deepEqual(coded.form.groups.map(g => g.code),
+    ['22K', '22K-2', '10K', '3.5K', 'HM', 'FM', 'group-7'])
+  const stripCodes = groups => groups.map(({ name, distance, elevation, status, fee }) =>
+    ({ name, distance, elevation, status, fee }))
+  const scrub = record => ({ ...record.form, form: {
+    ...record.form.form,
+    groups: stripCodes(record.form.groups),
+  } })
+  const again = await (await scrape({ ...scrub(coded), name: coded.name, date: coded.date,
+    deadline: coded.deadline, sourceName: '最酷' })).json()
+  assert.deepEqual(again.form.groups.map(g => g.code), coded.form.groups.map(g => g.code))
+  const appended = await (await scrape({ ...scrub(coded), name: coded.name, date: coded.date,
+    deadline: coded.deadline, sourceName: '最酷', groups: [
+      ...stripCodes(coded.form.groups), { name: '欢乐跑新增' },
+    ] })).json()
+  assert.deepEqual(appended.form.groups.map(g => g.code),
+    [...coded.form.groups.map(g => g.code), 'group-8'])
+  const renamed = await (await scrape({ ...scrub(appended), name: appended.name, date: appended.date,
+    deadline: appended.deadline, sourceName: '最酷', groups: stripCodes(appended.form.groups).map((g, i) =>
+      i === 4 ? { ...g, name: '新名称组别' } : g) })).json()
+  assert.deepEqual(renamed.form.groups.map(g => g.code), appended.form.groups.map(g => g.code))
+  const explicit = await (await scrape({ ...scrub(renamed), name: renamed.name, date: renamed.date,
+    deadline: renamed.deadline, sourceName: '最酷', groups: stripCodes(renamed.form.groups).map((g, i) =>
+      i === 0 ? { ...g, code: 'CUSTOM' } : g) })).json()
+  assert.equal(explicit.form.groups[0].code, 'CUSTOM')
+  assert.deepEqual(explicit.form.groups.slice(1).map(g => g.code), renamed.form.groups.slice(1).map(g => g.code))
   await call('/admin/ai-import-keys/' + createdKey.id, 'DELETE')
   assert.equal((await aiImport(apiKey)).status, 401)
   assert.equal((await call('/admin/races/ai-import', 'POST', input, 401)).error !== undefined, true)
