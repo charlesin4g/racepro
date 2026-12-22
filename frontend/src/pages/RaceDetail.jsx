@@ -42,6 +42,7 @@ const displayedFee = (group) => {
   return group.earlyBirdFee && /^\d{4}-\d{2}-\d{2}$/.test(group.earlyBirdUntil || '') && today <= group.earlyBirdUntil
     ? group.earlyBirdFee : group.fee
 }
+const pendingValue = (value) => value ? '' : '待公布'
 
 // 组别状态是中文短句，映射到卡片标签的配色
 const groupStatusCls = (text) => {
@@ -239,16 +240,16 @@ function Detail({ race }) {
                   </div>
                   <div className="race-metrics">
                     <div title="距离">
-                      <IconRoute size={14} aria-label="距离" role="img" />
-                      <b>{withUnit(g.distance || race.distance, '公里') || '待公布'}</b>
+                      <IconRoute size={14} role="img" aria-label="距离" aria-hidden={false} />
+                      <b className={pendingValue(withUnit(g.distance || race.distance, '公里')) ? 'pending' : ''}>{withUnit(g.distance || race.distance, '公里') || '待公布'}</b>
                     </div>
                     <div title="爬升">
-                      <IconMountain size={14} aria-label="爬升" role="img" />
-                      <b>{withUnit(g.elevation || race.elevation, '米') || '待公布'}</b>
+                      <IconMountain size={14} role="img" aria-label="爬升" aria-hidden={false} />
+                      <b className={pendingValue(withUnit(g.elevation || race.elevation, '米')) ? 'pending' : ''}>{withUnit(g.elevation || race.elevation, '米') || '待公布'}</b>
                     </div>
                     <div title="报名费">
-                      <IconTicket size={14} aria-label="报名费" role="img" />
-                      <b className={displayedFee(g) ? '' : 'pending'}>{withUnit(displayedFee(g), '元') || '待公布'}</b>
+                      <IconTicket size={14} role="img" aria-label="报名费" aria-hidden={false} />
+                      <b className={pendingValue(withUnit(displayedFee(g), '元')) ? 'pending' : ''}>{withUnit(displayedFee(g), '元') || '待公布'}</b>
                     </div>
                   </div>
                   <div className="race-times">
