@@ -182,7 +182,24 @@ h1 { font-size: 30px; font-weight: 700; margin: 12px 0 6px; letter-spacing: -.8p
 
 /* ---------- Cards / badges / buttons ---------- */
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px }
-#race-results .grid { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+/* Race list: 4 columns on wide screens, 3 on medium, 2 on narrow. */
+#race-results .grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+#race-results .card { display: flex; flex-direction: column }
+#race-results .card-foot { margin-top: auto }
+@media (max-width: 1280px) {
+  #race-results .grid { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+}
+@media (max-width: 960px) {
+  #race-results .grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
+@media (max-width: 560px) {
+  #race-results .grid { grid-template-columns: 1fr }
+}
 .card {
   background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
   padding: 16px; min-width: 320px; box-shadow: var(--shadow); transition: .2s; cursor: pointer;
@@ -771,7 +788,6 @@ details p { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 
 #race-results .card-foot { flex-wrap: wrap }
 @media (max-width: 1000px) {
   .cols, .cols:has(> aside), .newrace-cols { grid-template-columns: 1fr }
-  #race-results .grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .preview-sticky { position: static }
   .nav-search { display: none }
   .stats { flex-wrap: wrap }
@@ -784,9 +800,7 @@ details p { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 
   h1 { font-size: 24px }
   .hero { padding-top: 24px }
   .grid, .race-grid, .gear-grid, .weather, .form-grid, .preview-facts { grid-template-columns: 1fr }
-  #race-results .grid { grid-template-columns: 1fr }
   #race-results .grid { padding-bottom: 16px }
-  #race-results .grid > .card { margin-right: 210px }
   #race-results > aside {
     bottom: calc(16px + env(safe-area-inset-bottom, 0px));
     margin: 16px 0 16px auto;
