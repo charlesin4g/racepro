@@ -216,6 +216,35 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
       i === 0 ? { ...g, code: 'CUSTOM' } : g) })).json()
   assert.equal(explicit.form.groups[0].code, 'CUSTOM')
   assert.deepEqual(explicit.form.groups.slice(1).map(g => g.code), renamed.form.groups.slice(1).map(g => g.code))
+
+  // 存量 group-N 代号经 AI 重抓后应升级为可读代号，同时保留原组别行与关联历史。
+  const legacyRace = await call(path, 'POST', {
+    ...input, sourceType: '人工录入', name: '存量占位代号测试', date: '2028-07-01', deadline: '2028-06-01',
+    sourceUrl: 'https://example.gov/legacy',
+    groups: [
+      { name: '10K精英赛', code: 'group-1' },
+      { name: '5K亲子赛', code: 'group-2' },
+      { name: '特色组', code: 'CUSTOM' },
+    ],
+  }, 201)
+  const legacyIds = (await database.query(
+    'SELECT id,code,name FROM race_groups WHERE race_id=$1 ORDER BY sort_order', [legacyRace.id],
+  )).rows
+  assert.deepEqual(legacyIds.map(row => row.code), ['group-1', 'group-2', 'CUSTOM'])
+  await database.query('INSERT INTO status_history(group_id) VALUES($1)', [legacyIds[0].id])
+  const upgradedResponse = await scrape({
+    ...government, ...scrub(legacyRace), name: '存量占位代号测试', date: '2028-07-01',
+    deadline: '2028-06-01', sourceUrl: 'https://example.gov/race',
+    groups: [{ name: '10K精英赛' }, { name: '5K亲子赛' }, { name: '特色组' }],
+  })
+  const upgraded = await upgradedResponse.json()
+  assert.equal(upgraded.id, legacyRace.id)
+  assert.deepEqual(upgraded.form.groups.map(g => g.code), ['10K', '5K', 'CUSTOM'])
+  const upgradedIds = (await database.query(
+    'SELECT id FROM race_groups WHERE race_id=$1 ORDER BY sort_order', [legacyRace.id],
+  )).rows
+  assert.deepEqual(upgradedIds.map(row => row.id), legacyIds.map(row => row.id))
+  assert.equal((await database.query('SELECT count(*) FROM status_history WHERE group_id=$1', [legacyIds[0].id])).rows[0].count, '1')
   await call('/admin/ai-import-keys/' + createdKey.id, 'DELETE')
   assert.equal((await aiImport(apiKey)).status, 401)
   assert.equal((await call('/admin/races/ai-import', 'POST', input, 401)).error !== undefined, true)

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { hasSourceConflict, mergeScrapedForm, observedFields, raceIdentityKey, generateGroupCode, carryGroupCodes, assignGroupCodes } from './ai-import.mjs'
+import { hasSourceConflict, mergeScrapedForm, observedFields, raceIdentityKey, generateGroupCode, carryGroupCodes, assignGroupCodes, planGroupCodes, isLegacyGroupCode } from './ai-import.mjs'
 
 test('race identity is stable for a race year and location but distinguishes other editions', () => {
   const first = { name: '城市越野 2027', date: '2027-03-01', location: '杭州' }
@@ -56,12 +56,27 @@ test('group code assignment avoids collisions and preserves legacy identity', ()
 
 test('re-import carries group codes by name, or by index for a renamed group only', () => {
   const current = [{ name: 'A', code: '10K' }, { name: 'B', code: 'HM' }]
-  assert.deepEqual(carryGroupCodes(current, [{ name: 'B' }, { name: 'A' }]).map(g => g.code), ['HM', '10K'])
-  assert.deepEqual(carryGroupCodes(current, [{ name: '新名称' }, { name: 'B' }]).map(g => g.code), ['10K', 'HM'])
-  assert.deepEqual(carryGroupCodes(current, [{ name: '新组' }, ...current]).map(g => g.code), ['', '10K', 'HM'])
-  assert.deepEqual(carryGroupCodes(current, [{ name: '新组' }, { name: 'B' }]).map(g => g.code), ['10K', 'HM'])
-  assert.deepEqual(carryGroupCodes(current, [{ name: 'B' }, { name: '新组' }]).map(g => g.code), ['HM', ''])
-  assert.deepEqual(carryGroupCodes(current, [{ name: 'A', code: 'CUSTOM' }, { name: 'B' }]).map(g => g.code), ['CUSTOM', 'HM'])
+  assert.deepEqual(carryGroupCodes(current, [{ name: 'B' }, { name: 'A' }]), ['HM', '10K'])
+  assert.deepEqual(carryGroupCodes(current, [{ name: '新名称' }, { name: 'B' }]), ['10K', 'HM'])
+  assert.deepEqual(carryGroupCodes(current, [{ name: '新组' }, ...current]), ['', '10K', 'HM'])
+  assert.deepEqual(carryGroupCodes(current, [{ name: '新组' }, { name: 'B' }]), ['10K', 'HM'])
+  assert.deepEqual(carryGroupCodes(current, [{ name: 'B' }, { name: '新组' }]), ['HM', ''])
+  assert.deepEqual(carryGroupCodes(current, [{ name: 'A', code: 'CUSTOM' }, { name: 'B' }]), ['CUSTOM', 'HM'])
+})
+
+test('legacy group-N codes are upgraded to readable codes while keeping row identity', () => {
+  assert.equal(isLegacyGroupCode('group-1'), true)
+  assert.equal(isLegacyGroupCode('GROUP-12'), true)
+  assert.equal(isLegacyGroupCode('CUSTOM'), false)
+  assert.deepEqual(carryGroupCodes([{ name: '10K精英赛', code: 'group-1' }], [{ name: '10K精英赛' }]), [''])
+  assert.deepEqual(planGroupCodes([{ name: '10K精英赛' }], [{ name: '10K精英赛', code: 'group-1' }], true),
+    [{ code: '10K', existingIndex: 0 }])
+  assert.deepEqual(planGroupCodes([{ name: '10K精英赛' }, { name: '自定义' }], [
+    { name: '10K精英赛', code: 'group-1' }, { name: '自定义', code: 'CUSTOM' },
+  ], true), [{ code: '10K', existingIndex: 0 }, { code: 'CUSTOM', existingIndex: 1 }])
+  assert.deepEqual(planGroupCodes([{ name: '50K' }, { name: '100K' }], [
+    { name: '50K', code: 'group-1' }, { name: '100K', code: 'group-2' },
+  ], false), [{ code: 'group-1', existingIndex: 0 }, { code: 'group-2', existingIndex: 1 }])
 })
 
 test('source conflicts compare determinable values and respect an explicit resolution', () => {

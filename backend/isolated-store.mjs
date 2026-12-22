@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto'
-import { mergeScrapedForm, nonEmptyFields, observedFields, hasSourceConflict, carryGroupCodes, assignGroupCodes } from './ai-import.mjs'
+import { mergeScrapedForm, nonEmptyFields, observedFields, hasSourceConflict, carryGroupCodes, planGroupCodes } from './ai-import.mjs'
 import { AI_IMPORT_KEY_PATTERN, AI_IMPORT_SCOPE, generateAiImportKey, hashAiImportKey } from './ai-import-keys.mjs'
 
 export const encode = (salt, digest) => ['racepro-scrypt-v1',salt.toString('hex'),digest.toString('hex')].join('$')
@@ -23,7 +23,7 @@ async function save(client, id, payload, create, options = {}) {
       CASE WHEN $10::boolean THEN $3::timestamp END,$11,$12) ON CONFLICT(race_id) DO UPDATE SET
     organizer=$2,register_start=excluded.register_start,method=$4,fee=$5,official_url=$6,source_url=$7,note=$8,organizations=$9,register_start_at=excluded.register_start_at,
     review_status=excluded.review_status,recommendation_stars=excluded.recommendation_stars`,
-    [id,f.organizer,f.registerStart || null,f.method,f.fee,f.officialUrl,f.sourceUrl,f.note,Object.fromEntries(["certifier","guidance","host","operator","coOrganizer","titleSponsor","partners","expoVenue"].map(k=>[k,f[k]])),Boolean(f.registerStart?.includes('T')),f.reviewStatus,f.recommendationStars || null])
+    [id,f.organizer,f.registerStart || null,f.method,f.fee,f.officialUrl,f.sourceUrl,f.note,Object.fromEntries(["certifier","guidance","host","operator","coOrganizer","titleSponsor","partners","expoVenue"].map(k=>[k,f[k]])),Boolean(f.registerStart?.includes('T')),f.reviewStatus || 'unreviewed',f.recommendationStars || null])
   const {rows:existing} = await client.query(
     'SELECT id,code,name FROM race_groups WHERE race_id=$1 ORDER BY sort_order FOR UPDATE',[id])
   const existingByCode = new Map(existing.map(group => [group.code, group]))
@@ -31,7 +31,8 @@ async function save(client, id, payload, create, options = {}) {
     const temporary = '__editing__' + group.id
     await client.query('UPDATE race_groups SET code=$2,name=$2 WHERE id=$1',[group.id,temporary])
   }
-  const codes = assignGroupCodes(f.groups, existing, Boolean(options.generateCodes))
+  const planned = planGroupCodes(f.groups, existing, Boolean(options.generateCodes))
+  const codes = planned.map(item => item.code)
   const keptIds = new Set()
   for (const [i,g] of f.groups.entries()) {
     const code = codes[i]
@@ -41,8 +42,10 @@ async function save(client, id, payload, create, options = {}) {
     const values = [code,g.name,g.distance,g.elevation,status(g.status),g.cutoff,g.startTime,g.fee,g.capacity,
       { qualifying,experience,other,earlyBirdUntil,description },i,g.earlyBirdFee,
       { actualDistance:g.actualDistance,teamFee,specialFee,itraPoints,utmbPoints,extraPoints }]
-    const previous = existingByCode.get(code)
-    if (previous) {
+    const previous = planned[i].existingIndex >= 0 && !keptIds.has(existing[planned[i].existingIndex].id)
+      ? existing[planned[i].existingIndex]
+      : existingByCode.get(code)
+    if (previous && !keptIds.has(previous.id)) {
       keptIds.add(previous.id)
       await client.query(`UPDATE race_groups SET code=$2,name=$3,distance=$4,elevation=$5,status=$6,
         cutoff=$7,start_time=$8,fee=$9,capacity=$10,
@@ -144,7 +147,10 @@ export function isolatedStore(pool, reads, allowSetup) {
         })
         for (const field of protectedFields) {
           const [root, ...path] = field.split('.')
-          if (root !== 'groups') next.form[root] = current.form[root]
+          if (root !== 'groups') {
+            if (root === 'reviewStatus') next.form[root] = current.form[root] || 'auto_fetched'
+            else next.form[root] = current.form[root]
+          }
           else if (path.length === 2 && current.form.groups?.[Number(path[0])])
             next.form.groups[Number(path[0])][path[1]] = current.form.groups[Number(path[0])][path[1]]
         }
@@ -153,7 +159,8 @@ export function isolatedStore(pool, reads, allowSetup) {
             const { code, ...rest } = group
             return { ...rest, code: incoming.form.groups?.[i]?.code || '' }
           })
-          next.form.groups = carryGroupCodes(current.form.groups, next.form.groups)
+          const codes = carryGroupCodes(current.form.groups, next.form.groups)
+          next.form.groups = next.form.groups.map((group, i) => ({ ...group, code: codes[i] }))
         }
       }
       const existingRace = Boolean(existing)

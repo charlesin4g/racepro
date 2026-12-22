@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto'
 export const normalize = value => String(value || '').normalize('NFKC').trim()
   .toLocaleLowerCase('zh-CN').replace(/[\s\p{P}\p{S}]+/gu, '')
 
+export const isLegacyGroupCode = code => /^group-\d+$/i.test(String(code || '').trim())
+
 // 组别代号作为关联键使用：抓取数据没给代号时从名称和距离提取可读简称。
 export function generateGroupCode(group, reservedCodes = []) {
   const explicit = typeof group === 'string' || typeof group === 'number' ? group : group?.code
@@ -25,7 +27,7 @@ export function generateGroupCode(group, reservedCodes = []) {
   }
 }
 
-export function assignGroupCodes(groups, existing = [], generateCodes = false) {
+export function planGroupCodes(groups, existing = [], generateCodes = false) {
   const codeFor = (group, blocked) => {
     const base = generateGroupCode(group)
     if (!base) return ''
@@ -33,33 +35,61 @@ export function assignGroupCodes(groups, existing = [], generateCodes = false) {
       if (!blocked.has(candidate.toLowerCase())) return candidate
     return ''
   }
-  const planned = groups.map((group, i) =>
-    group.code || existing.find(row => row.name === group.name)?.code ||
-    (!group.code && existing[i]?.code === 'group-' + (i + 1) &&
-      !groups.some(x => x.code) ? existing[i].code : ''))
-  const remaining = new Set(existing.map(row => String(row.code || '').toLowerCase()).filter(Boolean))
-  for (const code of planned) if (code) remaining.delete(code.toLowerCase())
+  const existingNames = new Set(existing.map(row => normalize(row.name)).filter(Boolean))
+  const byName = new Map(existing.map((row, index) => [normalize(row.name), index]).filter(([name]) => name))
+  const usedNames = new Set()
+  const usedIndexes = new Set()
+  // 先确定每组对应的现有行与可沿用的非占位代号，再为需要升级的行生成可读代号。
+  const identity = groups.map((group, i) => {
+    const name = normalize(group.name)
+    let existingIndex = -1
+    if (byName.has(name) && !usedNames.has(name)) {
+      existingIndex = byName.get(name)
+      usedNames.add(name)
+      usedIndexes.add(existingIndex)
+    } else if (generateCodes && groups.length === existing.length && !existingNames.has(name) &&
+               !usedIndexes.has(i)) {
+      existingIndex = i
+      usedIndexes.add(i)
+    } else if (!generateCodes && existing[i]?.code === 'group-' + (i + 1) &&
+               !groups.some(x => x.code)) {
+      existingIndex = i
+      usedIndexes.add(i)
+    }
+    const carried = existingIndex >= 0 ? existing[existingIndex].code : ''
+    const code = group.code || (generateCodes && carried && isLegacyGroupCode(carried) ? '' : carried)
+    return { code, existingIndex }
+  })
+  const remaining = new Set(existing.map(row => String(row.code || '').toLowerCase())
+    .filter(code => code && !isLegacyGroupCode(code)))
+  for (const { code } of identity) if (code) remaining.delete(code.toLowerCase())
   for (const [i, group] of groups.entries()) {
-    if (planned[i]) continue
-    const blocked = new Set([...remaining, ...planned.map(c => String(c || '').toLowerCase()).filter(Boolean)])
+    if (identity[i].code) continue
+    const blocked = new Set([...remaining, ...identity.map(x => x.code.toLowerCase()).filter(Boolean)])
     const code = generateCodes ? codeFor(group, blocked) : ''
-    planned[i] = code
+    identity[i].code = code
     if (code) remaining.delete(code.toLowerCase())
   }
-  return groups.map((group, i) => {
-    let code = planned[i]
-    if (!code) {
-      for (let n = i + 1; !code; n++) {
-        const candidate = 'group-' + n
-        if (!planned.includes(candidate) &&
-            !existing.some(row => row.code === candidate) &&
-            !groups.some(x => x.code === candidate)) code = candidate
-      }
+  const released = new Set(identity.filter(item => item.existingIndex >= 0).map(item => item.existingIndex))
+  const retained = new Set(existing.filter((row, index) => !released.has(index))
+    .map(row => String(row.code || '').toLowerCase()).filter(Boolean))
+  return identity.map(({ code, existingIndex }, i) => {
+    if (code) return { code, existingIndex }
+    for (let n = i + 1; ; n++) {
+      const candidate = 'group-' + n
+      if (!identity.some((x, j) => j !== i && x.code === candidate) &&
+          !retained.has(candidate) &&
+          !groups.some((x, j) => j !== i && (identity[j].code || x.code) === candidate))
+        return { code: candidate, existingIndex }
     }
-    return code
   })
 }
 
+export function assignGroupCodes(groups, existing = [], generateCodes = false) {
+  return planGroupCodes(groups, existing, generateCodes).map(item => item.code)
+}
+
+// 返回每组沿用的现有代号；group-N 占位代号不作为最终代号，交由 planGroupCodes 升级。
 export function carryGroupCodes(currentGroups = [], incomingGroups = []) {
   const current = Array.isArray(currentGroups) ? currentGroups : []
   const incoming = Array.isArray(incomingGroups) ? incomingGroups : []
@@ -69,22 +99,22 @@ export function carryGroupCodes(currentGroups = [], incomingGroups = []) {
   const usedCodes = new Set()
   return incoming.map((group, index) => {
     const name = normalize(group.name)
-    if (group.code) return group
+    if (group.code && !isLegacyGroupCode(group.code)) return group.code
     const availableCode = available.get(name)
     if (available.has(name) && !used.has(name) &&
         (!availableCode || !usedCodes.has(String(availableCode).toLowerCase()))) {
       used.add(name)
       if (availableCode) usedCodes.add(String(availableCode).toLowerCase())
-      return { ...group, code: availableCode || '' }
+      return isLegacyGroupCode(availableCode) ? '' : availableCode
     }
     const candidate = current[index]?.code
     if (incoming.length === current.length && !currentNames.has(name) && !used.has(index) &&
         (!candidate || !usedCodes.has(String(candidate).toLowerCase()))) {
       used.add(index)
       if (candidate) usedCodes.add(String(candidate).toLowerCase())
-      return { ...group, code: candidate || '' }
+      return isLegacyGroupCode(candidate) ? '' : candidate
     }
-    return { ...group, code: '' }
+    return ''
   })
 }
 
