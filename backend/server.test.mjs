@@ -187,11 +187,11 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   const coded = await (await scrape({ ...government, name: '组别代号测试', date: '2028-06-01',
     deadline: '2028-05-01', groups: [
       { name: '22公里组' }, { name: '22K组' }, { name: '10公里精英赛' },
-      { name: '家庭跑（约3.5公里）' }, { name: '半程马拉松' }, { name: '欢乐跑', code: 'FM' },
+      { name: '家庭跑（约3.5公里）' }, { name: '半程马拉松' }, { name: '欢乐跑', code: '全马' },
       { name: '自定义' },
     ] })).json()
   assert.deepEqual(coded.form.groups.map(g => g.code),
-    ['22K', '22K-2', '10K', '3.5K', 'HM', 'FM', 'group-7'])
+    ['22K', '22K-2', '10K', '3.5K', '半马', '全马', 'group-7'])
   const stripCodes = groups => groups.map(({ name, distance, elevation, status, fee }) =>
     ({ name, distance, elevation, status, fee }))
   const scrub = record => ({ ...record.form, form: {
@@ -245,6 +245,37 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   )).rows
   assert.deepEqual(upgradedIds.map(row => row.id), legacyIds.map(row => row.id))
   assert.equal((await database.query('SELECT count(*) FROM status_history WHERE group_id=$1', [legacyIds[0].id])).rows[0].count, '1')
+
+  // 存量自动生成的数字距离代号经 AI 重抓后升级为 全马 / 半马，自定义代号保留。
+  const numericRace = await call(path, 'POST', {
+    ...input, sourceType: '人工录入', name: '存量数字代号测试', date: '2028-08-01', deadline: '2028-07-01',
+    sourceUrl: 'https://example.gov/numeric',
+    groups: [
+      { name: '马拉松（42.195公里）', code: '42.195K' },
+      { name: '半程马拉松（21.0975公里）', code: '21.0975K' },
+      { name: '路跑组', code: '10K' },
+      { name: '特色组', code: 'CUSTOM' },
+    ],
+  }, 201)
+  const numericIds = (await database.query(
+    'SELECT id,code,name FROM race_groups WHERE race_id=$1 ORDER BY sort_order', [numericRace.id],
+  )).rows
+  await database.query('INSERT INTO status_history(group_id) VALUES($1)', [numericIds[0].id])
+  const numericUpgraded = await (await scrape({
+    ...government, ...scrub(numericRace), name: '存量数字代号测试', date: '2028-08-01',
+    deadline: '2028-07-01', sourceUrl: 'https://example.gov/race',
+    groups: [
+      { name: '马拉松（42.195公里）' }, { name: '半程马拉松（21.0975公里）' },
+      { name: '路跑组' }, { name: '特色组' },
+    ],
+  })).json()
+  assert.equal(numericUpgraded.id, numericRace.id)
+  assert.deepEqual(numericUpgraded.form.groups.map(g => g.code), ['全马', '半马', '10K', 'CUSTOM'])
+  const numericUpgradedIds = (await database.query(
+    'SELECT id FROM race_groups WHERE race_id=$1 ORDER BY sort_order', [numericRace.id],
+  )).rows
+  assert.deepEqual(numericUpgradedIds.map(row => row.id), numericIds.map(row => row.id))
+  assert.equal((await database.query('SELECT count(*) FROM status_history WHERE group_id=$1', [numericIds[0].id])).rows[0].count, '1')
   await call('/admin/ai-import-keys/' + createdKey.id, 'DELETE')
   assert.equal((await aiImport(apiKey)).status, 401)
   assert.equal((await call('/admin/races/ai-import', 'POST', input, 401)).error !== undefined, true)

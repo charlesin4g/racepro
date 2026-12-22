@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { hasSourceConflict, mergeScrapedForm, observedFields, raceIdentityKey, generateGroupCode, carryGroupCodes, assignGroupCodes, planGroupCodes, isLegacyGroupCode } from './ai-import.mjs'
+import { hasSourceConflict, mergeScrapedForm, observedFields, raceIdentityKey, generateGroupCode, carryGroupCodes, assignGroupCodes, planGroupCodes, isLegacyGroupCode, marathonCode, isReplaceableGroupCode } from './ai-import.mjs'
 
 test('race identity is stable for a race year and location but distinguishes other editions', () => {
   const first = { name: '城市越野 2027', date: '2027-03-01', location: '杭州' }
@@ -27,50 +27,76 @@ test('scraped group codes are readable, unique and preserve explicit values', ()
   assert.equal(generateGroupCode({ name: '22K组' }), '22K')
   assert.equal(generateGroupCode({ name: '10公里精英赛' }), '10K')
   assert.equal(generateGroupCode({ name: '家庭跑（约3.5公里）' }), '3.5K')
-  assert.equal(generateGroupCode({ name: '半程马拉松' }), 'HM')
-  assert.equal(generateGroupCode({ name: '全程马拉松' }), 'FM')
+  assert.equal(generateGroupCode({ name: '半程马拉松' }), '半马')
+  assert.equal(generateGroupCode({ name: '半程馬拉松' }), '半马')
+  assert.equal(generateGroupCode({ name: '半马' }), '半马')
+  assert.equal(generateGroupCode({ name: '半馬' }), '半马')
+  assert.equal(generateGroupCode({ name: '半程马拉松（21.0975公里）' }), '半马')
+  assert.equal(generateGroupCode({ name: '全程马拉松' }), '全马')
+  assert.equal(generateGroupCode({ name: '全程馬拉松' }), '全马')
+  assert.equal(generateGroupCode({ name: '全马' }), '全马')
+  assert.equal(generateGroupCode({ name: '馬拉松' }), '全马')
+  assert.equal(generateGroupCode({ name: '马拉松（42.195公里）' }), '全马')
   assert.equal(generateGroupCode({ name: '欢乐跑' }), '')
   assert.equal(generateGroupCode({ name: '欢乐跑', distance: '5' }), '5K')
   assert.equal(generateGroupCode({ name: '组别', code: 'CUSTOM-1' }, ['CUSTOM-1']), 'CUSTOM-1')
   assert.equal(generateGroupCode({ name: '22K组' }, ['22k']), '22K-2')
   assert.equal(generateGroupCode({ name: '10K', code: '' }, ['10K', '10K-2']), '10K-3')
+  assert.deepEqual(assignGroupCodes([
+    { name: '马拉松' }, { name: '全程马拉松' }, { name: '半程马拉松' }, { name: '半马' },
+  ], [], true), ['全马', '全马-2', '半马', '半马-2'])
 })
 
 test('group code assignment avoids collisions and preserves legacy identity', () => {
   const groups = [
     { name: '22公里组' }, { name: '22K组' }, { name: '10公里精英赛' },
-    { name: '家庭跑（约3.5公里）' }, { name: '半程马拉松' }, { name: '欢乐跑', code: 'FM' },
+    { name: '家庭跑（约3.5公里）' }, { name: '半程马拉松' }, { name: '欢乐跑', code: '全马' },
     { name: '自定义' },
   ]
   assert.deepEqual(assignGroupCodes(groups, [], true),
-    ['22K', '22K-2', '10K', '3.5K', 'HM', 'FM', 'group-7'])
+    ['22K', '22K-2', '10K', '3.5K', '半马', '全马', 'group-7'])
   assert.deepEqual(assignGroupCodes(groups, [], false),
-    ['group-1', 'group-2', 'group-3', 'group-4', 'group-5', 'FM', 'group-7'])
+    ['group-1', 'group-2', 'group-3', 'group-4', 'group-5', '全马', 'group-7'])
   const existing = [
-    { name: '22公里组', code: '22K' }, { name: '半程马拉松', code: 'HM' },
+    { name: '22公里组', code: '22K' }, { name: '半程马拉松', code: '半马' },
   ]
   assert.deepEqual(assignGroupCodes([
     { name: '22公里组' }, { name: '半程马拉松' }, { name: '22K组' },
-  ], existing, true), ['22K', 'HM', '22K-2'])
+  ], existing, true), ['22K', '半马', '22K-2'])
 })
 
 test('re-import carries group codes by name, or by index for a renamed group only', () => {
-  const current = [{ name: 'A', code: '10K' }, { name: 'B', code: 'HM' }]
-  assert.deepEqual(carryGroupCodes(current, [{ name: 'B' }, { name: 'A' }]), ['HM', '10K'])
-  assert.deepEqual(carryGroupCodes(current, [{ name: '新名称' }, { name: 'B' }]), ['10K', 'HM'])
-  assert.deepEqual(carryGroupCodes(current, [{ name: '新组' }, ...current]), ['', '10K', 'HM'])
-  assert.deepEqual(carryGroupCodes(current, [{ name: '新组' }, { name: 'B' }]), ['10K', 'HM'])
-  assert.deepEqual(carryGroupCodes(current, [{ name: 'B' }, { name: '新组' }]), ['HM', ''])
-  assert.deepEqual(carryGroupCodes(current, [{ name: 'A', code: 'CUSTOM' }, { name: 'B' }]), ['CUSTOM', 'HM'])
+  const current = [{ name: 'A', code: '10K' }, { name: 'B', code: '半马' }]
+  assert.deepEqual(carryGroupCodes(current, [{ name: 'B' }, { name: 'A' }]), ['半马', '10K'])
+  assert.deepEqual(carryGroupCodes(current, [{ name: '新名称' }, { name: 'B' }]), ['10K', '半马'])
+  assert.deepEqual(carryGroupCodes(current, [{ name: '新组' }, ...current]), ['', '10K', '半马'])
+  assert.deepEqual(carryGroupCodes(current, [{ name: '新组' }, { name: 'B' }]), ['10K', '半马'])
+  assert.deepEqual(carryGroupCodes(current, [{ name: 'B' }, { name: '新组' }]), ['半马', ''])
+  assert.deepEqual(carryGroupCodes(current, [{ name: 'A', code: 'CUSTOM' }, { name: 'B' }]), ['CUSTOM', '半马'])
 })
 
 test('legacy group-N codes are upgraded to readable codes while keeping row identity', () => {
   assert.equal(isLegacyGroupCode('group-1'), true)
   assert.equal(isLegacyGroupCode('GROUP-12'), true)
   assert.equal(isLegacyGroupCode('CUSTOM'), false)
+  assert.equal(marathonCode('马拉松（42.195公里）'), '全马')
+  assert.equal(marathonCode('路跑组'), '')
+  assert.equal(isReplaceableGroupCode({ name: '马拉松' }, '42.195K'), true)
+  assert.equal(isReplaceableGroupCode({ name: '马拉松' }, 'CUSTOM'), false)
+  assert.equal(isReplaceableGroupCode({ name: '路跑组' }, '10K'), false)
   assert.deepEqual(carryGroupCodes([{ name: '10K精英赛', code: 'group-1' }], [{ name: '10K精英赛' }]), [''])
+  assert.deepEqual(carryGroupCodes([
+    { name: '马拉松', code: '42.195K' }, { name: '半程马拉松', code: '21.0975K' },
+    { name: '路跑组', code: '10K' }, { name: '特色组', code: 'CUSTOM' },
+  ], [{ name: '马拉松' }, { name: '半程马拉松' }, { name: '路跑组' }, { name: '特色组' }]),
+  ['', '', '10K', 'CUSTOM'])
   assert.deepEqual(planGroupCodes([{ name: '10K精英赛' }], [{ name: '10K精英赛', code: 'group-1' }], true),
     [{ code: '10K', existingIndex: 0 }])
+  assert.deepEqual(planGroupCodes([{ name: '马拉松' }], [{ name: '马拉松', code: '42.195K' }], true),
+    [{ code: '全马', existingIndex: 0 }])
+  assert.deepEqual(planGroupCodes([{ name: '半程马拉松（21.0975公里）' }], [
+    { name: '半程马拉松（21.0975公里）', code: '21.0975K' },
+  ], true), [{ code: '半马', existingIndex: 0 }])
   assert.deepEqual(planGroupCodes([{ name: '10K精英赛' }, { name: '自定义' }], [
     { name: '10K精英赛', code: 'group-1' }, { name: '自定义', code: 'CUSTOM' },
   ], true), [{ code: '10K', existingIndex: 0 }, { code: 'CUSTOM', existingIndex: 1 }])

@@ -4,6 +4,22 @@ export const normalize = value => String(value || '').normalize('NFKC').trim()
   .toLocaleLowerCase('zh-CN').replace(/[\s\p{P}\p{S}]+/gu, '')
 
 export const isLegacyGroupCode = code => /^group-\d+$/i.test(String(code || '').trim())
+export const isNumericDistanceCode = code => /^\d+(?:\.\d+)?K(?:-\d+)?$/i.test(String(code || '').trim())
+
+// 马拉松组别直接展示中文简称，名称里的距离不再参与代号提取。
+export function marathonCode(name) {
+  const text = String(name || '').normalize('NFKC')
+  if (/半程马拉松|半程馬拉松|半马|半馬/.test(text)) return '半马'
+  if (/全程马拉松|全程馬拉松|全马|全馬|马拉松|馬拉松/.test(text)) return '全马'
+  return ''
+}
+
+// AI 重抓时替换自动生成的占位/数字距离代号，保留真正的自定义代号。
+export function isReplaceableGroupCode(group, code) {
+  const text = String(code || '').trim()
+  if (!text || isLegacyGroupCode(text)) return true
+  return Boolean(marathonCode(group?.name)) && isNumericDistanceCode(text)
+}
 
 // 组别代号作为关联键使用：抓取数据没给代号时从名称和距离提取可读简称。
 export function generateGroupCode(group, reservedCodes = []) {
@@ -12,12 +28,12 @@ export function generateGroupCode(group, reservedCodes = []) {
   if (code) return code
   const name = typeof group === 'object' ? String(group?.name || '').normalize('NFKC') : ''
   const distance = typeof group === 'object' ? String(group?.distance || '').normalize('NFKC') : ''
-  const match = name.match(/(?<!\d)(\d+(?:\.\d+)?)\s*(?:公里|千米|KM|K)(?![\w])/i) ||
+  const marathon = marathonCode(name)
+  const match = marathon ? null :
+    name.match(/(?<!\d)(\d+(?:\.\d+)?)\s*(?:公里|千米|KM|K)(?![\w])/i) ||
     distance.match(/^(?:约\s*)?(\d+(?:\.\d+)?)\s*(?:公里|千米|KM|K)?$/i)
   const km = match?.[1]
-  let base = km ? `${km}K`
-    : /半程马拉松|半程|半马/.test(name) ? 'HM'
-      : /全程马拉松|全程|全马/.test(name) ? 'FM' : ''
+  let base = marathon || (km ? `${km}K` : '')
   if (!base) return ''
   const taken = new Set([...reservedCodes].map(c => String(c || '').toLowerCase()))
   if (!taken.has(base.toLowerCase())) return base
@@ -57,7 +73,7 @@ export function planGroupCodes(groups, existing = [], generateCodes = false) {
       usedIndexes.add(i)
     }
     const carried = existingIndex >= 0 ? existing[existingIndex].code : ''
-    const code = group.code || (generateCodes && carried && isLegacyGroupCode(carried) ? '' : carried)
+    const code = group.code || (generateCodes && carried && isReplaceableGroupCode(group, carried) ? '' : carried)
     return { code, existingIndex }
   })
   const remaining = new Set(existing.map(row => String(row.code || '').toLowerCase())
@@ -105,14 +121,14 @@ export function carryGroupCodes(currentGroups = [], incomingGroups = []) {
         (!availableCode || !usedCodes.has(String(availableCode).toLowerCase()))) {
       used.add(name)
       if (availableCode) usedCodes.add(String(availableCode).toLowerCase())
-      return isLegacyGroupCode(availableCode) ? '' : availableCode
+      return isReplaceableGroupCode(group, availableCode) ? '' : availableCode
     }
     const candidate = current[index]?.code
     if (incoming.length === current.length && !currentNames.has(name) && !used.has(index) &&
         (!candidate || !usedCodes.has(String(candidate).toLowerCase()))) {
       used.add(index)
       if (candidate) usedCodes.add(String(candidate).toLowerCase())
-      return isLegacyGroupCode(candidate) ? '' : candidate
+      return isReplaceableGroupCode(group, candidate) ? '' : candidate
     }
     return ''
   })
