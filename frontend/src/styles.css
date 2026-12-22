@@ -253,9 +253,9 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 .card-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px dashed var(--border); padding-top: 12px }
 .card-foot .foot-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; min-width: 0 }
 .card-foot .foot-meta span { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--dim) }
+.card-foot .foot-meta .event-date { margin-top: 5px }
 .card-foot .foot-meta .event-date b { color: var(--cta); font-family: var(--font-head); font-weight: 600 }
 .acts { display: flex; gap: 7px; flex-wrap: wrap }
-.card-foot .acts .btn { min-width: 82px; justify-content: center }
 .btn {
   border-radius: 8px; padding: 7px 12px; font-size: 11px; font-weight: 600; cursor: pointer;
   transition: .18s; border: 1px solid var(--border); background: #fff; color: var(--text);
@@ -500,10 +500,11 @@ details p { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 
 .race-field b.pending,
 .race-field span.pending { font-family: var(--font-body); font-size: 11px; font-weight: 500; color: var(--dim) }
 .race-field-wide { grid-column: 2 / -1; align-items: flex-start; border-style: dashed; background: #FBFDFF }
+.race-field-full { grid-column: 1 / -1 }
 .race-field-wide span:last-child { max-width: 80%; line-height: 1.55 }
 @media (max-width: 680px) {
   .race-fields { grid-template-columns: 1fr; gap: 7px }
-  .race-field-wide { grid-column: auto }
+  .race-field-wide, .race-field-full { grid-column: auto }
   .race-field { min-height: 36px; gap: 8px; padding: 8px 10px }
   .race-field svg { width: 14px; height: 14px }
   .race-field b { font-size: 12px }

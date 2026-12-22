@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { IconCalendar, IconClock, IconMountain, IconPin, IconRoute, IconUsers, IconShare, IconRuler, IconTrendingUp, IconWallet, IconPlayCircle, IconHourglass, IconClipboardList } from '../components/Icons'
+import { IconCalendar, IconClock, IconMountain, IconPin, IconUsers, IconShare, IconRuler, IconTrendingUp, IconWallet, IconPlayCircle, IconHourglass, IconClipboardList } from '../components/Icons'
 import { Resource, Official } from '../api'
 import RecommendationRating from '../components/RecommendationRating'
 
@@ -10,24 +10,11 @@ const withUnit = (value, unit) => {
   if (!text) return ''
   return /[^\d.\s]/.test(text) ? text : `${text} ${unit}`
 }
-const formatDistanceList = (value) => String(value || '').split('/').map((part) => {
-  const text = part.trim()
-  const match = text.match(/^(\d+(?:\.\d+)?)\s*(km|公里|米|m|英里)?\s*(级)?$/i)
-  if (!match) return withUnit(text, 'km')
-  const [, number, unit = ''] = match
-  if (/英里/i.test(unit)) return `${number}英里`
-  if (/^(米|m)$/i.test(unit)) return `${number}米`
-  return `${number}KM`
-}).filter(Boolean).join(' / ')
 const overviewLines = (text) => String(text || '')
   .replace(/([。；;])\s*/g, '$1\n')
   .split('\n')
   .map(line => line.trim().replace(/^[·•]\s*/, '').replace(/[；;]$/, '').trim())
   .filter(Boolean)
-const hasDescent = (value) => {
-  const parts = String(value || '').split('/')
-  return parts.length > 1 && /\d/.test(parts[1])
-}
 const formatStartTime = (value, raceDate) => {
   const text = String(value || '').trim()
   if (!text) return ''
@@ -177,24 +164,6 @@ function Detail({ race }) {
           </div>
           <div className="fact">
             <div className="ic">
-              <IconRoute size={17} />
-            </div>
-            <div>
-              <div className="k">组别距离</div>
-              <div className="v">{formatDistanceList(race.distance)}</div>
-            </div>
-          </div>
-          <div className="fact">
-            <div className="ic">
-              <IconMountain size={17} />
-            </div>
-            <div>
-              <div className="k">{hasDescent(race.elevation) ? '累计爬升 / 下降' : '累计爬升'}</div>
-              <div className="v">{race.elevation}</div>
-            </div>
-          </div>
-          <div className="fact">
-            <div className="ic">
               <IconUsers size={17} />
             </div>
             <div>
@@ -258,10 +227,12 @@ function Detail({ race }) {
                       <IconRuler size={15} role="img" aria-label="距离" aria-hidden={false} />
                       <b className={pendingValue(withUnit(g.distance || race.distance, '公里')) ? 'pending' : ''}>{withUnit(g.distance || race.distance, '公里') || '待公布'}</b>
                     </div>
-                    <div className="race-field" title="爬升">
-                      <IconTrendingUp size={15} role="img" aria-label="爬升" aria-hidden={false} />
-                      <b className={pendingValue(withUnit(g.elevation || race.elevation, '米')) ? 'pending' : ''}>{withUnit(g.elevation || race.elevation, '米') || '待公布'}</b>
-                    </div>
+                    {race.type === 'trail' && (
+                      <div className="race-field" title="爬升">
+                        <IconTrendingUp size={15} role="img" aria-label="爬升" aria-hidden={false} />
+                        <b className={pendingValue(withUnit(g.elevation || race.elevation, '米')) ? 'pending' : ''}>{withUnit(g.elevation || race.elevation, '米') || '待公布'}</b>
+                      </div>
+                    )}
                     <div className="race-field" title="报名费">
                       <IconWallet size={15} role="img" aria-label="报名费" aria-hidden={false} />
                       <b className={pendingValue(withUnit(displayedFee(g), '元')) ? 'pending' : ''}>{withUnit(displayedFee(g), '元') || '待公布'}</b>
@@ -274,7 +245,7 @@ function Detail({ race }) {
                       <IconHourglass size={15} role="img" aria-label="关门" aria-hidden={false} />
                       <b className={pendingValue(formatCutoff(g.cutoff)) ? 'pending' : ''}>{formatCutoff(g.cutoff) || '待公布'}</b>
                     </div>
-                    <div className="race-field race-field-wide" title="参赛要求">
+                    <div className={`race-field race-field-wide${race.type === 'trail' ? '' : ' race-field-full'}`} title="参赛要求">
                       <IconClipboardList size={15} role="img" aria-label="参赛要求" aria-hidden={false} />
                       <span className={pendingValue(requirementText(g)) ? 'pending' : ''}>{requirementText(g)}</span>
                     </div>

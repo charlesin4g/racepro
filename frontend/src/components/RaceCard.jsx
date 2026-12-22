@@ -8,7 +8,6 @@ export default function RaceCard({ race }) {
   const navigate = useNavigate()
   const status = statusMap[race.status] || statusMap.closed
   const isTrail = race.type === 'trail'
-  const canRegister = race.status === 'open'
   const eventText = [race.name, ...(race.groups || []).map((group) => group.name)]
     .join(' ')
   const specialLabels = [
@@ -85,25 +84,6 @@ export default function RaceCard({ race }) {
             <IconCalendar size={13} />
             <b>{race.date}</b>
           </span>
-        </div>
-        <div className="acts">
-          {canRegister ? (
-            <Link
-              to={`/races/${race.id}?tab=register`}
-              className="btn primary"
-              onClick={(event) => event.stopPropagation()}
-            >
-              报名信息
-            </Link>
-          ) : (
-            <Link
-              to={`/races/${race.id}`}
-              className="btn"
-              onClick={(event) => event.stopPropagation()}
-            >
-              查看详情
-            </Link>
-          )}
         </div>
       </div>
     </article>
