@@ -125,9 +125,9 @@ function List() {
   const isNew = (r) => r.created && localDay(r.created) === today
   const stats = {
     races: [
-      [summary ? summary.total : races.length, '收录赛事', ''],
-      [summary ? summary.open : races.filter((r) => r.status === 'open').length, '报名中', 'cta'],
-      [summary ? summary.today : races.filter(isNew).length, '今日新增', ''],
+      { label: '收录赛事', n: summary ? summary.total : races.length, filter: 'all', tone: '' },
+      { label: '报名中', n: summary ? summary.open : races.filter((r) => r.status === 'open').length, filter: 'open', tone: 'cta' },
+      { label: '今日新增', n: summary ? summary.today : races.filter(isNew).length, filter: 'today', tone: '' },
     ],
   }
   const upcomingDeadlines = summary
@@ -182,10 +182,37 @@ function List() {
     else update()
   }
 
+  const activeStat = statuses.length === 1 ? statuses[0] : ''
+  const allPressed = statuses.length === 0 || statuses.length === statusFilters.length
+  const toggleStat = (filter) => {
+    if (filter === 'all') {
+      if (type === 'all' && region === 'all' && distance === 'all' && !query && statuses.length === 0)
+        return
+      setType('all')
+      setRegion('all')
+      setDistance('all')
+      setStatuses([])
+      clearSearch()
+      return
+    }
+    if (activeStat === filter) {
+      toggleStatus(filter)
+      return
+    }
+    const update = () => {
+      setType('all')
+      setRegion('all')
+      setDistance('all')
+      setStatuses([filter])
+      clearSearch()
+    }
+    if (typeof document.startViewTransition === 'function')
+      document.startViewTransition(() => flushSync(update))
+    else update()
+  }
+
   const filtered = useMemo(() => {
-    // 未勾选任何状态时视为空结果集
-    if (statuses.length === 0) return []
-    const allStatuses = statuses.length === statusFilters.length
+    const allStatuses = statuses.length === 0 || statuses.length === statusFilters.length
 
     const keyword = query.trim().toLowerCase()
     const result = races.filter((race) => {
@@ -240,12 +267,24 @@ function List() {
           <p>越野与马拉松报名信息一站聚合，截止前不错过任何一场。</p>
         </div>
         <div className="stats">
-          {stats.races.map(([n, label, tone]) => (
-            <div className={`stat ${tone}`} key={label}>
-              <div className="n">{n}</div>
-              <div className="l">{label}</div>
-            </div>
-          ))}
+          {stats.races.map(({ n, label, filter, tone }) => {
+            const pressed = filter === 'all'
+              ? allPressed && type === 'all' && region === 'all' && distance === 'all' && !query
+              : activeStat === filter
+            return (
+              <button
+                type="button"
+                className={`stat ${tone}${pressed ? ' selected' : ''}`}
+                key={label}
+                aria-pressed={pressed}
+                aria-label={`${label}：${n} 场，点击${pressed ? '取消筛选' : '筛选'}`}
+                onClick={() => toggleStat(filter)}
+              >
+                <div className="n">{n}</div>
+                <div className="l">{label}</div>
+              </button>
+            )
+          })}
         </div>
       </section>
 
