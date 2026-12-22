@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { IconGrid, IconLogo, IconSearch, IconShield, IconStar } from './Icons'
 import { useApp } from '../context/AppContext'
 import LoginDialog from './LoginDialog'
 
-function Navbar() {
+function Navbar({ myRacesQuery, setMyRacesQuery }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [query, setQuery] = useState('')
@@ -20,6 +20,7 @@ function Navbar() {
 
   function handleSearch(event) {
     event.preventDefault()
+    if (onMyRacesRoute) return
     const trimmed = query.trim()
     navigate(trimmed ? `/?q=${encodeURIComponent(trimmed)}` : '/')
     setQuery('')
@@ -71,12 +72,12 @@ function Navbar() {
 
         <div className="nav-spacer" />
 
-        <form className="nav-search" onSubmit={handleSearch} role="search">
+        <form className={`nav-search${onMyRacesRoute ? ' nav-search-my-races' : ''}`} onSubmit={handleSearch} role="search">
           <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="搜索赛事名称、城市…"
-            aria-label="搜索赛事"
+            value={onMyRacesRoute ? myRacesQuery : query}
+            onChange={(event) => onMyRacesRoute ? setMyRacesQuery(event.target.value) : setQuery(event.target.value)}
+            placeholder={onMyRacesRoute ? '搜索我的赛事或城市…' : '搜索赛事名称、城市…'}
+            aria-label={onMyRacesRoute ? '搜索我的赛事' : '搜索赛事'}
           />
           <button
             type="submit"
@@ -117,11 +118,20 @@ function Footer() {
 }
 
 export default function Layout() {
+  const [myRacesQuery, setMyRacesQuery] = useState('')
+  const location = useLocation()
+  const onMyRacesRoute = location.pathname === '/my-races' ||
+    (location.pathname === '/' && location.hash === '#my-races')
+
+  useEffect(() => {
+    if (!onMyRacesRoute) setMyRacesQuery('')
+  }, [onMyRacesRoute])
+
   return (
     <>
-      <Navbar />
+      <Navbar myRacesQuery={myRacesQuery} setMyRacesQuery={setMyRacesQuery} />
       <main className="wrap main-content">
-        <Outlet />
+        <Outlet context={{ myRacesQuery, setMyRacesQuery }} />
       </main>
       <Footer />
       <LoginDialog />

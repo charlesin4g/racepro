@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import {
   IconCalendar,
   IconCheck,
@@ -15,7 +15,7 @@ import { request } from '../api'
 export default function MyRaces() {
   const { myRaces } = useApp()
   const [live, setLive] = useState({})
-  const [query, setQuery] = useState('')
+  const { myRacesQuery: query, setMyRacesQuery: setQuery } = useOutletContext()
 
   useEffect(() => {
     let active = true
@@ -79,19 +79,6 @@ export default function MyRaces() {
           </div>
         </div>
       </section>
-
-      {joinedCount > 0 && (
-        <section className="filters">
-          <input
-            type="search"
-            aria-label="搜索我的赛事"
-            placeholder="搜索已记录的赛事或城市…"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className="my-races-search"
-          />
-        </section>
-      )}
 
       <section id="race-results">
         {items.length > 0 ? (

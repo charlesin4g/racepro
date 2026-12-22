@@ -289,8 +289,6 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 .card-foot .foot-meta .event-date { line-height: 1 }
 .card-foot .foot-meta .event-date svg { flex: none; align-self: center; transform: translateY(-1px) }
 .card-foot .foot-meta .event-date b { color: var(--cta); font-family: var(--font-head); font-weight: 600; line-height: 13px }
-.my-races-search { width: 100%; height: 38px; border: 1px solid var(--border); background: var(--bg); border-radius: 10px; padding: 0 14px; font-size: 13px; outline: none; transition: .18s }
-.my-races-search:focus { border-color: var(--primary); background: #fff; box-shadow: 0 0 0 3px rgba(37, 99, 235, .10) }
 .my-race-card { display: flex; flex-direction: column }
 .my-race-card .card-foot { margin-top: auto; flex-wrap: wrap }
 .my-race-joined { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--primary) }
@@ -857,6 +855,7 @@ details p { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 
   .cols, .cols:has(> aside), .newrace-cols { grid-template-columns: 1fr }
   .preview-sticky { position: static }
   .nav-search { display: none }
+  .nav-search-my-races { display: block; width: min(220px, 35vw); min-width: 0 }
   .stats { flex-wrap: wrap }
   .kpis { grid-template-columns: repeat(3, 1fr) }
 }
