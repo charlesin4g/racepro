@@ -289,7 +289,8 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 .card-foot .foot-meta .event-date { line-height: 1 }
 .card-foot .foot-meta .event-date svg { flex: none; align-self: center; transform: translateY(-1px) }
 .card-foot .foot-meta .event-date b { color: var(--cta); font-family: var(--font-head); font-weight: 600; line-height: 13px }
-.my-race-card { display: flex; flex-direction: column }
+.my-race-card { display: flex; flex-direction: column; position: relative }
+.my-race-card:focus-within { outline: 2px solid var(--primary); outline-offset: 2px }
 .my-race-card .card-foot { margin-top: auto; flex-wrap: wrap }
 .my-race-joined { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--primary) }
 .my-race-actions { display: flex; gap: 7px; flex-wrap: wrap }
@@ -362,6 +363,16 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
   background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
   padding: 20px 22px; box-shadow: 0 4px 18px rgba(15, 23, 42, .045), 0 1px 3px rgba(15, 23, 42, .03); margin-bottom: 16px;
 }
+.personal-race-hero { margin-bottom: 24px }
+.personal-race-hero p { margin-top: 8px; color: #dbeafe; font-size: 13px }
+.personal-race-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px }
+.personal-panel { margin-bottom: 20px }
+.personal-group-list { display: flex; flex-wrap: wrap; gap: 8px }
+.personal-result-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 16px; margin-top: 18px }
+.personal-result-form label { display: grid; gap: 7px; font-size: 12px; font-weight: 600; color: var(--text) }
+.personal-result-form input, .personal-result-form select, .personal-result-form textarea { width: 100%; min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font: inherit; background: #fff; color: var(--text) }
+.personal-result-notes, .personal-result-actions { grid-column: 1 / -1 }
+.personal-result-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted) }
 .participation-groups { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 10px }
 .participation-groups label { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; cursor: pointer }
 .panel h3 { font-size: 14px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 7px; margin-bottom: 16px }
@@ -514,7 +525,7 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
 details[open] summary::after { content: '−' }
 details p { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.8 }
 
-.race-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px }
+.race-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 24px }
 .race {
   border: 1px solid #E2E8F0; border-radius: 14px; padding: 16px 18px 18px;
   background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFF 100%);

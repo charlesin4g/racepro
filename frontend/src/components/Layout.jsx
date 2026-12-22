@@ -11,16 +11,17 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
   const { myRaces, isLoggedIn, session, openLogin, logout } = useApp()
   const username = session.username
 
-  const onListRoute =
-    location.pathname === '/' || location.pathname.startsWith('/races/')
-  const onMyRacesRoute =
-    location.pathname === '/my-races' ||
+  const onMyRacesList = location.pathname === '/my-races' ||
     (location.pathname === '/' && location.hash === '#my-races')
+  const onMyRacesRoute = onMyRacesList ||
+    (location.pathname === '/' && location.hash.startsWith('#my-race/'))
+  const onListRoute =
+    !onMyRacesRoute && (location.pathname === '/' || location.pathname.startsWith('/races/'))
   const myRacesHref = isLoggedIn ? '/#my-races' : '/'
 
   function handleSearch(event) {
     event.preventDefault()
-    if (onMyRacesRoute) return
+    if (onMyRacesList) return
     const trimmed = query.trim()
     navigate(trimmed ? `/?q=${encodeURIComponent(trimmed)}` : '/')
     setQuery('')
@@ -72,12 +73,12 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
 
         <div className="nav-spacer" />
 
-        <form className={`nav-search${onMyRacesRoute ? ' nav-search-my-races' : ''}`} onSubmit={handleSearch} role="search">
+        <form className={`nav-search${onMyRacesList ? ' nav-search-my-races' : ''}`} onSubmit={handleSearch} role="search">
           <input
-            value={onMyRacesRoute ? myRacesQuery : query}
-            onChange={(event) => onMyRacesRoute ? setMyRacesQuery(event.target.value) : setQuery(event.target.value)}
-            placeholder={onMyRacesRoute ? '搜索我的赛事或城市…' : '搜索赛事名称、城市…'}
-            aria-label={onMyRacesRoute ? '搜索我的赛事' : '搜索赛事'}
+            value={onMyRacesList ? myRacesQuery : query}
+            onChange={(event) => onMyRacesList ? setMyRacesQuery(event.target.value) : setQuery(event.target.value)}
+            placeholder={onMyRacesList ? '搜索我的赛事或城市…' : '搜索赛事名称、城市…'}
+            aria-label={onMyRacesList ? '搜索我的赛事' : '搜索赛事'}
           />
           <button
             type="submit"

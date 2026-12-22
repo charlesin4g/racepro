@@ -122,6 +122,19 @@ export function AppProvider({ children }) {
     ))
   }
 
+  const setMyRaceResult = (raceId, result) => {
+    const next = myRaces.map((item) => item.raceId === raceId
+      ? { ...item, result: { ...item.result, ...result } }
+      : item)
+    try {
+      window.localStorage.setItem(MY_RACES_KEY, JSON.stringify(next))
+      setMyRaces(next)
+      return true
+    } catch {
+      return false
+    }
+  }
+
   const removeMyRace = (raceId) => {
     setMyRaces((prev) => prev.filter((s) => s.raceId !== raceId))
   }
@@ -180,6 +193,7 @@ export function AppProvider({ children }) {
     isMyRace,
     addMyRace,
     setMyRaceGroups,
+    setMyRaceResult,
     removeMyRace,
     toggleMyRace,
     session,

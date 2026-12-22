@@ -190,7 +190,7 @@ function Detail({ race }) {
         </div>
       </section>
 
-      {joined && (
+      {joined && isLoggedIn && (
         <section className="panel" id="participation-groups">
           <h3>我参加的组别</h3>
           <p>请选择实际参加的组别，选择会自动保存。</p>

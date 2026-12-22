@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useOutletContext } from 'react-router-dom'
+import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import {
   IconCalendar,
   IconCheck,
@@ -14,6 +14,7 @@ import { request } from '../api'
 
 export default function MyRaces() {
   const { myRaces } = useApp()
+  const navigate = useNavigate()
   const [live, setLive] = useState({})
   const { myRacesQuery: query, setMyRacesQuery: setQuery } = useOutletContext()
 
@@ -85,7 +86,9 @@ export default function MyRaces() {
           <div className="grid">
             {items.map((item) => {
               return (
-                <article className="card my-race-card" key={item.raceId}>
+                <article className="card my-race-card" key={item.raceId} onClick={(event) => {
+                  if (!event.target.closest('a')) navigate(`/#my-race/${encodeURIComponent(item.raceId)}`)
+                }}>
                   <div className="card-top">
                     <span className={`badge ${item.type === 'trail' ? 'trail' : 'marathon'}`}>
                       {item.type === 'trail' ? (
@@ -100,11 +103,11 @@ export default function MyRaces() {
                     </span>
                   </div>
                   <h3>
-                    <Link to={`/races/${item.raceId}`}>{item.name}</Link>
+                    <Link to={`/#my-race/${encodeURIComponent(item.raceId)}`}>{item.name}</Link>
                   </h3>
                   <div className="card-subline">
                     <span className="card-tags">
-                      {!item.groups.length && (item.missing ? <span>组别未选择，赛事详情暂不可用</span> : <Link to={`/races/${item.raceId}#participation-groups`}>请选择实际参加的组别</Link>)}
+                      {!item.groups.length && <span>请选择实际参加的组别</span>}
                       {item.groups.slice(0, 6).map((code, index) => (
                         <span
                           className={item.type === 'trail' ? 'pill a' : 'pill b'}
