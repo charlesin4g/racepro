@@ -451,9 +451,19 @@ details p { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 
 .race-head h3 { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: -.2px; line-height: 1.45 }
 .race-head .status { flex: none; margin-left: 0; white-space: nowrap }
 .race-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0 10px }
-.race-metrics > div { min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface) }
-.race-metrics .k { display: block; font-size: 10px; color: var(--dim); margin-bottom: 2px }
-.race-metrics b { display: block; font-size: 14px; font-weight: 700; font-family: var(--font-head); overflow-wrap: anywhere }
+.race-metrics > div {
+  display: flex; align-items: center; gap: 7px; min-width: 0; padding: 8px 10px;
+  border: 1px solid var(--border); border-radius: 9px; background: var(--surface);
+}
+.race-metrics svg { flex: none; color: var(--primary) }
+.race-metrics b { min-width: 0; font-size: 12px; font-weight: 700; font-family: var(--font-head); overflow-wrap: anywhere }
+.race-metrics b.pending { font-family: var(--font-body); font-size: 12px; font-weight: 500; color: var(--dim) }
+@media (max-width: 680px) {
+  .race-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px }
+  .race-metrics > div { gap: 5px; padding: 8px 6px }
+  .race-metrics svg { width: 12px; height: 12px }
+  .race-metrics b { font-size: 11px }
+}
 .race-times { display: grid; grid-template-columns: 1fr; gap: 6px 14px; font-size: 11px }
 .race-times > div { display: flex; gap: 8px; min-width: 0 }
 .race-times .k { flex: none; color: var(--muted) }

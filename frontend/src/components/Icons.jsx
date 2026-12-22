@@ -289,6 +289,13 @@ export const IconEye = (p) => (
   </Svg>
 )
 
+export const IconTicket = (p) => (
+  <Svg {...p}>
+    <path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z" />
+    <path d="M14 6v12" strokeDasharray="2 2" />
+  </Svg>
+)
+
 export const IconFlag = (p) => (
   <Svg {...p}>
     <path d="M4 21V4h16l-3 5 3 5H4" />

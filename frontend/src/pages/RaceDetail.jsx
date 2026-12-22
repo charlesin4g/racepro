@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { IconCalendar, IconClock, IconMountain, IconPin, IconRoute, IconUsers, IconShare } from '../components/Icons'
+import { IconCalendar, IconClock, IconMountain, IconPin, IconRoute, IconUsers, IconShare, IconTicket } from '../components/Icons'
 import { Resource, Official } from '../api'
 import RecommendationRating from '../components/RecommendationRating'
 
@@ -238,17 +238,17 @@ function Detail({ race }) {
                     </div>
                   </div>
                   <div className="race-metrics">
-                    <div>
-                      <span className="k">距离</span>
-                      <b>{withUnit(g.distance || race.distance, '公里')}</b>
+                    <div title="距离">
+                      <IconRoute size={14} aria-label="距离" role="img" />
+                      <b>{withUnit(g.distance || race.distance, '公里') || '待公布'}</b>
                     </div>
-                    <div>
-                      <span className="k">爬升</span>
-                      <b>{withUnit(g.elevation || race.elevation, '米')}</b>
+                    <div title="爬升">
+                      <IconMountain size={14} aria-label="爬升" role="img" />
+                      <b>{withUnit(g.elevation || race.elevation, '米') || '待公布'}</b>
                     </div>
-                    <div>
-                      <span className="k">报名费</span>
-                      <b>{withUnit(displayedFee(g), '元') || '待公布'}</b>
+                    <div title="报名费">
+                      <IconTicket size={14} aria-label="报名费" role="img" />
+                      <b className={displayedFee(g) ? '' : 'pending'}>{withUnit(displayedFee(g), '元') || '待公布'}</b>
                     </div>
                   </div>
                   <div className="race-times">
