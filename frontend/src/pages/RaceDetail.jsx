@@ -68,8 +68,10 @@ export default function RaceDetail() {
 }
 function Detail({ race }) {
   const [copied, setCopied] = useState(false)
-  const { isMyRace, toggleMyRace, isLoggedIn, openLogin } = useApp()
+  const { myRaces, isMyRace, toggleMyRace, setMyRaceGroups, isLoggedIn, openLogin } = useApp()
   const joined = isMyRace(race.id)
+  const selectedGroups = myRaces.find((item) => item.raceId === race.id)?.selectedGroups || []
+  const groupNames = [...new Set((race.groups || []).map((group) => group.name?.trim()).filter(Boolean))]
   const overview = overviewLines(race.description)
   const eventText = [race.name, ...(race.groups || []).map((group) => group.name)].join(' ')
   const specialLabels = [
@@ -187,6 +189,32 @@ function Detail({ race }) {
           <Official race={race} />
         </div>
       </section>
+
+      {joined && (
+        <section className="panel" id="participation-groups">
+          <h3>我参加的组别</h3>
+          <p>请选择实际参加的组别，选择会自动保存。</p>
+          {groupNames.length ? (
+            <div className="participation-groups">
+              {[...new Set([...groupNames, ...selectedGroups])].map((name) => (
+                <label key={name}>
+                  <input
+                    type="checkbox"
+                    checked={selectedGroups.includes(name)}
+                    onChange={(event) => setMyRaceGroups(race.id, event.target.checked
+                      ? [...selectedGroups, name]
+                      : selectedGroups.filter((group) => group !== name))}
+                  />{' '}{name}{!groupNames.includes(name) && '（赛事当前未列出）'}
+                </label>
+              ))}
+            </div>
+          ) : selectedGroups.length ? (
+            <div className="participation-groups">
+              {selectedGroups.map((name) => <label key={name}><input type="checkbox" checked onChange={() => setMyRaceGroups(race.id, selectedGroups.filter((group) => group !== name))} /> {name}（赛事当前未列出）</label>)}
+            </div>
+          ) : <p>赛事暂未公布组别，请稍后回来选择。</p>}
+        </section>
+      )}
 
       <div className="cols">
         <section>

@@ -1,5 +1,4 @@
 ﻿import { createContext, useContext, useEffect, useState } from 'react'
-import { groupCode } from '../data/groupCode'
 import { request } from '../api'
 
 const STORAGE_KEY = 'race-assistant-subscriptions-v2'
@@ -112,10 +111,15 @@ export function AppProvider({ children }) {
             status: race.status,
             type: race.type,
             deadline: race.deadline,
-            groups: (race.groups || []).map((g) => groupCode(g) || g.name),
           }
       return [...prev, { raceId, addedAt, ...snapshot }]
     })
+  }
+
+  const setMyRaceGroups = (raceId, groups) => {
+    setMyRaces((prev) => prev.map((item) =>
+      item.raceId === raceId ? { ...item, selectedGroups: groups } : item,
+    ))
   }
 
   const removeMyRace = (raceId) => {
@@ -175,6 +179,7 @@ export function AppProvider({ children }) {
     myRaces,
     isMyRace,
     addMyRace,
+    setMyRaceGroups,
     removeMyRace,
     toggleMyRace,
     session,

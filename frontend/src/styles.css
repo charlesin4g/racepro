@@ -364,6 +364,8 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
   background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
   padding: 20px 22px; box-shadow: 0 4px 18px rgba(15, 23, 42, .045), 0 1px 3px rgba(15, 23, 42, .03); margin-bottom: 16px;
 }
+.participation-groups { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 10px }
+.participation-groups label { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; cursor: pointer }
 .panel h3 { font-size: 14px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 7px; margin-bottom: 16px }
 .panel h3 svg { color: var(--cta) }
 .overview-intro { font-size: 12px; line-height: 1.8; color: var(--text); margin-bottom: 10px }

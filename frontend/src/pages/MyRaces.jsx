@@ -7,15 +7,13 @@ import {
   IconPin,
   IconRunner,
   IconStar,
-  IconTrash,
   IconX,
 } from '../components/Icons'
 import { useApp } from '../context/AppContext'
-import { statusMap } from '../data/status'
 import { request } from '../api'
 
 export default function MyRaces() {
-  const { myRaces, removeMyRace } = useApp()
+  const { myRaces } = useApp()
   const [live, setLive] = useState({})
   const [query, setQuery] = useState('')
 
@@ -50,9 +48,7 @@ export default function MyRaces() {
           region: race?.region || saved.region || '',
           status: race?.status || saved.status || '',
           type: race?.type || saved.type || '',
-          groups: race
-            ? (race.groups || []).map((g) => g.code || g.name)
-            : saved.groups || [],
+          groups: Array.isArray(saved.selectedGroups) ? saved.selectedGroups : [],
           available: race !== null,
           missing: race === null,
         }
@@ -98,20 +94,9 @@ export default function MyRaces() {
       )}
 
       <section id="race-results">
-        <div className="sec-head">
-          <h2>
-            <span className="bar" />
-            我的赛事 <span className="count">· 共 {items.length} 场</span>
-          </h2>
-          {joinedCount > 0 && (
-            <Link to="/" className="link">去赛事广场添加 →</Link>
-          )}
-        </div>
-
         {items.length > 0 ? (
           <div className="grid">
             {items.map((item) => {
-              const status = statusMap[item.status] || statusMap.closed
               return (
                 <article className="card my-race-card" key={item.raceId}>
                   <div className="card-top">
@@ -123,9 +108,6 @@ export default function MyRaces() {
                       )}
                       {item.type === 'trail' ? '越野' : '马拉松'}
                     </span>
-                    <span className={`status ${status.cls}`}>
-                      {status.label}
-                    </span>
                     <span className="my-race-joined" title={`记录于 ${item.addedAt}`}>
                       <IconCheck size={11} /> 已参加
                     </span>
@@ -135,7 +117,8 @@ export default function MyRaces() {
                   </h3>
                   <div className="card-subline">
                     <span className="card-tags">
-                      {(item.groups || []).slice(0, 6).map((code, index) => (
+                      {!item.groups.length && (item.missing ? <span>组别未选择，赛事详情暂不可用</span> : <Link to={`/races/${item.raceId}#participation-groups`}>请选择实际参加的组别</Link>)}
+                      {item.groups.slice(0, 6).map((code, index) => (
                         <span
                           className={item.type === 'trail' ? 'pill a' : 'pill b'}
                           key={index}
@@ -160,17 +143,6 @@ export default function MyRaces() {
                         <IconCalendar size={13} />
                         <b>{item.date || '日期待公布'}</b>
                       </span>
-                    </div>
-                    <div className="my-race-actions">
-                      <Link to={`/races/${item.raceId}`} className="btn">查看详情</Link>
-                      <button
-                        type="button"
-                        className="btn danger"
-                        aria-label={`从我的赛事移除 ${item.name}`}
-                        onClick={() => removeMyRace(item.raceId)}
-                      >
-                        <IconTrash size={12} /> 移除
-                      </button>
                     </div>
                   </div>
                 </article>
