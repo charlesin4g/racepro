@@ -56,7 +56,7 @@ async function main() {
     let rows
     try {
       ({ rows } = await db.query(
-        `INSERT INTO public.ai_import_keys(key_hash,label,scope,created_by)
+        `INSERT INTO public.ai_import_keys_v2(key_hash,label,scope,created_by)
          VALUES($1,$2,$3,$4)
          RETURNING id,label,scope,created_at`,
         [hashAiImportKey(key), options.label, options.scope, 'local-cli'],
@@ -65,7 +65,7 @@ async function main() {
       if (error.code === '23505')
         throw Error('同名标签的有效密钥已存在；请换一个标签，或先吊销旧密钥')
       if (error.code === '42P01' || error.code === '42703')
-        throw Error('ai_import_keys 表结构未升级，请先执行 backend/editor-details.sql')
+        throw Error('ai_import_keys_v2 表结构未升级，请先执行 backend/editor-details.sql')
       throw Error(databaseError(error))
     }
     const row = rows[0]

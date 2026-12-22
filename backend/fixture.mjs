@@ -42,6 +42,7 @@ export async function fixture(withExamples = false) {
         cutoff text,start_time text,fee text,capacity text,requirements jsonb,sort_order integer,
         UNIQUE(race_id,code),UNIQUE(race_id,name),UNIQUE(id,race_id));
       CREATE TABLE registration_windows(group_id uuid); CREATE TABLE status_history(group_id uuid); CREATE TABLE subscriptions(current_group_id uuid);
+      CREATE TABLE ai_import_keys(id boolean PRIMARY KEY DEFAULT true CHECK (id), digest bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
       CREATE TABLE users(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), username text NOT NULL UNIQUE,
         email text NOT NULL UNIQUE,display_name text NOT NULL,role text,password_hash text NOT NULL)`)
     await db.query(migration('up'))

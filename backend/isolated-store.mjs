@@ -310,7 +310,7 @@ export function isolatedStore(pool, reads, allowSetup) {
     async createAiImportKey({ label, scope = AI_IMPORT_SCOPE, createdBy = 'admin' }) {
       const key = generateAiImportKey()
       const { rows } = await pool.query(
-        `INSERT INTO ai_import_keys(key_hash,label,scope,created_by)
+        `INSERT INTO ai_import_keys_v2(key_hash,label,scope,created_by)
          VALUES($1,$2,$3,$4)
          RETURNING id,label,scope,created_at`,
         [hashAiImportKey(key), label, scope, createdBy],
@@ -320,13 +320,13 @@ export function isolatedStore(pool, reads, allowSetup) {
     async listAiImportKeys() {
       const { rows } = await pool.query(
         `SELECT id,label,scope,created_at,last_used_at,revoked_at
-         FROM ai_import_keys ORDER BY created_at DESC, id`,
+         FROM ai_import_keys_v2 ORDER BY created_at DESC, id`,
       )
       return rows
     },
     async revokeAiImportKey(id) {
       const { rows } = await pool.query(
-        `UPDATE ai_import_keys SET revoked_at=now()
+        `UPDATE ai_import_keys_v2 SET revoked_at=now()
          WHERE id=$1 AND revoked_at IS NULL
          RETURNING id,label,scope,created_at,last_used_at,revoked_at`,
         [id],
@@ -334,7 +334,7 @@ export function isolatedStore(pool, reads, allowSetup) {
       if (rows.length) return rows[0]
       const existing = await pool.query(
         `SELECT id,label,scope,created_at,last_used_at,revoked_at
-         FROM ai_import_keys WHERE id=$1`,
+         FROM ai_import_keys_v2 WHERE id=$1`,
         [id],
       )
       return existing.rows[0] || null
@@ -343,7 +343,7 @@ export function isolatedStore(pool, reads, allowSetup) {
       if (typeof key !== 'string' || !AI_IMPORT_KEY_PATTERN.test(key)) return null
       const digest = hashAiImportKey(key)
       const { rows } = await pool.query(
-        `SELECT id,label,scope,key_hash FROM ai_import_keys
+        `SELECT id,label,scope,key_hash FROM ai_import_keys_v2
          WHERE scope=$1 AND revoked_at IS NULL`,
         [scope],
       )
@@ -354,7 +354,7 @@ export function isolatedStore(pool, reads, allowSetup) {
       }
       if (!matched) return null
       try {
-        await pool.query('UPDATE ai_import_keys SET last_used_at=now() WHERE id=$1', [matched.id])
+        await pool.query('UPDATE ai_import_keys_v2 SET last_used_at=now() WHERE id=$1', [matched.id])
       } catch {
         console.error('Failed to update AI import key last_used_at')
       }
@@ -362,7 +362,7 @@ export function isolatedStore(pool, reads, allowSetup) {
     },
     async hasAiImportKey() {
       return (await pool.query(
-        `SELECT 1 FROM ai_import_keys WHERE scope=$1 AND revoked_at IS NULL LIMIT 1`,
+        `SELECT 1 FROM ai_import_keys_v2 WHERE scope=$1 AND revoked_at IS NULL LIMIT 1`,
         [AI_IMPORT_SCOPE],
       )).rowCount > 0
     },

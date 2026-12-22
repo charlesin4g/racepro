@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { fixture } from './fixture.mjs'
@@ -39,19 +40,20 @@ test('AI import keys: legacy migration, per-bot keys, scopes and CLI', async t =
   })
 
   const legacyKey = 'b'.repeat(64)
-  await database.query('DROP TABLE public.ai_import_keys')
-  await database.query(`
-    CREATE TABLE public.ai_import_keys (
-      id boolean PRIMARY KEY DEFAULT true CHECK (id),
-      digest bytea NOT NULL,
-      created_at timestamptz NOT NULL DEFAULT now()
-    )`)
   await database.query('INSERT INTO public.ai_import_keys(id,digest) VALUES(true,$1)', [sha256(legacyKey)])
   const details = readFileSync(new URL('./editor-details.sql', import.meta.url), 'utf8')
   await database.query(details)
   await database.query(details)
+  const legacyDigest = sha256(legacyKey)
+  const legacyVerify = async key => {
+    const rows = (await database.query('SELECT digest FROM public.ai_import_keys WHERE id=true')).rows
+    return rows.length === 1 && rows[0].digest.length === legacyDigest.length &&
+      timingSafeEqual(rows[0].digest, sha256(key))
+  }
+  assert.equal(await legacyVerify(legacyKey), true)
+  assert.equal((await database.query('SELECT id,digest FROM public.ai_import_keys')).rows.length, 1)
   let migrated = (await database.query(
-    'SELECT id,key_hash,label,scope,created_by,last_used_at,revoked_at FROM public.ai_import_keys',
+    'SELECT id,key_hash,label,scope,created_by,last_used_at,revoked_at FROM public.ai_import_keys_v2',
   )).rows
   assert.equal(migrated.length, 1)
   assert.match(migrated[0].id, /^[0-9a-f-]{36}$/)
@@ -62,7 +64,7 @@ test('AI import keys: legacy migration, per-bot keys, scopes and CLI', async t =
   assert.equal(migrated[0].last_used_at, null)
   assert.equal(migrated[0].revoked_at, null)
   await assert.rejects(database.query(
-    `INSERT INTO public.ai_import_keys(key_hash,label,scope,created_by)
+    `INSERT INTO public.ai_import_keys_v2(key_hash,label,scope,created_by)
      VALUES($1,'bad-scope','admin','test')`,
     [Buffer.alloc(32, 1)],
   ))
@@ -165,14 +167,15 @@ test('AI import keys: legacy migration, per-bot keys, scopes and CLI', async t =
   assert.ok(!JSON.stringify(keys).includes(second.key))
   assert.ok(keys.find(row => row.id === first.id).last_used_at)
   assert.ok(keys.find(row => row.id === second.id).last_used_at)
-  const dbRows = (await database.query('SELECT * FROM public.ai_import_keys')).rows
+  const dbRows = (await database.query('SELECT * FROM public.ai_import_keys_v2')).rows
   assert.ok(!JSON.stringify(dbRows).includes(first.key))
   assert.equal((await database.query(
-    'SELECT created_by FROM public.ai_import_keys WHERE id=$1', [first.id],
+    'SELECT created_by FROM public.ai_import_keys_v2 WHERE id=$1', [first.id],
   )).rows[0].created_by, 'admin')
 
   const revoked = await call('/admin/ai-import-keys/' + first.id, 'DELETE')
   assert.equal(revoked.revoked, true)
+  assert.equal(await legacyVerify(second.key), true)
   assert.ok(revoked.key.revoked_at)
   const revokedAt = revoked.key.revoked_at
   const revokedAgain = await call('/admin/ai-import-keys/' + first.id, 'DELETE')
@@ -185,6 +188,7 @@ test('AI import keys: legacy migration, per-bot keys, scopes and CLI', async t =
   assert.equal(revokedImport.status, 401)
   assert.deepEqual(await revokedImport.json(), { error: 'Invalid API key' })
   assert.equal((await importWith(second.key, 'Still Active Race')).status, 201)
+  assert.equal(await legacyVerify(second.key), true)
 
   for (const authorization of [
     undefined,
@@ -237,7 +241,7 @@ test('AI import keys: legacy migration, per-bot keys, scopes and CLI', async t =
   assert.ok(cliKey, cli.stdout)
   assert.equal((await importWith(cliKey, 'CLI Bot Race')).status, 201)
   assert.equal((await database.query(
-    "SELECT created_by FROM public.ai_import_keys WHERE label='cli-bot'",
+    "SELECT created_by FROM public.ai_import_keys_v2 WHERE label='cli-bot'",
   )).rows[0].created_by, 'local-cli')
   const duplicateCli = await runCli(['--label', 'cli-bot'], cliEnv)
   assert.equal(duplicateCli.code, 1)
@@ -262,4 +266,5 @@ test('AI import keys: legacy migration, per-bot keys, scopes and CLI', async t =
   const cliRow = keys.find(row => row.label === 'cli-bot')
   await call('/admin/ai-import-keys/' + cliRow.id, 'DELETE')
   assert.deepEqual(await call('/admin/ai-import-key'), { configured: false })
+  assert.equal((await database.query('SELECT count(*)::int AS n FROM public.ai_import_keys WHERE id=true')).rows[0].n, 0)
 })
