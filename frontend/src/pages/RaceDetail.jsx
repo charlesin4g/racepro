@@ -44,7 +44,7 @@ const displayedFee = (group) => {
 }
 const pendingValue = (value) => value ? '' : '待公布'
 const requirementText = (group) =>
-  [group.qualifying, group.experience, group.other].filter(Boolean).join(' · ') || '详见主办方公告'
+  [group.qualifying, group.experience, group.description, group.other].filter(Boolean).join(' · ') || '详见主办方公告'
 
 // 组别状态是中文短句，映射到卡片标签的配色
 const groupStatusCls = (text) => {
@@ -240,33 +240,31 @@ function Detail({ race }) {
                       {g.status && <span className={`status ${groupStatusCls(g.status)}`}>{g.status}</span>}
                     </div>
                   </div>
-                  <div className="race-metrics">
-                    <div title="距离">
-                      <IconRuler size={14} role="img" aria-label="距离" aria-hidden={false} />
+                  <div className="race-fields">
+                    <div className="race-field" title="距离">
+                      <IconRuler size={15} role="img" aria-label="距离" aria-hidden={false} />
                       <b className={pendingValue(withUnit(g.distance || race.distance, '公里')) ? 'pending' : ''}>{withUnit(g.distance || race.distance, '公里') || '待公布'}</b>
                     </div>
-                    <div title="爬升">
-                      <IconTrendingUp size={14} role="img" aria-label="爬升" aria-hidden={false} />
+                    <div className="race-field" title="爬升">
+                      <IconTrendingUp size={15} role="img" aria-label="爬升" aria-hidden={false} />
                       <b className={pendingValue(withUnit(g.elevation || race.elevation, '米')) ? 'pending' : ''}>{withUnit(g.elevation || race.elevation, '米') || '待公布'}</b>
                     </div>
-                    <div title="报名费">
-                      <IconWallet size={14} role="img" aria-label="报名费" aria-hidden={false} />
+                    <div className="race-field" title="报名费">
+                      <IconWallet size={15} role="img" aria-label="报名费" aria-hidden={false} />
                       <b className={pendingValue(withUnit(displayedFee(g), '元')) ? 'pending' : ''}>{withUnit(displayedFee(g), '元') || '待公布'}</b>
                     </div>
-                  </div>
-                  <div className="race-times">
-                    <div title="起跑时间">
-                      <IconPlayCircle size={14} role="img" aria-label="起跑时间" aria-hidden={false} />
+                    <div className="race-field" title="起跑时间">
+                      <IconPlayCircle size={15} role="img" aria-label="起跑时间" aria-hidden={false} />
                       <span className={pendingValue(formatStartTime(g.startTime)) ? 'pending' : ''}>{formatStartTime(g.startTime)}</span>
                     </div>
-                    <div title="关门">
-                      <IconHourglass size={14} role="img" aria-label="关门" aria-hidden={false} />
+                    <div className="race-field" title="关门">
+                      <IconHourglass size={15} role="img" aria-label="关门" aria-hidden={false} />
                       <span className={pendingValue(g.cutoff) ? 'pending' : ''}>{g.cutoff || '待公布'}</span>
                     </div>
-                  </div>
-                  <div className="race-requirement" title="参赛要求">
-                    <IconClipboardList size={14} role="img" aria-label="参赛要求" aria-hidden={false} />
-                    <span className={pendingValue(requirementText(g)) ? 'pending' : ''}>{requirementText(g)}</span>
+                    <div className="race-field race-field-wide" title="参赛要求">
+                      <IconClipboardList size={15} role="img" aria-label="参赛要求" aria-hidden={false} />
+                      <span className={pendingValue(requirementText(g)) ? 'pending' : ''}>{requirementText(g)}</span>
+                    </div>
                   </div>
                 </div>
               ))}

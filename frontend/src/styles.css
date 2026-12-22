@@ -446,37 +446,30 @@ details p { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 
 
 .race-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px }
 .race { border: 1px solid var(--border); border-radius: 12px; padding: 15px; background: var(--bg) }
-.race-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px }
+.race-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px }
 .race-head .race-badges { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap }
 .race-head h3 { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: -.2px; line-height: 1.45 }
 .race-head .status { flex: none; margin-left: 0; white-space: nowrap }
-.race-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0 10px }
-.race-metrics > div {
-  display: flex; align-items: center; justify-content: space-between; gap: 7px; min-width: 0; padding: 8px 10px;
-  border: 1px solid var(--border); border-radius: 9px; background: var(--surface);
+.race-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+.race-field {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; min-height: 34px;
+  padding: 7px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface);
 }
-.race-metrics svg { flex: none; color: var(--primary) }
-.race-metrics b { min-width: 0; margin-left: auto; text-align: right; font-size: 12px; font-weight: 700; font-family: var(--font-head); overflow-wrap: anywhere }
-.race-metrics b.pending { font-family: var(--font-body); font-size: 12px; font-weight: 500; color: var(--dim) }
+.race-field svg { flex: none; color: var(--primary) }
+.race-field b,
+.race-field span:last-child { min-width: 0; margin-left: auto; text-align: right; color: var(--text); overflow-wrap: anywhere }
+.race-field b { font-size: 12px; font-weight: 700; font-family: var(--font-head) }
+.race-field span:last-child { font-size: 11px }
+.race-field .pending { font-family: var(--font-body); font-size: 11px; font-weight: 500; color: var(--dim) }
+.race-field-wide { grid-column: 1 / -1; align-items: flex-start; border-style: dashed; background: transparent }
+.race-field-wide span:last-child { max-width: 72%; line-height: 1.5 }
 @media (max-width: 680px) {
-  .race-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px }
-  .race-metrics > div { gap: 5px; padding: 8px 6px }
-  .race-metrics svg { width: 12px; height: 12px }
-  .race-metrics b { font-size: 11px }
+  .race-fields { grid-template-columns: 1fr; gap: 6px }
+  .race-field { min-height: 32px; gap: 6px; padding: 7px 8px }
+  .race-field svg { width: 13px; height: 13px }
+  .race-field b { font-size: 11px }
+  .race-field span:last-child { font-size: 11px }
 }
-.race-times { display: grid; grid-template-columns: 1fr; gap: 6px 14px; font-size: 11px }
-.race-times > div,
-.race-requirement { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 2px 0 }
-.race-times svg,
-.race-requirement svg { flex: none; color: var(--primary) }
-.race-times span:last-child,
-.race-requirement span:last-child {
-  flex: 1; min-width: 0; margin-left: auto; padding: 0 8px; text-align: right;
-  color: var(--text); overflow-wrap: anywhere; border-bottom: 1px dashed var(--border);
-}
-.race-times span.pending,
-.race-requirement span.pending { color: var(--dim); font-weight: 400 }
-.race-requirement { margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border); font-size: 11px }
 .race .h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px }
 .race .h b { font-size: 14px }
 .race .m { display: flex; gap: 14px; font-size: 11px; color: var(--muted); margin-bottom: 8px; flex-wrap: wrap }
