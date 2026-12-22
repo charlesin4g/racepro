@@ -22,19 +22,32 @@ const formatDistanceList = (value) => String(value || '').split('/').map((part) 
 const overviewLines = (text) => String(text || '')
   .replace(/([。；;])\s*/g, '$1\n')
   .split('\n')
-  .map(line => line.trim().replace(/[；;]$/, '').trim())
+  .map(line => line.trim().replace(/^[·•]\s*/, '').replace(/[；;]$/, '').trim())
   .filter(Boolean)
 const hasDescent = (value) => {
   const parts = String(value || '').split('/')
   return parts.length > 1 && /\d/.test(parts[1])
 }
-const formatStartTime = (value) => {
-  const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:T|\s)?(\d{2}):(\d{2})/)
-  if (!match) return value || '待公布'
+const formatStartTime = (value, raceDate) => {
+  const text = String(value || '').trim()
+  if (!text) return ''
+  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:T|\s)?(\d{2}):(\d{2})/)
+  if (!match) {
+    const time = text.match(/^(\d{1,2}):(\d{2})$/)
+    if (time && /^\d{4}-\d{2}-\d{2}$/.test(raceDate || ''))
+      return `${raceDate} ${time[1].padStart(2, '0')}:${time[2]}`
+    return text
+  }
   const [, year, month, day, hour, minute] = match
   const weekdays = ['日', '一', '二', '三', '四', '五', '六']
   const weekday = new Date(Date.UTC(+year, +month - 1, +day)).getUTCDay()
   return `${year}年${+month}月${+day}日（星期${weekdays[weekday]}） ${hour}:${minute}`
+}
+const formatCutoff = (value) => {
+  const text = String(value || '').trim()
+  if (!text) return ''
+  const match = text.match(/^(\d+(?:\.\d+)?)\s*小时$/)
+  return match ? `${match[1]}小时` : text
 }
 const displayedFee = (group) => {
   const now = new Date()
@@ -255,11 +268,11 @@ function Detail({ race }) {
                     </div>
                     <div className="race-field" title="起跑时间">
                       <IconPlayCircle size={15} role="img" aria-label="起跑时间" aria-hidden={false} />
-                      <span className={pendingValue(formatStartTime(g.startTime)) ? 'pending' : ''}>{formatStartTime(g.startTime)}</span>
+                      <b className={pendingValue(formatStartTime(g.startTime, race.date)) ? 'pending' : ''}>{formatStartTime(g.startTime, race.date) || '待公布'}</b>
                     </div>
                     <div className="race-field" title="关门">
                       <IconHourglass size={15} role="img" aria-label="关门" aria-hidden={false} />
-                      <span className={pendingValue(g.cutoff) ? 'pending' : ''}>{g.cutoff || '待公布'}</span>
+                      <b className={pendingValue(formatCutoff(g.cutoff)) ? 'pending' : ''}>{formatCutoff(g.cutoff) || '待公布'}</b>
                     </div>
                     <div className="race-field race-field-wide" title="参赛要求">
                       <IconClipboardList size={15} role="img" aria-label="参赛要求" aria-hidden={false} />

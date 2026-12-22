@@ -264,6 +264,21 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   assert.equal(scheduleFee.form.groups[0].cutoff, '6 小时')
   assert.equal(scheduleFee.form.groups[0].elevation, '1233')
   assert.equal(scheduleFee.form.groups[0].fee, '268')
+  const itraFee = await (await scrape({
+    ...government, name: 'ITRA积分回填测试', date: '2028-09-08', deadline: '2028-08-08',
+    sourceName: 'ITRA积分来源',
+    description: '· 累计爬升1233米，ITRA拟1分，UTMB 3分，9:00发枪，15:00关门（6小时）。',
+    groups: [{ name: '22公里组' }],
+  })).json()
+  assert.equal(itraFee.form.groups[0].itraPoints, '1')
+  assert.equal(itraFee.form.groups[0].utmbPoints, '3')
+  const ambiguousPoints = await (await scrape({
+    ...government, name: 'ITRA区间不猜测测试', date: '2028-09-09', deadline: '2028-08-09',
+    sourceName: 'ITRA区间来源',
+    description: '· ITRA 1-2分。',
+    groups: [{ name: '22公里组' }],
+  })).json()
+  assert.equal(ambiguousPoints.form.groups[0].itraPoints, '')
   const noGuess = await (await scrape({
     ...government, name: '分波次不猜测测试', date: '2028-09-07', deadline: '2028-08-07',
     sourceName: '分波次来源',

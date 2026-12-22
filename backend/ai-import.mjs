@@ -204,19 +204,34 @@ export function uniformScheduleFromDescription(description) {
   }
 }
 
+// 说明文字中提取无歧义的统一 ITRA / UTMB 积分；多个不同值或区间一律跳过。
+export function uniformPointsFromDescription(description) {
+  const text = String(description || '').normalize('NFKC')
+  const read = (pattern) => {
+    const values = new Set([...text.matchAll(pattern)].map(match => match[1]))
+    return values.size === 1 ? values.values().next().value : ''
+  }
+  return {
+    itraPoints: read(/ITRA\s*(?:拟|预估|约|暂定)?\s*(\d+(?:\.\d+)?)\s*分/gi),
+    utmbPoints: read(/UTMB\s*(?:拟|预估|约|暂定)?\s*(\d+(?:\.\d+)?)\s*分/gi),
+  }
+}
+
 // 仅在说明给出无歧义的统一信息时回填空白组别字段，绝不覆盖已有值。
 export function normalizeUniformGroupSchedule(form) {
   if (!Array.isArray(form?.groups) || form.groups.length === 0) return form
   const groups = form.groups
-  const fields = ['startTime', 'cutoff', 'elevation']
+  const fields = ['startTime', 'cutoff', 'elevation', 'itraPoints', 'utmbPoints']
   if (fields.every(field => groups.every(group => String(group?.[field] || '').trim()))) return form
   const fromDescription = uniformScheduleFromDescription(form.description)
+  const points = uniformPointsFromDescription(form.description)
   for (const field of fields) {
+    const source = field === 'itraPoints' || field === 'utmbPoints' ? points[field] : fromDescription[field]
     const filled = new Set(groups.map(group => String(group?.[field] || '').trim()).filter(Boolean))
-    if (filled.size > 0 || !fromDescription[field]) continue
-    const value = field === 'cutoff' && /^\d+(\.\d+)?$/.test(fromDescription[field])
-      ? `${fromDescription[field]} 小时`
-      : fromDescription[field]
+    if (filled.size > 0 || !source) continue
+    const value = field === 'cutoff' && /^\d+(\.\d+)?$/.test(source)
+      ? `${source} 小时`
+      : source
     for (const group of groups) group[field] = value
   }
   return form

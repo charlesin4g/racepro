@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { hasSourceConflict, mergeScrapedForm, observedFields, raceIdentityKey, generateGroupCode, carryGroupCodes, assignGroupCodes, planGroupCodes, isLegacyGroupCode, marathonCode, isReplaceableGroupCode, uniformFeeFromDescription, normalizeUniformGroupFees, uniformScheduleFromDescription, normalizeUniformGroupSchedule } from './ai-import.mjs'
+import { hasSourceConflict, mergeScrapedForm, observedFields, raceIdentityKey, generateGroupCode, carryGroupCodes, assignGroupCodes, planGroupCodes, isLegacyGroupCode, marathonCode, isReplaceableGroupCode, uniformFeeFromDescription, normalizeUniformGroupFees, uniformScheduleFromDescription, normalizeUniformGroupSchedule, uniformPointsFromDescription } from './ai-import.mjs'
 
 test('race identity is stable for a race year and location but distinguishes other editions', () => {
   const first = { name: '城市越野 2027', date: '2027-03-01', location: '杭州' }
@@ -165,6 +165,37 @@ test('uniform schedule from description backfills only empty group fields', () =
   }
   assert.deepEqual(normalizeUniformGroupSchedule(guess).groups[0],
     { name: 'A', startTime: '', cutoff: '', elevation: '' })
+})
+
+test('uniform ITRA/UTMB points backfill only unambiguous single values', () => {
+  assert.deepEqual(uniformPointsFromDescription('ITRA拟1分'), { itraPoints: '1', utmbPoints: '' })
+  assert.deepEqual(uniformPointsFromDescription('ITRA 2分，UTMB 3分'), { itraPoints: '2', utmbPoints: '3' })
+  assert.deepEqual(uniformPointsFromDescription('ITRA 1-2分'), { itraPoints: '', utmbPoints: '' })
+  assert.deepEqual(uniformPointsFromDescription('ITRA拟1分，ITRA拟2分'), { itraPoints: '', utmbPoints: '' })
+  assert.deepEqual(uniformPointsFromDescription('ITRA积分待定'), { itraPoints: '', utmbPoints: '' })
+
+  const provisional = {
+    description: '累计爬升1233米，ITRA拟1分，9:00发枪，15:00关门（6小时）',
+    groups: [{ name: '22公里组', startTime: '', cutoff: '', elevation: '', itraPoints: '' }],
+  }
+  assert.deepEqual(normalizeUniformGroupSchedule(provisional).groups[0],
+    { name: '22公里组', startTime: '09:00', cutoff: '6 小时', elevation: '1233', itraPoints: '1' })
+  const existing = {
+    description: 'ITRA拟1分',
+    groups: [{ name: 'A', itraPoints: '2' }, { name: 'B', itraPoints: '' }],
+  }
+  assert.deepEqual(normalizeUniformGroupSchedule(existing).groups.map(g => g.itraPoints), ['2', ''])
+  const filledSchedule = {
+    description: 'ITRA拟1分',
+    groups: [{ name: 'A', startTime: '09:00', cutoff: '6 小时', elevation: '1233', itraPoints: '' }],
+  }
+  assert.equal(normalizeUniformGroupSchedule(filledSchedule).groups[0].itraPoints, '1')
+  const ambiguous = {
+    description: 'ITRA 1-2分，UTMB拟3分',
+    groups: [{ name: 'A', itraPoints: '', utmbPoints: '' }],
+  }
+  assert.deepEqual(normalizeUniformGroupSchedule(ambiguous).groups[0],
+    { name: 'A', itraPoints: '', utmbPoints: '3' })
 })
 
 test('source conflicts compare determinable values and respect an explicit resolution', () => {
