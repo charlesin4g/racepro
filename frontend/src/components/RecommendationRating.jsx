@@ -5,14 +5,14 @@ export default function RecommendationRating({ value = 0, stamp = false }) {
   return (
     <div
       className="recommendation-rating"
-      aria-label={`推荐星级 ${stars} 星${recommended ? '，小雷推荐' : ''}`}
+      aria-label={`推荐星级 ${stars} 星${recommended ? '，推荐' : ''}`}
     >
       <span className="recommendation-stars" aria-hidden="true">
         {'★'.repeat(stars)}
       </span>
       {recommended && (
         <span className="recommendation-stamp" aria-hidden="true">
-          小雷推荐
+          推荐
         </span>
       )}
     </div>

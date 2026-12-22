@@ -150,6 +150,26 @@ function List() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const query = searchParams.get('q') || ''
+  const [draft, setDraft] = useState(query)
+  const composingRef = useRef(false)
+  const committedRef = useRef(query)
+
+  useEffect(() => {
+    if (composingRef.current) return
+    setDraft(query)
+    committedRef.current = query
+  }, [query])
+
+  function commitSearch(value) {
+    if (value === committedRef.current) return
+    committedRef.current = value
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      if (value) next.set('q', value)
+      else next.delete('q')
+      return next
+    }, { replace: true })
+  }
 
   const [type, setType] = useState('all')
   const [statuses, setStatuses] = useState(['open'])
@@ -251,9 +271,8 @@ function List() {
   }, [type, statuses, region, distance, query, sort, races, today])
 
   function clearSearch() {
-    const next = new URLSearchParams(searchParams)
-    next.delete('q')
-    setSearchParams(next)
+    setDraft('')
+    commitSearch('')
   }
 
   return (
@@ -293,12 +312,24 @@ function List() {
           type="search"
           aria-label="搜索赛事或城市"
           placeholder="搜索赛事、城市或来源"
-          value={query}
+          value={draft}
           onChange={(e) => {
-            const next = new URLSearchParams(searchParams)
-            if (e.target.value) next.set('q', e.target.value)
-            else next.delete('q')
-            setSearchParams(next, { replace: true })
+            const value = e.target.value
+            setDraft(value)
+            if (e.nativeEvent.isComposing || composingRef.current) return
+            commitSearch(value)
+          }}
+          onCompositionStart={() => { composingRef.current = true }}
+          onCompositionUpdate={() => { composingRef.current = true }}
+          onCompositionEnd={(e) => {
+            composingRef.current = false
+            const value = e.currentTarget.value
+            setDraft(value)
+            commitSearch(value)
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || composingRef.current) return
+            if (e.key === 'Enter') commitSearch(e.currentTarget.value)
           }}
         />
       </div>

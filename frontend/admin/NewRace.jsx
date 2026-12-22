@@ -957,7 +957,7 @@ function Editor({ race }) {
                   ariaLabel="审核状态"
                 />
               </Field>
-              <Field label="推荐星级" error={errors.recommendationStars} hint="5 星赛事会在用户端自动显示红色「小雷推荐」印章。">
+              <Field label="推荐星级" error={errors.recommendationStars} hint="5 星赛事会在用户端自动显示红色「推荐」印章。">
                 <Dropdown
                   value={form.recommendationStars}
                   onChange={(value) => update('recommendationStars', value)}
