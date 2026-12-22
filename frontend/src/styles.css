@@ -169,6 +169,7 @@ h1 { font-size: 30px; font-weight: 700; margin: 12px 0 6px; letter-spacing: -.8p
 /* ---------- Layout columns / section heads ---------- */
 .cols { display: grid; grid-template-columns: 1fr 300px; gap: 22px; margin: 24px 0 50px; align-items: start }
 .cols:has(> aside) { grid-template-columns: 1fr 300px }
+.cols:not(:has(> * + *)) { grid-template-columns: minmax(0, 1fr) }
 .sec-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; gap: 12px }
 .sec-head h2 { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px }
 .sec-head h2 .bar { width: 3px; height: 16px; background: var(--cta); border-radius: 2px }
