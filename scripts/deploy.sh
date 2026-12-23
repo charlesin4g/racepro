@@ -155,8 +155,8 @@ if [[ "\$CMD" == deploy ]]; then
   STAMP=\$(date +%Y%m%d-%H%M%S)
   DEV_TAG=dev-\$STAMP
   SRC="\$DIR/source"
+  node -e 'const s = require(process.argv[1]); for (const k of ["open", "soon", "closed", "full"]) if (!s[k] || typeof s[k].label !== "string") throw Error("Invalid race status mapping: " + k)' "\$SRC/backend/status.json"
   printf '%s\\n' '\$SOURCE_LABEL' > "\$SRC/VERSION"
-  printf '{"version":"%s","sha":"%s"}\\n' "0.0.0" "\$SOURCE_SHA" > "\$SRC/backend/status.json"
   mkdir -p "\$SRC/frontend/dist"
   printf '{"version":"%s","sha":"%s"}\\n' "\$DEV_TAG" "\$SOURCE_LABEL" > "\$SRC/frontend/dist/status.json"
   rm -rf "\$SRC/frontend/node_modules" "\$SRC/mobile/node_modules" "\$SRC/backend/node_modules" 2>/dev/null || true
