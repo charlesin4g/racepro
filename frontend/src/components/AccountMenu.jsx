@@ -16,6 +16,7 @@ export default function AccountMenu() {
   const [activeIndex, setActiveIndex] = useState(0)
   const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 680px)').matches)
   const rootRef = useRef(null)
+  const menuRef = useRef(null)
   const triggerRef = useRef(null)
   const itemRefs = useRef([])
   const username = session.username || ''
@@ -38,7 +39,8 @@ export default function AccountMenu() {
   useEffect(() => {
     if (!open) return undefined
     function handleOutside(event) {
-      if (!rootRef.current?.contains(event.target)) setOpen(false)
+      if (!rootRef.current?.contains(event.target) && !menuRef.current?.contains(event.target))
+        setOpen(false)
     }
     function handleEscape(event) {
       if (event.key === 'Escape') {
@@ -68,9 +70,15 @@ export default function AccountMenu() {
     if (focusTrigger) triggerRef.current?.focus()
   }
 
-  function choose(item) {
+  async function choose(item) {
     closeMenu(false)
-    if (item.action) item.action()
+    if (item.action) {
+      try {
+        await item.action()
+      } catch {
+        // 退出或打开资料失败时保持当前页面
+      }
+    }
   }
 
   function handleTriggerKeyDown(event) {
@@ -106,7 +114,7 @@ export default function AccountMenu() {
 
   function renderMenu() {
     return (
-      <div className="account-menu-panel" role="menu" aria-label="个人菜单" onKeyDown={handleMenuKeyDown}>
+      <div ref={menuRef} className="account-menu-panel" role="menu" aria-label="个人菜单" onKeyDown={handleMenuKeyDown}>
         <div className="account-menu-head">
           <span className="account-menu-name">{profile.nickname || username}</span>
           <span className="account-menu-username">{username}</span>

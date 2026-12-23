@@ -127,8 +127,14 @@ try {
   await menu.waitFor()
   const box = await menu.boundingBox()
   assert.ok(box.y > 400, 'mobile menu should render as bottom sheet')
+  await menu.getByRole('menuitem', { name: '个人信息维护' }).click()
+  await dialog.waitFor()
+  assert.match(await dialog.locator('#profile-nickname').inputValue(), /越野测试员/)
   await page.keyboard.press('Escape')
-  step('移动端头像菜单底部弹层正常')
+  await trigger.click()
+  await menu.waitFor()
+  await page.keyboard.press('Escape')
+  step('移动端头像菜单底部弹层与菜单项点击正常')
 
   // 7. Logout via menu and logged-out state
   await page.setViewportSize({ width: 1280, height: 900 })
