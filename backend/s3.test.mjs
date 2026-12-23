@@ -78,7 +78,7 @@ test('头像对象路径、代理 URL 与旧数据兼容', () => {
   assert.equal(buildAvatarUrl('', 'http://127.0.0.1:8787', config), '')
 })
 
-test('头像上传、数据库相对路径、按 Host 拼接和旧数据兼容（端到端）', async (t) => {
+test('头像上传、数据库相对路径、代理 URL 与旧数据兼容（端到端）', async (t) => {
   resetBucketState()
   const database = await fixture()
   const s3 = await startFakeS3()
@@ -305,7 +305,7 @@ test('桶不存在时自动创建，无法创建时给出明确错误', async (t
   await assert.rejects(() => uploadAvatar(TINY_PNG, 'image/png', randomUUID(), config), /无法创建或访问对象存储桶/)
 })
 
-test('管理代理 Host=127.0.0.1:8080 + X-Forwarded-Host=www.racepro.run 输出公网头像 URL', async (t) => {
+test('管理代理 Host=127.0.0.1:8080 + X-Forwarded-Host=www.racepro.run 通过站点代理路径提供头像', async (t) => {
   resetBucketState()
   const database = await fixture()
   const s3 = await startFakeS3()
@@ -352,7 +352,7 @@ test('管理代理 Host=127.0.0.1:8080 + X-Forwarded-Host=www.racepro.run 输出
   assert.equal(proxyLogin.status, 200, proxyLogin.body.toString())
   const cookie = String(proxyLogin.headers['set-cookie']).split(';')[0]
 
-  // Upload through the public gateway: response URL must use the public RustFS URL.
+  // Upload through the public gateway: response URL uses the site-relative proxy path.
   const part = multipart('avatar', 'circle.png', 'image/png', TINY_PNG)
   const upload = await rawRequest(proxyPort, 'POST', '/api/v1/profile/avatar', {
     host: publicHost,
@@ -367,7 +367,7 @@ test('管理代理 Host=127.0.0.1:8080 + X-Forwarded-Host=www.racepro.run 输出
   assert.equal(uploaded.avatarUrl, '/api/v1/avatars/' + uploaded.avatar.slice('avatars/'.length))
   assert.equal((await database.query('SELECT avatar FROM racepro_profiles')).rows[0].avatar, uploaded.avatar)
 
-  // Profile GET through the gateway also returns the public URL.
+  // Profile GET through the gateway also returns the proxy path.
   const profile = await rawRequest(proxyPort, 'GET', '/api/v1/profile', {
     host: publicHost,
     origin: 'https://' + publicHost,
@@ -376,7 +376,7 @@ test('管理代理 Host=127.0.0.1:8080 + X-Forwarded-Host=www.racepro.run 输出
   assert.equal(profile.status, 200, profile.body.toString())
   assert.equal(JSON.parse(profile.body).avatar, '/api/v1/avatars/' + uploaded.avatar.slice('avatars/'.length))
 
-  // Allowlisted LAN Host through the proxy still uses RUSTFS_API_URL.
+  // Allowlisted LAN Host through the proxy gets the same site-relative proxy URL.
   const lanHost = '192.168.3.42:8787'
   const lan = await rawRequest(proxyPort, 'GET', '/api/v1/profile', {
     host: lanHost,
