@@ -192,7 +192,7 @@ function Detail({ race }) {
 
       {joined && isLoggedIn && (
         <section className="panel" id="participation-groups">
-          <h3>我参加的组别</h3>
+          <h2>我参加的组别</h2>
           <p>请选择实际参加的组别，选择会自动保存。</p>
           {groupNames.length ? (
             <div className="participation-groups">
@@ -219,7 +219,7 @@ function Detail({ race }) {
       <div className="cols">
         <section>
           <div className="panel">
-            <h3>赛事概况</h3>
+            <h2>赛事概况</h2>
             {overview.length ? (
               <>
                 <p className="overview-intro">{overview[0]}</p>
@@ -249,7 +249,7 @@ function Detail({ race }) {
             </div>
           </div>
           <div className="panel">
-            <h3>参赛组别</h3>
+            <h2>参赛组别</h2>
             {!race.groups.length && <p>暂无组别信息</p>}
             <div className="race-grid">
               {race.groups.map((g) => (

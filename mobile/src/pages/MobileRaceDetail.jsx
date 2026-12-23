@@ -10,6 +10,7 @@ import {
   IconPin,
 } from '../components/Icons'
 import MobileGroupRow from '../components/MobileGroupRow'
+import MobileRaceStatus from '../components/MobileRaceStatus'
 import { toggleSavedRace, useIsRaceSaved } from '../savedRaces'
 
 export default function MobileRaceDetail() {
@@ -55,9 +56,7 @@ function DetailView({ race }) {
             >
               {race.type === 'trail' ? '越野赛' : '马拉松'}
             </span>
-            <span className={`mobile-status-tag is-${race.status || 'soon'}`}>
-              {groups[0]?.status || '待公布'}
-            </span>
+            <MobileRaceStatus status={race.status} />
           </div>
           <Button
             className="mobile-detail-save"

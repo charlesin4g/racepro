@@ -1,6 +1,7 @@
 ﻿import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { request } from '../src/api'
+import PasswordInput from '../src/components/PasswordInput'
 
 export default function Password({ username, onChanged }) {
   const [error, report] = useState('')
@@ -36,38 +37,12 @@ export default function Password({ username, onChanged }) {
           autoComplete="username"
           value={username}
         />
-        <label>
-          当前密码
-          <input
-            type="password"
-            name="currentPassword"
-            autoComplete="current-password"
-            maxLength={256}
-            required
-            autoFocus
-          />
-        </label>
-        <label>
-          新密码
-          <input
-            type="password"
-            name="newPassword"
-            autoComplete="new-password"
-            placeholder="至少 12 个字符"
-            maxLength={256}
-            required
-          />
-        </label>
-        <label>
-          确认新密码
-          <input
-            type="password"
-            name="confirmation"
-            autoComplete="new-password"
-            maxLength={256}
-            required
-          />
-        </label>
+        <label htmlFor="current-password">当前密码</label>
+        <PasswordInput label="当前密码" id="current-password" name="currentPassword" autoComplete="current-password" maxLength={256} required autoFocus />
+        <label htmlFor="new-password">新密码</label>
+        <PasswordInput label="新密码" id="new-password" name="newPassword" autoComplete="new-password" placeholder="至少 12 个字符" maxLength={256} required />
+        <label htmlFor="confirm-password">确认新密码</label>
+        <PasswordInput label="确认新密码" id="confirm-password" name="confirmation" autoComplete="new-password" maxLength={256} required />
         {error && <p role="alert">{error}</p>}
         <button className="btn primary" disabled={busy}>
           {busy ? '正在保存…' : '保存新密码'}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { IconShield, IconX } from './Icons'
 import { useApp } from '../context/AppContext'
+import PasswordInput from './PasswordInput'
 
 export default function LoginDialog() {
   const { loginOpen, closeLogin, login, session } = useApp()
@@ -10,21 +11,33 @@ export default function LoginDialog() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const userRef = useRef(null)
+  const dialogRef = useRef(null)
+  const closeLoginRef = useRef(closeLogin)
+  closeLoginRef.current = closeLogin
 
   useEffect(() => {
     if (!loginOpen) return
     setError('')
     setBusy(false)
+    const previousFocus = document.activeElement
     const timer = window.setTimeout(() => userRef.current?.focus(), 0)
     const onKeyDown = (event) => {
-      if (event.key === 'Escape') closeLogin()
+      if (event.key === 'Escape') { event.preventDefault(); closeLoginRef.current(); return }
+      if (event.key !== 'Tab') return
+      const controls = [...(dialogRef.current?.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])') || [])].filter((el) => el.getClientRects().length)
+      if (!controls.length) { event.preventDefault(); dialogRef.current?.focus(); return }
+      const first = controls[0]
+      const last = controls[controls.length - 1]
+      if (event.shiftKey && (document.activeElement === first || !dialogRef.current.contains(document.activeElement))) { event.preventDefault(); last.focus() }
+      else if (!event.shiftKey && (document.activeElement === last || !dialogRef.current.contains(document.activeElement))) { event.preventDefault(); first.focus() }
     }
     document.addEventListener('keydown', onKeyDown)
     return () => {
       window.clearTimeout(timer)
       document.removeEventListener('keydown', onKeyDown)
+      if (previousFocus?.isConnected) previousFocus.focus()
     }
-  }, [loginOpen, closeLogin])
+  }, [loginOpen])
 
   if (!loginOpen) return null
 
@@ -52,6 +65,8 @@ export default function LoginDialog() {
     >
       <div
         className="login-dialog"
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="login-title"
@@ -86,9 +101,8 @@ export default function LoginDialog() {
           </div>
           <div className="field-block">
             <label htmlFor="login-password">密码</label>
-            <input
+            <PasswordInput
               id="login-password"
-              type="password"
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}

@@ -197,7 +197,7 @@ tr.row-on td:first-child{box-shadow:inset 3px 0 0 var(--primary)}
 @media (max-width:680px){
   .panel-head .group-switch{width:100%;justify-content:flex-start}
   .panel-head .group-switch .dropdown-trigger{max-width:100%}
-  .group-line{font-size:11px}
+  .group-line{font-size:var(--text-xs)}
 }
 
 /* Keep the prototype navigation available on narrow screens. */

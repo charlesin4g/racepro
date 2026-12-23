@@ -1,6 +1,7 @@
 import { Button } from 'glisse'
 import { IconBookmark, IconCalendar, IconPin } from './Icons'
 import MobileGroupRow from './MobileGroupRow'
+import MobileRaceStatus from './MobileRaceStatus'
 import { toggleSavedRace, useIsRaceSaved } from '../savedRaces'
 
 export default function MobileRaceCard({
@@ -43,9 +44,7 @@ export default function MobileRaceCard({
               {race.type === 'trail' ? '越野赛' : '马拉松'}
             </span>
           )}
-          <span className={`mobile-status-tag is-${race.status || 'soon'}`}>
-            {groups[0]?.status || '待公布'}
-          </span>
+          <MobileRaceStatus status={race.status} />
         </div>
       </div>
 

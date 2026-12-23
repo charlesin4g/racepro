@@ -1,4 +1,5 @@
 import Password from './Password'
+import PasswordInput from '../src/components/PasswordInput'
 import { useState, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom'
@@ -60,29 +61,20 @@ function Login({ setup, onSuccess, notice }) {
             autoFocus
           />
         </label>
-        <label>
-          密码
-          <input
-            name="password"
-            type="password"
-            placeholder={setup ? '至少 12 个字符' : ''}
-            minLength={setup ? 12 : 1}
-            maxLength={256}
-            autoComplete={setup ? 'new-password' : 'current-password'}
-            required
-          />
-        </label>
-        {setup && (
-          <label>
-            确认密码
-            <input
-              name="confirm"
-              type="password"
-              autoComplete="new-password"
-              required
-            />
-          </label>
-        )}
+        <label htmlFor="admin-password">密码</label>
+        <PasswordInput
+          id="admin-password"
+          name="password"
+          placeholder={setup ? '至少 12 个字符' : ''}
+          minLength={setup ? 12 : 1}
+          maxLength={256}
+          autoComplete={setup ? 'new-password' : 'current-password'}
+          required
+        />
+        {setup && <>
+          <label htmlFor="admin-confirm">确认密码</label>
+          <PasswordInput label="确认密码" id="admin-confirm" name="confirm" autoComplete="new-password" required />
+        </>}
         {error && <p role="alert">{error}</p>}
         <button className="btn primary" disabled={busy}>
           {busy ? '请稍候…' : setup ? '创建并登录' : '登录'}

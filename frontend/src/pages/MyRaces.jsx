@@ -81,7 +81,8 @@ export default function MyRaces() {
         </div>
       </section>
 
-      <section id="race-results">
+      <section id="race-results" aria-labelledby="my-races-list-heading">
+        <h2 id="my-races-list-heading" className="visually-hidden">赛事列表</h2>
         {items.length > 0 ? (
           <div className="grid">
             {items.map((item) => {

@@ -50,12 +50,12 @@ function PersonalRace({ item }) {
         </div>
       </section>
       <section className="panel personal-panel">
-        <h3>我参加的组别</h3>
+        <h2>我参加的组别</h2>
         {groups.length ? <div className="personal-group-list">{groups.map((group) => <span className="pill b" key={group}>{group}</span>)}</div> : <p>尚未选择实际参加的组别。</p>}
         <Link className="panel-link" to={`/races/${encodeURIComponent(item.raceId)}#participation-groups`}>选择或修改参赛组别 →</Link>
       </section>
       <section className="panel personal-panel">
-        <h3>我的成绩</h3>
+        <h2>我的成绩</h2>
         {!hasResult && <p>尚未填写成绩，可在下方记录。</p>}
         <p>成绩保存在当前浏览器；同一浏览器的登录用户可访问，不会自动同步到其他设备。</p>
         <form className="personal-result-form" onSubmit={save}>
