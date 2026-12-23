@@ -57,8 +57,6 @@ export async function startFakeS3(options = {}) {
     endpoint,
     env: {
       RUSTFS_API_URL: endpoint,
-      RUSTFS_PUBLIC_URL: 'https://api.rustfs.charlesin4g.icu',
-      PUBLIC_HOST: 'www.racepro.run',
       RUSTFS_ACCESS_KEY: 'test-access-key',
       RUSTFS_SECRET_KEY: 'test-secret-key',
     },

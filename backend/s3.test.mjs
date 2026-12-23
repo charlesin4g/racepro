@@ -25,7 +25,6 @@ async function startServer(database, s3, port) {
     ...database.env,
     PORT: String(port),
     RUSTFS_API_URL: s3.env.RUSTFS_API_URL,
-    RUSTFS_PUBLIC_URL: s3.env.RUSTFS_PUBLIC_URL,
     RUSTFS_ACCESS_KEY: s3.env.RUSTFS_ACCESS_KEY,
     RUSTFS_SECRET_KEY: s3.env.RUSTFS_SECRET_KEY,
     PUBLIC_HOST: 'www.racepro.run',
@@ -54,11 +53,9 @@ function rawRequest(port, method, path, headers = {}, body) {
   })
 }
 
-test('头像对象路径、来源 Host 与旧数据兼容', () => {
+test('头像对象路径、代理 URL 与旧数据兼容', () => {
   const config = s3Config({
     RUSTFS_API_URL: 'http://192.168.3.42:9000/',
-    RUSTFS_PUBLIC_URL: 'https://api.rustfs.charlesin4g.icu/',
-    PUBLIC_HOST: 'www.racepro.run',
     RUSTFS_ACCESS_KEY: 'a',
     RUSTFS_SECRET_KEY: 'b',
   })
@@ -69,18 +66,10 @@ test('头像对象路径、来源 Host 与旧数据兼容', () => {
   assert.equal(normalizeAvatarKey(key), key)
   assert.equal(normalizeAvatarKey('avatars/../../etc/passwd'), '')
   assert.equal(normalizeAvatarKey('javascript:alert(1)'), '')
-  assert.equal(
-    buildAvatarUrl(key, 'https://www.racepro.run/', config),
-    'https://api.rustfs.charlesin4g.icu/' + key,
-  )
-  assert.equal(
-    buildAvatarUrl(key, 'https://api.rustfs.charlesin4g.icu', config),
-    'https://api.rustfs.charlesin4g.icu/' + key,
-  )
-  assert.equal(
-    buildAvatarUrl(key, 'http://192.168.3.42:8787', config),
-    'http://192.168.3.42:9000/' + key,
-  )
+  const proxyUrl = '/api/v1/avatars/' + key.slice('avatars/'.length)
+  assert.equal(buildAvatarUrl(key, 'https://www.racepro.run/', config), proxyUrl)
+  assert.equal(buildAvatarUrl(key, 'http://192.168.3.42:8787', config), proxyUrl)
+  assert.equal(buildAvatarUrl(key, '127.0.0.1:8080', config), proxyUrl)
   // Legacy data URL, absolute URL and local path are preserved as-is.
   const dataUrl = 'data:image/png;base64,' + TINY_PNG.toString('base64')
   assert.equal(buildAvatarUrl(dataUrl, 'http://127.0.0.1:8787', config), dataUrl)
@@ -171,7 +160,7 @@ test('头像上传、数据库相对路径、按 Host 拼接和旧数据兼容�
   }, part.body)
   assert.equal(upload.status, 200, upload.body.toString())
   const uploaded = JSON.parse(upload.body)
-  assert.equal(uploaded.avatarUrl, s3.endpoint + '/' + uploaded.avatar)
+  assert.equal(uploaded.avatarUrl, '/api/v1/avatars/' + uploaded.avatar.slice('avatars/'.length))
   assert.equal(isRelativeKey(uploaded.avatar), true)
   assert.match(uploaded.avatar, /^avatars\/[0-9a-f-]+\/[0-9a-f-]+\.png$/)
   const row = await database.query('SELECT nickname,avatar FROM racepro_profiles')
@@ -179,13 +168,29 @@ test('头像上传、数据库相对路径、按 Host 拼接和旧数据兼容�
   assert.equal(row.rows[0].avatar, uploaded.avatar)
   assert.equal(s3.objects.get(uploaded.avatar).body.toString('base64'), TINY_PNG.toString('base64'))
   assert.equal(s3.objects.get(uploaded.avatar).contentType, 'image/png')
+  // The newly uploaded avatar is immediately readable via the signed proxy route.
+  const proxyPath = '/api/v1/avatars/' + uploaded.avatar.slice('avatars/'.length)
+  const immediate = await rawRequest(port, 'GET', proxyPath, { host: '127.0.0.1:' + port })
+  assert.equal(immediate.status, 200, immediate.body.toString())
+  assert.equal(immediate.headers['content-type'], 'image/png')
+  assert.equal(immediate.headers['cache-control'], 'public, max-age=300, stale-while-revalidate=86400')
+  assert.equal(immediate.body.toString('base64'), TINY_PNG.toString('base64'))
+  // Path traversal and invalid keys are rejected before touching S3.
+  for (const badPath of [
+    '/api/v1/avatars/../../etc/passwd',
+    '/api/v1/avatars/11111111-1111-4111-8111-111111111111/..%2Fsecret.png',
+    '/api/v1/avatars/11111111-1111-4111-8111-111111111111/missing.png',
+  ]) {
+    const rejected = await rawRequest(port, 'GET', badPath, { host: '127.0.0.1:' + port })
+    assert.ok(rejected.status === 400 || rejected.status === 404, badPath + ': ' + rejected.status)
+  }
   // Saving the returned avatar URL would violate the relative-key rule; only the key is persisted.
   const reuse = await authed('/profile', 'PUT', { nickname: '越野跑者', avatarKey: uploaded.avatar })
   assert.equal(reuse.status, 200, JSON.stringify(reuse.value))
   assert.equal((await database.query('SELECT avatar FROM racepro_profiles')).rows[0].avatar, uploaded.avatar)
   assert.equal(reuse.value.avatarKey, uploaded.avatar)
 
-  // Public Host gets the public base URL.
+  // Public Host gets the same site-relative proxy URL.
   const publicProfileHost = 'www.racepro.run'
   const publicProfile = await rawRequest(port, 'GET', '/api/v1/profile', {
     host: '127.0.0.1:8080',
@@ -195,14 +200,14 @@ test('头像上传、数据库相对路径、按 Host 拼接和旧数据兼容�
   })
   assert.equal(publicProfile.status, 200, publicProfile.body.toString())
   const publicAvatar = JSON.parse(publicProfile.body).avatar
-  assert.equal(publicAvatar, 'https://api.rustfs.charlesin4g.icu/' + uploaded.avatar)
+  assert.equal(publicAvatar, '/api/v1/avatars/' + uploaded.avatar.slice('avatars/'.length))
   assert.equal(JSON.parse(publicProfile.body).avatarKey, uploaded.avatar)
 
 
   // Nickname and legacy avatars (data URL / full URL / local path) round-trip.
   let saved = await authed('/profile', 'PUT', { nickname: '越野跑者', avatar: uploaded.avatar })
   assert.equal(saved.status, 200, JSON.stringify(saved.value))
-  assert.equal(saved.value.avatar, s3.endpoint + '/' + uploaded.avatar)
+  assert.equal(saved.value.avatar, '/api/v1/avatars/' + uploaded.avatar.slice('avatars/'.length))
   const dataUrl = 'data:image/png;base64,' + TINY_PNG.toString('base64')
   const largeDataUrl = 'data:image/png;base64,' + 'A'.repeat(350000)
   for (const legacy of [dataUrl, 'https://cdn.example.com/old.png', '/uploads/old.png']) {
@@ -359,7 +364,7 @@ test('管理代理 Host=127.0.0.1:8080 + X-Forwarded-Host=www.racepro.run 输出
   assert.equal(upload.status, 200, upload.body.toString())
   const uploaded = JSON.parse(upload.body)
   assert.equal(isRelativeKey(uploaded.avatar), true)
-  assert.equal(uploaded.avatarUrl, s3.env.RUSTFS_PUBLIC_URL + '/' + uploaded.avatar)
+  assert.equal(uploaded.avatarUrl, '/api/v1/avatars/' + uploaded.avatar.slice('avatars/'.length))
   assert.equal((await database.query('SELECT avatar FROM racepro_profiles')).rows[0].avatar, uploaded.avatar)
 
   // Profile GET through the gateway also returns the public URL.
@@ -369,7 +374,7 @@ test('管理代理 Host=127.0.0.1:8080 + X-Forwarded-Host=www.racepro.run 输出
     cookie,
   })
   assert.equal(profile.status, 200, profile.body.toString())
-  assert.equal(JSON.parse(profile.body).avatar, s3.env.RUSTFS_PUBLIC_URL + '/' + uploaded.avatar)
+  assert.equal(JSON.parse(profile.body).avatar, '/api/v1/avatars/' + uploaded.avatar.slice('avatars/'.length))
 
   // Allowlisted LAN Host through the proxy still uses RUSTFS_API_URL.
   const lanHost = '192.168.3.42:8787'
@@ -379,7 +384,7 @@ test('管理代理 Host=127.0.0.1:8080 + X-Forwarded-Host=www.racepro.run 输出
     cookie,
   })
   assert.equal(lan.status, 200, lan.body.toString())
-  assert.equal(JSON.parse(lan.body).avatar, s3.endpoint + '/' + uploaded.avatar)
+  assert.equal(JSON.parse(lan.body).avatar, '/api/v1/avatars/' + uploaded.avatar.slice('avatars/'.length))
 
   // Direct non-loopback access to the backend is rejected by its loopback check.
   const directLan = await rawRequest(port, 'GET', '/api/v1/profile', {
@@ -398,5 +403,5 @@ test('管理代理 Host=127.0.0.1:8080 + X-Forwarded-Host=www.racepro.run 输出
     'x-forwarded-proto': 'https',
   })
   assert.equal(spoofed.status, 200, spoofed.body.toString())
-  assert.equal(JSON.parse(spoofed.body).avatar, s3.endpoint + '/' + uploaded.avatar)
+  assert.equal(JSON.parse(spoofed.body).avatar, '/api/v1/avatars/' + uploaded.avatar.slice('avatars/'.length))
 })

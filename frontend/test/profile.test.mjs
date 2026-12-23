@@ -96,37 +96,37 @@ test('avatarInitial uses the first character of nickname or username', () => {
 
 test('avatarSrc filters unsafe values and preserves legacy URLs', () => {
   assert.equal(avatarSrc(tinyPng), tinyPng)
-  assert.equal(avatarSrc('https://api.rustfs.charlesin4g.icu/avatars/a.png'), 'https://api.rustfs.charlesin4g.icu/avatars/a.png')
+  assert.equal(avatarSrc('/api/v1/avatars/a.png'), '/api/v1/avatars/a.png')
   assert.equal(avatarSrc('/uploads/old.png'), '/uploads/old.png')
   assert.equal(avatarSrc('javascript:alert(1)'), '')
   assert.equal(avatarSrc(null), '')
 })
 
-test('profile API uses host-resolved URL and uploads multipart image', async (t) => {
+test('profile API uses proxy avatar URL and uploads multipart image', async (t) => {
   const originalFetch = globalThis.fetch
   const calls = []
   globalThis.fetch = async (url, options = {}) => {
     calls.push({ url, options })
     if (url === '/api/v1/profile' && !options.method)
-      return { ok: true, json: async () => ({ nickname: '越野跑者', avatar: 'https://api.rustfs.charlesin4g.icu/avatars/a/b.png', avatarKey: 'avatars/a/b.png' }) }
+      return { ok: true, json: async () => ({ nickname: '越野跑者', avatar: '/api/v1/avatars/a/b.png', avatarKey: 'avatars/a/b.png' }) }
     if (url === '/api/v1/profile' && options.method === 'PUT') {
       assert.equal(JSON.parse(options.body).avatar, 'avatars/a/b.png')
-      return { ok: true, json: async () => ({ nickname: '越野跑者', avatar: 'https://api.rustfs.charlesin4g.icu/avatars/a/b.png', avatarKey: 'avatars/a/b.png' }) }
+      return { ok: true, json: async () => ({ nickname: '越野跑者', avatar: '/api/v1/avatars/a/b.png', avatarKey: 'avatars/a/b.png' }) }
     }
     if (url === '/api/v1/profile/avatar')
-      return { ok: true, json: async () => ({ avatar: 'avatars/a/b.png', avatarUrl: 'https://api.rustfs.charlesin4g.icu/avatars/a/b.png' }) }
+      return { ok: true, json: async () => ({ avatar: 'avatars/a/b.png', avatarUrl: '/api/v1/avatars/a/b.png' }) }
     return { ok: false, status: 500, json: async () => ({ error: '服务异常' }) }
   }
   t.after(() => { globalThis.fetch = originalFetch })
-  assert.deepEqual(await fetchProfile(), { nickname: '越野跑者', avatar: 'https://api.rustfs.charlesin4g.icu/avatars/a/b.png', avatarKey: 'avatars/a/b.png' })
+  assert.deepEqual(await fetchProfile(), { nickname: '越野跑者', avatar: '/api/v1/avatars/a/b.png', avatarKey: 'avatars/a/b.png' })
   const result = await uploadAvatarFile({ type: 'image/png', size: 1 })
-  assert.equal(result.avatar, 'https://api.rustfs.charlesin4g.icu/avatars/a/b.png')
+  assert.equal(result.avatar, '/api/v1/avatars/a/b.png')
   assert.equal(result.key, 'avatars/a/b.png')
   assert.equal(calls[1].options.method, 'POST')
   assert.ok(calls[1].options.body instanceof FormData)
   assert.ok(calls[1].options.body.has('avatar'))
   assert.deepEqual(await saveServerProfile({ nickname: '越野跑者', avatarKey: result.key }),
-    { nickname: '越野跑者', avatar: 'https://api.rustfs.charlesin4g.icu/avatars/a/b.png', avatarKey: 'avatars/a/b.png' })
+    { nickname: '越野跑者', avatar: '/api/v1/avatars/a/b.png', avatarKey: 'avatars/a/b.png' })
   await assert.rejects(() => uploadAvatarFile({ type: 'text/plain', size: 10 }), /PNG/)
   await assert.rejects(() => uploadAvatarFile({ type: 'image/png', size: 1024 * 1024 + 1 }), /1024 KB/)
 })

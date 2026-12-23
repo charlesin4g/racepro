@@ -10,7 +10,7 @@ function isSupportedAvatar(value) {
   if (value.length > 400000) return false
   return /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(value) ||
     /^https?:\/\/\S+$/i.test(value) ||
-    /^\/(?:avatars|uploads|images|static|assets)\/[\w./-]+$/i.test(value)
+    /^\/(?:api\/v1\/avatars|avatars|uploads|images|static|assets)\/[\w./-]+$/i.test(value)
 }
 
 export function profileKey(username) {

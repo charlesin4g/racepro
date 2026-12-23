@@ -1,7 +1,5 @@
 import { S3Client, CreateBucketCommand, HeadBucketCommand, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3'
 import { randomUUID } from 'node:crypto'
-import { isIP } from 'node:net'
-import { hostname as osHostname } from 'node:os'
 import { readFileSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import { NodeHttpHandler } from '@smithy/node-http-handler'
@@ -47,12 +45,10 @@ export function s3Config(env = process.env) {
   const source = env === process.env ? { ...localEnv(), ...process.env } : env
   return {
     apiUrl: normalizeBaseUrl(source.RUSTFS_API_URL),
-    publicUrl: normalizeBaseUrl(source.RUSTFS_PUBLIC_URL),
     accessKey: String(source.RUSTFS_ACCESS_KEY || '').trim(),
     secretKey: String(source.RUSTFS_SECRET_KEY || '').trim(),
     bucket: String(source.RUSTFS_BUCKET || DEFAULT_BUCKET).trim(),
     region: String(source.RUSTFS_REGION || 'us-east-1').trim(),
-    publicHost: String(source.PUBLIC_HOST || '').trim().toLowerCase(),
   }
 }
 
@@ -80,32 +76,13 @@ export function normalizeAvatarKey(value) {
   return ''
 }
 
+// Browser-facing avatar URLs always go through the application proxy route so
+// immediate reads never depend on RustFS anonymous bucket policy propagation.
+// Relative keys stay in the database; legacy values are returned verbatim.
 export function buildAvatarUrl(key, origin, config = s3Config()) {
   if (!key) return ''
   if (!isRelativeKey(key)) return normalizeAvatarKey(key)
-  const base = selectAvatarBase(origin, config)
-  if (!base) return ''
-  return base + '/' + key
-}
-
-export function selectAvatarBase(origin, config = s3Config()) {
-  const publicUrl = normalizeBaseUrl(config.publicUrl)
-  const apiUrl = normalizeBaseUrl(config.apiUrl)
-  const forwarded = typeof origin === 'string' ? origin : ''
-  try {
-    const candidate = new URL(forwarded.startsWith('http') ? forwarded : 'http://' + forwarded)
-    const host = candidate.hostname.toLowerCase()
-    const publicHost = publicUrl ? new URL(publicUrl).hostname.toLowerCase() : ''
-    const publicName = publicHost.replace(/^www\./, '')
-    const configuredHosts = [publicHost, publicName, `www.${publicName}`, config.publicHost, osHostname().toLowerCase()]
-      .filter(Boolean)
-    const isPublic = Boolean(publicHost) && !isIP(host.replace(/^\[|\]$/g, '')) &&
-      configuredHosts.includes(host)
-    if (isPublic && publicUrl) return publicUrl
-    if (apiUrl) return apiUrl
-    if (publicUrl) return publicUrl
-  } catch {}
-  return apiUrl || publicUrl || ''
+  return '/api/v1/avatars/' + key.slice('avatars/'.length)
 }
 
 export function createS3Client(config = s3Config()) {
@@ -202,8 +179,10 @@ export async function readAvatar(key, config = s3Config()) {
   const client = createS3Client(config)
   try {
     const reply = await client.send(new GetObjectCommand({ Bucket: config.bucket, Key: key }))
+    const chunks = []
+    for await (const chunk of reply.Body) chunks.push(Buffer.from(chunk))
     return {
-      body: reply.Body,
+      body: Buffer.concat(chunks),
       contentType: reply.ContentType || 'application/octet-stream',
     }
   } catch (error) {

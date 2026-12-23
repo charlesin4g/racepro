@@ -304,7 +304,7 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     if (!isRelativeKey(key)) fail(400, '头像路径无效')
     const object = await readAvatar(key)
     res.setHeader('Content-Type', object.contentType)
-    res.setHeader('Cache-Control', 'public, max-age=86400')
+    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400')
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.end(object.body)
     return
