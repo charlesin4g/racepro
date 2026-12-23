@@ -235,6 +235,14 @@
   }
 }
 
+.ai-key-panel {
+  margin-top: 28px;
+}
+@media (max-width: 680px) {
+  .ai-key-panel {
+    margin-top: 20px;
+  }
+}
 .ai-key-form {
   display: flex;
   align-items: center;

@@ -64,7 +64,7 @@ export default function AiImportKey() {
     }
   }
 
-  return <section className="panel">
+  return <section className="panel ai-key-panel">
     <h1>AI 导入密钥</h1>
     <p>每把密钥专用于 POST /api/v1/admin/races/ai-import，不能用于其他管理接口。可按调用方或 bot 分别生成、单独吊销；明文仅在生成时显示一次，请立即复制保存。</p>
     <form className="ai-key-form" onSubmit={createKey}>
