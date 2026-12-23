@@ -92,7 +92,7 @@ RUSTFS_REGION=us-east-1
 ## 数据库
 
 - `backend` 通过 `pg` 访问由环境变量或 `backend/.env.local` 指定的数据库，使用 `public.races`、`race_groups` 和 `race_editor`。环境变量优先于本地文件。
-- 用户头像保存在 RustFS（S3 兼容，path-style）桶 `RUSTFS_BUCKET`（默认 `racepro`），数据库 `public.racepro_profiles` 仅存相对对象 key（`avatars/<userId>/<uuid>.<ext>`），浏览器头像 URL 统一为站点相对路径 `/api/v1/avatars/<相对 key>`，由后端用 S3 凭据带签名读取对象，不依赖 RustFS 桶匿名读策略；旧版浏览器 data URL / 完整 URL / 本地路径继续兼容。上线前须在目标库执行 `backend/profile-up.sql` 创建 `public.racepro_profiles`。
+- 用户头像保存在 RustFS（S3 兼容，path-style）桶 `RUSTFS_BUCKET`（默认 `racepro`），数据库 `public.racepro_profiles` 仅存相对对象 key（`avatars/<userId>/<uuid>.<ext>`），浏览器头像 URL 统一为站点相对路径 `/api/v1/avatars/<相对 key>`，由后端用 S3 凭据带签名读取对象，不依赖 RustFS 桶匿名读策略；旧版浏览器 data URL / 完整 URL / 本地路径继续兼容。`public.racepro_profiles` 同时保存姓名、手机号、性别、年龄、身高、身份证号、地址与紧急联系人等信息，身份证号只在写入时接收明文，查询与保存响应仅返回脱敏结果。上线前须在目标库执行 `backend/profile-up.sql` 创建表并补齐新增列（脚本可重复执行）。
 - 密码可通过 `RACEPRO_DB_PASSWORD` 配置，也可由 `%APPDATA%\postgresql\pgpass.conf` 或 `PGPASSFILE` 指定的受限文件提供。**`backend/.env.local` 已忽略，禁止提交密码**。连接失败时服务停止启动。
 - 旧的 `backend/data/races.sqlite` 原样留存，不导入、不回退。**启动不建表、不写示例数据**。
 - 目标库须已执行 `backend/editor-up.sql` 创建一对一扩展表 `public.race_editor`；启动需要此表。可在 `backend` 执行 `node check-postgres.mjs` 只读核对版本和字段。
@@ -160,6 +160,19 @@ npm test
 
 - 所有写请求须提供**同源 Origin** 和 JSON。
 - 登录后使用 `HttpOnly` 会话 Cookie，有效期 **8 小时**；退出、超时或服务重启后需要重新登录。
+
+### 个人信息接口
+
+登录后可在独立页面 `/profile` 维护个人信息：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/api/v1/profile` | 读取昵称、头像、姓名、手机号、性别、年龄、身高、地址、紧急联系人，身份证号仅返回 `hasIdCard` 与 `idCardMasked` |
+| `PUT` | `/api/v1/profile` | 保存个人信息；未提交字段沿用原值以兼容旧版昵称/头像调用，身份证号仅在填写时提交新明文 |
+| `POST` | `/api/v1/profile/avatar` | 上传圆形头像图片 |
+
+- 个人信息字段校验：手机号须为 11 位大陆手机号；身份证号须为通过校验位的 18 位居民身份证号；年龄 1–120 岁、身高 100–250 cm；姓名、性别、年龄、身高、身份证号、紧急联系人姓名与手机号为必填，地址选填。
+- `GET`/`PUT` 响应均不回传身份证号明文，页面编辑状态下才接收明文输入，且不写入浏览器本地缓存。
 
 ### 管理接口
 

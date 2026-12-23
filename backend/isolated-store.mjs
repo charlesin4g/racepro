@@ -291,13 +291,28 @@ export function isolatedStore(pool, reads, allowSetup) {
     insert: (id,payload) => write(id,payload),
     update: (visibility,value,now,id,version) => write(id,value,version,visibility),
     async profile(id) {
-      const { rows } = await pool.query('SELECT nickname,avatar FROM racepro_profiles WHERE user_id=$1', [id])
+      const { rows } = await pool.query(`SELECT nickname,avatar,
+        real_name AS "realName",phone,gender,age,height,id_card AS "idCard",address,
+        emergency_contact_name AS "emergencyContactName",
+        emergency_contact_phone AS "emergencyContactPhone"
+        FROM racepro_profiles WHERE user_id=$1`, [id])
       return rows[0] || null
     },
-    async saveProfile(id, nickname, avatar) {
-      const { rows } = await pool.query(`INSERT INTO racepro_profiles(user_id,nickname,avatar)
-        VALUES($1,$2,$3) ON CONFLICT(user_id) DO UPDATE SET nickname=excluded.nickname,avatar=excluded.avatar
-        RETURNING nickname,avatar`, [id, nickname, avatar])
+    async saveProfile(id, profile = {}) {
+      const { rows } = await pool.query(`INSERT INTO racepro_profiles(user_id,nickname,avatar,
+          real_name,phone,gender,age,height,id_card,address,emergency_contact_name,emergency_contact_phone)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+        ON CONFLICT(user_id) DO UPDATE SET nickname=excluded.nickname,avatar=excluded.avatar,
+          real_name=excluded.real_name,phone=excluded.phone,gender=excluded.gender,age=excluded.age,
+          height=excluded.height,id_card=excluded.id_card,address=excluded.address,
+          emergency_contact_name=excluded.emergency_contact_name,
+          emergency_contact_phone=excluded.emergency_contact_phone,updated_at=now()
+        RETURNING nickname,avatar,real_name AS "realName",phone,gender,age,height,
+          id_card AS "idCard",address,emergency_contact_name AS "emergencyContactName",
+          emergency_contact_phone AS "emergencyContactPhone"`,
+        [id, profile.nickname || '', profile.avatar || '', profile.realName || '', profile.phone || '',
+          profile.gender || '', profile.age ?? null, profile.height ?? null, profile.idCard || '',
+          profile.address || '', profile.emergencyContactName || '', profile.emergencyContactPhone || ''])
       return rows[0]
     },
     async account() {

@@ -17,6 +17,14 @@ import {
   readAvatarFile,
   saveProfile,
   validateNickname,
+  emptyProfileDetails,
+  normalizeProfileDetails,
+  validatePersonalInfo,
+  validatePhone,
+  validateIdCard,
+  isValidIdCard,
+  fetchProfileDetails,
+  saveProfileDetails,
 } from '../src/data/profile.js'
 
 function memoryStorage() {
@@ -178,4 +186,84 @@ test('cropAvatarToCircle applies manual scale, offset and rotation to a transpar
   assert.equal(cropped.dataUrl, 'blob:circle-preview')
   assert.equal(cropped.blob.type, 'image/png')
   assert.equal(MAX_AVATAR_BYTES, 1024 * 1024)
+})
+
+test('personal profile validators cover phone, id card, age, height and required fields', () => {
+  const validId = '11010519491231002X'
+  assert.equal(isValidIdCard(validId), true)
+  assert.equal(isValidIdCard(validId.toLowerCase()), true)
+  assert.equal(isValidIdCard('110105194912310021'), false)
+  assert.equal(validateIdCard(validId), '')
+  assert.match(validateIdCard('abc'), /18 位/)
+  assert.equal(validatePhone('13800138000'), '')
+  assert.match(validatePhone('12345'), /11 位/)
+  const form = {
+    nickname: '跑者',
+    realName: '张三',
+    phone: '13800138000',
+    gender: 'male',
+    age: '30',
+    height: '175',
+    idCardInput: validId,
+    address: '杭州',
+    emergencyContactName: '李四',
+    emergencyContactPhone: '13900139000',
+  }
+  assert.deepEqual(validatePersonalInfo(form), {})
+  assert.deepEqual(validatePersonalInfo(form, { hasIdCard: true, editingIdCard: false }), {})
+  const empty = validatePersonalInfo({ ...form, nickname: ' ', realName: '', phone: '', gender: '', age: '', height: '', idCardInput: '', emergencyContactName: '', emergencyContactPhone: '' })
+  for (const key of ['nickname', 'realName', 'phone', 'gender', 'age', 'height', 'idCard', 'emergencyContactName', 'emergencyContactPhone'])
+    assert.ok(empty[key], key)
+  assert.match(validatePersonalInfo({ ...form, age: '121' }).age, /1 到 120/)
+  assert.match(validatePersonalInfo({ ...form, age: '30.5' }).age, /整数/)
+  assert.match(validatePersonalInfo({ ...form, height: '99' }).height, /100 到 250/)
+  assert.match(validatePersonalInfo({ ...form, idCardInput: 'bad' }).idCard, /18 位/)
+  assert.match(validatePersonalInfo({ ...form, emergencyContactPhone: '123' }).emergencyContactPhone, /11 位/)
+  const fresh = emptyProfileDetails('admin')
+  assert.equal(fresh.hasIdCard, false)
+  assert.equal(fresh.idCardMasked, '')
+  const parsed = normalizeProfileDetails({
+    nickname: '跑者', avatar: '/api/v1/avatars/a/b.png', avatarKey: 'avatars/a/b.png',
+    realName: '张三', phone: '13800138000', gender: 'female', age: 28, height: 168,
+    address: '杭州', emergencyContactName: '李四', emergencyContactPhone: '13900139000',
+    hasIdCard: true, idCardMasked: '1101**********002X', idCard: validId,
+  }, 'admin')
+  assert.equal(parsed.gender, 'female')
+  assert.equal(parsed.age, 28)
+  assert.equal(parsed.hasIdCard, true)
+  assert.equal(parsed.idCard, undefined)
+  assert.equal(normalizeProfileDetails({ gender: 'bad', age: 999, height: 20 }, 'admin').age, null)
+})
+
+test('profile detail API fetches masked fields and only submits new id card', async (t) => {
+  const originalFetch = globalThis.fetch
+  const calls = []
+  const validId = '11010519491231002X'
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url, options, body: options.body ? JSON.parse(options.body) : null })
+    return {
+      ok: true,
+      json: async () => ({
+        nickname: '跑者', avatar: '', avatarKey: '',
+        realName: '张三', phone: '13800138000', gender: 'male', age: 30, height: 175,
+        address: '杭州', emergencyContactName: '李四', emergencyContactPhone: '13900139000',
+        hasIdCard: true, idCardMasked: '1101**********002X',
+      }),
+    }
+  }
+  t.after(() => { globalThis.fetch = originalFetch })
+  const fetched = await fetchProfileDetails('admin')
+  assert.equal(fetched.hasIdCard, true)
+  assert.equal(fetched.idCardMasked, '1101**********002X')
+  const base = {
+    nickname: '跑者', avatar: '', avatarKey: '',
+    realName: '张三', phone: '13800138000', gender: 'male', age: '30', height: '175',
+    address: '杭州', emergencyContactName: '李四', emergencyContactPhone: '13900139000',
+  }
+  await saveProfileDetails(base)
+  assert.equal(calls.at(-1).body.idCard, undefined)
+  assert.equal(calls.at(-1).body.age, 30)
+  await saveProfileDetails({ ...base, idCard: validId.toLowerCase() })
+  assert.equal(calls.at(-1).body.idCard, validId)
+  assert.equal(calls.at(-1).options.method, 'PUT')
 })

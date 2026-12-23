@@ -1,0 +1,211 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { fileURLToPath } from 'node:url'
+import { fixture } from './fixture.mjs'
+import {
+  buildProfileUpdate,
+  isValidIdCard,
+  isValidPhone,
+  maskIdCard,
+  normalizeIdCard,
+} from './profile.mjs'
+
+const VALID_ID = '11010519491231002X'
+const NEXT_VALID_ID = '110105194912310038'
+
+test('身份证号、手机号校验与脱敏', () => {
+  assert.equal(normalizeIdCard(' 11010519491231002x '), VALID_ID)
+  assert.equal(isValidIdCard(VALID_ID), true)
+  assert.equal(isValidIdCard(VALID_ID.toLowerCase()), true)
+  assert.equal(isValidIdCard('110105194912310021'), false)
+  assert.equal(isValidIdCard('11010519491331002X'), false)
+  assert.equal(isValidIdCard('11010519491231002'), false)
+  assert.equal(isValidIdCard('00010519491231002X'), false)
+  assert.equal(maskIdCard(VALID_ID), '1101**********002X')
+  assert.equal(maskIdCard(''), '')
+  assert.equal(isValidPhone('13800138000'), true)
+  assert.equal(isValidPhone('12800138000'), false)
+  assert.equal(isValidPhone('1380013800'), false)
+})
+
+test('资料更新保留未提交字段并校验已提交字段', () => {
+  const current = {
+    nickname: '旧昵称',
+    realName: '旧姓名',
+    phone: '13800138000',
+    gender: 'male',
+    age: 30,
+    height: 175,
+    idCard: VALID_ID,
+    address: '旧地址',
+    emergencyContactName: '旧联系人',
+    emergencyContactPhone: '13900139000',
+  }
+  assert.deepEqual(buildProfileUpdate({ nickname: '新昵称' }, current), { ...current, nickname: '新昵称' })
+  assert.throws(() => buildProfileUpdate({ nickname: '' }, current), /昵称/)
+  assert.throws(() => buildProfileUpdate({ nickname: 'x', realName: '' }, current), /姓名/)
+  assert.throws(() => buildProfileUpdate({ nickname: 'x', phone: '12345' }, current), /手机号/)
+  assert.throws(() => buildProfileUpdate({ nickname: 'x', gender: 'unknown' }, current), /性别/)
+  assert.throws(() => buildProfileUpdate({ nickname: 'x', age: 121 }, current), /年龄/)
+  assert.throws(() => buildProfileUpdate({ nickname: 'x', height: 99 }, current), /身高/)
+  assert.throws(() => buildProfileUpdate({ nickname: 'x', idCard: '110105194912310021' }, current), /身份证/)
+  assert.throws(() => buildProfileUpdate({ nickname: 'x', emergencyContactPhone: '' }, current), /紧急联系人/)
+  const full = buildProfileUpdate({
+    nickname: ' 新昵称 ',
+    realName: ' 张三 ',
+    phone: ' 13700137000 ',
+    gender: 'female',
+    age: '28',
+    height: '168',
+    idCard: ' 110105194912310038 ',
+    address: ' 新地址 ',
+    emergencyContactName: ' 李四 ',
+    emergencyContactPhone: ' 13600136000 ',
+  }, current)
+  assert.deepEqual(full, {
+    nickname: '新昵称',
+    realName: '张三',
+    phone: '13700137000',
+    gender: 'female',
+    age: 28,
+    height: 168,
+    idCard: '110105194912310038',
+    address: '新地址',
+    emergencyContactName: '李四',
+    emergencyContactPhone: '13600136000',
+  })
+})
+
+test('个人信息接口端到端保存、脱敏与旧调用兼容', async (t) => {
+  const database = await fixture()
+  const port = Number(process.env.PROFILE_TEST_PORT || 18797)
+  let child
+  t.after(async () => {
+    if (child?.exitCode === null && child.signalCode === null) {
+      const done = once(child, 'exit')
+      child.kill()
+      await done
+    }
+    await database.close()
+  })
+  child = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], {
+    env: { ...database.env, PORT: String(port) },
+    windowsHide: true,
+  })
+  await Promise.race([
+    once(child.stdout, 'data'),
+    once(child, 'exit').then(() => { throw Error('服务未启动') }),
+  ])
+  const origin = 'http://127.0.0.1:' + port
+  const call = async (path, method = 'GET', data, cookie = '') => {
+    const res = await fetch(origin + '/api/v1' + path, {
+      method,
+      headers: {
+        origin,
+        ...(cookie ? { cookie } : {}),
+        ...(data !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      },
+      ...(data !== undefined ? { body: JSON.stringify(data) } : {}),
+    })
+    return { status: res.status, value: await res.json(), headers: res.headers }
+  }
+
+  assert.equal((await call('/profile')).status, 401)
+  const password = 'profile-test-password-' + Date.now()
+  const setup = await fetch(origin + '/api/v1/auth/setup', {
+    method: 'POST',
+    headers: { origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'admin', password }),
+  })
+  assert.equal(setup.status, 200, await setup.clone().text())
+  const cookie = setup.headers.get('set-cookie').split(';')[0]
+
+  const initial = await call('/profile', 'GET', undefined, cookie)
+  assert.equal(initial.status, 200, JSON.stringify(initial.value))
+  assert.deepEqual(initial.value, {
+    nickname: 'admin',
+    avatarKey: '',
+    avatar: '',
+    realName: '',
+    phone: '',
+    gender: '',
+    age: null,
+    height: null,
+    address: '',
+    emergencyContactName: '',
+    emergencyContactPhone: '',
+    hasIdCard: false,
+    idCardMasked: '',
+  })
+
+  // 旧版只提交昵称/头像的调用保持兼容，不强制补齐个人资料。
+  const legacy = await call('/profile', 'PUT', { nickname: '初始昵称' }, cookie)
+  assert.equal(legacy.status, 200, JSON.stringify(legacy.value))
+  assert.equal(legacy.value.nickname, '初始昵称')
+  assert.equal(legacy.value.realName, '')
+
+  const valid = {
+    nickname: '越野跑者',
+    realName: '张三',
+    phone: '13800138000',
+    gender: 'male',
+    age: 32,
+    height: 178,
+    idCard: VALID_ID,
+    address: '浙江省杭州市西湖区',
+    emergencyContactName: '李四',
+    emergencyContactPhone: '13900139000',
+  }
+  for (const [patch, message] of [
+    [{ realName: '' }, /姓名/],
+    [{ phone: '12345' }, /手机号/],
+    [{ gender: 'unknown' }, /性别/],
+    [{ age: 0 }, /年龄/],
+    [{ age: 121 }, /年龄/],
+    [{ height: 99 }, /身高/],
+    [{ height: 251 }, /身高/],
+    [{ idCard: '110105194912310021' }, /身份证/],
+    [{ emergencyContactName: '' }, /紧急联系人/],
+    [{ emergencyContactPhone: '12345' }, /紧急联系人/],
+  ]) {
+    const rejected = await call('/profile', 'PUT', { ...valid, ...patch }, cookie)
+    assert.equal(rejected.status, 422, JSON.stringify(patch))
+    assert.match(rejected.value.error || '', message)
+  }
+  assert.equal((await call('/profile', 'GET', undefined, cookie)).value.realName, '')
+
+  const saved = await call('/profile', 'PUT', valid, cookie)
+  assert.equal(saved.status, 200, JSON.stringify(saved.value))
+  assert.equal(saved.value.idCardMasked, '1101**********002X')
+  assert.equal(saved.value.hasIdCard, true)
+  assert.equal(Object.hasOwn(saved.value, 'idCard'), false)
+  assert.equal(JSON.stringify(saved.value).includes(VALID_ID), false)
+  assert.equal(saved.value.realName, '张三')
+  assert.equal(saved.value.age, 32)
+  assert.equal(saved.value.height, 178)
+  const row = (await database.query('SELECT * FROM racepro_profiles')).rows[0]
+  assert.equal(row.id_card, VALID_ID)
+  assert.equal(row.real_name, '张三')
+
+  const fetched = await call('/profile', 'GET', undefined, cookie)
+  assert.equal(fetched.status, 200)
+  assert.equal(fetched.value.idCardMasked, '1101**********002X')
+  assert.equal(JSON.stringify(fetched.value).includes(VALID_ID), false)
+  assert.equal(fetched.value.emergencyContactPhone, '13900139000')
+
+  // 不传 idCard 或只改头像相关字段时保留已保存的身份证号与资料。
+  const partial = await call('/profile', 'PUT', { nickname: '新昵称' }, cookie)
+  assert.equal(partial.status, 200, JSON.stringify(partial.value))
+  assert.equal(partial.value.realName, '张三')
+  assert.equal(partial.value.idCardMasked, '1101**********002X')
+  assert.equal((await database.query('SELECT id_card FROM racepro_profiles')).rows[0].id_card, VALID_ID)
+
+  const replaced = await call('/profile', 'PUT', { ...valid, nickname: '新昵称', idCard: NEXT_VALID_ID }, cookie)
+  assert.equal(replaced.status, 200, JSON.stringify(replaced.value))
+  assert.equal(replaced.value.idCardMasked, '1101**********0038')
+  assert.equal((await database.query('SELECT id_card FROM racepro_profiles')).rows[0].id_card, NEXT_VALID_ID)
+  assert.equal((await call('/profile', 'PUT', { ...valid, idCard: 'bad-id' }, cookie)).status, 422)
+  assert.equal((await database.query('SELECT id_card FROM racepro_profiles')).rows[0].id_card, NEXT_VALID_ID)
+})

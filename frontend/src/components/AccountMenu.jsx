@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { IconEdit, IconLogout, IconStar } from './Icons'
 import { useApp } from '../context/AppContext'
 import { avatarInitial, avatarSrc } from '../data/profile'
@@ -11,7 +11,8 @@ import { avatarInitial, avatarSrc } from '../data/profile'
  * 移动端以底部弹层呈现，并 portal 到 body 以避开 sticky header 的 backdrop-filter 包含块。
  */
 export default function AccountMenu() {
-  const { session, profile, openProfile, logout } = useApp()
+  const { session, profile, logout } = useApp()
+  const location = useLocation()
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
   const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 680px)').matches)
@@ -21,7 +22,13 @@ export default function AccountMenu() {
   const itemRefs = useRef([])
   const username = session.username || ''
   const items = [
-    { key: 'profile', label: '个人信息', icon: IconEdit, action: openProfile },
+    {
+      key: 'profile',
+      label: '个人信息',
+      icon: IconEdit,
+      to: '/profile',
+      state: { from: location.pathname + location.search + location.hash },
+    },
     { key: 'my-races', label: '个人赛事', icon: IconStar, to: '/#my-races' },
     { key: 'logout', label: '退出登录', icon: IconLogout, action: logout, danger: true },
   ]
@@ -131,6 +138,7 @@ export default function AccountMenu() {
               key={item.key}
               ref={(node) => { itemRefs.current[index] = node }}
               to={item.to}
+              state={item.state}
               role="menuitem"
               tabIndex={-1}
               className={className}

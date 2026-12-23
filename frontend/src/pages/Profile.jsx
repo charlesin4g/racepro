@@ -1,0 +1,856 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import {
+  IconAlert,
+  IconCheck,
+  IconEdit,
+  IconInfo,
+  IconSave,
+  IconShield,
+} from '../components/Icons'
+import { useApp } from '../context/AppContext'
+import {
+  AVATAR_CROP_SIZE,
+  avatarInitial,
+  avatarSrc,
+  cropAvatarToCircle,
+  emptyProfileDetails,
+  fetchProfileDetails,
+  GENDER_OPTIONS,
+  MAX_AVATAR_BYTES,
+  normalizeProfileDetails,
+  PROFILE_LIMITS,
+  readAvatarSource,
+  uploadAvatarFile,
+  validatePersonalInfo,
+} from '../data/profile'
+
+const INITIAL_CROP = { scale: 1, offsetX: 0, offsetY: 0, rotation: 0 }
+const FIELD_ORDER = [
+  'nickname', 'realName', 'gender', 'age', 'height', 'idCard',
+  'phone', 'address', 'emergencyContactName', 'emergencyContactPhone',
+]
+const FIELD_IDS = {
+  nickname: 'profile-nickname',
+  realName: 'profile-real-name',
+  gender: 'profile-gender',
+  age: 'profile-age',
+  height: 'profile-height',
+  idCard: 'profile-id-card',
+  phone: 'profile-phone',
+  address: 'profile-address',
+  emergencyContactName: 'profile-emergency-name',
+  emergencyContactPhone: 'profile-emergency-phone',
+}
+
+function formFromProfile(details, username) {
+  const profile = normalizeProfileDetails(details, username)
+  return {
+    nickname: profile.nickname || username,
+    realName: profile.realName,
+    phone: profile.phone,
+    gender: profile.gender,
+    age: profile.age === null ? '' : String(profile.age),
+    height: profile.height === null ? '' : String(profile.height),
+    address: profile.address,
+    emergencyContactName: profile.emergencyContactName,
+    emergencyContactPhone: profile.emergencyContactPhone,
+    avatar: profile.avatar,
+    avatarKey: profile.avatarKey,
+  }
+}
+
+function FieldError({ id, children }) {
+  if (!children) return null
+  return <p className="field-error" id={id} role="alert">{children}</p>
+}
+
+export default function Profile() {
+  const { isLoggedIn, session, updateProfile, openLogin } = useApp()
+  const location = useLocation()
+  const username = session.username || ''
+  const from = typeof location.state?.from === 'string' &&
+    location.state.from.startsWith('/') && !location.state.from.startsWith('//')
+    ? location.state.from
+    : ''
+  const backTo = from || '/'
+  const backLabel = from ? '返回上一页' : '返回赛事广场'
+
+  const [loading, setLoading] = useState(true)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [loadError, setLoadError] = useState('')
+  const [details, setDetails] = useState(() => emptyProfileDetails(username))
+  const [form, setForm] = useState(() => formFromProfile(emptyProfileDetails(username), username))
+  const [initialSnapshot, setInitialSnapshot] = useState(() => JSON.stringify(formFromProfile(emptyProfileDetails(username), username)))
+  const [idCardInput, setIdCardInput] = useState('')
+  const [editingIdCard, setEditingIdCard] = useState(false)
+  const [errors, setErrors] = useState({})
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [avatarBusy, setAvatarBusy] = useState(false)
+  const [crop, setCrop] = useState(null)
+  const [transform, setTransform] = useState(INITIAL_CROP)
+  const nameRef = useRef(null)
+  const fileRef = useRef(null)
+  const dragRef = useRef(null)
+  const idCardRef = useRef(null)
+
+  const disabled = saving || avatarBusy
+  const dirty = !loading && !loadError && (
+    JSON.stringify(form) !== initialSnapshot ||
+    Boolean(idCardInput) ||
+    editingIdCard ||
+    Boolean(crop)
+  )
+
+  // 进入页面始终拉取服务端资料，避免使用本地旧缓存。
+  useEffect(() => {
+    if (!isLoggedIn || !username) {
+      setLoading(false)
+      return undefined
+    }
+    let active = true
+    setLoading(true)
+    setLoadError('')
+    fetchProfileDetails(username).then(
+      (remote) => {
+        if (!active) return
+        const nextForm = formFromProfile(remote, username)
+        setDetails(remote)
+        setForm(nextForm)
+        setInitialSnapshot(JSON.stringify(nextForm))
+        setIdCardInput('')
+        setEditingIdCard(false)
+        setErrors({})
+        setError('')
+        setMessage('')
+        setCrop(null)
+        setTransform(INITIAL_CROP)
+        setSaving(false)
+        setAvatarBusy(false)
+        setLoading(false)
+      },
+      (err) => {
+        if (!active) return
+        setLoadError(err.message || '加载个人信息失败。')
+        setLoading(false)
+      },
+    )
+    return () => { active = false }
+  }, [isLoggedIn, username, reloadKey])
+
+  // 离开页面时提示有未保存的修改（刷新 / 关闭标签页）。
+  useEffect(() => {
+    if (!dirty) return undefined
+    const onBeforeUnload = (event) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [dirty])
+
+  // 点击站内链接离开前确认，避免误触导航丢失草稿。
+  useEffect(() => {
+    if (!dirty) return undefined
+    const onClick = (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+        return
+      const anchor = event.target.closest?.('a[href]')
+      if (!anchor || anchor.target || anchor.hasAttribute('download')) return
+      let url
+      try { url = new URL(anchor.href, window.location.href) } catch { return }
+      if (url.origin !== window.location.origin) return
+      if (
+        url.pathname === window.location.pathname &&
+        url.search === window.location.search &&
+        url.hash === window.location.hash
+      ) return
+      if (!window.confirm('有未保存的修改，确定离开当前页面吗？')) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    }
+    document.addEventListener('click', onClick, true)
+    return () => document.removeEventListener('click', onClick, true)
+  }, [dirty, location.pathname, location.search, location.hash])
+
+  // 手工调整裁剪参数时刷新圆形预览。
+  useEffect(() => {
+    if (!crop?.image || crop.blob) return undefined
+    let active = true
+    cropAvatarToCircle(crop.image, AVATAR_CROP_SIZE, transform).then(
+      (blob) => {
+        if (!active) return
+        if (blob.size > MAX_AVATAR_BYTES) {
+          setError('头像图片不能超过 1024 KB，请缩小或旋转后重试。')
+          return
+        }
+        const previewUrl = URL.createObjectURL(blob)
+        setCrop((prev) => {
+          if (!prev || prev.image !== crop.image) {
+            URL.revokeObjectURL(previewUrl)
+            return prev
+          }
+          if (prev.previewUrl) URL.revokeObjectURL(prev.previewUrl)
+          return { ...prev, previewUrl, blob }
+        })
+      },
+      (err) => { if (active) setError(err.message || '裁剪预览失败。') },
+    )
+    return () => { active = false }
+  }, [crop?.image, transform])
+
+  // 释放裁剪预览对象 URL。
+  useEffect(() => () => {
+    if (crop?.previewUrl) URL.revokeObjectURL(crop.previewUrl)
+  }, [crop?.previewUrl])
+
+  function clearFeedback() {
+    setError('')
+    setMessage('')
+  }
+
+  function updateField(field, value) {
+    setForm((prev) => ({ ...prev, [field]: value }))
+    setErrors((prev) => {
+      if (!Object.hasOwn(prev, field)) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
+    clearFeedback()
+  }
+
+  function handleIdCardChange(value) {
+    setIdCardInput(value.replace(/[^\dXx]/g, '').toUpperCase())
+    setErrors((prev) => {
+      if (!Object.hasOwn(prev, 'idCard')) return prev
+      const next = { ...prev }
+      delete next.idCard
+      return next
+    })
+    clearFeedback()
+  }
+
+  function startEditIdCard() {
+    setEditingIdCard(true)
+    setIdCardInput('')
+    clearFeedback()
+    requestAnimationFrame(() => idCardRef.current?.focus())
+  }
+
+  function cancelEditIdCard() {
+    setEditingIdCard(false)
+    setIdCardInput('')
+    setErrors((prev) => {
+      if (!Object.hasOwn(prev, 'idCard')) return prev
+      const next = { ...prev }
+      delete next.idCard
+      return next
+    })
+    clearFeedback()
+  }
+
+  async function handleAvatarChange(event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+    clearFeedback()
+    setAvatarBusy(true)
+    try {
+      const source = await readAvatarSource(file)
+      setTransform(INITIAL_CROP)
+      setCrop(source)
+    } catch (err) {
+      setError(err.message || '读取头像失败。')
+    } finally {
+      setAvatarBusy(false)
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
+  function updateTransform(next) {
+    setTransform((prev) => ({ ...prev, ...next }))
+    clearFeedback()
+  }
+
+  function pointerDown(event) {
+    if (!crop) return
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    dragRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
+  }
+
+  function pointerMove(event) {
+    const drag = dragRef.current
+    if (!drag || drag.id !== event.pointerId) return
+    const dx = event.clientX - drag.x
+    const dy = event.clientY - drag.y
+    dragRef.current = { ...drag, x: event.clientX, y: event.clientY }
+    setTransform((prev) => ({ ...prev, offsetX: prev.offsetX + dx, offsetY: prev.offsetY + dy }))
+    clearFeedback()
+  }
+
+  function pointerUp(event) {
+    if (dragRef.current?.id === event.pointerId) dragRef.current = null
+  }
+
+  function wheelZoom(event) {
+    if (!crop) return
+    event.preventDefault()
+    const delta = event.deltaY < 0 ? 0.08 : -0.08
+    updateTransform({ scale: Math.min(4, Math.max(0.5, Number((transform.scale + delta).toFixed(2)))) })
+  }
+
+  function resetCrop() {
+    setTransform(INITIAL_CROP)
+    clearFeedback()
+  }
+
+  async function confirmCrop() {
+    if (!crop?.blob || disabled) return
+    setAvatarBusy(true)
+    clearFeedback()
+    try {
+      if (crop.blob.size > MAX_AVATAR_BYTES) throw new Error('头像图片不能超过 1024 KB。')
+      const croppedFile = new File([crop.blob], 'avatar.png', { type: 'image/png' })
+      const uploaded = await uploadAvatarFile(croppedFile)
+      setForm((prev) => ({ ...prev, avatar: uploaded.avatar, avatarKey: uploaded.key }))
+      setCrop(null)
+      setTransform(INITIAL_CROP)
+      setMessage('圆形头像已上传，请点击「保存个人信息」生效。')
+    } catch (err) {
+      setError(err.message || '头像上传失败，请重试。')
+    } finally {
+      setAvatarBusy(false)
+    }
+  }
+
+  function cancelCrop() {
+    setCrop(null)
+    setTransform(INITIAL_CROP)
+    setForm((prev) => ({ ...prev, avatar: details.avatar, avatarKey: details.avatarKey }))
+    clearFeedback()
+  }
+
+  function removeAvatar() {
+    setForm((prev) => ({ ...prev, avatar: '', avatarKey: '' }))
+    setCrop(null)
+    setTransform(INITIAL_CROP)
+    clearFeedback()
+  }
+
+  function resetForm() {
+    const nextForm = formFromProfile(details, username)
+    setForm(nextForm)
+    setInitialSnapshot(JSON.stringify(nextForm))
+    setIdCardInput('')
+    setEditingIdCard(false)
+    setErrors({})
+    setError('')
+    setMessage('')
+    setCrop(null)
+    setTransform(INITIAL_CROP)
+  }
+
+  async function submit(event) {
+    event.preventDefault()
+    if (disabled) return
+    clearFeedback()
+    const needsIdCard = !details.hasIdCard || editingIdCard
+    const nextErrors = validatePersonalInfo(
+      { ...form, idCardInput },
+      { hasIdCard: details.hasIdCard, editingIdCard },
+    )
+    if (crop) {
+      setError('请先确认或取消圆形头像裁剪。')
+      return
+    }
+    if (Object.keys(nextErrors).length) {
+      setErrors(nextErrors)
+      setError('请检查标记的表单项。')
+      const firstField = FIELD_ORDER.find((field) => nextErrors[field])
+      requestAnimationFrame(() => document.getElementById(FIELD_IDS[firstField])?.focus())
+      return
+    }
+    setErrors({})
+    setSaving(true)
+    try {
+      const payload = {
+        ...form,
+        age: Number(form.age),
+        height: Number(form.height),
+      }
+      if (needsIdCard) payload.idCard = idCardInput.trim().toUpperCase()
+      const saved = await updateProfile(payload)
+      if (!saved) throw new Error('登录已失效，请重新登录。')
+      const nextForm = formFromProfile(saved, username)
+      setDetails(saved)
+      setForm(nextForm)
+      setInitialSnapshot(JSON.stringify(nextForm))
+      setIdCardInput('')
+      setEditingIdCard(false)
+      setCrop(null)
+      setTransform(INITIAL_CROP)
+      setMessage('个人信息已保存。')
+    } catch (err) {
+      setError(err.message || '保存失败，请重试。')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function renderAvatar(className) {
+    if (form.avatar) {
+      return <img className={className} src={avatarSrc(form.avatar)} alt="当前头像预览" />
+    }
+    return <span className={`account-avatar-default ${className}`} aria-label="默认头像">{avatarInitial({ nickname: form.nickname }, username)}</span>
+  }
+
+  if (session.loading) {
+    return <section className="empty-state">正在检查登录状态…</section>
+  }
+
+  if (!isLoggedIn) {
+    return (
+      <section className="empty-state">
+        <IconEdit size={28} />
+        <h1>请先登录</h1>
+        <p>登录后才能维护个人信息。</p>
+        <div className="profile-state-actions">
+          <button type="button" className="btn primary" onClick={openLogin}>登录</button>
+          <Link className="btn" to="/">返回赛事广场</Link>
+        </div>
+      </section>
+    )
+  }
+
+  if (loading) {
+    return (
+      <div className="profile-page">
+        <div className="crumb"><Link to={backTo}>{backLabel}</Link><span>/</span><span className="now">个人信息</span></div>
+        <section className="empty-state profile-loading" role="status">正在加载个人信息…</section>
+      </div>
+    )
+  }
+
+  if (loadError) {
+    return (
+      <div className="profile-page">
+        <div className="crumb"><Link to={backTo}>{backLabel}</Link><span>/</span><span className="now">个人信息</span></div>
+        <section className="empty-state" role="alert">
+          <IconAlert size={28} />
+          <h1>个人信息加载失败</h1>
+          <p>{loadError}</p>
+          <div className="profile-state-actions">
+            <button type="button" className="btn primary" onClick={() => setReloadKey((value) => value + 1)}>重新加载</button>
+            <Link className="btn" to={backTo}>{backLabel}</Link>
+          </div>
+        </section>
+      </div>
+    )
+  }
+
+  const needsIdCard = !details.hasIdCard || editingIdCard
+  const idCardError = errors.idCard
+
+  return (
+    <div className="profile-page">
+      <div className="crumb">
+        <Link to={backTo}>{backLabel}</Link>
+        <span>/</span>
+        <span className="now">个人信息</span>
+      </div>
+
+      <section className="hero profile-hero">
+        <div>
+          <span className="eyebrow"><IconEdit size={12} /> 账户中心 · 个人信息</span>
+          <h1>个人信息维护</h1>
+          <p>完善真实身份、联系方式与紧急联系人信息，用于赛事报名与安全联络。</p>
+        </div>
+      </section>
+
+      <div className="profile-layout">
+        <form className="profile-form" onSubmit={submit} noValidate>
+          <section className="form-panel profile-section">
+            <h2><span className="step">1</span> 基本资料</h2>
+            <p className="form-section-desc">头像与昵称展示在账号菜单，姓名、性别、年龄与身高用于赛事服务与物资准备。</p>
+
+            <div className="profile-avatar-row">
+              {renderAvatar('profile-avatar-preview')}
+              <div className="profile-avatar-actions">
+                <input
+                  ref={fileRef}
+                  id="profile-avatar-input"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  onChange={handleAvatarChange}
+                  disabled={disabled}
+                  className="visually-hidden"
+                />
+                <label htmlFor="profile-avatar-input" className="btn sm profile-upload-label">
+                  {avatarBusy ? '处理中…' : (crop ? '重新选择' : (form.avatar ? '更换头像' : '上传头像'))}
+                </label>
+                {form.avatar && !crop && (
+                  <button type="button" className="btn sm danger" onClick={removeAvatar} disabled={disabled}>
+                    移除头像
+                  </button>
+                )}
+                {form.avatar && (
+                  <span className="profile-avatar-current">当前头像将随资料保存</span>
+                )}
+              </div>
+            </div>
+
+            {crop && (
+              <div className="profile-crop-panel">
+                <div
+                  className="profile-crop-stage"
+                  role="application"
+                  aria-label="拖动图片调整圆形头像位置"
+                  onPointerDown={pointerDown}
+                  onPointerMove={pointerMove}
+                  onPointerUp={pointerUp}
+                  onPointerCancel={pointerUp}
+                  onWheel={wheelZoom}
+                >
+                  <img
+                    src={crop.dataUrl}
+                    alt="拖动调整头像"
+                    draggable="false"
+                    style={{
+                      transform: `translate(${transform.offsetX}px, ${transform.offsetY}px) rotate(${transform.rotation}deg) scale(${transform.scale})`,
+                    }}
+                  />
+                  <span className="profile-crop-ring" aria-hidden="true" />
+                </div>
+                <div className="profile-crop-actions">
+                  <p className="hint-text">拖动图片选择区域，滚轮或滑块缩放，旋转后仍保存为透明背景圆形 PNG。</p>
+                  <label className="profile-crop-slider">
+                    缩放
+                    <input
+                      type="range"
+                      min="0.5"
+                      max="4"
+                      step="0.05"
+                      value={transform.scale}
+                      onChange={(event) => updateTransform({ scale: Number(event.target.value) })}
+                      aria-label="缩放头像"
+                    />
+                  </label>
+                  <label className="profile-crop-slider">
+                    旋转
+                    <input
+                      type="range"
+                      min="-180"
+                      max="180"
+                      step="1"
+                      value={transform.rotation}
+                      onChange={(event) => updateTransform({ rotation: Number(event.target.value) })}
+                      aria-label="旋转头像"
+                    />
+                    <span>{transform.rotation}°</span>
+                  </label>
+                  <div className="profile-avatar-actions">
+                    <button type="button" className="btn sm primary" onClick={confirmCrop} disabled={disabled || !crop.blob}>
+                      确认裁剪并上传
+                    </button>
+                    <button type="button" className="btn sm" onClick={resetCrop} disabled={disabled}>重置</button>
+                    <button type="button" className="btn sm" onClick={cancelCrop} disabled={disabled}>取消</button>
+                  </div>
+                </div>
+                {crop.previewUrl && (
+                  <div className="profile-crop-preview"><img src={crop.previewUrl} alt="圆形裁剪预览" /></div>
+                )}
+              </div>
+            )}
+            <p className="hint-text profile-avatar-hint">支持 PNG、JPG、WebP、GIF，最大 1024 KB；选择图片后可自由拖动、缩放与旋转，确认后裁剪为圆形 PNG 并上传。</p>
+
+            <div className="form-grid profile-form-grid">
+              <div className="field-block">
+                <label htmlFor="profile-nickname">昵称<span className="required">*</span></label>
+                <input
+                  id="profile-nickname"
+                  name="nickname"
+                  ref={nameRef}
+                  value={form.nickname}
+                  onChange={(event) => updateField('nickname', event.target.value)}
+                  maxLength={PROFILE_LIMITS.nickname}
+                  required
+                  disabled={disabled}
+                  aria-invalid={Boolean(errors.nickname)}
+                  aria-describedby={errors.nickname ? 'profile-nickname-error' : undefined}
+                />
+                <FieldError id="profile-nickname-error">{errors.nickname}</FieldError>
+              </div>
+
+              <div className="field-block">
+                <label htmlFor="profile-real-name">姓名<span className="required">*</span></label>
+                <input
+                  id="profile-real-name"
+                  name="realName"
+                  value={form.realName}
+                  onChange={(event) => updateField('realName', event.target.value)}
+                  maxLength={PROFILE_LIMITS.realName}
+                  autoComplete="name"
+                  placeholder="请填写真实姓名"
+                  required
+                  disabled={disabled}
+                  aria-invalid={Boolean(errors.realName)}
+                  aria-describedby={errors.realName ? 'profile-real-name-error' : undefined}
+                />
+                <FieldError id="profile-real-name-error">{errors.realName}</FieldError>
+              </div>
+
+              <div className="field-block">
+                <label htmlFor="profile-gender">性别<span className="required">*</span></label>
+                <select
+                  id="profile-gender"
+                  name="gender"
+                  value={form.gender}
+                  onChange={(event) => updateField('gender', event.target.value)}
+                  required
+                  disabled={disabled}
+                  aria-invalid={Boolean(errors.gender)}
+                  aria-describedby={errors.gender ? 'profile-gender-error' : undefined}
+                >
+                  <option value="">请选择性别</option>
+                  {GENDER_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+                <FieldError id="profile-gender-error">{errors.gender}</FieldError>
+              </div>
+
+              <div className="field-block">
+                <label htmlFor="profile-age">年龄（岁）<span className="required">*</span></label>
+                <input
+                  id="profile-age"
+                  name="age"
+                  type="number"
+                  inputMode="numeric"
+                  min={PROFILE_LIMITS.age.min}
+                  max={PROFILE_LIMITS.age.max}
+                  step="1"
+                  value={form.age}
+                  onChange={(event) => updateField('age', event.target.value)}
+                  placeholder={`${PROFILE_LIMITS.age.min}–${PROFILE_LIMITS.age.max}`}
+                  required
+                  disabled={disabled}
+                  aria-invalid={Boolean(errors.age)}
+                  aria-describedby={errors.age ? 'profile-age-error' : undefined}
+                />
+                <FieldError id="profile-age-error">{errors.age}</FieldError>
+              </div>
+
+              <div className="field-block">
+                <label htmlFor="profile-height">身高（cm）<span className="required">*</span></label>
+                <input
+                  id="profile-height"
+                  name="height"
+                  type="number"
+                  inputMode="numeric"
+                  min={PROFILE_LIMITS.height.min}
+                  max={PROFILE_LIMITS.height.max}
+                  step="1"
+                  value={form.height}
+                  onChange={(event) => updateField('height', event.target.value)}
+                  placeholder={`${PROFILE_LIMITS.height.min}–${PROFILE_LIMITS.height.max}`}
+                  required
+                  disabled={disabled}
+                  aria-invalid={Boolean(errors.height)}
+                  aria-describedby={errors.height ? 'profile-height-error' : undefined}
+                />
+                <FieldError id="profile-height-error">{errors.height}</FieldError>
+              </div>
+            </div>
+          </section>
+
+          <section className="form-panel profile-section">
+            <h2><span className="step">2</span> 身份证件</h2>
+            <p className="form-section-desc">身份证号仅用于赛事报名身份核验；保存后服务端与页面只展示脱敏号码，不写入浏览器本地缓存。</p>
+            <div className="field-block">
+              <span className="field-label" id="profile-id-card-label">身份证号<span className="required">*</span></span>
+              {details.hasIdCard && !editingIdCard ? (
+                <>
+                  <div className="profile-idcard-masked">
+                    <span className="mono" aria-labelledby="profile-id-card-label">{details.idCardMasked || '已填写'}</span>
+                    <button type="button" className="btn sm" onClick={startEditIdCard} disabled={disabled}>
+                      更换身份证号
+                    </button>
+                  </div>
+                  <p className="hint-text">为保护隐私仅展示脱敏号码；如需修改，请重新输入完整 18 位号码。</p>
+                </>
+              ) : (
+                <>
+                  <input
+                    id="profile-id-card"
+                    name="idCard"
+                    ref={idCardRef}
+                    value={idCardInput}
+                    onChange={(event) => handleIdCardChange(event.target.value)}
+                    maxLength={18}
+                    autoComplete="off"
+                    inputMode="text"
+                    placeholder="请输入 18 位居民身份证号"
+                    required={needsIdCard}
+                    disabled={disabled}
+                    aria-invalid={Boolean(idCardError)}
+                    aria-describedby={idCardError ? 'profile-id-card-error' : undefined}
+                  />
+                  {idCardError && <FieldError id="profile-id-card-error">{idCardError}</FieldError>}
+                  <p className="hint-text">
+                    {details.hasIdCard
+                      ? `当前已登记：${details.idCardMasked}。输入新号码并保存后将替换原号码。`
+                      : '保存后仅返回脱敏结果，页面不会再次展示完整号码。'}
+                  </p>
+                  {details.hasIdCard && (
+                    <div className="profile-idcard-actions">
+                      <button type="button" className="btn sm" onClick={cancelEditIdCard} disabled={disabled}>
+                        取消更换
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </section>
+
+          <section className="form-panel profile-section">
+            <h2><span className="step">3</span> 联系方式与地址</h2>
+            <p className="form-section-desc">用于接收赛事通知与邮寄参赛物资，请确保手机号准确有效。</p>
+            <div className="form-grid profile-form-grid">
+              <div className="field-block">
+                <label htmlFor="profile-phone">手机号<span className="required">*</span></label>
+                <input
+                  id="profile-phone"
+                  name="phone"
+                  type="tel"
+                  inputMode="tel"
+                  value={form.phone}
+                  onChange={(event) => updateField('phone', event.target.value.replace(/\D/g, '').slice(0, 11))}
+                  maxLength={11}
+                  autoComplete="tel"
+                  placeholder="请输入 11 位手机号"
+                  required
+                  disabled={disabled}
+                  aria-invalid={Boolean(errors.phone)}
+                  aria-describedby={errors.phone ? 'profile-phone-error' : undefined}
+                />
+                <FieldError id="profile-phone-error">{errors.phone}</FieldError>
+              </div>
+
+              <div className="field-block full">
+                <label htmlFor="profile-address">地址（选填）</label>
+                <input
+                  id="profile-address"
+                  name="address"
+                  value={form.address}
+                  onChange={(event) => updateField('address', event.target.value)}
+                  maxLength={PROFILE_LIMITS.address}
+                  autoComplete="street-address"
+                  placeholder="例如：浙江省杭州市西湖区 xx 路 xx 号"
+                  disabled={disabled}
+                  aria-invalid={Boolean(errors.address)}
+                  aria-describedby={errors.address ? 'profile-address-error' : undefined}
+                />
+                <FieldError id="profile-address-error">{errors.address}</FieldError>
+              </div>
+            </div>
+          </section>
+
+          <section className="form-panel profile-section">
+            <h2><span className="step">4</span> 紧急联系人</h2>
+            <p className="form-section-desc">紧急联系人仅在赛事期间发生紧急情况时联络使用，建议填写不同住址的亲友。</p>
+            <div className="form-grid profile-form-grid">
+              <div className="field-block">
+                <label htmlFor="profile-emergency-name">紧急联系人姓名<span className="required">*</span></label>
+                <input
+                  id="profile-emergency-name"
+                  name="emergencyContactName"
+                  value={form.emergencyContactName}
+                  onChange={(event) => updateField('emergencyContactName', event.target.value)}
+                  maxLength={PROFILE_LIMITS.emergencyContactName}
+                  autoComplete="off"
+                  placeholder="请填写紧急联系人姓名"
+                  required
+                  disabled={disabled}
+                  aria-invalid={Boolean(errors.emergencyContactName)}
+                  aria-describedby={errors.emergencyContactName ? 'profile-emergency-name-error' : undefined}
+                />
+                <FieldError id="profile-emergency-name-error">{errors.emergencyContactName}</FieldError>
+              </div>
+
+              <div className="field-block">
+                <label htmlFor="profile-emergency-phone">紧急联系人手机号<span className="required">*</span></label>
+                <input
+                  id="profile-emergency-phone"
+                  name="emergencyContactPhone"
+                  type="tel"
+                  inputMode="tel"
+                  value={form.emergencyContactPhone}
+                  onChange={(event) => updateField('emergencyContactPhone', event.target.value.replace(/\D/g, '').slice(0, 11))}
+                  maxLength={11}
+                  autoComplete="off"
+                  placeholder="请输入 11 位手机号"
+                  required
+                  disabled={disabled}
+                  aria-invalid={Boolean(errors.emergencyContactPhone)}
+                  aria-describedby={errors.emergencyContactPhone ? 'profile-emergency-phone-error' : undefined}
+                />
+                <FieldError id="profile-emergency-phone-error">{errors.emergencyContactPhone}</FieldError>
+              </div>
+            </div>
+          </section>
+
+          {error && (
+            <div className="success-banner error" role="alert">
+              <IconAlert size={16} />
+              <span>{error}</span>
+            </div>
+          )}
+          {message && (
+            <div className="success-banner" role="status">
+              <IconCheck size={16} />
+              <span>{message}</span>
+            </div>
+          )}
+
+          <div className="profile-actions">
+            <button type="submit" className="btn primary" disabled={disabled}>
+              <IconSave size={14} /> {saving ? '保存中…' : '保存个人信息'}
+            </button>
+            <button type="button" className="btn" onClick={resetForm} disabled={disabled || !dirty}>
+              重置修改
+            </button>
+            <span className={`profile-save-note${dirty ? ' dirty' : ''}`} role="status">
+              {saving ? '正在保存，请稍候…' : dirty ? '有未保存的修改' : '所有修改已保存'}
+            </span>
+          </div>
+        </form>
+
+        <aside className="profile-side">
+          <section className="panel profile-summary">
+            <div className="profile-summary-avatar">{renderAvatar('profile-summary-avatar-img')}</div>
+            <h2>{form.nickname || username}</h2>
+            <p>登录账号：{username}</p>
+            <div className="profile-summary-badges">
+              {details.hasIdCard
+                ? <span className="badge trail"><IconCheck size={11} /> 已登记身份证</span>
+                : <span className="badge special-race"><IconInfo size={11} /> 待完善身份证</span>}
+            </div>
+          </section>
+
+          <section className="panel profile-privacy">
+            <h3><IconShield size={14} /> 隐私与安全</h3>
+            <ul>
+              <li>身份证号等敏感信息仅保存在服务端，接口只返回脱敏号码。</li>
+              <li>本地浏览器仅缓存昵称与头像，不会缓存身份证号、联系方式或地址。</li>
+              <li>紧急联系人信息仅用于赛事安全联络，请提前告知联系人。</li>
+            </ul>
+          </section>
+        </aside>
+      </div>
+    </div>
+  )
+}

@@ -4,7 +4,6 @@ import { IconGrid, IconLogo, IconSearch, IconStar } from './Icons'
 import { useApp } from '../context/AppContext'
 import AccountMenu from './AccountMenu'
 import LoginDialog from './LoginDialog'
-import ProfileDialog from './ProfileDialog'
 
 function Navbar({ myRacesQuery, setMyRacesQuery }) {
   const navigate = useNavigate()
@@ -122,7 +121,6 @@ export default function Layout() {
       </main>
       <Footer />
       <LoginDialog />
-      <ProfileDialog />
     </>
   )
 }

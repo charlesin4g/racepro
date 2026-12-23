@@ -1,6 +1,6 @@
 ﻿import { createContext, useContext, useEffect, useState } from 'react'
 import { request } from '../api'
-import { avatarSrc, fetchProfile, loadProfile, saveProfile, saveServerProfile } from '../data/profile'
+import { emptyProfileDetails, avatarSrc, fetchProfileDetails, loadProfile, saveProfile, saveProfileDetails } from '../data/profile'
 
 const STORAGE_KEY = 'race-assistant-subscriptions-v2'
 const MY_RACES_KEY = 'race-assistant-my-races-v1'
@@ -44,9 +44,23 @@ export function AppProvider({ children }) {
   const [subscriptions, setSubscriptions] = useState(loadSubscriptions)
   const [myRaces, setMyRaces] = useState(() => loadList(MY_RACES_KEY))
   const [session, setSession] = useState({ loading: true, username: null, setup: false, needsReset: false })
-  const [profile, setProfile] = useState(() => loadProfile(window.localStorage, null))
+  const [profile, setProfile] = useState(() => ({ ...emptyProfileDetails(''), ...loadProfile(window.localStorage, null) }))
   const [loginOpen, setLoginOpen] = useState(false)
-  const [profileOpen, setProfileOpen] = useState(false)
+
+  function localProfile(username) {
+    return { ...emptyProfileDetails(username), ...loadProfile(window.localStorage, username) }
+  }
+
+  function mergeRemoteProfile(remote, username, previous) {
+    return {
+      ...emptyProfileDetails(username),
+      ...previous,
+      ...remote,
+      nickname: remote.nickname || previous?.nickname || username,
+      avatar: remote.avatar || avatarSrc(previous?.avatar || ''),
+      avatarKey: remote.avatarKey || '',
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -55,14 +69,10 @@ export function AppProvider({ children }) {
         if (active) {
           const username = data.username || null
           setSession({ loading: false, username, setup: !!data.setup, needsReset: !!data.needsReset })
-          setProfile(loadProfile(window.localStorage, username))
+          setProfile(localProfile(username))
           if (username) {
-            fetchProfile().then(
-              (remote) => setProfile((prev) => ({
-                nickname: remote.nickname || prev.nickname || username,
-                avatar: remote.avatar || avatarSrc(prev.avatar),
-                avatarKey: remote.avatarKey || '',
-              })),
+            fetchProfileDetails(username).then(
+              (remote) => setProfile((prev) => mergeRemoteProfile(remote, username, prev)),
               () => {},
             )
           }
@@ -71,7 +81,7 @@ export function AppProvider({ children }) {
       () => {
         if (active) {
           setSession({ loading: false, username: null, setup: false, needsReset: false })
-          setProfile(loadProfile(window.localStorage, null))
+          setProfile(localProfile(null))
         }
       },
     )
@@ -102,14 +112,10 @@ export function AppProvider({ children }) {
     const data = await request('auth/login', 'POST', { username, password })
     const nextUsername = data.username || null
     setSession({ loading: false, username: nextUsername, setup: false, needsReset: false })
-    setProfile(loadProfile(window.localStorage, nextUsername))
+    setProfile(localProfile(nextUsername))
     if (nextUsername) {
-      fetchProfile().then(
-        (remote) => setProfile((prev) => ({
-          nickname: remote.nickname || prev.nickname || nextUsername,
-          avatar: remote.avatar || avatarSrc(prev.avatar),
-          avatarKey: remote.avatarKey || '',
-        })),
+      fetchProfileDetails(nextUsername).then(
+        (remote) => setProfile((prev) => mergeRemoteProfile(remote, nextUsername, prev)),
         () => {},
       )
     }
@@ -120,23 +126,25 @@ export function AppProvider({ children }) {
   const logout = async () => {
     await request('auth/logout', 'POST', {})
     setSession((prev) => ({ ...prev, username: null }))
-    setProfile(loadProfile(window.localStorage, null))
-    setProfileOpen(false)
+    setProfile(localProfile(null))
     setLoginOpen(false)
   }
-
-  const openProfile = () => setProfileOpen(true)
-  const closeProfile = () => setProfileOpen(false)
 
   const updateProfile = async (next) => {
     const username = session.username
     if (!username) return false
-    const key = next.avatarKey !== undefined ? next.avatarKey : (profile.avatarKey || '')
-    const saved = await saveServerProfile({ nickname: next.nickname, avatarKey: key })
-    const merged = { nickname: saved.nickname, avatar: saved.avatar, avatarKey: saved.avatarKey }
+    const saved = await saveProfileDetails(next)
+    const merged = {
+      ...emptyProfileDetails(username),
+      ...profile,
+      ...saved,
+      nickname: saved.nickname || username,
+      avatar: saved.avatar || '',
+      avatarKey: saved.avatarKey || '',
+    }
     saveProfile(window.localStorage, username, merged)
     setProfile(merged)
-    return true
+    return saved
   }
 
   const isSubscribed = (raceId) => subscriptions.some((s) => s.raceId === raceId)
@@ -248,9 +256,6 @@ export function AppProvider({ children }) {
     isLoggedIn,
     profile,
     updateProfile,
-    profileOpen,
-    openProfile,
-    closeProfile,
     loginOpen,
     openLogin,
     closeLogin,

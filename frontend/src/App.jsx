@@ -4,6 +4,7 @@ import RaceList from './pages/RaceList'
 import MyRaces from './pages/MyRaces'
 import MyRaceDetail from './pages/MyRaceDetail'
 import RaceDetail from './pages/RaceDetail'
+import Profile from './pages/Profile'
 import NotFound from './pages/NotFound'
 import { useApp } from './context/AppContext'
 
@@ -39,6 +40,7 @@ export default function App() {
       <Route element={<Layout />}>
         <Route path="/" element={<Root />} />
         <Route path="/my-races" element={<Navigate to="/#my-races" replace />} />
+        <Route path="/profile" element={<Profile />} />
         <Route path="/races/:id" element={<RaceDetail />} />
         <Route path="*" element={<NotFound />} />
       </Route>

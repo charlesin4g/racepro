@@ -5,6 +5,25 @@ CREATE TABLE IF NOT EXISTS public.racepro_profiles (
   user_id uuid PRIMARY KEY REFERENCES public.users(id) ON DELETE CASCADE,
   nickname text NOT NULL DEFAULT '' CHECK (char_length(nickname) <= 32),
   avatar text NOT NULL DEFAULT '' CHECK (char_length(avatar) <= 400000),
+  real_name text NOT NULL DEFAULT '' CHECK (char_length(real_name) <= 50),
+  phone text NOT NULL DEFAULT '' CHECK (char_length(phone) <= 20),
+  gender text NOT NULL DEFAULT '' CHECK (gender IN ('', 'male', 'female', 'other')),
+  age smallint CHECK (age IS NULL OR (age BETWEEN 1 AND 120)),
+  height smallint CHECK (height IS NULL OR (height BETWEEN 100 AND 250)),
+  id_card text NOT NULL DEFAULT '' CHECK (char_length(id_card) <= 18),
+  address text NOT NULL DEFAULT '' CHECK (char_length(address) <= 200),
+  emergency_contact_name text NOT NULL DEFAULT '' CHECK (char_length(emergency_contact_name) <= 50),
+  emergency_contact_phone text NOT NULL DEFAULT '' CHECK (char_length(emergency_contact_phone) <= 20),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE public.racepro_profiles
+  ADD COLUMN IF NOT EXISTS real_name text NOT NULL DEFAULT '' CHECK (char_length(real_name) <= 50),
+  ADD COLUMN IF NOT EXISTS phone text NOT NULL DEFAULT '' CHECK (char_length(phone) <= 20),
+  ADD COLUMN IF NOT EXISTS gender text NOT NULL DEFAULT '' CHECK (gender IN ('', 'male', 'female', 'other')),
+  ADD COLUMN IF NOT EXISTS age smallint CHECK (age IS NULL OR (age BETWEEN 1 AND 120)),
+  ADD COLUMN IF NOT EXISTS height smallint CHECK (height IS NULL OR (height BETWEEN 100 AND 250)),
+  ADD COLUMN IF NOT EXISTS id_card text NOT NULL DEFAULT '' CHECK (char_length(id_card) <= 18),
+  ADD COLUMN IF NOT EXISTS address text NOT NULL DEFAULT '' CHECK (char_length(address) <= 200),
+  ADD COLUMN IF NOT EXISTS emergency_contact_name text NOT NULL DEFAULT '' CHECK (char_length(emergency_contact_name) <= 50),
+  ADD COLUMN IF NOT EXISTS emergency_contact_phone text NOT NULL DEFAULT '' CHECK (char_length(emergency_contact_phone) <= 20);
 COMMIT;

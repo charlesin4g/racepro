@@ -584,6 +584,12 @@ test('/m 提供移动端 SPA 与静态资源，既有静态路由不回归', asy
   assert.equal(res.status, 200)
   assert.equal(res.headers.get('content-type'), 'text/html; charset=utf-8')
   assert.equal(await res.text(), desktopHtml)
+  for (const path of ['/profile', '/profile/']) {
+    res = await get(path)
+    assert.equal(res.status, 200, path)
+    assert.equal(res.headers.get('content-type'), 'text/html; charset=utf-8')
+    assert.equal(await res.text(), desktopHtml)
+  }
   res = await get('/admin/')
   assert.equal(res.status, 200)
   assert.equal(res.headers.get('content-type'), 'text/html; charset=utf-8')

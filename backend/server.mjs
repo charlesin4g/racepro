@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createAuth } from './auth.mjs'
 import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, s3Config, MAX_AVATAR_BYTES } from './s3.mjs'
+import { buildProfileUpdate, maskIdCard } from './profile.mjs'
 import { createPrivateAiImportServer, requireAiImportCredential } from './private-ai-import.mjs'
 import { raceIdentityKey, normalizeUniformGroupFees, normalizeUniformGroupSchedule } from './ai-import.mjs'
 import {
@@ -262,40 +263,56 @@ async function multipartAvatar(req) {
   return file
 }
 const auth = createAuth(db, fail, body)
+function profilePayload(row, user, avatarOrigin, avatarConfig) {
+  const avatarKey = normalizeAvatarKey(row?.avatar)
+  const age = row?.age === null || row?.age === undefined ? null : Number(row.age)
+  const height = row?.height === null || row?.height === undefined ? null : Number(row.height)
+  const idCard = typeof row?.idCard === 'string' ? row.idCard : ''
+  return {
+    nickname: row?.nickname || user.username,
+    avatarKey,
+    avatar: buildAvatarUrl(avatarKey, avatarOrigin, avatarConfig),
+    realName: row?.realName || '',
+    phone: row?.phone || '',
+    gender: row?.gender || '',
+    age: Number.isFinite(age) ? age : null,
+    height: Number.isFinite(height) ? height : null,
+    address: row?.address || '',
+    emergencyContactName: row?.emergencyContactName || '',
+    emergencyContactPhone: row?.emergencyContactPhone || '',
+    hasIdCard: Boolean(idCard),
+    idCardMasked: maskIdCard(idCard),
+  }
+}
 async function api(req, url, res, trustedPrivateImport = false, requestHost = '') {
   const avatarOrigin = requestHost || req.headers.host
   const avatarConfig = s3Config()
   if (url.pathname === '/api/v1/profile' && req.method === 'GET') {
     const user = await auth.requireUser(req)
     const row = await db.profile(user.id)
-    return {
-      nickname: row?.nickname || user.username,
-      avatarKey: normalizeAvatarKey(row?.avatar),
-      avatar: buildAvatarUrl(normalizeAvatarKey(row?.avatar), avatarOrigin, avatarConfig),
-    }
+    return profilePayload(row, user, avatarOrigin, avatarConfig)
   }
   if (url.pathname === '/api/v1/profile' && req.method === 'PUT') {
     const user = await auth.requireUser(req)
     const data = await body(req, 600000)
-    check(typeof data === 'object' && data !== null, '资料格式错误')
-    const nickname = typeof data.nickname === 'string' ? data.nickname.trim().slice(0, 32) : ''
-    check(nickname.length > 0, '昵称不能为空')
     const current = await db.profile(user.id)
+    const update = buildProfileUpdate(data, current || {})
     const avatar = Object.hasOwn(data, 'avatar')
       ? normalizeAvatarKey(data.avatar)
       : normalizeAvatarKey(current?.avatar)
     if (Object.hasOwn(data, 'avatar')) {
       check(typeof data.avatar === 'string' && avatar === data.avatar.trim(), '头像格式无效')
     }
-    const saved = await db.saveProfile(user.id, nickname, avatar)
-    return { nickname: saved.nickname, avatarKey: avatar, avatar: buildAvatarUrl(avatar, avatarOrigin, avatarConfig) }
+    const saved = await db.saveProfile(user.id, { ...update, avatar })
+    return profilePayload(saved, user, avatarOrigin, avatarConfig)
   }
   if (url.pathname === '/api/v1/profile/avatar') {
     const user = await auth.requireUser(req)
     if (req.method !== 'POST') fail(405, '请使用 POST')
     const file = await multipartAvatar(req)
     const key = await uploadAvatar(file.content, file.type, user.id)
-    await db.saveProfile(user.id, (await db.profile(user.id))?.nickname || user.username, key)
+    const current = await db.profile(user.id)
+    await db.saveProfile(user.id, { ...(current || {}), nickname: current?.nickname || user.username, avatar: key })
     return { avatar: key, avatarUrl: buildAvatarUrl(key, avatarOrigin, avatarConfig) }
   }
   if (url.pathname.startsWith('/api/v1/avatars/')) {
