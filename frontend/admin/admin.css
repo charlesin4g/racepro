@@ -276,6 +276,10 @@
   background: #eff6ff;
   font-size: var(--text-sm);
 }
+@media (max-width: 680px), (pointer: coarse) {
+  .ai-key-form input { min-height: 44px; font-size: 16px }
+  .selection-control { width: 44px; height: 44px }
+}
 .ai-key-created code {
   margin: 0 var(--space-2);
   padding: 3px 6px;

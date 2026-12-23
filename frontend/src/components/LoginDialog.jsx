@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { IconShield, IconX } from './Icons'
 import { useApp } from '../context/AppContext'
 
@@ -42,7 +43,7 @@ export default function LoginDialog() {
     }
   }
 
-  return (
+  return createPortal(
     <div
       className="login-overlay"
       onMouseDown={(event) => {
@@ -105,6 +106,7 @@ export default function LoginDialog() {
           </button>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

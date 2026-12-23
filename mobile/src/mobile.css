@@ -979,7 +979,7 @@ button {
   border: none;
   outline: none;
   background: transparent;
-  font-size: var(--text-base);
+  font-size: var(--text-lg);
   color: #0f172a;
 }
 
@@ -998,8 +998,8 @@ button {
 
 .mobile-search-close {
   display: none;
-  width: 28px;
-  height: 28px;
+  width: 48px;
+  height: 48px;
   padding: 0;
   border-radius: 50%;
   border: none;
@@ -1024,13 +1024,13 @@ button {
 .mobile-card-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   flex-shrink: 0;
 }
 
 .lg-button.mobile-save-btn {
-  width: 30px;
-  height: 30px;
+  width: 48px;
+  height: 48px;
   padding: 0;
   border-radius: 50%;
   color: var(--lg-fill);
@@ -1040,6 +1040,21 @@ button {
   align-self: flex-start;
   flex-shrink: 0;
 }
+
+/* Keep interactive hit areas large enough for iOS and Android. */
+.mobile-detail-btn, .mobile-retry-btn, .mobile-back-btn, .mobile-official-btn,
+.lg-button.mobile-detail-save, .lg-button.mobile-date-trigger,
+.mobile-date-actions .lg-button, .mobile-mine-empty .lg-button {
+  min-width: 48px;
+  min-height: 48px;
+}
+.mobile-date-fields input { min-height: 48px }
+.mobile-date-sheet .lg-sheet-close { min-width: 48px; min-height: 48px }
+.mobile-status-combobox .lg-combobox-field { --lg-control-size: 48px }
+.mobile-status-combobox .lg-combobox-field input { font-size: 16px }
+.mobile-status-combobox .lg-combobox-toggle { width: 48px; height: 48px; margin-top: -24px; inset-inline-end: 0 }
+.lg-combobox-option { min-height: 48px }
+.mobile-date-shortcuts.lg-segmented { --lg-tab-height: 48px }
 
 /* A6: 降低透明度偏好下，导航与底部操作栏退化为不透明表面 */
 @media (prefers-reduced-transparency: reduce) {

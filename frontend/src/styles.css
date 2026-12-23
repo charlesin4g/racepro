@@ -172,13 +172,14 @@ header {
 .profile-crop-preview img { width: 100%; height: 100%; object-fit: cover; display: block }
 .profile-message { font-size: 11px; color: var(--green); margin-top: 10px }
 .login-overlay {
-  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
+  position: fixed; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center;
   padding: var(--space-5); background: rgba(15, 23, 42, .48); backdrop-filter: blur(3px);
 }
 .login-dialog {
   width: 100%; max-width: 380px; background: var(--surface); border-radius: var(--radius-lg);
   border: 1px solid var(--border); box-shadow: 0 24px 60px rgba(15, 23, 42, .22);
   padding: 28px 26px var(--space-6); position: relative;
+  max-height: calc(100dvh - 40px); overflow-y: auto;
 }
 .login-close {
   position: absolute; top: 14px; right: 14px; width: 30px; height: 30px;
@@ -319,27 +320,18 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 
 /* ---------- Cards / badges / buttons ---------- */
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px }
-/* Race list: 4 columns on wide screens, 3 on medium, 2 on narrow. */
+/* Fit cards to the available container width, including narrow phones. */
 #race-results .grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-4);
   align-items: stretch;
 }
 #race-results .card { display: flex; flex-direction: column }
 #race-results .card-foot { margin-top: auto }
-@media (max-width: 1280px) {
-  #race-results .grid { grid-template-columns: repeat(3, minmax(0, 1fr)) }
-}
-@media (max-width: 960px) {
-  #race-results .grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-}
-@media (max-width: 560px) {
-  #race-results .grid { grid-template-columns: 1fr }
-}
 .card {
   background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
-  padding: var(--space-4); min-width: 320px; box-shadow: var(--shadow); transition: var(--motion-slow); cursor: pointer;
+  padding: var(--space-4); min-width: 0; overflow-wrap: anywhere; box-shadow: var(--shadow); transition: var(--motion-slow); cursor: pointer;
 }
 .card:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); border-color: #C7D2FE }
 .card-top { display: flex; align-items: center; gap: var(--space-2); margin-bottom: 11px; flex-wrap: wrap }
@@ -444,12 +436,11 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 #race-results { position: relative }
 #race-results .grid { padding-bottom: var(--space-6) }
 #race-results > aside {
-  position: sticky; z-index: 100; top: auto; bottom: 24px; width: max-content;
+  position: sticky; z-index: var(--z-sticky); top: auto; bottom: 24px; width: max-content;
   margin: var(--space-6) 0 var(--space-6) auto;
 }
-#race-results > aside:has(.deadline-toggle[aria-expanded="true"]) { z-index: 101 }
 .deadline-panel {
-  position: absolute; z-index: 102; bottom: calc(100% + 10px); top: auto; right: 0;
+  position: absolute; z-index: var(--z-dropdown); bottom: calc(100% + 10px); top: auto; right: 0;
   width: min(360px, calc(100vw - 32px)); max-height: min(360px, calc(100vh - 140px)); overflow-y: auto; margin: 0;
 }
 .deadline-panel .mini { align-items: center }
@@ -1009,6 +1000,26 @@ details p { margin-top: var(--space-2); font-size: var(--text-xs); color: var(--
   }
 }
 
+/* Touch controls and readable form inputs on compact screens and touch devices. */
+@media (max-width: 680px), (pointer: coarse) {
+  .btn, .nav-link, .account-avatar-trigger, .account-menu-item,
+  .login-close, .nav-search-btn, .icon-btn, .hero-top .hero-share,
+  .seg button, .seg-check label, .dropdown-trigger, .dropdown-option,
+  .sel, .sel-sm, .tab, .yr, .toggle, .rec button, .setting select,
+  .participation-groups label, .profile-upload-label {
+    min-width: 44px; min-height: 44px;
+  }
+  .login-close, .nav-search-btn, .hero-top .hero-share { width: 44px; height: 44px }
+  .nav-search-btn { top: 0; right: 0 }
+  .nav-search input { height: 44px; padding-right: 48px }
+  .seg-check label, .participation-groups label { align-items: center }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
+  select, textarea { font-size: 16px }
+  .field input, .field select, .field-block input, .field-block select,
+  .search input, .personal-result-form input, .personal-result-form select { min-height: 44px }
+  .dropdown-menu, .account-menu-panel { max-height: min(55vh, 440px) }
+}
+
 /* ---------- Personal profile page ---------- */
 .profile-page { padding-bottom: 40px }
 .profile-hero { padding-bottom: var(--space-5) }
@@ -1090,4 +1101,9 @@ details p { margin-top: var(--space-2); font-size: var(--text-xs); color: var(--
   .profile-crop-actions { min-width: 180px }
   .profile-actions .btn { flex: 1 1 auto; justify-content: center }
   .profile-save-note { margin-left: 0; width: 100% }
+}
+
+@media (max-width: 680px), (pointer: coarse) {
+  :root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
+  :root select, :root textarea { font-size: 16px }
 }
