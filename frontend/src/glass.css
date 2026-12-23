@@ -206,7 +206,7 @@ tr.row-on td:first-child{box-shadow:inset 3px 0 0 var(--primary)}
  .nav .nav-links{display:flex;width:100%;order:5;height:auto;justify-content:space-between}
  .nav .nav-link{padding:var(--space-2) 5px;gap:var(--space-1);font-size:var(--text-xs)}
  .nav .nav-link svg{display:none}
- .main-content .stats{display:grid;grid-template-columns:repeat(3,1fr);width:100%}
+ .main-content .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,96px),1fr));width:100%}
  .main-content .stat{min-width:0;padding:10px}
  .cols>*,.grid>*,.newrace-cols>*,.panel{min-width:0}
  .card-foot .acts .btn{min-width:0}
@@ -219,6 +219,9 @@ tr.row-on td:first-child{box-shadow:inset 3px 0 0 var(--primary)}
  .form-panel:has(.dropdown.open){backdrop-filter:none;-webkit-backdrop-filter:none}
  .panel-h,.toolbar,.panel .ops{flex-wrap:wrap}
  .panel .toolbar .search{min-width:0;max-width:100%}
+}
+@media (prefers-reduced-motion: reduce) {
+ .btn:hover, .card:hover, .sub:hover { transform:none }
 }
 .compact-search {display:none}
 @media(max-width:1000px){

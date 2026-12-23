@@ -1,11 +1,10 @@
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { statusMap } from '../data/status'
 import { groupCode } from '../data/groupCode'
 import { IconCalendar, IconMountain, IconPin, IconRunner } from './Icons'
 import RecommendationRating from './RecommendationRating'
 
 export default function RaceCard({ race }) {
-  const navigate = useNavigate()
   const status = statusMap[race.status] || statusMap.closed
   const isTrail = race.type === 'trail'
   const eventText = [race.name, ...(race.groups || []).map((group) => group.name)]
@@ -16,28 +15,14 @@ export default function RaceCard({ race }) {
     { label: '迎新跑', pattern: /迎新跑|迎新长跑/ },
   ].filter(({ pattern }) => pattern.test(eventText))
 
-  const goDetail = () => navigate(`/races/${race.id}`)
-
   return (
-    <article
-      className="card"
-      style={{ viewTransitionName: `race-${race.id}` }}
-      onClick={goDetail}
-      role="link"
-      tabIndex={0}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          goDetail()
-        }
-      }}
-    >
+    <article className="card" style={{ viewTransitionName: `race-${race.id}` }}>
       <div className="card-top">
         <span className={`badge ${isTrail ? 'trail' : 'marathon'}`}>
           {isTrail ? (
-            <IconMountain size={11} strokeWidth={2.5} />
+            <IconMountain size={11} />
           ) : (
-            <IconRunner size={11} strokeWidth={2.5} />
+            <IconRunner size={11} />
           )}
           {isTrail ? '越野' : '马拉松'}
         </span>
@@ -52,10 +37,7 @@ export default function RaceCard({ race }) {
       </div>
 
       <h3>
-        <Link
-          to={`/races/${race.id}`}
-          onClick={(event) => event.stopPropagation()}
-        >
+        <Link className="card-link" to={`/races/${race.id}`}>
           {race.name}
         </Link>
       </h3>

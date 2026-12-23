@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react'
+﻿import { cloneElement, isValidElement, useEffect, useId, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import Dropdown from '../src/components/Dropdown'
 import {
@@ -263,21 +263,23 @@ function validate(form) {
 }
 
 function Field({ label, required, error, hint, children, full = false }) {
+  const id = useId()
+  const feedbackId = `${id}-feedback`
+  const direct = isValidElement(children) && (children.type === 'input' || children.type === 'textarea')
+  const dropdown = isValidElement(children) && children.type === Dropdown
+  const control = direct ? cloneElement(children, {
+    id, 'aria-invalid': Boolean(error), 'aria-describedby': error || hint ? feedbackId : undefined,
+  }) : dropdown ? cloneElement(children, {
+    ariaLabel: label, 'aria-invalid': Boolean(error), 'aria-describedby': error || hint ? feedbackId : undefined,
+  }) : children
   return (
     <div className={`field-block${full ? ' full' : ''}`}>
-      <label>
-        {label}
-        {required && <span className="required">*</span>}
-      </label>
-      {children}
+      {direct ? <label htmlFor={id}>{label}{required && <span className="required">*</span>}</label> :
+        <span className="field-label">{label}{required && <span className="required">*</span>}</span>}
+      {control}
       {error ? (
-        <div className="field-error">
-          <IconAlert size={12} />
-          {error}
-        </div>
-      ) : hint ? (
-        <div className="hint-text">{hint}</div>
-      ) : null}
+        <div id={feedbackId} className="field-error" role="alert"><IconAlert size={12} />{error}</div>
+      ) : hint ? <div id={feedbackId} className="hint-text">{hint}</div> : null}
     </div>
   )
 }

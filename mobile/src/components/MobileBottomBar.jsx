@@ -16,6 +16,7 @@ export default function MobileBottomBar({
   query = '',
   onQueryChange,
   onSearchSubmit,
+  showSearch = true,
 }) {
   const dockRef = useRef(null)
   const tabRef = useRef(null)
@@ -154,8 +155,19 @@ export default function MobileBottomBar({
 
   const ensureFrame = useCallback(() => {
     const s = motion.current
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (s.frame) cancelAnimationFrame(s.frame)
+      s.frame = 0
+      s.x = s.targetX
+      s.velocity = 0
+      s.speed = 0
+      s.travel = 0
+      if (!s.dragging) s.phase = 'rest'
+      paint()
+      return
+    }
     if (!s.frame) s.frame = requestAnimationFrame(tick)
-  }, [tick])
+  }, [paint, tick])
 
   const setGlassPressed = useCallback((pressed) => {
     for (const glass of [coreGlassRef.current, rimGlassRef.current]) {
@@ -301,7 +313,7 @@ export default function MobileBottomBar({
   return (
     <div className="mobile-bottom-wrap">
       <div
-        className={`mobile-bottom-dock${searchOpen ? ' is-searching' : ''}`}
+        className={`mobile-bottom-dock${searchOpen ? ' is-searching' : ''}${showSearch ? '' : ' no-search'}`}
         ref={dockRef}
       >
         <TabBar
@@ -343,7 +355,7 @@ export default function MobileBottomBar({
         />
 
         {/* 独立的搜索按钮：固定在右侧，不与「我的赛事」tab 共用命中区域 */}
-        <div className="mobile-search-slot" role="search">
+        {showSearch && <div className="mobile-search-slot" role="search">
           <button
             type="button"
             className="mobile-search-trigger"
@@ -375,7 +387,7 @@ export default function MobileBottomBar({
           >
             <IconX size={14} strokeWidth={2.4} />
           </button>
-        </div>
+        </div>}
       </div>
     </div>
   )

@@ -103,7 +103,7 @@ function Detail({ race }) {
       <section className="hero-card">
         <div className="hero-top">
           <span className="badge trail">
-            <IconMountain size={11} strokeWidth={2.5} />
+            <IconMountain size={11} />
             {race.type === 'trail' ? '越野赛' : '马拉松'}
           </span>
           {specialLabels.map(({ label }) => (

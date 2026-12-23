@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import RaceCard from '../components/RaceCard'
 import Dropdown from '../components/Dropdown'
 import {
@@ -147,7 +147,6 @@ function List() {
           title: r.name,
         }))
 
-  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const query = searchParams.get('q') || ''
   const [draft, setDraft] = useState(query)
@@ -497,21 +496,12 @@ function List() {
                 <p>暂无即将截止的赛事</p>
               ) : (
                 upcomingDeadlines.map((item) => (
-                  <div
-                    className="mini"
-                    key={item.raceId}
-                    onClick={() => navigate(`/races/${item.raceId}`)}
-                    role="link"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') navigate(`/races/${item.raceId}`)
-                    }}
-                  >
+                  <Link className="mini" key={item.raceId} to={`/races/${item.raceId}`}>
                     <div className="mini-day">{item.date}</div>
                     <div className="mini-body">
                       <div className="t">{item.title}</div>
                     </div>
-                  </div>
+                  </Link>
                 ))
               )}
             </div>

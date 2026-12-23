@@ -325,7 +325,7 @@ button {
 
 .mobile-card-title {
   font-size: 15px;
-  font-weight: 650;
+  font-weight: 600;
   color: #0f172a;
   line-height: 1.35;
   overflow-wrap: anywhere;
@@ -569,7 +569,7 @@ button {
 }
 
 .mobile-detail-title {
-  font-size: var(--text-xl);
+  font-size: var(--text-2xl);
   font-weight: 700;
   color: #0f172a;
   line-height: 1.35;
@@ -657,7 +657,7 @@ button {
 }
 
 .mobile-section-title {
-  font-size: 15px;
+  font-size: var(--text-lg);
   font-weight: 700;
   color: #0f172a;
 }
@@ -715,8 +715,8 @@ button {
 }
 
 .mobile-mine-title {
-  font-size: 19px;
-  font-weight: 750;
+  font-size: var(--text-2xl);
+  font-weight: 700;
   letter-spacing: 0;
   color: #0f172a;
 }
@@ -869,7 +869,7 @@ button {
 
 .mobile-tab-pill .lg-tab.is-lens-covered .lg-tab-label {
   color: var(--lg-fill);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 /* 选中轻量投影与拖动高亮，不铺背景板 */
@@ -1071,6 +1071,19 @@ button {
 .mobile-status-combobox .lg-combobox-toggle { width: 48px; height: 48px; margin-top: -24px; inset-inline-end: 0 }
 .lg-combobox-option { min-height: 48px }
 .mobile-date-shortcuts.lg-segmented { --lg-tab-height: 48px }
+
+html { scroll-padding-top: calc(72px + env(safe-area-inset-top, 0px)); scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) }
+.mobile-bottom-dock.no-search { --mobile-dock-search-space: 0px }
+.mobile-card-expand { display: block; width: 100%; min-height: 48px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer }
+.mobile-card-expand:focus-visible { outline: 2px solid var(--lg-fill); outline-offset: 4px; border-radius: 4px }
+.mobile-card-expand .mobile-expand-hint { display: block; margin-top: var(--space-2) }
+.mobile-card-foot { justify-content: flex-end }
+.mobile-card-title, .mobile-fact-val { min-width: 0; overflow-wrap: anywhere }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important }
+  .mobile-race-card:active { transform: none }
+}
 
 /* A6: 降低透明度偏好下，导航与底部操作栏退化为不透明表面 */
 @media (prefers-reduced-transparency: reduce) {

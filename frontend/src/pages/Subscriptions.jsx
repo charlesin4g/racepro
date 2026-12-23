@@ -95,7 +95,7 @@ function SubscriptionList({ races }) {
           options={[{ value: 'deadline', label: '按截止时间' }, { value: 'status', label: '按状态' }]} />
       </section>
 
-      <div className="cols">
+      <div className="cols cols-with-aside">
         <section>
           <div className="list-head">
             <h2><span className="bar" />订阅列表 <span className="count">· 共 {items.length} 场</span></h2>

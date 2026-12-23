@@ -20,20 +20,7 @@ export default function MobileRaceCard({
   }
 
   return (
-    <article
-      className={`mobile-race-card${expanded ? ' is-expanded' : ''}`}
-      onClick={() => onToggle(race.id)}
-      role="button"
-      tabIndex={0}
-      aria-expanded={expanded}
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget) return
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          onToggle(race.id)
-        }
-      }}
-    >
+    <article className={`mobile-race-card${expanded ? ' is-expanded' : ''}`}>
       <div className="mobile-card-top">
         <h3 className="mobile-card-title">{race.name}</h3>
         <div className="mobile-card-tags">
@@ -59,6 +46,9 @@ export default function MobileRaceCard({
         </span>
       </div>
 
+      <button type="button" className="mobile-card-expand mobile-expand-hint" aria-expanded={expanded} onClick={() => onToggle(race.id)}>
+        {expanded ? '▲ 收起组别' : `▼ 查看 ${groups.length} 个组别`}
+      </button>
       {expanded && (
         <div className="mobile-card-groups">
           {groups.length > 0 ? (
@@ -77,10 +67,6 @@ export default function MobileRaceCard({
       )}
 
       <div className="mobile-card-foot">
-        <span className="mobile-expand-hint">
-          {expanded ? '▲ 收起组别' : `▼ 查看 ${groups.length} 个组别`}
-        </span>
-
         <div className="mobile-card-actions">
           <Button
             className="mobile-save-btn"

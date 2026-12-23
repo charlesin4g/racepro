@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import {
   IconCalendar,
   IconCheck,
@@ -14,7 +14,6 @@ import { request } from '../api'
 
 export default function MyRaces() {
   const { myRaces } = useApp()
-  const navigate = useNavigate()
   const [live, setLive] = useState({})
   const { myRacesQuery: query, setMyRacesQuery: setQuery } = useOutletContext()
 
@@ -87,15 +86,13 @@ export default function MyRaces() {
           <div className="grid">
             {items.map((item) => {
               return (
-                <article className="card my-race-card" key={item.raceId} onClick={(event) => {
-                  if (!event.target.closest('a')) navigate(`/#my-race/${encodeURIComponent(item.raceId)}`)
-                }}>
+                <article className="card my-race-card" key={item.raceId}>
                   <div className="card-top">
                     <span className={`badge ${item.type === 'trail' ? 'trail' : 'marathon'}`}>
                       {item.type === 'trail' ? (
-                        <IconMountain size={11} strokeWidth={2.5} />
+                        <IconMountain size={11} />
                       ) : (
-                        <IconRunner size={11} strokeWidth={2.5} />
+                        <IconRunner size={11} />
                       )}
                       {item.type === 'trail' ? '越野' : '马拉松'}
                     </span>
@@ -104,7 +101,7 @@ export default function MyRaces() {
                     </span>
                   </div>
                   <h3>
-                    <Link to={`/#my-race/${encodeURIComponent(item.raceId)}`}>{item.name}</Link>
+                    <Link className="card-link" to={`/#my-race/${encodeURIComponent(item.raceId)}`}>{item.name}</Link>
                   </h3>
                   <div className="card-subline">
                     <span className="card-tags">
