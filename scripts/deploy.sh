@@ -149,6 +149,13 @@ if [[ "\$CMD" == deploy ]]; then
   fi
   for ENV_FILE in "\$DIR/.env" "\$DIR/.env.pre-dev"; do
     sed -i "s/^PUBLIC_HOST=.*/PUBLIC_HOST=\$PUBLIC_HOST/" "\$ENV_FILE"
+    for RUSTFS_KEY in RUSTFS_API_URL RUSTFS_PUBLIC_URL RUSTFS_ACCESS_KEY RUSTFS_SECRET_KEY RUSTFS_BUCKET RUSTFS_REGION; do
+      RUSTFS_VALUE="\${!RUSTFS_KEY:-}"
+      if [[ -n "\$RUSTFS_VALUE" ]]; then
+        sed -i "/^\$RUSTFS_KEY=/d" "\$ENV_FILE"
+        printf '%s=%s\n' "\$RUSTFS_KEY" "\$RUSTFS_VALUE" >> "\$ENV_FILE"
+      fi
+    done
   done
   cp "\$BASE_DIR/compose.yaml" "\$DIR/compose.yaml"
   cp "\$DIR/.env" "\$DIR/.env.bak"

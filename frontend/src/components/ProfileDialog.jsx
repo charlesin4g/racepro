@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { IconShield, IconX } from './Icons'
 import { useApp } from '../context/AppContext'
-import { avatarInitial, readAvatarFile, validateNickname } from '../data/profile'
+import { avatarInitial, avatarSrc, readAvatarFile, uploadAvatarFile, validateNickname } from '../data/profile'
 
-/** 个人信息维护（昵称 + 头像）：仅保存在当前浏览器，按登录账号隔离。 */
+/** 个人信息维护（昵称 + 头像）：头像上传 S3，昵称与对象 key 保存在服务端并按账号隔离。 */
 export default function ProfileDialog() {
   const { profileOpen, closeProfile, session, profile, updateProfile } = useApp()
   const [nickname, setNickname] = useState('')
   const [avatar, setAvatar] = useState('')
+  const [avatarKey, setAvatarKey] = useState('')
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -30,6 +31,7 @@ export default function ProfileDialog() {
     if (!profileOpen || !username) return undefined
     setNickname(profile.nickname || username)
     setAvatar(profile.avatar || '')
+    setAvatarKey(profile.avatarKey || '')
     setError('')
     setMessage('')
     setBusy(false)
@@ -48,7 +50,13 @@ export default function ProfileDialog() {
     try {
       const dataUrl = await readAvatarFile(file)
       setAvatar(dataUrl)
+      const uploaded = await uploadAvatarFile(file)
+      setAvatar(uploaded.avatar)
+      setAvatarKey(uploaded.key)
+      setMessage('头像已上传，请点击「保存资料」生效。')
     } catch (err) {
+      setAvatar(avatarSrc(profile.avatar))
+      setAvatarKey(profile.avatarKey || '')
       setError(err.message || '读取头像失败。')
     } finally {
       setBusy(false)
@@ -56,8 +64,9 @@ export default function ProfileDialog() {
     }
   }
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
+    if (busy) return
     const invalid = validateNickname(nickname)
     if (invalid) {
       setError(invalid)
@@ -65,12 +74,16 @@ export default function ProfileDialog() {
       return
     }
     setError('')
-    if (!updateProfile({ nickname: nickname.trim(), avatar })) {
+    setBusy(true)
+    try {
+      await updateProfile({ nickname: nickname.trim(), avatar, avatarKey })
+      setMessage('已保存到账号资料。')
+    } catch (err) {
       setMessage('')
-      setError('保存失败，请检查浏览器存储是否可用。')
-      return
+      setError(err.message || '保存失败，请重试。')
+    } finally {
+      setBusy(false)
     }
-    setMessage('已保存在当前浏览器。')
   }
 
   return (
@@ -92,7 +105,7 @@ export default function ProfileDialog() {
         <form onSubmit={submit}>
           <div className="profile-avatar-row">
             {avatar
-              ? <img className="account-avatar-img profile-avatar-preview" src={avatar} alt="当前头像" />
+              ? <img className="account-avatar-img profile-avatar-preview" src={avatarSrc(avatar)} alt="当前头像" />
               : <span className="account-avatar-default profile-avatar-preview" aria-label="默认头像">{avatarInitial({ nickname }, username)}</span>}
             <div className="profile-avatar-actions">
               <input
@@ -108,13 +121,13 @@ export default function ProfileDialog() {
                 {busy ? '读取中…' : avatar ? '更换头像' : '上传头像'}
               </label>
               {avatar && (
-                <button type="button" className="btn sm danger" onClick={() => { setAvatar(''); setError(''); setMessage('') }}>
+                <button type="button" className="btn sm danger" onClick={() => { setAvatar(''); setAvatarKey(''); setError(''); setMessage('') }}>
                   移除头像
                 </button>
               )}
             </div>
           </div>
-          <p className="hint-text">支持 PNG、JPG、WebP、GIF，最大 256 KB；未设置时显示默认头像。</p>
+          <p className="hint-text">支持 PNG、JPG、WebP、GIF，最大 256 KB；上传后点击保存生效，未设置时显示默认头像。</p>
 
           <div className="field-block">
             <label htmlFor="profile-nickname">昵称</label>
@@ -130,7 +143,7 @@ export default function ProfileDialog() {
           </div>
           {error && <p className="field-error" role="alert">{error}</p>}
           {message && <p className="profile-message" role="status">{message}</p>}
-          <p className="login-note">昵称和头像仅保存在当前浏览器，按登录账号隔离，不会同步到其他设备，也不会修改后端登录账号。</p>
+          <p className="login-note">昵称和头像保存在服务端并随登录账号同步；旧版浏览器头像会自动沿用并显示。</p>
           <button type="submit" className="btn primary login-submit" disabled={busy}>保存资料</button>
         </form>
       </div>

@@ -80,11 +80,20 @@ RACEPRO_DB_PORT=5433
 RACEPRO_DB_NAME=example_db
 RACEPRO_DB_USER=example_user
 RACEPRO_DB_PASSWORD=replace_with_local_password
+
+# 头像 S3 存储（详见 .env.example；勿提交真实密钥）
+RUSTFS_API_URL=http://127.0.0.1:9000
+RUSTFS_PUBLIC_URL=https://your-public-rustfs-domain.example
+RUSTFS_ACCESS_KEY=replace_with_access_key
+RUSTFS_SECRET_KEY=replace_with_secret_key
+RUSTFS_BUCKET=racepro
+RUSTFS_REGION=us-east-1
 ```
 
 ## 数据库
 
 - `backend` 通过 `pg` 访问由环境变量或 `backend/.env.local` 指定的数据库，使用 `public.races`、`race_groups` 和 `race_editor`。环境变量优先于本地文件。
+- 用户头像保存在 RustFS（S3 兼容，path-style）桶 `RUSTFS_BUCKET`（默认 `racepro`），数据库 `public.racepro_profiles` 仅存相对对象 key（`avatars/<userId>/<uuid>.<ext>`），按请求来源 Host 拼接 `RUSTFS_PUBLIC_URL` 或 `RUSTFS_API_URL`；旧版浏览器 data URL / 完整 URL / 本地路径继续兼容。上线前须在目标库执行 `backend/profile-up.sql` 创建 `public.racepro_profiles`。
 - 密码可通过 `RACEPRO_DB_PASSWORD` 配置，也可由 `%APPDATA%\postgresql\pgpass.conf` 或 `PGPASSFILE` 指定的受限文件提供。**`backend/.env.local` 已忽略，禁止提交密码**。连接失败时服务停止启动。
 - 旧的 `backend/data/races.sqlite` 原样留存，不导入、不回退。**启动不建表、不写示例数据**。
 - 目标库须已执行 `backend/editor-up.sql` 创建一对一扩展表 `public.race_editor`；启动需要此表。可在 `backend` 执行 `node check-postgres.mjs` 只读核对版本和字段。

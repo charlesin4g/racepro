@@ -36,10 +36,13 @@ export function createAuth(db, fail, body) {
     )
   }
   return {
-    async requireAdmin(req) {
+    async requireUser(req) {
       const user = await db.account()
       if (!valid(req,user)) fail(401, '登录已失效，请重新登录。')
-      return user.username
+      return user
+    },
+    async requireAdmin(req) {
+      return (await this.requireUser(req)).username
     },
     async handle(req, res, path) {
       const user = await db.account()

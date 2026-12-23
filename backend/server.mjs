@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createAuth } from './auth.mjs'
+import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, s3Config } from './s3.mjs'
 import { createPrivateAiImportServer, requireAiImportCredential } from './private-ai-import.mjs'
 import { raceIdentityKey, normalizeUniformGroupFees, normalizeUniformGroupSchedule } from './ai-import.mjs'
 import {
@@ -209,14 +210,14 @@ function record(row, admin) {
     sourceTime: row.updated ? row.updated.slice(0, 10) : r.sourceTime,
   }
 }
-async function body(req) {
+async function body(req, maxBytes = 262144) {
   if (req.headers['content-type']?.split(';')[0] !== 'application/json')
     fail(415, '需要 JSON')
   let size = 0
   const parts = []
   for await (const chunk of req) {
     size += chunk.length
-    if (size > 262144) fail(413, '请求过大')
+    if (size > maxBytes) fail(413, '请求过大')
     parts.push(chunk)
   }
   try {
@@ -225,8 +226,89 @@ async function body(req) {
   } catch {}
   fail(400, 'JSON 格式错误')
 }
+const MAX_UPLOAD_BYTES = 262144 + 8192
+async function multipartAvatar(req) {
+  const contentType = req.headers['content-type'] || ''
+  const match = /^multipart\/form-data;\s*boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(contentType)
+  check(match, '上传格式错误，需要 multipart/form-data')
+  const boundary = Buffer.from('--' + (match[1] || match[2]))
+  const parts = []
+  let size = 0
+  let file = null
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > MAX_UPLOAD_BYTES) fail(413, '头像图片不能超过 256 KB。')
+    parts.push(chunk)
+  }
+  const raw = Buffer.concat(parts)
+  let cursor = raw.indexOf(boundary)
+  while (cursor >= 0) {
+    const start = cursor + boundary.length
+    if (raw.subarray(start, start + 2).toString() === '--') break
+    const headerEnd = raw.indexOf('\r\n\r\n', start)
+    if (headerEnd < 0) break
+    const bodyEnd = raw.indexOf(Buffer.concat([Buffer.from('\r\n'), boundary]), headerEnd)
+    if (bodyEnd < 0) break
+    const headers = raw.subarray(start + 2, headerEnd).toString('utf8')
+    const name = /name="([^"]+)"/i.exec(headers)?.[1]
+    if (name === 'avatar') {
+      const type = /Content-Type:\s*([^\r\n]+)/i.exec(headers)?.[1]?.trim().toLowerCase() || ''
+      const content = raw.subarray(headerEnd + 4, bodyEnd)
+      file = { type, content }
+    }
+    cursor = bodyEnd + 2
+  }
+  check(file && file.content.length, '请选择头像图片')
+  return file
+}
 const auth = createAuth(db, fail, body)
-async function api(req, url, res, trustedPrivateImport = false) {
+async function api(req, url, res, trustedPrivateImport = false, requestHost = '') {
+  const avatarOrigin = requestHost || req.headers.host
+  const avatarConfig = s3Config()
+  if (url.pathname === '/api/v1/profile' && req.method === 'GET') {
+    const user = await auth.requireUser(req)
+    const row = await db.profile(user.id)
+    return {
+      nickname: row?.nickname || user.username,
+      avatarKey: normalizeAvatarKey(row?.avatar),
+      avatar: buildAvatarUrl(normalizeAvatarKey(row?.avatar), avatarOrigin, avatarConfig),
+    }
+  }
+  if (url.pathname === '/api/v1/profile' && req.method === 'PUT') {
+    const user = await auth.requireUser(req)
+    const data = await body(req, 600000)
+    check(typeof data === 'object' && data !== null, '资料格式错误')
+    const nickname = typeof data.nickname === 'string' ? data.nickname.trim().slice(0, 32) : ''
+    check(nickname.length > 0, '昵称不能为空')
+    const current = await db.profile(user.id)
+    const avatar = Object.hasOwn(data, 'avatar')
+      ? normalizeAvatarKey(data.avatar)
+      : normalizeAvatarKey(current?.avatar)
+    if (Object.hasOwn(data, 'avatar')) {
+      check(typeof data.avatar === 'string' && avatar === data.avatar.trim(), '头像格式无效')
+    }
+    const saved = await db.saveProfile(user.id, nickname, avatar)
+    return { nickname: saved.nickname, avatarKey: avatar, avatar: buildAvatarUrl(avatar, avatarOrigin, avatarConfig) }
+  }
+  if (url.pathname === '/api/v1/profile/avatar') {
+    const user = await auth.requireUser(req)
+    if (req.method !== 'POST') fail(405, '请使用 POST')
+    const file = await multipartAvatar(req)
+    const key = await uploadAvatar(file.content, file.type, user.id)
+    await db.saveProfile(user.id, (await db.profile(user.id))?.nickname || user.username, key)
+    return { avatar: key, avatarUrl: buildAvatarUrl(key, avatarOrigin, avatarConfig) }
+  }
+  if (url.pathname.startsWith('/api/v1/avatars/')) {
+    if (req.method !== 'GET') fail(405, '仅支持 GET')
+    const key = 'avatars/' + url.pathname.slice('/api/v1/avatars/'.length)
+    if (!isRelativeKey(key)) fail(400, '头像路径无效')
+    const object = await readAvatar(key)
+    res.setHeader('Content-Type', object.contentType)
+    res.setHeader('Cache-Control', 'public, max-age=86400')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.end(object.body)
+    return
+  }
   if (url.pathname.startsWith('/api/v1/auth/'))
     return auth.handle(req, res, url.pathname.slice('/api/v1/auth/'.length))
   if (url.pathname === '/api/v1/admin/ai-import-keys') {
@@ -414,14 +496,21 @@ const server = createServer(async (req, res) => {
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
   res.setHeader('X-Content-Type-Options', 'nosniff')
   try {
-    const host = req.headers.host
-    if (!['127.0.0.1:' + port, 'localhost:' + port].includes(host))
+    const localHost = req.headers.host
+    if (!['127.0.0.1:' + port, 'localhost:' + port, '127.0.0.1:8080'].includes(localHost))
       fail(403, '仅供本机访问')
-    const url = new URL(req.url, 'http://' + host)
+    // Gateways validate the browser Host before forwarding; keep the local
+    // loopback check on `localHost` while deriving avatar URLs from the real Host.
+    const forwarded = localHost === '127.0.0.1:8080' && req.headers['x-forwarded-host']
+      ? String(req.headers['x-forwarded-host']).split(',')[0].trim() : ''
+    const requestHost = /^[a-z0-9.-]+(?::\d+)?$/i.test(forwarded) ? forwarded : localHost
+    const url = new URL(req.url, 'http://' + requestHost)
     if (url.pathname.startsWith('/api/')) {
       const origin = req.headers.origin
-      if ((origin || req.method !== 'GET') && origin !== 'http://' + host) fail(403, '来源不匹配')
-      const result = await api(req, url, res)
+      if ((origin || req.method !== 'GET') && origin !== 'http://' + requestHost && origin !== 'https://' + requestHost)
+        fail(403, '来源不匹配')
+      req.headers.host = requestHost
+      const result = await api(req, url, res, false, requestHost)
       res.statusCode =
         req.method === 'POST' &&
         (url.pathname.endsWith('/races') ||

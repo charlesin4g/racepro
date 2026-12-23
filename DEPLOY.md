@@ -123,9 +123,15 @@ ENTRYPOINT_FILE=admin.mjs
 WEB_PORT=8787
 PUBLIC_HOST=www.racepro.run
 PGPASS_PATH=<部署目录>/secrets/pgpass
+RUSTFS_API_URL=<S3 内网地址>
+RUSTFS_PUBLIC_URL=<S3 对外域名>
+RUSTFS_ACCESS_KEY=<access key>
+RUSTFS_SECRET_KEY=<secret key>
+RUSTFS_BUCKET=racepro
+RUSTFS_REGION=us-east-1
 ```
 
-Compose 当前要求通过 `SERVER_BIND_IP` 指定端口绑定地址，`PUBLIC_HOST` 必须与用户访问时使用的 Host 一致（公网 Caddy 入口为 `www.racepro.run`，不带端口）。请在部署副本中按实际服务器地址配置后再启动；不要把服务器专属地址提交回源码。确认 pgpass 文件权限仅授权服务器运维账号及 Docker 服务读取，并确认目标 PostgreSQL 已由数据库负责人按项目 SQL 完成兼容性核对。Compose 使用宿主机已有镜像，不会构建或拉取镜像。
+Compose 当前要求通过 `SERVER_BIND_IP` 指定端口绑定地址，`PUBLIC_HOST` 必须与用户访问时使用的 Host 一致（公网 Caddy 入口为 `www.racepro.run`，不带端口）。请在部署副本中按实际服务器地址配置后再启动；不要把服务器专属地址提交回源码。确认 pgpass 文件权限及 RustFS 凭据仅授权服务器运维账号与 Docker 服务读取；`RUSTFS_API_URL` 与 `RUSTFS_PUBLIC_URL` 决定头像 URL 前缀（公网 Host 使用公开域名，内网/IP 使用 API 地址），并确认目标 PostgreSQL 已由数据库负责人按项目 SQL（含 `backend/profile-up.sql`）完成兼容性核对。Compose 使用宿主机已有镜像，不会构建或拉取镜像。
 
 切换前确认备份、现行容器、目标版本和回滚镜像均已登记。获批后通过 MCP 调用 `terminal_execute`（命令会触发 Netcatty 写操作审批，按客户端提示审核批准）：
 

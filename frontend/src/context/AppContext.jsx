@@ -1,6 +1,6 @@
 ﻿import { createContext, useContext, useEffect, useState } from 'react'
 import { request } from '../api'
-import { loadProfile, saveProfile } from '../data/profile'
+import { avatarSrc, fetchProfile, loadProfile, saveProfile, saveServerProfile } from '../data/profile'
 
 const STORAGE_KEY = 'race-assistant-subscriptions-v2'
 const MY_RACES_KEY = 'race-assistant-my-races-v1'
@@ -56,6 +56,16 @@ export function AppProvider({ children }) {
           const username = data.username || null
           setSession({ loading: false, username, setup: !!data.setup, needsReset: !!data.needsReset })
           setProfile(loadProfile(window.localStorage, username))
+          if (username) {
+            fetchProfile().then(
+              (remote) => setProfile((prev) => ({
+                nickname: remote.nickname || prev.nickname || username,
+                avatar: remote.avatar || avatarSrc(prev.avatar),
+                avatarKey: remote.avatarKey || '',
+              })),
+              () => {},
+            )
+          }
         }
       },
       () => {
@@ -93,6 +103,16 @@ export function AppProvider({ children }) {
     const nextUsername = data.username || null
     setSession({ loading: false, username: nextUsername, setup: false, needsReset: false })
     setProfile(loadProfile(window.localStorage, nextUsername))
+    if (nextUsername) {
+      fetchProfile().then(
+        (remote) => setProfile((prev) => ({
+          nickname: remote.nickname || prev.nickname || nextUsername,
+          avatar: remote.avatar || avatarSrc(prev.avatar),
+          avatarKey: remote.avatarKey || '',
+        })),
+        () => {},
+      )
+    }
     setLoginOpen(false)
     return data
   }
@@ -108,11 +128,14 @@ export function AppProvider({ children }) {
   const openProfile = () => setProfileOpen(true)
   const closeProfile = () => setProfileOpen(false)
 
-  const updateProfile = (next) => {
+  const updateProfile = async (next) => {
     const username = session.username
     if (!username) return false
-    if (!saveProfile(window.localStorage, username, next)) return false
-    setProfile(loadProfile(window.localStorage, username))
+    const key = next.avatarKey !== undefined ? next.avatarKey : (profile.avatarKey || '')
+    const saved = await saveServerProfile({ nickname: next.nickname, avatarKey: key })
+    const merged = { nickname: saved.nickname, avatar: saved.avatar, avatarKey: saved.avatarKey }
+    saveProfile(window.localStorage, username, merged)
+    setProfile(merged)
     return true
   }
 

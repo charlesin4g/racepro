@@ -70,7 +70,7 @@ try {
   await page.locator('#profile-nickname').fill('越野测试员')
   await dialog.getByRole('button', { name: '保存资料' }).click()
   await dialog.getByRole('status').waitFor()
-  assert.match(await dialog.getByRole('status').textContent(), /当前浏览器/)
+  assert.match(await dialog.getByRole('status').textContent(), /已保存到账号资料/)
   await page.keyboard.press('Escape')
   assert.equal(await dialog.count(), 0)
   assert.equal(await trigger.locator('.account-avatar-img').count(), 1)

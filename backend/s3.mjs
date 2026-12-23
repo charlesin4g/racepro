@@ -1,0 +1,206 @@
+import { S3Client, CreateBucketCommand, HeadBucketCommand, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3'
+import { randomUUID } from 'node:crypto'
+import { isIP } from 'node:net'
+import { hostname as osHostname } from 'node:os'
+import { readFileSync } from 'node:fs'
+import { parseEnv } from 'node:util'
+import { NodeHttpHandler } from '@smithy/node-http-handler'
+
+export const DEFAULT_BUCKET = 'racepro'
+export const MAX_AVATAR_BYTES = 256 * 1024
+export const AVATAR_CONTENT_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+const EXTENSIONS = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+}
+
+function stripTrailingSlash(value) {
+  return String(value || '').trim().replace(/\/+$/, '')
+}
+
+export function normalizeBaseUrl(value) {
+  const trimmed = stripTrailingSlash(value)
+  if (!trimmed) return ''
+  try {
+    const url = new URL(trimmed)
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash)
+      return ''
+    return trimmed
+  } catch {
+    return ''
+  }
+}
+
+function localEnv() {
+  try {
+    return parseEnv(readFileSync(new URL('./.env.local', import.meta.url), 'utf8'))
+  } catch (error) {
+    if (error.code === 'ENOENT') return {}
+    throw error
+  }
+}
+
+export function s3Config(env = process.env) {
+  const source = env === process.env ? { ...localEnv(), ...process.env } : env
+  return {
+    apiUrl: normalizeBaseUrl(source.RUSTFS_API_URL),
+    publicUrl: normalizeBaseUrl(source.RUSTFS_PUBLIC_URL),
+    accessKey: String(source.RUSTFS_ACCESS_KEY || '').trim(),
+    secretKey: String(source.RUSTFS_SECRET_KEY || '').trim(),
+    bucket: String(source.RUSTFS_BUCKET || DEFAULT_BUCKET).trim(),
+    region: String(source.RUSTFS_REGION || 'us-east-1').trim(),
+    publicHost: String(source.PUBLIC_HOST || '').trim().toLowerCase(),
+  }
+}
+
+export function isRelativeKey(value) {
+  return typeof value === 'string' && /^avatars\/[0-9a-f-]+\/[0-9a-f-]+\.(png|jpg|webp|gif)$/i.test(value)
+}
+
+function isLegacyImage(value) {
+  return typeof value === 'string' && (
+    /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(value) ||
+    /^https?:\/\/\S+$/i.test(value) ||
+    /^\/(?:avatars|uploads|images|static|assets)\/[\w./-]+$/i.test(value)
+  )
+}
+
+export function normalizeAvatarKey(value) {
+  if (value === null || value === undefined) return ''
+  if (typeof value !== 'string') return ''
+  const trimmed = value.trim()
+  if (!trimmed) return ''
+  if (isRelativeKey(trimmed)) return trimmed
+  // Legacy data URL / full URL / local path is returned verbatim so existing
+  // avatars keep displaying, but is never treated as a new S3 object key.
+  if (isLegacyImage(trimmed) && trimmed.length <= 600000) return trimmed
+  return ''
+}
+
+export function buildAvatarUrl(key, origin, config = s3Config()) {
+  if (!key) return ''
+  if (!isRelativeKey(key)) return normalizeAvatarKey(key)
+  const base = selectAvatarBase(origin, config)
+  if (!base) return ''
+  return base + '/' + key
+}
+
+export function selectAvatarBase(origin, config = s3Config()) {
+  const publicUrl = normalizeBaseUrl(config.publicUrl)
+  const apiUrl = normalizeBaseUrl(config.apiUrl)
+  const forwarded = typeof origin === 'string' ? origin : ''
+  try {
+    const candidate = new URL(forwarded.startsWith('http') ? forwarded : 'http://' + forwarded)
+    const host = candidate.hostname.toLowerCase()
+    const publicHost = publicUrl ? new URL(publicUrl).hostname.toLowerCase() : ''
+    const publicName = publicHost.replace(/^www\./, '')
+    const configuredHosts = [publicHost, publicName, `www.${publicName}`, config.publicHost, osHostname().toLowerCase()]
+      .filter(Boolean)
+    const isPublic = Boolean(publicHost) && !isIP(host.replace(/^\[|\]$/g, '')) &&
+      configuredHosts.includes(host)
+    if (isPublic && publicUrl) return publicUrl
+    if (apiUrl) return apiUrl
+    if (publicUrl) return publicUrl
+  } catch {}
+  return apiUrl || publicUrl || ''
+}
+
+export function createS3Client(config = s3Config()) {
+  if (!config.apiUrl) throw Object.assign(Error('未配置 RUSTFS_API_URL，无法使用对象存储。'), { status: 503 })
+  if (!config.accessKey || !config.secretKey)
+    throw Object.assign(Error('未配置 RUSTFS_ACCESS_KEY 或 RUSTFS_SECRET_KEY，无法使用对象存储。'), { status: 503 })
+  if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(config.bucket))
+    throw Object.assign(Error('RUSTFS_BUCKET 名称无效。'), { status: 503 })
+  return new S3Client({
+    region: config.region,
+    endpoint: config.apiUrl,
+    forcePathStyle: true,
+    credentials: { accessKeyId: config.accessKey, secretAccessKey: config.secretKey },
+    maxAttempts: 1,
+    requestHandler: new NodeHttpHandler({ connectionTimeout: 8000, socketTimeout: 15000 }),
+  })
+}
+
+let bucketReady = null
+
+export function resetBucketState() {
+  bucketReady = null
+}
+
+export async function ensureBucket(client, config = s3Config()) {
+  if (bucketReady === config.bucket) return
+  const bucket = config.bucket
+  try {
+    await client.send(new HeadBucketCommand({ Bucket: bucket }))
+    bucketReady = bucket
+  } catch (error) {
+    const status = error?.$metadata?.httpStatusCode
+    if (![400, 403, 404].includes(status)) {
+      throw Object.assign(Error('对象存储不可用，请检查 RUSTFS_API_URL 或凭据。'), { status: 502, cause: error })
+    }
+    try {
+      await client.send(new CreateBucketCommand({ Bucket: bucket }))
+      bucketReady = bucket
+    } catch (createError) {
+      const code = createError?.name || createError?.Code || ''
+      if (Object.hasOwn({ BucketAlreadyOwnedByYou: 1, BucketAlreadyExists: 1 }, code)) {
+        bucketReady = bucket
+        return
+      }
+      if (createError?.$metadata?.httpStatusCode === 409) {
+        bucketReady = bucket
+        return
+      }
+      throw Object.assign(Error('无法创建或访问对象存储桶，请检查 RUSTFS_BUCKET 与权限。'), { status: 502, cause: createError })
+    }
+  }
+}
+
+export async function uploadAvatar(buffer, contentType, userId, config = s3Config()) {
+  if (!Buffer.isBuffer(buffer) || !buffer.length) throw Object.assign(Error('头像文件不能为空。'), { status: 422 })
+  if (buffer.length > MAX_AVATAR_BYTES) throw Object.assign(Error('头像图片不能超过 256 KB。'), { status: 413 })
+  const type = String(contentType || '').split(';')[0].trim().toLowerCase()
+  if (!AVATAR_CONTENT_TYPES.has(type)) throw Object.assign(Error('仅支持 PNG、JPG、WebP 或 GIF 图片。'), { status: 422 })
+  const ext = EXTENSIONS[type]
+  const header = {
+    'image/png': '89504e470d0a1a0a',
+    'image/jpeg': 'ffd8ff',
+    'image/gif': '474946',
+    'image/webp': '52494646',
+  }[type]
+  if (buffer.subarray(0, header.length / 2).toString('hex') !== header)
+    throw Object.assign(Error('图片内容与声明的类型不符，请更换文件。'), { status: 422 })
+  const key = `avatars/${userId}/${randomUUID()}.${ext}`
+  const client = createS3Client(config)
+  await ensureBucket(client, config)
+  try {
+    await client.send(new PutObjectCommand({
+      Bucket: config.bucket,
+      Key: key,
+      Body: buffer,
+      ContentType: type,
+    }))
+  } catch (error) {
+    throw Object.assign(Error('头像上传失败，请稍后重试。'), { status: 502, cause: error })
+  }
+  return key
+}
+
+export async function readAvatar(key, config = s3Config()) {
+  if (!isRelativeKey(key)) throw Object.assign(Error('头像路径无效。'), { status: 400 })
+  const client = createS3Client(config)
+  try {
+    const reply = await client.send(new GetObjectCommand({ Bucket: config.bucket, Key: key }))
+    return {
+      body: reply.Body,
+      contentType: reply.ContentType || 'application/octet-stream',
+    }
+  } catch (error) {
+    const status = error?.$metadata?.httpStatusCode
+    if (status === 404 || error?.name === 'NoSuchKey')
+      throw Object.assign(Error('头像不存在。'), { status: 404 })
+    throw Object.assign(Error('读取头像失败。'), { status: 502, cause: error })
+  }
+}

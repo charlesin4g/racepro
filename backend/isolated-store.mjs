@@ -290,6 +290,16 @@ export function isolatedStore(pool, reads, allowSetup) {
     },
     insert: (id,payload) => write(id,payload),
     update: (visibility,value,now,id,version) => write(id,value,version,visibility),
+    async profile(id) {
+      const { rows } = await pool.query('SELECT nickname,avatar FROM racepro_profiles WHERE user_id=$1', [id])
+      return rows[0] || null
+    },
+    async saveProfile(id, nickname, avatar) {
+      const { rows } = await pool.query(`INSERT INTO racepro_profiles(user_id,nickname,avatar)
+        VALUES($1,$2,$3) ON CONFLICT(user_id) DO UPDATE SET nickname=excluded.nickname,avatar=excluded.avatar
+        RETURNING nickname,avatar`, [id, nickname, avatar])
+      return rows[0]
+    },
     async account() {
       const { rows } = await pool.query("SELECT id,username,password_hash FROM users WHERE role='admin'")
       if (rows.length !== 1) return

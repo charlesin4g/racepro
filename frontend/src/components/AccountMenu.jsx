@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { IconEdit, IconLogout, IconStar } from './Icons'
 import { useApp } from '../context/AppContext'
-import { avatarInitial } from '../data/profile'
+import { avatarInitial, avatarSrc } from '../data/profile'
 
 /**
  * 登录后的个人头像菜单（操作菜单，非 select 下拉框）。
@@ -172,7 +172,7 @@ export default function AccountMenu() {
         onKeyDown={handleTriggerKeyDown}
       >
         {profile.avatar
-          ? <img className="account-avatar-img" src={profile.avatar} alt="" />
+          ? <img className="account-avatar-img" src={avatarSrc(profile.avatar)} alt="" />
           : <span className="account-avatar-default" aria-hidden="true">{avatarInitial(profile, username)}</span>}
       </button>
       {mobile
