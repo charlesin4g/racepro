@@ -191,6 +191,7 @@ export async function uploadAvatar(buffer, contentType, userId, config = s3Confi
       ContentType: type,
     }))
   } catch (error) {
+    bucketReady = null
     throw Object.assign(Error('头像上传失败，请稍后重试。'), { status: 502, cause: error })
   }
   return key

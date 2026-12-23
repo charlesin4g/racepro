@@ -4,7 +4,7 @@ import { request as httpRequest } from 'node:http'
 import { fixture } from './fixture.mjs'
 import { createAdminProxy } from './admin-proxy.mjs'
 import { startFakeS3, TINY_PNG } from './s3-test-server.mjs'
-import { buildAvatarUrl, isRelativeKey, normalizeAvatarKey, resetBucketState, s3Config, AVATAR_DIMENSIONS, MAX_AVATAR_BYTES } from './s3.mjs'
+import { buildAvatarUrl, isRelativeKey, normalizeAvatarKey, resetBucketState, s3Config, uploadAvatar, AVATAR_DIMENSIONS, MAX_AVATAR_BYTES } from './s3.mjs'
 import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import assert from 'node:assert/strict'
@@ -264,6 +264,21 @@ test('圆形 PNG 校验与 1024 KB 边界', async (t) => {
     () => uploadAvatar(Buffer.concat([TINY_PNG, Buffer.alloc(MAX_AVATAR_BYTES - TINY_PNG.length + 1)]), 'image/png', randomUUID(), config),
     /1024 KB/,
   )
+})
+
+test('上传失败后重置桶就绪状态，下一次上传会重新检查桶', async (t) => {
+  resetBucketState()
+  const s3 = await startFakeS3()
+  t.after(() => s3.close())
+  const config = s3Config({ ...s3.env, RUSTFS_BUCKET: 'racepro' })
+  const first = await uploadAvatar(TINY_PNG, 'image/png', randomUUID(), config)
+  assert.equal(isRelativeKey(first), true)
+  s3.setBuckets([])
+  await assert.rejects(() => uploadAvatar(TINY_PNG, 'image/png', randomUUID(), config), /头像上传失败/)
+  s3.setBuckets(['racepro'])
+  const second = await uploadAvatar(TINY_PNG, 'image/png', randomUUID(), config)
+  assert.equal(isRelativeKey(second), true)
+  assert.equal(s3.objects.get(second).body.toString('base64'), TINY_PNG.toString('base64'))
 })
 
 test('桶不存在时自动创建，无法创建时给出明确错误', async (t) => {

@@ -138,23 +138,30 @@ export async function uploadAvatarFile(file) {
   return { avatar: avatarSrc(data.avatarUrl), key: typeof data.avatar === 'string' ? data.avatar : '' }
 }
 
-// 居中方形裁剪 + 圆形蒙版，输出透明背景的圆形 PNG（默认 256x256）。
-export function cropAvatarToCircle(image, size = AVATAR_CROP_SIZE) {
+// 圆形裁剪：把用户选定的缩放/平移/旋转参数渲染为 256x256 透明背景 PNG。
+// transform: { scale, offsetX, offsetY, rotation }（offset 为裁剪框内的 CSS 像素）。
+export function cropAvatarToCircle(image, size = AVATAR_CROP_SIZE, transform = {}) {
   const width = Number(image?.naturalWidth || image?.width || 0)
   const height = Number(image?.naturalHeight || image?.height || 0)
   if (!width || !height) return Promise.reject(new Error('无法读取图片尺寸，请更换文件。'))
+  const scale = Number.isFinite(transform.scale) && transform.scale > 0 ? transform.scale : 1
+  const offsetX = Number.isFinite(transform.offsetX) ? transform.offsetX : 0
+  const offsetY = Number.isFinite(transform.offsetY) ? transform.offsetY : 0
+  const rotation = Number.isFinite(transform.rotation) ? transform.rotation : 0
   const canvas = document.createElement('canvas')
   canvas.width = size
   canvas.height = size
   const ctx = canvas.getContext('2d')
   if (!ctx) return Promise.reject(new Error('当前浏览器不支持图片裁剪。'))
-  const side = Math.min(width, height)
+  const baseScale = Math.max(size / width, size / height) * scale
   ctx.save()
   ctx.beginPath()
   ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2)
   ctx.closePath()
   ctx.clip()
-  ctx.drawImage(image, (width - side) / 2, (height - side) / 2, side, side, 0, 0, size, size)
+  ctx.translate(size / 2 + offsetX, size / 2 + offsetY)
+  ctx.rotate((rotation * Math.PI) / 180)
+  ctx.drawImage(image, -width * baseScale / 2, -height * baseScale / 2, width * baseScale, height * baseScale)
   ctx.restore()
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
@@ -164,7 +171,7 @@ export function cropAvatarToCircle(image, size = AVATAR_CROP_SIZE) {
   })
 }
 
-export async function readCroppedAvatarFile(file) {
+export async function readAvatarSource(file) {
   const dataUrl = await readAvatarFile(file)
   const image = await new Promise((resolve, reject) => {
     const img = new Image()
@@ -172,6 +179,11 @@ export async function readCroppedAvatarFile(file) {
     img.onerror = () => reject(new Error('无法读取该图片，请更换文件。'))
     img.src = dataUrl
   })
+  return { image, dataUrl, source: file }
+}
+
+export async function readCroppedAvatarFile(file) {
+  const { image } = await readAvatarSource(file)
   const blob = await cropAvatarToCircle(image)
   if (blob.size > MAX_AVATAR_BYTES) throw new Error('头像图片不能超过 1024 KB。')
   return { dataUrl: URL.createObjectURL(blob), blob, source: file }

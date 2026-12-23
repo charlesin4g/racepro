@@ -5,6 +5,7 @@ import {
   avatarSrc,
   cropAvatarToCircle,
   MAX_AVATAR_BYTES,
+  readAvatarSource,
   readCroppedAvatarFile,
   fetchProfile,
   saveServerProfile,
@@ -130,16 +131,21 @@ test('profile API uses host-resolved URL and uploads multipart image', async (t)
   await assert.rejects(() => uploadAvatarFile({ type: 'image/png', size: 1024 * 1024 + 1 }), /1024 KB/)
 })
 
-test('cropAvatarToCircle produces a transparent PNG blob', async (t) => {
+test('cropAvatarToCircle applies manual scale, offset and rotation to a transparent PNG', async (t) => {
   const OriginalImage = globalThis.Image
   const OriginalBlob = globalThis.Blob
   const OriginalFileReader = globalThis.FileReader
-  globalThis.Image = class { constructor() { this.naturalWidth = 400; this.naturalHeight = 400 } set src(v) { this.onload?.() } }
+  globalThis.Image = class { constructor() { this.naturalWidth = 400; this.naturalHeight = 200 } set src(v) { this.onload?.() } }
   globalThis.Blob = class { constructor(parts, options = {}) { this.parts = parts; this.type = options.type } }
   const drawn = []
+  const ops = []
   const ctx = {
-    save() {}, restore() {}, beginPath() {}, closePath() {}, clip() {}, arc(...args) { drawn.push(args) },
-    drawImage(...args) { drawn.push(args.slice(1)) },
+    save() { ops.push('save') }, restore() { ops.push('restore') },
+    beginPath() {}, closePath() {}, clip() { ops.push('clip') },
+    arc(...args) { drawn.push(args) },
+    translate(...args) { ops.push(['translate', ...args]) },
+    rotate(...args) { ops.push(['rotate', ...args]) },
+    drawImage(...args) { drawn.push(args.slice(1)); ops.push('drawImage') },
   }
   const originalDocument = globalThis.document
   globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx, toBlob: (cb) => cb(new OriginalBlob(['png'], { type: 'image/png' })) }) }
@@ -152,11 +158,22 @@ test('cropAvatarToCircle produces a transparent PNG blob', async (t) => {
     globalThis.URL = originalUrl
     globalThis.FileReader = OriginalFileReader
   })
-  const blob = await cropAvatarToCircle({ naturalWidth: 400, naturalHeight: 200 })
+  const blob = await cropAvatarToCircle({ naturalWidth: 400, naturalHeight: 200 }, 256, {
+    scale: 1.5, offsetX: 12, offsetY: -8, rotation: 30,
+  })
   assert.equal(blob.type, 'image/png')
   assert.deepEqual(drawn[0], [128, 128, 128, 0, Math.PI * 2])
-  assert.deepEqual(drawn[1], [100, 0, 200, 200, 0, 0, 256, 256])
+  assert.deepEqual(drawn[1], [-384, -192, 768, 384])
+  assert.deepEqual(ops, [
+    'save', 'clip', ['translate', 140, 120], ['rotate', Math.PI / 6], 'drawImage', 'restore',
+  ])
+  // Default transform keeps the centered cover crop used as the starting point.
+  await cropAvatarToCircle({ naturalWidth: 400, naturalHeight: 200 })
+  assert.deepEqual(drawn[3], [-256, -128, 512, 256])
   globalThis.FileReader = class { readAsDataURL() { this.result = tinyPng; this.onload?.() } }
+  const source = await readAvatarSource({ type: 'image/png', size: 10 })
+  assert.equal(source.dataUrl, tinyPng)
+  assert.equal(source.image.naturalWidth, 400)
   const cropped = await readCroppedAvatarFile({ type: 'image/png', size: 10 })
   assert.equal(cropped.dataUrl, 'blob:circle-preview')
   assert.equal(cropped.blob.type, 'image/png')

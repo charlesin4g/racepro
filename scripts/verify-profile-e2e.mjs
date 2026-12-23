@@ -66,6 +66,7 @@ try {
   const dialog = page.getByRole('dialog', { name: '个人信息维护' })
   await dialog.waitFor()
   await page.locator('#profile-avatar-input').setInputFiles('/tmp/racepro-test-avatar.png')
+  await dialog.locator('.profile-crop-stage').waitFor()
   await dialog.getByRole('button', { name: '确认裁剪并上传' }).click()
   await dialog.getByRole('status').waitFor()
   assert.match(await dialog.getByRole('status').textContent(), /圆形头像已上传/)
