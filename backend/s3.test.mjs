@@ -1,8 +1,8 @@
-import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import { request as httpRequest } from 'node:http'
 import { fixture } from './fixture.mjs'
+import { createAdminProxy } from './admin-proxy.mjs'
 import { startFakeS3, TINY_PNG } from './s3-test-server.mjs'
 import { buildAvatarUrl, isRelativeKey, normalizeAvatarKey, resetBucketState, s3Config, AVATAR_DIMENSIONS, MAX_AVATAR_BYTES } from './s3.mjs'
 import { fileURLToPath } from 'node:url'
@@ -283,4 +283,105 @@ test('桶不存在时自动创建，无法创建时给出明确错误', async (t
   s3.setBuckets([])
   s3.setFailCreate(true)
   await assert.rejects(() => uploadAvatar(TINY_PNG, 'image/png', randomUUID(), config), /无法创建或访问对象存储桶/)
+})
+
+test('管理代理 Host=127.0.0.1:8080 + X-Forwarded-Host=www.racepro.run 输出公网头像 URL', async (t) => {
+  resetBucketState()
+  const database = await fixture()
+  const s3 = await startFakeS3()
+  const port = 18821
+  let child, proxy
+  t.after(async () => {
+    if (proxy) await new Promise((resolve) => proxy.close(resolve))
+    if (child && child.exitCode === null && child.signalCode === null) {
+      const done = once(child, 'exit')
+      child.kill()
+      await done
+    }
+    await s3.close()
+    await database.close()
+  })
+  child = await startServer(database, s3, port)
+  proxy = createAdminProxy({
+    host: 'www.racepro.run',
+    lanHost: '192.168.3.42:8787',
+    origins: new Set(['http://www.racepro.run', 'https://www.racepro.run']),
+    publicPort: port,
+    privatePort: port + 2,
+    lanEnabled: false,
+    lanClients: [],
+  })
+  await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve))
+  const proxyPort = proxy.address().port
+  const publicHost = 'www.racepro.run'
+
+  // Create an account on the local listener (allowSetup=true in fixture), then
+  // log in through the public gateway with a production-like Host.
+  const password = crypto.randomUUID()
+  const directSetup = await fetch('http://127.0.0.1:' + port + '/api/v1/auth/setup', {
+    method: 'POST',
+    headers: { origin: 'http://127.0.0.1:' + port, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'proxyadmin', password }),
+  })
+  assert.equal(directSetup.status, 200, await directSetup.text())
+  const proxyLogin = await rawRequest(proxyPort, 'POST', '/api/v1/auth/login', {
+    host: publicHost,
+    origin: 'https://' + publicHost,
+    'content-type': 'application/json',
+  }, Buffer.from(JSON.stringify({ username: 'proxyadmin', password })))
+  assert.equal(proxyLogin.status, 200, proxyLogin.body.toString())
+  const cookie = String(proxyLogin.headers['set-cookie']).split(';')[0]
+
+  // Upload through the public gateway: response URL must use the public RustFS URL.
+  const part = multipart('avatar', 'circle.png', 'image/png', TINY_PNG)
+  const upload = await rawRequest(proxyPort, 'POST', '/api/v1/profile/avatar', {
+    host: publicHost,
+    origin: 'https://' + publicHost,
+    cookie,
+    'content-type': 'multipart/form-data; boundary=' + part.boundary,
+    'content-length': part.body.length,
+  }, part.body)
+  assert.equal(upload.status, 200, upload.body.toString())
+  const uploaded = JSON.parse(upload.body)
+  assert.equal(isRelativeKey(uploaded.avatar), true)
+  assert.equal(uploaded.avatarUrl, s3.env.RUSTFS_PUBLIC_URL + '/' + uploaded.avatar)
+  assert.equal((await database.query('SELECT avatar FROM racepro_profiles')).rows[0].avatar, uploaded.avatar)
+
+  // Profile GET through the gateway also returns the public URL.
+  const profile = await rawRequest(proxyPort, 'GET', '/api/v1/profile', {
+    host: publicHost,
+    origin: 'https://' + publicHost,
+    cookie,
+  })
+  assert.equal(profile.status, 200, profile.body.toString())
+  assert.equal(JSON.parse(profile.body).avatar, s3.env.RUSTFS_PUBLIC_URL + '/' + uploaded.avatar)
+
+  // Allowlisted LAN Host through the proxy still uses RUSTFS_API_URL.
+  const lanHost = '192.168.3.42:8787'
+  const lan = await rawRequest(proxyPort, 'GET', '/api/v1/profile', {
+    host: lanHost,
+    origin: 'http://' + lanHost,
+    cookie,
+  })
+  assert.equal(lan.status, 200, lan.body.toString())
+  assert.equal(JSON.parse(lan.body).avatar, s3.endpoint + '/' + uploaded.avatar)
+
+  // Direct non-loopback access to the backend is rejected by its loopback check.
+  const directLan = await rawRequest(port, 'GET', '/api/v1/profile', {
+    host: '192.168.3.42:' + port,
+    origin: 'http://192.168.3.42:' + port,
+    cookie,
+  })
+  assert.equal(directLan.status, 403)
+
+  // Spoofed X-Forwarded-Host on a direct loopback request is ignored.
+  const spoofed = await rawRequest(port, 'GET', '/api/v1/profile', {
+    host: '127.0.0.1:' + port,
+    origin: 'http://127.0.0.1:' + port,
+    cookie,
+    'x-forwarded-host': publicHost,
+    'x-forwarded-proto': 'https',
+  })
+  assert.equal(spoofed.status, 200, spoofed.body.toString())
+  assert.equal(JSON.parse(spoofed.body).avatar, s3.endpoint + '/' + uploaded.avatar)
 })

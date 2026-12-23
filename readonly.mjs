@@ -16,7 +16,12 @@ createServer((req, res) => {
     return deny(403)
   if (req.method !== 'GET') return deny(405)
   if (!routes.test(req.url.split('?')[0])) return deny(404)
-  const upstream = get({ hostname: '127.0.0.1', port: 8787, path: req.url, headers: { 'x-forwarded-host': host } }, reply => {
+  const externalOrigin = req.headers.origin || 'http://' + host
+  const upstream = get({ hostname: '127.0.0.1', port: 8787, path: req.url, headers: {
+    host: '127.0.0.1:8080',
+    'x-forwarded-host': host,
+    'x-forwarded-proto': externalOrigin.startsWith('https://') ? 'https' : 'http',
+  } }, reply => {
     res.writeHead(reply.statusCode, reply.headers)
     reply.on('error', () => res.destroy())
     reply.pipe(res)

@@ -499,9 +499,12 @@ const server = createServer(async (req, res) => {
     const localHost = req.headers.host
     if (!['127.0.0.1:' + port, 'localhost:' + port, '127.0.0.1:8080'].includes(localHost))
       fail(403, '仅供本机访问')
-    // Gateways validate the browser Host before forwarding; keep the local
-    // loopback check on `localHost` while deriving avatar URLs from the real Host.
-    const forwarded = localHost === '127.0.0.1:8080' && req.headers['x-forwarded-host']
+    // Only the local gateway (127.0.0.1:8080) may supply the real external Host.
+    // It validates the browser Host before forwarding; external callers cannot
+    // reach this loopback listener directly, so client-supplied X-Forwarded-*
+    // headers are ignored.
+    const fromGateway = localHost === '127.0.0.1:8080'
+    const forwarded = fromGateway && req.headers['x-forwarded-host']
       ? String(req.headers['x-forwarded-host']).split(',')[0].trim() : ''
     const requestHost = /^[a-z0-9.-]+(?::\d+)?$/i.test(forwarded) ? forwarded : localHost
     const url = new URL(req.url, 'http://' + requestHost)

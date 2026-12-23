@@ -25,17 +25,24 @@ export function createAdminProxy({ host, lanHost, origins, publicPort, privatePo
     const privateImport = lanEnabled && req.headers.host === lanHost &&
       req.method === 'POST' && req.url === importPath &&
       trustedClients.has(normalizeIp(req.socket.remoteAddress))
+    // The backend only trusts forwarded headers coming from this loopback
+    // gateway, which validates the browser Host/Origin above. Construct the
+    // upstream Host/Origin/forwarded headers from that validated request; never
+    // relay caller-supplied X-Forwarded-* values.
+    const externalOrigin = req.headers.origin || 'http://' + req.headers.host
     const upstream = request({
       hostname: '127.0.0.1',
       port: privateImport ? privatePort : publicPort,
       path: req.url,
       method: req.method,
       headers: {
-        origin: 'http://127.0.0.1:8787',
+        host: '127.0.0.1:8080',
+        origin: externalOrigin,
         ...(req.headers.cookie ? { cookie: req.headers.cookie } : {}),
         ...(req.headers['content-type'] ? { 'content-type': req.headers['content-type'] } : {}),
         ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}),
-        ...(req.headers.cookie ? { 'x-forwarded-host': req.headers.host } : {}),
+        'x-forwarded-host': req.headers.host,
+        'x-forwarded-proto': externalOrigin.startsWith('https://') ? 'https' : 'http',
       },
     }, reply => {
       res.writeHead(reply.statusCode, reply.headers)

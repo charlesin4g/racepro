@@ -99,3 +99,46 @@ test('LAN gateway bypasses only import POST for the actual allowlisted peer', as
     'server.example:8787', '192.0.2.44')
   assert.equal(spoofedHost.status, 401)
 })
+
+test('gateway forwards validated host and origin to the loopback backend', async t => {
+  let upstreamHeaders
+  const publicServer = createServer((req, res) => {
+    upstreamHeaders = req.headers
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify({ ok: true }))
+  })
+  const publicPort = await listen(publicServer)
+  t.after(() => close(publicServer))
+
+  const server = createAdminProxy({
+    host: 'www.racepro.run',
+    lanHost: '192.168.3.42:8787',
+    origins: new Set(['http://www.racepro.run', 'https://www.racepro.run']),
+    publicPort,
+    privatePort: publicPort,
+    lanEnabled: false,
+    lanClients: [],
+  })
+  const port = await listen(server)
+  t.after(() => close(server))
+
+  const result = await new Promise((resolve, reject) => {
+    const req = httpRequest({ hostname: '127.0.0.1', port, path: '/api/v1/profile', method: 'GET', headers: {
+      host: 'www.racepro.run',
+      origin: 'https://www.racepro.run',
+      'x-forwarded-host': 'evil.example',
+      'x-forwarded-proto': 'https',
+    } }, res => {
+      const chunks = []
+      res.on('data', chunk => chunks.push(chunk))
+      res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString() }))
+    })
+    req.on('error', reject)
+    req.end()
+  })
+  assert.equal(result.status, 200, result.text)
+  assert.equal(upstreamHeaders.host, '127.0.0.1:8080')
+  assert.equal(upstreamHeaders.origin, 'https://www.racepro.run')
+  assert.equal(upstreamHeaders['x-forwarded-host'], 'www.racepro.run')
+  assert.equal(upstreamHeaders['x-forwarded-proto'], 'https')
+})
