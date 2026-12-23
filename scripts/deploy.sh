@@ -13,6 +13,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REMOTE_DIR="$REMOTE_ROOT/staging-dev"
 BASE_ENV="${RACEPRO_TEST_BASE_ENV:-$REMOTE_ROOT/deployments/prod-20261222-my-races-fix-b/.env}"
 CONTAINER=racepro-web-1
+PUBLIC_HOST="${RACEPRO_TEST_PUBLIC_HOST:-www.racepro.run}"
 DB_MODE=none
 YES=0
 PGLITE_DIR="${RACEPRO_TEST_PGLITE_DIR:-/Users/torolleys/Documents/kong-workspace/forgejo/racepro/backend/data/racepro-pglite}"
@@ -98,6 +99,7 @@ ROOT='$REMOTE_ROOT'
 DIR="\$ROOT/staging-dev"
 BASE_ENV='$BASE_ENV'
 CONTAINER='$CONTAINER'
+PUBLIC_HOST='$PUBLIC_HOST'
 DB_MODE='$DB_MODE'
 CMD='$command_name'
 ROLLBACK_TAG='$rollback_tag'
@@ -109,7 +111,8 @@ if [[ "\$CMD" == status ]]; then
   docker inspect "\$CONTAINER" --format '{{.Config.Image}} {{.State.Health.Status}}'
   test -f "\$DIR/.env" && grep -E '^(VERSION|PUBLIC_HOST|SERVER_BIND_IP|WEB_PORT|RACEPRO_DB_NAME)=' "\$DIR/.env" || true
   STATUS_HOST=\$(grep '^PUBLIC_HOST=' "\$DIR/.env" 2>/dev/null | cut -d= -f2- || true)
-  test -n "\$STATUS_HOST" && curl -fsS "http://\$STATUS_HOST/status.json" || true
+  test "\$STATUS_HOST" = "\$PUBLIC_HOST"
+  curl -fsS "https://\$PUBLIC_HOST/status.json" || true
   printf '\n'
   exit 0
 fi
@@ -124,11 +127,11 @@ if [[ "\$CMD" == rollback ]]; then
   else
     sed -i "s/^VERSION=.*/VERSION=\$ROLLBACK_TAG/" "\$DIR/.env"
   fi
+  sed -i "s/^PUBLIC_HOST=.*/PUBLIC_HOST=\$PUBLIC_HOST/" "\$DIR/.env"
   docker compose -f "\$DIR/compose.yaml" --project-directory "\$DIR" --env-file "\$DIR/.env" up -d --no-build --pull never --wait --wait-timeout 90 web
   docker inspect "\$CONTAINER" --format '{{.Config.Image}} {{.State.Health.Status}}'
   grep -E '^(VERSION|PUBLIC_HOST|WEB_PORT|RACEPRO_DB_NAME)=' "\$DIR/.env"
-  PUBLIC_HOST=\$(grep '^PUBLIC_HOST=' "\$DIR/.env" | cut -d= -f2-)
-  curl -fsS "http://\$PUBLIC_HOST/status.json" || true
+  curl -fsS "https://\$PUBLIC_HOST/status.json" || true
   printf '\n'
   exit 0
 fi
@@ -144,6 +147,9 @@ if [[ "\$CMD" == deploy ]]; then
   elif [[ ! -f "\$DIR/.env.pre-dev" ]]; then
     cp "\$DIR/.env" "\$DIR/.env.pre-dev"
   fi
+  for ENV_FILE in "\$DIR/.env" "\$DIR/.env.pre-dev"; do
+    sed -i "s/^PUBLIC_HOST=.*/PUBLIC_HOST=\$PUBLIC_HOST/" "\$ENV_FILE"
+  done
   cp "\$BASE_DIR/compose.yaml" "\$DIR/compose.yaml"
   cp "\$DIR/.env" "\$DIR/.env.bak"
   STAMP=\$(date +%Y%m%d-%H%M%S)
@@ -187,26 +193,26 @@ if [[ "\$CMD" == deploy ]]; then
   fi
 
   sed -i "s/^VERSION=.*/VERSION=\$DEV_TAG/" "\$DIR/.env"
+  sed -i "s/^PUBLIC_HOST=.*/PUBLIC_HOST=\$PUBLIC_HOST/" "\$DIR/.env"
   WEB_PORT=\$(grep '^WEB_PORT=' "\$DIR/.env" | cut -d= -f2-)
-  PUBLIC_HOST=\$(grep '^PUBLIC_HOST=' "\$DIR/.env" | cut -d= -f2-)
   HOST_IP=\$(grep '^SERVER_BIND_IP=' "\$DIR/.env" | cut -d= -f2-)
   docker compose -f "\$DIR/compose.yaml" --project-directory "\$DIR" --env-file "\$DIR/.env" up -d --no-build --pull never --wait --wait-timeout 90 web
   RUNNING=\$(docker inspect "\$CONTAINER" --format '{{.Config.Image}}')
   HEALTH=\$(docker inspect "\$CONTAINER" --format '{{.State.Health.Status}}')
   test "\$RUNNING" = "racepro:\$DEV_TAG"
   test "\$HEALTH" = healthy
-  printf 'image=%s\\nhealth=%s\\nurl=http://%s/\\nadmin=http://%s/admin/\\nstatus=' "\$DEV_TAG" "\$HEALTH" "\$PUBLIC_HOST" "\$PUBLIC_HOST"
-  curl -fsS "http://\$PUBLIC_HOST/status.json"
+  printf 'image=%s\\nhealth=%s\\npublic_host=%s\\nurl=https://%s/\\nadmin=https://%s/admin/\\nstatus=' "\$DEV_TAG" "\$HEALTH" "\$PUBLIC_HOST" "\$PUBLIC_HOST" "\$PUBLIC_HOST"
+  curl -fsS "https://\$PUBLIC_HOST/status.json"
   printf '\\nhome='
-  curl -sS -o /dev/null -w '%{http_code}' "http://\$PUBLIC_HOST/"
+  curl -sS -o /dev/null -w '%{http_code}' "https://\$PUBLIC_HOST/"
   printf '\\nadmin='
-  curl -sS -o /dev/null -w '%{http_code}' "http://\$PUBLIC_HOST/admin/"
+  curl -sS -o /dev/null -w '%{http_code}' "https://\$PUBLIC_HOST/admin/"
   printf '\\napi='
-  curl -sS -o /dev/null -w '%{http_code}' "http://\$PUBLIC_HOST/api/v1/races"
+  curl -sS -o /dev/null -w '%{http_code}' "https://\$PUBLIC_HOST/api/v1/races"
   printf '\\nkey_api_unauth='
-  curl -sS -o /dev/null -w '%{http_code}' "http://\$PUBLIC_HOST/api/v1/admin/ai-import-keys"
+  curl -sS -o /dev/null -w '%{http_code}' "https://\$PUBLIC_HOST/api/v1/admin/ai-import-keys"
   printf '\\nwrite_unauth='
-  curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "http://\$PUBLIC_HOST/api/v1/admin/races"
+  curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "https://\$PUBLIC_HOST/api/v1/admin/races"
   printf '\\nbind=%s:%s\\n' "\$HOST_IP" "\$WEB_PORT"
 fi
 REMOTE_EOF

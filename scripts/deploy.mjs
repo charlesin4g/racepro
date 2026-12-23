@@ -126,7 +126,7 @@ try {
   const pgpassPath = requireValue(process.env.PGPASSFILE, 'PGPASSFILE must point to the mounted database password file.')
   const webPort = process.env.WEB_PORT || '8787'
   const bindIp = requireValue(process.env.SERVER_BIND_IP, 'Set SERVER_BIND_IP to the server bind IP.')
-  const publicHost = process.env.PUBLIC_HOST || `${bindIp}:${webPort}`
+  const publicHost = process.env.PUBLIC_HOST || 'www.racepro.run'
   const runtimeDir = join(deployRoot, 'deployments', id)
   mkdirSync(runtimeDir, { recursive: true })
   writeFileSync(join(runtimeDir, 'compose.yaml'), readFileSync(join(root, 'compose.yaml')))

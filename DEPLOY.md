@@ -6,7 +6,7 @@
 
 常规部署不以数据库迁移条件或回滚条件作为前置门槛。发布仍须按下文完成授权、固定版本构建、部署锁与待发布记录流程，并执行容器健康检查及应用验收。部署流程不自动执行数据库建表、迁移、回滚或恢复；数据库变更须由负责人另行决策和执行。
 
-当前 Compose 要求显式设置绑定地址 `SERVER_BIND_IP`，需要先确认它就是目标服务器的地址。`PUBLIC_HOST` 必须与用户访问时发送的 Host 完全一致，包含端口。PG 密码文件须已在服务器上准备好，并且容器用户可读取。凭据不得写入源码或打入镜像。
+当前 Compose 要求显式设置绑定地址 `SERVER_BIND_IP`，需要先确认它就是目标服务器的地址。`PUBLIC_HOST` 必须与用户访问时发送的 Host 完全一致；经 HTTPS 代理访问时不含端口（例如 `www.racepro.run`），直连内网端口时才包含端口。PG 密码文件须已在服务器上准备好，并且容器用户可读取。凭据不得写入源码或打入镜像。
 
 ## 1. 部署前准备与可选安全审查
 
@@ -121,11 +121,11 @@ node scripts/release.mjs prepare <发布ID> <基线完整SHA> [已发布最高�
 VERSION=<版本>
 ENTRYPOINT_FILE=admin.mjs
 WEB_PORT=8787
-PUBLIC_HOST=<用户访问服务器时使用的主机名或IP>:8787
+PUBLIC_HOST=www.racepro.run
 PGPASS_PATH=<部署目录>/secrets/pgpass
 ```
 
-Compose 当前要求通过 `SERVER_BIND_IP` 指定端口绑定地址，`PUBLIC_HOST` 必须与用户访问时使用的 Host 一致。请在部署副本中按实际服务器地址配置后再启动；不要把服务器专属地址提交回源码。确认 pgpass 文件权限仅授权服务器运维账号及 Docker 服务读取，并确认目标 PostgreSQL 已由数据库负责人按项目 SQL 完成兼容性核对。Compose 使用宿主机已有镜像，不会构建或拉取镜像。
+Compose 当前要求通过 `SERVER_BIND_IP` 指定端口绑定地址，`PUBLIC_HOST` 必须与用户访问时使用的 Host 一致（公网 Caddy 入口为 `www.racepro.run`，不带端口）。请在部署副本中按实际服务器地址配置后再启动；不要把服务器专属地址提交回源码。确认 pgpass 文件权限仅授权服务器运维账号及 Docker 服务读取，并确认目标 PostgreSQL 已由数据库负责人按项目 SQL 完成兼容性核对。Compose 使用宿主机已有镜像，不会构建或拉取镜像。
 
 切换前确认备份、现行容器、目标版本和回滚镜像均已登记。获批后通过 MCP 调用 `terminal_execute`（命令会触发 Netcatty 写操作审批，按客户端提示审核批准）：
 

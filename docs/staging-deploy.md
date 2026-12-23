@@ -32,7 +32,7 @@ scripts/deploy.sh rollback 0.1.15
 
 旧命令 `scripts/deploy-test.sh` 仍可使用，参数与行为完全一致，例如 `scripts/deploy-test.sh --dry-run`、`scripts/deploy-test.sh status`。
 
-成功后脚本输出 dev tag、健康状态、访问地址，并核对首页、管理页、公开 API、未登录密钥接口与写接口状态，以及 `/status.json`。
+成功后脚本输出 dev tag、健康状态、访问地址，并核对首页、管理页、公开 API、未登录密钥接口与写接口状态，以及 `/status.json`。公网入口 Host 默认为 `www.racepro.run`（可用 `RACEPRO_TEST_PUBLIC_HOST` 覆盖）；快速部署会同步把远端 `.env` 与 `.env.pre-dev` 的 `PUBLIC_HOST` 固定为该值，避免回滚或下次部署变回内网地址。
 
 ## 数据库选项
 
