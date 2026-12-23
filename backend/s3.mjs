@@ -7,7 +7,8 @@ import { parseEnv } from 'node:util'
 import { NodeHttpHandler } from '@smithy/node-http-handler'
 
 export const DEFAULT_BUCKET = 'racepro'
-export const MAX_AVATAR_BYTES = 256 * 1024
+export const MAX_AVATAR_BYTES = 1024 * 1024
+export const AVATAR_DIMENSIONS = 256
 export const AVATAR_CONTENT_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
 const EXTENSIONS = {
   'image/png': 'png',
@@ -160,7 +161,7 @@ export async function ensureBucket(client, config = s3Config()) {
 
 export async function uploadAvatar(buffer, contentType, userId, config = s3Config()) {
   if (!Buffer.isBuffer(buffer) || !buffer.length) throw Object.assign(Error('头像文件不能为空。'), { status: 422 })
-  if (buffer.length > MAX_AVATAR_BYTES) throw Object.assign(Error('头像图片不能超过 256 KB。'), { status: 413 })
+  if (buffer.length > MAX_AVATAR_BYTES) throw Object.assign(Error('头像图片不能超过 1024 KB。'), { status: 413 })
   const type = String(contentType || '').split(';')[0].trim().toLowerCase()
   if (!AVATAR_CONTENT_TYPES.has(type)) throw Object.assign(Error('仅支持 PNG、JPG、WebP 或 GIF 图片。'), { status: 422 })
   const ext = EXTENSIONS[type]
@@ -172,6 +173,13 @@ export async function uploadAvatar(buffer, contentType, userId, config = s3Confi
   }[type]
   if (buffer.subarray(0, header.length / 2).toString('hex') !== header)
     throw Object.assign(Error('图片内容与声明的类型不符，请更换文件。'), { status: 422 })
+  // Circular avatars produced by the frontend are 256x256 transparent PNGs.
+  if (type === 'image/png' && buffer.length >= 24 && buffer.toString('ascii', 12, 16) === 'IHDR') {
+    const width = buffer.readUInt32BE(16)
+    const height = buffer.readUInt32BE(20)
+    if (width === AVATAR_DIMENSIONS && height === AVATAR_DIMENSIONS && buffer[25] !== 6)
+      throw Object.assign(Error('圆形头像需要透明背景 PNG，请重新选择图片。'), { status: 422 })
+  }
   const key = `avatars/${userId}/${randomUUID()}.${ext}`
   const client = createS3Client(config)
   await ensureBucket(client, config)

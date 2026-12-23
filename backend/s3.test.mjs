@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { request as httpRequest } from 'node:http'
 import { fixture } from './fixture.mjs'
 import { startFakeS3, TINY_PNG } from './s3-test-server.mjs'
-import { buildAvatarUrl, isRelativeKey, normalizeAvatarKey, resetBucketState, s3Config } from './s3.mjs'
+import { buildAvatarUrl, isRelativeKey, normalizeAvatarKey, resetBucketState, s3Config, AVATAR_DIMENSIONS, MAX_AVATAR_BYTES } from './s3.mjs'
 import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import assert from 'node:assert/strict'
@@ -145,7 +145,7 @@ test('头像上传、数据库相对路径、按 Host 拼接和旧数据兼容�
   for (const [filename, type, buffer, expected] of [
     ['a.txt', 'text/plain', Buffer.from('hello'), 422],
     ['fake.png', 'image/png', Buffer.from('not an image'), 422],
-    ['big.png', 'image/png', Buffer.alloc(257 * 1024), 413],
+    ['big.png', 'image/png', Buffer.alloc(MAX_AVATAR_BYTES + 1), 413],
   ]) {
     const part = multipart('avatar', filename, type, buffer)
     const res = await rawRequest(port, 'POST', '/api/v1/profile/avatar', {
@@ -156,7 +156,8 @@ test('头像上传、数据库相对路径、按 Host 拼接和旧数据兼容�
       'content-length': part.body.length,
     }, part.body)
     assert.equal(res.status, expected, `${filename}: ${res.body.toString()}`)
-    assert.ok(JSON.parse(res.body).error)
+    if (expected === 413) assert.match(JSON.parse(res.body).error, /1024 KB/)
+    else assert.ok(JSON.parse(res.body).error)
   }
 
   // Valid upload stores only a relative key in the database.
@@ -221,6 +222,48 @@ test('头像上传、数据库相对路径、按 Host 拼接和旧数据兼容�
   saved = await authed('/profile', 'PUT', { nickname: 'x', avatar: 'javascript:alert(1)' })
   assert.equal(saved.status, 422)
   assert.equal((await database.query('SELECT avatar FROM racepro_profiles')).rows[0].avatar, largeDataUrl)
+})
+
+test('圆形 PNG 校验与 1024 KB 边界', async (t) => {
+  resetBucketState()
+  const s3 = await startFakeS3()
+  t.after(async () => { resetBucketState(); await s3.close() })
+  const config = s3Config(s3.env)
+  const { uploadAvatar } = await import('./s3.mjs')
+  const crc32 = (buf) => {
+    let c = 0xffffffff
+    for (const b of buf) {
+      c ^= b
+      for (let i = 0; i < 8; i++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1))
+    }
+    return (c ^ 0xffffffff) >>> 0
+  }
+  const png = (width, height, colorType) => {
+    const ihdrData = Buffer.alloc(13)
+    ihdrData.writeUInt32BE(width, 0); ihdrData.writeUInt32BE(height, 4)
+    ihdrData[8] = 8; ihdrData[9] = colorType
+    const make = (tag, data) => {
+      const len = Buffer.alloc(4); len.writeUInt32BE(data.length)
+      const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(Buffer.concat([tag, data])))
+      return Buffer.concat([len, tag, data, crc])
+    }
+    return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), make(Buffer.from('IHDR'), ihdrData), make(Buffer.from('IEND'), Buffer.alloc(0))])
+  }
+  const transparentCircle = png(AVATAR_DIMENSIONS, AVATAR_DIMENSIONS, 6)
+  const key = await uploadAvatar(transparentCircle, 'image/png', randomUUID(), config)
+  assert.equal(isRelativeKey(key), true)
+  assert.equal(s3.objects.get(key).contentType, 'image/png')
+  await assert.rejects(
+    () => uploadAvatar(png(AVATAR_DIMENSIONS, AVATAR_DIMENSIONS, 2), 'image/png', randomUUID(), config),
+    /透明背景/,
+  )
+  const opaqueLarge = Buffer.concat([TINY_PNG, Buffer.alloc(MAX_AVATAR_BYTES - TINY_PNG.length)])
+  const ok = await uploadAvatar(opaqueLarge, 'image/png', randomUUID(), config)
+  assert.equal(isRelativeKey(ok), true)
+  await assert.rejects(
+    () => uploadAvatar(Buffer.concat([TINY_PNG, Buffer.alloc(MAX_AVATAR_BYTES - TINY_PNG.length + 1)]), 'image/png', randomUUID(), config),
+    /1024 KB/,
+  )
 })
 
 test('桶不存在时自动创建，无法创建时给出明确错误', async (t) => {

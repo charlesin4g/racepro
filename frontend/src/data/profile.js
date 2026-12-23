@@ -1,6 +1,7 @@
 // 个人信息：服务端保存头像对象 key 与昵称，本地缓存旧版浏览器资料与草稿。
 export const PROFILE_KEY_PREFIX = 'race-assistant-profile-v1'
-export const MAX_AVATAR_BYTES = 256 * 1024
+export const MAX_AVATAR_BYTES = 1024 * 1024
+export const AVATAR_CROP_SIZE = 256
 export const PROFILE_API = '/api/v1/profile'
 export const AVATAR_UPLOAD_API = '/api/v1/profile/avatar'
 const ALLOWED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
@@ -65,7 +66,7 @@ export function readAvatarFile(file) {
       return
     }
     if (file.size > MAX_AVATAR_BYTES) {
-      reject(new Error('头像图片不能超过 256 KB。'))
+      reject(new Error('头像图片不能超过 1024 KB。'))
       return
     }
     const reader = new FileReader()
@@ -123,7 +124,7 @@ export async function uploadAvatarFile(file) {
     throw new Error('请选择 PNG、JPG、WebP 或 GIF 图片。')
   }
   if (file.size > MAX_AVATAR_BYTES) {
-    throw new Error('头像图片不能超过 256 KB。')
+    throw new Error('头像图片不能超过 1024 KB。')
   }
   const form = new FormData()
   form.append('avatar', file)
@@ -135,4 +136,43 @@ export async function uploadAvatarFile(file) {
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.error || '头像上传失败，请稍后重试。')
   return { avatar: avatarSrc(data.avatarUrl), key: typeof data.avatar === 'string' ? data.avatar : '' }
+}
+
+// 居中方形裁剪 + 圆形蒙版，输出透明背景的圆形 PNG（默认 256x256）。
+export function cropAvatarToCircle(image, size = AVATAR_CROP_SIZE) {
+  const width = Number(image?.naturalWidth || image?.width || 0)
+  const height = Number(image?.naturalHeight || image?.height || 0)
+  if (!width || !height) return Promise.reject(new Error('无法读取图片尺寸，请更换文件。'))
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return Promise.reject(new Error('当前浏览器不支持图片裁剪。'))
+  const side = Math.min(width, height)
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2)
+  ctx.closePath()
+  ctx.clip()
+  ctx.drawImage(image, (width - side) / 2, (height - side) / 2, side, side, 0, 0, size, size)
+  ctx.restore()
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (!blob) { reject(new Error('裁剪头像失败，请重试。')); return }
+      resolve(blob)
+    }, 'image/png')
+  })
+}
+
+export async function readCroppedAvatarFile(file) {
+  const dataUrl = await readAvatarFile(file)
+  const image = await new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(new Error('无法读取该图片，请更换文件。'))
+    img.src = dataUrl
+  })
+  const blob = await cropAvatarToCircle(image)
+  if (blob.size > MAX_AVATAR_BYTES) throw new Error('头像图片不能超过 1024 KB。')
+  return { dataUrl: URL.createObjectURL(blob), blob, source: file }
 }

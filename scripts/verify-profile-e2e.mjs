@@ -66,6 +66,9 @@ try {
   const dialog = page.getByRole('dialog', { name: '个人信息维护' })
   await dialog.waitFor()
   await page.locator('#profile-avatar-input').setInputFiles('/tmp/racepro-test-avatar.png')
+  await dialog.getByRole('button', { name: '确认裁剪并上传' }).click()
+  await dialog.getByRole('status').waitFor()
+  assert.match(await dialog.getByRole('status').textContent(), /圆形头像已上传/)
   await dialog.locator('img.profile-avatar-preview').waitFor()
   await page.locator('#profile-nickname').fill('越野测试员')
   await dialog.getByRole('button', { name: '保存资料' }).click()
@@ -90,9 +93,9 @@ try {
   assert.match(await dialog.getByRole('alert').textContent(), /不能为空/)
   await page.locator('#profile-nickname').fill('越野测试员')
   await page.locator('#profile-avatar-input').setInputFiles({
-    name: 'big.png', mimeType: 'image/png', buffer: Buffer.alloc(300 * 1024),
+    name: 'big.png', mimeType: 'image/png', buffer: Buffer.alloc(1024 * 1024 + 1),
   })
-  assert.match(await dialog.getByRole('alert').textContent(), /256 KB/)
+  assert.match(await dialog.getByRole('alert').textContent(), /1024 KB/)
   await page.keyboard.press('Escape')
   step('昵称空值与超大图片校验正常')
 

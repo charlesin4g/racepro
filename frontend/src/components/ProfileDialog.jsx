@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { IconShield, IconX } from './Icons'
 import { useApp } from '../context/AppContext'
-import { avatarInitial, avatarSrc, readAvatarFile, uploadAvatarFile, validateNickname } from '../data/profile'
+import { avatarInitial, avatarSrc, readCroppedAvatarFile, uploadAvatarFile, validateNickname } from '../data/profile'
 
 /** 个人信息维护（昵称 + 头像）：头像上传 S3，昵称与对象 key 保存在服务端并按账号隔离。 */
 export default function ProfileDialog() {
@@ -9,6 +9,7 @@ export default function ProfileDialog() {
   const [nickname, setNickname] = useState('')
   const [avatar, setAvatar] = useState('')
   const [avatarKey, setAvatarKey] = useState('')
+  const [pendingCrop, setPendingCrop] = useState(null)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -32,6 +33,7 @@ export default function ProfileDialog() {
     setNickname(profile.nickname || username)
     setAvatar(profile.avatar || '')
     setAvatarKey(profile.avatarKey || '')
+    setPendingCrop(null)
     setError('')
     setMessage('')
     setBusy(false)
@@ -48,12 +50,10 @@ export default function ProfileDialog() {
     setMessage('')
     setBusy(true)
     try {
-      const dataUrl = await readAvatarFile(file)
-      setAvatar(dataUrl)
-      const uploaded = await uploadAvatarFile(file)
-      setAvatar(uploaded.avatar)
-      setAvatarKey(uploaded.key)
-      setMessage('头像已上传，请点击「保存资料」生效。')
+      const cropped = await readCroppedAvatarFile(file)
+      setPendingCrop({ ...cropped, previewUrl: cropped.dataUrl })
+      setAvatar(cropped.dataUrl)
+      setMessage('')
     } catch (err) {
       setAvatar(avatarSrc(profile.avatar))
       setAvatarKey(profile.avatarKey || '')
@@ -73,6 +73,11 @@ export default function ProfileDialog() {
       setMessage('')
       return
     }
+    if (pendingCrop) {
+      setError('请先确认或取消圆形裁剪。')
+      setMessage('')
+      return
+    }
     setError('')
     setBusy(true)
     try {
@@ -84,6 +89,35 @@ export default function ProfileDialog() {
     } finally {
       setBusy(false)
     }
+  }
+
+  async function confirmCrop() {
+    if (!pendingCrop || busy) return
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const croppedFile = new File([pendingCrop.blob], 'avatar.png', { type: 'image/png' })
+      const uploaded = await uploadAvatarFile(croppedFile)
+      setAvatar(uploaded.avatar)
+      setAvatarKey(uploaded.key)
+      URL.revokeObjectURL(pendingCrop.previewUrl)
+      setPendingCrop(null)
+      setMessage('圆形头像已上传，请点击「保存资料」生效。')
+    } catch (err) {
+      setError(err.message || '头像上传失败，请重试。')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function cancelCrop() {
+    if (pendingCrop) URL.revokeObjectURL(pendingCrop.previewUrl)
+    setPendingCrop(null)
+    setAvatar(avatarSrc(profile.avatar))
+    setAvatarKey(profile.avatarKey || '')
+    setError('')
+    setMessage('')
   }
 
   return (
@@ -118,7 +152,7 @@ export default function ProfileDialog() {
                 className="visually-hidden"
               />
               <label htmlFor="profile-avatar-input" className="btn sm profile-upload-label">
-                {busy ? '读取中…' : avatar ? '更换头像' : '上传头像'}
+                {busy ? '读取中…' : (pendingCrop ? '重新选择' : (avatar ? '更换头像' : '上传头像'))}
               </label>
               {avatar && (
                 <button type="button" className="btn sm danger" onClick={() => { setAvatar(''); setAvatarKey(''); setError(''); setMessage('') }}>
@@ -127,7 +161,19 @@ export default function ProfileDialog() {
               )}
             </div>
           </div>
-          <p className="hint-text">支持 PNG、JPG、WebP、GIF，最大 256 KB；上传后点击保存生效，未设置时显示默认头像。</p>
+          {pendingCrop && (
+            <div className="profile-crop-panel">
+              <div className="profile-crop-preview"><img src={pendingCrop.previewUrl} alt="圆形裁剪预览" /></div>
+              <div className="profile-crop-actions">
+                <p className="hint-text">已居中裁剪为透明背景圆形 PNG，确认后上传 S3。</p>
+                <div className="profile-avatar-actions">
+                  <button type="button" className="btn sm primary" onClick={confirmCrop} disabled={busy}>确认裁剪并上传</button>
+                  <button type="button" className="btn sm" onClick={cancelCrop} disabled={busy}>取消</button>
+                </div>
+              </div>
+            </div>
+          )}
+          <p className="hint-text">支持 PNG、JPG、WebP、GIF，最大 1024 KB；选择图片后居中裁剪为圆形 PNG 并上传，未设置时显示默认头像。</p>
 
           <div className="field-block">
             <label htmlFor="profile-nickname">昵称</label>

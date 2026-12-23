@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import {
   avatarInitial,
   avatarSrc,
+  cropAvatarToCircle,
+  MAX_AVATAR_BYTES,
+  readCroppedAvatarFile,
   fetchProfile,
   saveServerProfile,
   uploadAvatarFile,
@@ -76,7 +79,9 @@ test('readAvatarFile validates image type and size', async (t) => {
   }
   t.after(() => { globalThis.FileReader = OriginalFileReader })
   await assert.rejects(() => readAvatarFile({ type: 'text/plain', size: 10 }), /PNG/)
-  await assert.rejects(() => readAvatarFile({ type: 'image/png', size: 300 * 1024 }), /256 KB/)
+  await assert.rejects(() => readAvatarFile({ type: 'image/png', size: 1024 * 1024 + 1 }), /1024 KB/)
+  const resultAtLimit = await readAvatarFile({ type: 'image/png', size: 1024 * 1024 })
+  assert.equal(resultAtLimit, tinyPng)
   const result = await readAvatarFile({ type: 'image/png', size: tinyPng.length })
   assert.equal(result, tinyPng)
   await assert.rejects(() => readAvatarFile({ type: 'image/png', size: 10, error: true }), /读取图片失败/)
@@ -122,4 +127,38 @@ test('profile API uses host-resolved URL and uploads multipart image', async (t)
   assert.deepEqual(await saveServerProfile({ nickname: '越野跑者', avatarKey: result.key }),
     { nickname: '越野跑者', avatar: 'https://api.rustfs.charlesin4g.icu/avatars/a/b.png', avatarKey: 'avatars/a/b.png' })
   await assert.rejects(() => uploadAvatarFile({ type: 'text/plain', size: 10 }), /PNG/)
+  await assert.rejects(() => uploadAvatarFile({ type: 'image/png', size: 1024 * 1024 + 1 }), /1024 KB/)
+})
+
+test('cropAvatarToCircle produces a transparent PNG blob', async (t) => {
+  const OriginalImage = globalThis.Image
+  const OriginalBlob = globalThis.Blob
+  const OriginalFileReader = globalThis.FileReader
+  globalThis.Image = class { constructor() { this.naturalWidth = 400; this.naturalHeight = 400 } set src(v) { this.onload?.() } }
+  globalThis.Blob = class { constructor(parts, options = {}) { this.parts = parts; this.type = options.type } }
+  const drawn = []
+  const ctx = {
+    save() {}, restore() {}, beginPath() {}, closePath() {}, clip() {}, arc(...args) { drawn.push(args) },
+    drawImage(...args) { drawn.push(args.slice(1)) },
+  }
+  const originalDocument = globalThis.document
+  globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx, toBlob: (cb) => cb(new OriginalBlob(['png'], { type: 'image/png' })) }) }
+  const originalUrl = globalThis.URL
+  globalThis.URL = class extends originalUrl { static createObjectURL() { return 'blob:circle-preview' } }
+  t.after(() => {
+    globalThis.Image = OriginalImage
+    globalThis.Blob = OriginalBlob
+    globalThis.document = originalDocument
+    globalThis.URL = originalUrl
+    globalThis.FileReader = OriginalFileReader
+  })
+  const blob = await cropAvatarToCircle({ naturalWidth: 400, naturalHeight: 200 })
+  assert.equal(blob.type, 'image/png')
+  assert.deepEqual(drawn[0], [128, 128, 128, 0, Math.PI * 2])
+  assert.deepEqual(drawn[1], [100, 0, 200, 200, 0, 0, 256, 256])
+  globalThis.FileReader = class { readAsDataURL() { this.result = tinyPng; this.onload?.() } }
+  const cropped = await readCroppedAvatarFile({ type: 'image/png', size: 10 })
+  assert.equal(cropped.dataUrl, 'blob:circle-preview')
+  assert.equal(cropped.blob.type, 'image/png')
+  assert.equal(MAX_AVATAR_BYTES, 1024 * 1024)
 })

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createAuth } from './auth.mjs'
-import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, s3Config } from './s3.mjs'
+import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, s3Config, MAX_AVATAR_BYTES } from './s3.mjs'
 import { createPrivateAiImportServer, requireAiImportCredential } from './private-ai-import.mjs'
 import { raceIdentityKey, normalizeUniformGroupFees, normalizeUniformGroupSchedule } from './ai-import.mjs'
 import {
@@ -226,7 +226,7 @@ async function body(req, maxBytes = 262144) {
   } catch {}
   fail(400, 'JSON 格式错误')
 }
-const MAX_UPLOAD_BYTES = 262144 + 8192
+const MAX_UPLOAD_BYTES = MAX_AVATAR_BYTES + 8192
 async function multipartAvatar(req) {
   const contentType = req.headers['content-type'] || ''
   const match = /^multipart\/form-data;\s*boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(contentType)
@@ -237,7 +237,7 @@ async function multipartAvatar(req) {
   let file = null
   for await (const chunk of req) {
     size += chunk.length
-    if (size > MAX_UPLOAD_BYTES) fail(413, '头像图片不能超过 256 KB。')
+    if (size > MAX_UPLOAD_BYTES) fail(413, '头像图片不能超过 1024 KB。')
     parts.push(chunk)
   }
   const raw = Buffer.concat(parts)
