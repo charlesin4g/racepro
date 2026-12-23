@@ -46,7 +46,7 @@ try {
   await menu.waitFor()
   assert.equal(await trigger.getAttribute('aria-expanded'), 'true')
   const items = await menu.getByRole('menuitem').allTextContents()
-  assert.deepEqual(items, ['个人信息维护', '个人赛事', '退出登录'])
+  assert.deepEqual(items, ['个人信息', '个人赛事', '退出登录'])
   await page.keyboard.press('ArrowDown')
   assert.ok(await menu.getByRole('menuitem', { name: '个人赛事' }).evaluate(el => el.classList.contains('active')))
   await page.keyboard.press('End')
@@ -62,7 +62,7 @@ try {
 
   // 3. Profile dialog: default avatar, upload avatar, nickname, save, refresh
   await trigger.click()
-  await menu.getByRole('menuitem', { name: '个人信息维护' }).click()
+  await menu.getByRole('menuitem', { name: '个人信息' }).click()
   const dialog = page.getByRole('dialog', { name: '个人信息维护' })
   await dialog.waitFor()
   await page.locator('#profile-avatar-input').setInputFiles('/tmp/racepro-test-avatar.png')
@@ -83,7 +83,7 @@ try {
 
   // 4. Invalid nickname and oversized avatar rejection
   await trigger.click()
-  await menu.getByRole('menuitem', { name: '个人信息维护' }).click()
+  await menu.getByRole('menuitem', { name: '个人信息' }).click()
   await dialog.waitFor()
   await page.locator('#profile-nickname').fill('   ')
   await dialog.getByRole('button', { name: '保存资料' }).click()
@@ -127,7 +127,7 @@ try {
   await menu.waitFor()
   const box = await menu.boundingBox()
   assert.ok(box.y > 400, 'mobile menu should render as bottom sheet')
-  await menu.getByRole('menuitem', { name: '个人信息维护' }).click()
+  await menu.getByRole('menuitem', { name: '个人信息' }).click()
   await dialog.waitFor()
   assert.match(await dialog.locator('#profile-nickname').inputValue(), /越野测试员/)
   await page.keyboard.press('Escape')
@@ -155,7 +155,7 @@ try {
   assert.equal(await page.locator('.account-avatar-trigger').getAttribute('aria-label'), '个人菜单：越野测试员')
   // remove avatar and verify default avatar fallback after refresh
   await page.locator('.account-avatar-trigger').click()
-  await menu.getByRole('menuitem', { name: '个人信息维护' }).click()
+  await menu.getByRole('menuitem', { name: '个人信息' }).click()
   await dialog.waitFor()
   await dialog.getByRole('button', { name: '移除头像' }).click()
   await dialog.getByRole('button', { name: '保存资料' }).click()

@@ -21,7 +21,7 @@ export default function AccountMenu() {
   const itemRefs = useRef([])
   const username = session.username || ''
   const items = [
-    { key: 'profile', label: '个人信息维护', icon: IconEdit, action: openProfile },
+    { key: 'profile', label: '个人信息', icon: IconEdit, action: openProfile },
     { key: 'my-races', label: '个人赛事', icon: IconStar, to: '/#my-races' },
     { key: 'logout', label: '退出登录', icon: IconLogout, action: logout, danger: true },
   ]
