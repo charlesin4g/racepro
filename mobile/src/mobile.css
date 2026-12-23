@@ -2,6 +2,41 @@
    RacePro 独立移动端应用样式
    ============================================================ */
 
+:root {
+  --surface: #FFFFFF;
+  --border: #E2E8F0;
+  /* A1: 与 Web 共享的 4/8 间距节奏、8 级字号、圆角、层级与动效时长令牌 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-lg: 16px;
+  --text-xl: 18px;
+  --text-2xl: 20px;
+  --text-3xl: 24px;
+  --text-4xl: 30px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --z-sticky: 10;
+  --z-header: 20;
+  --z-dropdown: 30;
+  --z-account: 40;
+  --z-scrim: 50;
+  --z-dialog: 60;
+  --z-toast: 70;
+  --motion-fast: 150ms;
+  --motion-base: 180ms;
+  --motion-slow: 200ms;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -11,7 +46,7 @@
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC',
     'Microsoft YaHei', system-ui, sans-serif;
-  font-size: 14px;
+  font-size: var(--text-base);
   line-height: 1.5;
   background: #eef2f7;
   color: #0f172a;
@@ -59,16 +94,16 @@ button {
 .mobile-header {
   position: sticky;
   top: 0;
-  z-index: 20;
+  z-index: var(--z-header);
 }
 
 .mobile-header-glass {
-  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) var(--space-4) 10px;
   border-radius: 0 0 18px 18px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .mobile-brand {
@@ -96,9 +131,9 @@ button {
 }
 
 .mobile-brand-name {
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 800;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
   color: #0f172a;
 }
 
@@ -110,7 +145,7 @@ button {
   margin-top: 2px;
   font-size: 10px;
   font-weight: 500;
-  color: #64748b;
+  color: #475569;
   letter-spacing: 0.02em;
 }
 
@@ -118,7 +153,7 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
+  padding: var(--space-1) 10px;
   border-radius: 999px;
   background: var(--mobile-accent-soft);
   font-size: 11px;
@@ -145,7 +180,7 @@ button {
 .mobile-list-page {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .mobile-feed-view:not([hidden]) {
@@ -156,7 +191,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .lg-combobox.mobile-status-combobox {
@@ -184,7 +219,7 @@ button {
 .mobile-date-form {
   max-width: 420px;
   margin-inline: auto;
-  padding: 4px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  padding: var(--space-1) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
 }
 
 .mobile-date-sheet .lg-sheet-panel {
@@ -193,13 +228,13 @@ button {
 
 .mobile-date-shortcuts {
   width: 100%;
-  margin-bottom: 12px;
+  margin-bottom: var(--space-3);
 }
 
 .mobile-date-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .mobile-date-fields label {
@@ -213,24 +248,24 @@ button {
   width: 100%;
   min-width: 0;
   min-height: 44px;
-  padding: 8px;
+  padding: var(--space-2);
   border: 1px solid #cbd5e1;
   border-radius: 10px;
   background: #ffffff;
   color: #0f172a;
-  font-size: 16px;
+  font-size: var(--text-lg);
 }
 
 .mobile-date-form [role="status"] {
-  margin-top: 8px;
+  margin-top: var(--space-2);
   color: #a82034;
 }
 
 .mobile-date-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 16px;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
 }
 
 .mobile-feed-sentinel {
@@ -241,39 +276,39 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 10px 0;
   color: #64748b;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .mobile-search-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: 12px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
   background: var(--mobile-accent-soft);
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--lg-fill);
 }
 
 .mobile-race-feed {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 /* 赛事卡片 */
 .mobile-race-card {
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: var(--surface);
+  border: 1px solid var(--border);
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   padding: 14px;
   cursor: pointer;
-  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  transition: transform var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -285,7 +320,7 @@ button {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .mobile-card-title {
@@ -298,7 +333,7 @@ button {
 
 .mobile-card-meta {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: #64748b;
   display: flex;
   gap: 10px;
@@ -312,13 +347,13 @@ button {
 .mobile-card-meta span {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .mobile-type-tag {
   flex-shrink: 0;
   align-self: flex-start;
-  padding: 1px 8px;
+  padding: 1px var(--space-2);
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
@@ -340,12 +375,12 @@ button {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
+  gap: var(--space-1);
   flex-shrink: 0;
 }
 
 .mobile-status-tag {
-  padding: 1px 8px;
+  padding: 1px var(--space-2);
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
@@ -387,11 +422,11 @@ button {
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 4px 8px;
-  font-size: 12px;
+  gap: var(--space-1) var(--space-2);
+  font-size: var(--text-xs);
   background: #f8fafc;
   padding: 6px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   color: #334155;
 }
 
@@ -414,14 +449,14 @@ button {
   display: flex;
   align-items: center;
   min-width: 0;
-  gap: 0 4px;
+  gap: 0 var(--space-1);
   overflow-wrap: anywhere;
 }
 
 .mobile-group-metrics dt {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   color: #64748b;
 }
 
@@ -440,7 +475,7 @@ button {
 }
 
 .mobile-group-empty {
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: #64748b;
   text-align: center;
   padding: 6px 0;
@@ -463,7 +498,7 @@ button {
   border: 1px solid #dce1ff;
   background: var(--mobile-accent-soft);
   color: var(--lg-fill);
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 600;
   padding: 6px 13px;
   border-radius: 999px;
@@ -477,20 +512,20 @@ button {
 /* 空状态 */
 .mobile-empty-state {
   text-align: center;
-  padding: 48px 16px;
+  padding: var(--space-12) var(--space-4);
   color: #64748b;
-  font-size: 13px;
+  font-size: var(--text-sm);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .mobile-retry-btn {
   border: 1px solid rgba(15, 23, 42, 0.12);
   background: #ffffff;
   color: #0f172a;
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 600;
   padding: 7px 14px;
   border-radius: 999px;
@@ -507,34 +542,34 @@ button {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .mobile-back-btn {
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   border: none;
   background: rgba(255, 255, 255, 0.85);
   color: #0f172a;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
-  padding: 7px 12px;
+  padding: 7px var(--space-3);
   border-radius: 999px;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
 }
 
 .mobile-detail-card {
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.95);
+  background: var(--surface);
+  border: 1px solid var(--border);
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
-  border-radius: 16px;
-  padding: 16px;
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
 }
 
 .mobile-detail-title {
-  font-size: 18px;
+  font-size: var(--text-xl);
   font-weight: 700;
   color: #0f172a;
   line-height: 1.35;
@@ -542,7 +577,7 @@ button {
 
 .mobile-detail-desc {
   margin-top: 10px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: #475569;
   line-height: 1.6;
 }
@@ -550,7 +585,7 @@ button {
 .mobile-detail-description {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 
 .mobile-detail-description.is-empty {
@@ -558,8 +593,8 @@ button {
 }
 
 .mobile-detail-facts {
-  margin-top: 12px;
-  padding-top: 12px;
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
   border-top: 1px dashed rgba(15, 23, 42, 0.1);
   display: flex;
   flex-direction: column;
@@ -569,8 +604,8 @@ button {
 .mobile-fact-item {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
-  font-size: 12px;
+  gap: var(--space-3);
+  font-size: var(--text-xs);
 }
 
 .mobile-fact-deadline {
@@ -595,7 +630,7 @@ button {
   z-index: 1;
   margin-top: auto;
   margin-inline: -14px;
-  padding: 8px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  padding: var(--space-2) 14px calc(14px + env(safe-area-inset-bottom, 0px));
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
@@ -608,10 +643,10 @@ button {
   text-align: center;
   background: var(--lg-fill);
   color: #ffffff;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   line-height: 20px;
-  padding: 12px 16px;
+  padding: var(--space-3) var(--space-4);
   border-radius: 999px;
 }
 
@@ -628,9 +663,9 @@ button {
 }
 
 .mobile-source-footer {
-  padding: 0 8px calc(8px + env(safe-area-inset-bottom, 0px));
+  padding: 0 var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
   color: #64748b;
-  font-size: 12px;
+  font-size: var(--text-xs);
   text-align: center;
   overflow-wrap: anywhere;
 }
@@ -665,7 +700,7 @@ button {
 }
 
 .lg-input.mobile-top-search input {
-  font-size: 16px;
+  font-size: var(--text-lg);
 }
 
 /* ============================================================
@@ -675,20 +710,20 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 6px 4px 2px;
+  gap: var(--space-3);
+  padding: 6px var(--space-1) 2px;
 }
 
 .mobile-mine-title {
   font-size: 19px;
   font-weight: 750;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
   color: #0f172a;
 }
 
 .mobile-mine-sub {
   margin-top: 2px;
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: #64748b;
 }
 
@@ -710,14 +745,14 @@ button {
   margin-top: 18px;
   padding: 38px 22px;
   border-radius: 18px;
-  background: rgb(255 255 255 / 0.62);
-  border: 1px solid rgb(255 255 255 / 0.8);
+  background: var(--surface);
+  border: 1px solid var(--border);
 }
 
 .mobile-mine-empty-icon {
   width: 52px;
   height: 52px;
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   display: grid;
   place-items: center;
   color: var(--lg-fill);
@@ -737,7 +772,7 @@ button {
 
 .mobile-mine-empty-hint {
   max-width: 260px;
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.6;
 }
 
@@ -751,7 +786,7 @@ button {
   width: 100%;
   max-width: 480px;
   bottom: 0;
-  padding: 8px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  padding: var(--space-2) 14px calc(14px + env(safe-area-inset-bottom, 0px));
   pointer-events: none;
   z-index: 50;
 }
@@ -782,7 +817,7 @@ button {
   min-width: 0;
   z-index: 1;
   transition:
-    opacity 0.22s ease,
+    opacity var(--motion-slow) ease,
     transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -794,7 +829,7 @@ button {
 }
 
 .mobile-tab-pill .lg-tab-icon {
-  transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.25, 1), filter 0.18s ease;
+  transition: transform var(--motion-base) cubic-bezier(0.2, 0.9, 0.25, 1), filter var(--motion-base) ease;
 }
 
 /* 无底板时页面内容会从导航下穿过，用白色描边保证图标文字仍清晰 */
@@ -909,7 +944,7 @@ button {
 
 .mobile-bottom-dock.is-searching .mobile-search-slot {
   width: 100%;
-  padding: 0 8px 0 14px;
+  padding: 0 var(--space-2) 0 14px;
   justify-content: flex-start;
 }
 
@@ -932,7 +967,7 @@ button {
   width: 24px;
   height: 24px;
   color: #64748b;
-  margin-right: 8px;
+  margin-right: var(--space-2);
   pointer-events: none;
 }
 
@@ -944,7 +979,7 @@ button {
   border: none;
   outline: none;
   background: transparent;
-  font-size: 14px;
+  font-size: var(--text-base);
   color: #0f172a;
 }
 
@@ -1004,4 +1039,15 @@ button {
 .lg-button.mobile-detail-save {
   align-self: flex-start;
   flex-shrink: 0;
+}
+
+/* A6: 降低透明度偏好下，导航与底部操作栏退化为不透明表面 */
+@media (prefers-reduced-transparency: reduce) {
+  .mobile-header-glass,
+  .mobile-back-btn,
+  .mobile-registration-bar {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }

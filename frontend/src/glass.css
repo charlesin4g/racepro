@@ -21,17 +21,23 @@ body::before{
   background:radial-gradient(18rem 18rem at 78% 18%,rgba(255,255,255,.55),transparent 70%),
              radial-gradient(14rem 14rem at 24% 72%,rgba(255,255,255,.45),transparent 70%);
 }
-/* GlassCard：彩底之上的小卡片，半透明 + 折射描边 + 内高光 */
-.panel,.card,.stat,.side,.side-card,.preview-card,.form-panel,.group-card,.sub,.empty-list,.callout{
-  background:linear-gradient(145deg,rgba(255,255,255,.74),rgba(255,255,255,.48));
-  -webkit-backdrop-filter:blur(18px) saturate(160%);
-  backdrop-filter:blur(18px) saturate(160%);
-  border:1px solid rgba(255,255,255,.85);
-  box-shadow:0 10px 30px rgba(37,99,235,.10), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.35);
+/* A6: 内容层使用不透明表面；玻璃材质仅保留给导航与控件 */
+.panel,.card,.stat,.side,.side-card,.preview-card,.form-panel,.group-card,.sub,.empty-list{
+  background:var(--surface);
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+  border:1px solid var(--border);
+  box-shadow:var(--shadow);
 }
-.card:hover,.sub:hover{background:linear-gradient(145deg,rgba(255,255,255,.88),rgba(255,255,255,.62));border-color:rgba(37,99,235,.45)}
+.callout{
+  background:linear-gradient(120deg,#FFF7ED,#FFEDD5);
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+  border:1px solid #FED7AA;
+}
+.card:hover,.sub:hover{background:var(--surface);border-color:rgba(37,99,235,.45)}
 header,.tabs,.filters,.site-footer,.preview-sticky .countdown{
-  background:linear-gradient(180deg,rgba(255,255,255,.78),rgba(255,255,255,.54));
+  background:linear-gradient(180deg,rgba(255,255,255,.94),rgba(255,255,255,.86));
   -webkit-backdrop-filter:blur(20px) saturate(160%);
   backdrop-filter:blur(20px) saturate(160%);
   border-color:rgba(255,255,255,.85);
@@ -47,11 +53,11 @@ header,.tabs,.filters,.site-footer,.preview-sticky .countdown{
 }
 .btn:hover{border-color:rgba(37,99,235,.55);color:#1D4ED8;transform:translateY(-1px)}
 .btn.primary,.btn.cta,.apply{
-  background:linear-gradient(135deg,#3B82F6,#2563EB 60%,#1D4ED8);
+  background:linear-gradient(135deg,#2563EB,#1D4ED8);
   border:1px solid rgba(255,255,255,.55);color:#fff;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 8px 20px rgba(37,99,235,.28);
 }
-.btn.cta{background:linear-gradient(135deg,#FB923C,#F97316 60%,#EA580C);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 8px 20px rgba(249,115,22,.28)}
+.btn.cta{background:linear-gradient(135deg,#C2410C,#9A3412);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 8px 20px rgba(194,65,12,.28)}
 .btn.primary:hover,.btn.cta:hover,.apply:hover{color:#fff;filter:brightness(1.06)}
 .btn.bell.subscribed{color:#1D4ED8;border-color:rgba(37,99,235,.6)}
 .btn.ghost{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.45);color:#fff}
@@ -76,7 +82,7 @@ header,.tabs,.filters,.site-footer,.preview-sticky .countdown{
   border:1px solid rgba(255,255,255,.85);
 }
 /* Status labels keep the same geometry in both states; animate only paint. */
-.seg-check label{border:1px solid transparent;transition:color .18s,background-color .18s,box-shadow .18s}
+.seg-check label{border:1px solid transparent;transition:color var(--motion-base),background-color var(--motion-base),box-shadow var(--motion-base)}
 .seg-check label.on{border-color:transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 4px 12px rgba(37,99,235,.18)}
 /* Keep existing race cards moving smoothly when a status filter changes the grid. */
 ::view-transition-old(root),::view-transition-new(root){animation:none}
@@ -127,16 +133,14 @@ header,.tabs,.filters,.site-footer,.preview-sticky .countdown{
 .status.full{background:rgba(220,38,38,.16);color:#B91C1C}
 /* GlassSearch / GlassInput */
 .search input,.nav-search input,.search-note,.field-block .hint-text{color:#334155}
-/* GlassDialog：提交反馈 */
+/* 提交反馈：不透明状态底，避免彩色渐变透出影响文字对比 */
 .success-banner,.note,.tip{
-  -webkit-backdrop-filter:blur(16px) saturate(150%);
-  backdrop-filter:blur(16px) saturate(150%);
-  border:1px solid rgba(255,255,255,.8);
-  box-shadow:inset 0 1px 0 #fff,0 8px 22px rgba(37,99,235,.10);
+  border:1px solid var(--border);
+  box-shadow:var(--shadow);
 }
-.success-banner{background:linear-gradient(135deg,rgba(220,252,231,.9),rgba(255,255,255,.7));color:#166534}
-.success-banner.error{background:linear-gradient(135deg,rgba(254,226,226,.9),rgba(255,255,255,.7));color:#991B1B}
-.success-banner.info{background:linear-gradient(135deg,rgba(239,246,255,.92),rgba(255,255,255,.7));color:#1E40AF}
+.success-banner{background:linear-gradient(135deg,#DCFCE7,#FFFFFF);color:#166534}
+.success-banner.error{background:linear-gradient(135deg,#FEE2E2,#FFFFFF);color:#991B1B}
+.success-banner.info{background:linear-gradient(135deg,#EFF6FF,#FFFFFF);color:#1E40AF}
 /* 深蓝横幅上的玻璃 */
 .hero-card,.preview-hero-card,.mini-preview{
   border:1px solid rgba(255,255,255,.35);
@@ -144,12 +148,12 @@ header,.tabs,.filters,.site-footer,.preview-sticky .countdown{
 }
 .hero-card::before{
   content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;
-  background:linear-gradient(135deg,rgba(255,255,255,.16),transparent 40%,rgba(96,165,250,.18));
+  background:linear-gradient(135deg,rgba(255,255,255,.04),transparent 40%,rgba(96,165,250,.08));
 }
-/* 表格与列表的折射分隔 */
-th{background:rgba(241,245,249,.72);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-td,.row,.issue,.qrow,.rem-item{border-bottom-color:rgba(148,163,184,.28)}
-.countdown,.callout{background:linear-gradient(135deg,rgba(255,247,237,.9),rgba(255,237,213,.72));border-color:rgba(255,255,255,.85)}
+/* 表格与列表的不透明表头与分隔 */
+th{background:#F1F5F9}
+td,.row,.issue,.qrow,.rem-item{border-bottom-color:var(--border)}
+.countdown{background:linear-gradient(135deg,#FFF7ED,#FFEDD5);border-color:#FED7AA}
 .progress{background:rgba(148,163,184,.28);border:1px solid rgba(255,255,255,.6)}
 .progress i{background:linear-gradient(90deg,#FB923C,#F97316 60%,#FDBA74)}
 /* 头像与通知 */
@@ -159,15 +163,32 @@ td,.row,.issue,.qrow,.rem-item{border-bottom-color:rgba(148,163,184,.28)}
   border:1px solid rgba(255,255,255,.55);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 5px 14px rgba(37,99,235,.18);
 }
-/* 对比度：玻璃上的次要文字加深 */
-.subtitle,.l,.lbl,.meta,.deadline,.hint,.tm,.subtime,.src-note,.field-note,.setting-note{color:#475569}
+
+/* A6: 降低透明度偏好下，导航/控件退化为不透明表面 */
+@media (prefers-reduced-transparency: reduce) {
+  header,.tabs,.filters,.site-footer,.preview-sticky .countdown,
+  .dropdown-menu,.btn,.seg,.sw,.badge,.status,.pill,.mini-day,.rem-day,
+  .dropdown-trigger,.sel,.sel-sm,.search input,.field-block input,.field-block textarea,
+  .field input,.field select,.setting select,.rec button,.avatar,.brand-mark,.icon-btn{
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+  }
+  header,.tabs,.filters,.site-footer,.dropdown-menu,.btn,.seg,.dropdown-trigger,
+  .sel,.sel-sm,.search input,.field-block input,.field-block textarea,.field input,.field select{
+    background:var(--surface);
+  }
+  .btn.primary,.apply{background:#1D4ED8;color:#fff}
+  .btn.cta{background:#C2410C;color:#fff}
+  .btn.ghost{background:#1E40AF;color:#fff}
+  .login-overlay{background:rgba(15,23,42,.78);-webkit-backdrop-filter:none;backdrop-filter:none}
+}
 
 /* ---------- 组别切换：概况右上角控件 + 移动端防溢出 ---------- */
 .panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .panel-head h2{margin-bottom:0}
-.panel-head .group-switch .dropdown-trigger{min-height:34px;height:34px;padding:0 10px;font-size:12px;max-width:min(100%,220px)}
+.panel-head .group-switch .dropdown-trigger{min-height:34px;height:34px;padding:0 10px;font-size:var(--text-xs);max-width:min(100%,220px)}
 .panel-head .group-switch .dd-value{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.group-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-2px 0 14px;font-size:12px;color:var(--dim)}
+.group-line{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;margin:-2px 0 14px;font-size:var(--text-xs);color:var(--dim)}
 .group-line b{color:var(--primary)}
 .group-line .hint{margin-left:0}
 tr.row-on{background:rgba(37,99,235,.10)}
@@ -183,16 +204,16 @@ tr.row-on td:first-child{box-shadow:inset 3px 0 0 var(--primary)}
 @media(max-width:680px){
  .nav{height:auto;flex-wrap:wrap;padding-block:10px}
  .nav .nav-links{display:flex;width:100%;order:5;height:auto;justify-content:space-between}
- .nav .nav-link{padding:8px 5px;gap:4px;font-size:12px}
+ .nav .nav-link{padding:var(--space-2) 5px;gap:var(--space-1);font-size:var(--text-xs)}
  .nav .nav-link svg{display:none}
  .main-content .stats{display:grid;grid-template-columns:repeat(3,1fr);width:100%}
  .main-content .stat{min-width:0;padding:10px}
  .cols>*,.grid>*,.newrace-cols>*,.panel{min-width:0}
  .card-foot .acts .btn{min-width:0}
- .filters:has(.dropdown.open){backdrop-filter:none;-webkit-backdrop-filter:none;z-index:60;position:relative}
+ .filters:has(.dropdown.open){backdrop-filter:none;-webkit-backdrop-filter:none;z-index:var(--z-account);position:relative}
 }
 /* Glass surfaces create independent stacking contexts. */
-.filters:has(.dropdown.open), .form-panel:has(.dropdown.open), .sec-head:has(.dropdown.open) { position: relative; z-index: 30 }
+.filters:has(.dropdown.open), .form-panel:has(.dropdown.open), .sec-head:has(.dropdown.open) { position: relative; z-index: var(--z-dropdown) }
 .hero-card, .race, .side-card, .panel { overflow-wrap: anywhere }
 @media(max-width: 680px){
  .form-panel:has(.dropdown.open){backdrop-filter:none;-webkit-backdrop-filter:none}
@@ -201,6 +222,6 @@ tr.row-on td:first-child{box-shadow:inset 3px 0 0 var(--primary)}
 }
 .compact-search {display:none}
 @media(max-width:1000px){
- .compact-search{display:block;margin:0 0 12px}
- .compact-search input{width:100%;border:1px solid white;border-radius:14px;min-height:44px;background:#ffffffad;padding:10px 14px;color:var(--text);font-size:16px}
+ .compact-search{display:block;margin:0 0 var(--space-3)}
+ .compact-search input{width:100%;border:1px solid white;border-radius:14px;min-height:44px;background:#ffffffad;padding:10px 14px;color:var(--text);font-size:var(--text-lg)}
 }
