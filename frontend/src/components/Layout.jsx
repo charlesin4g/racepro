@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { IconGrid, IconLogo, IconSearch, IconShield, IconStar } from './Icons'
+import { IconGrid, IconLogo, IconSearch, IconStar } from './Icons'
 import { useApp } from '../context/AppContext'
+import AccountMenu from './AccountMenu'
 import LoginDialog from './LoginDialog'
+import ProfileDialog from './ProfileDialog'
 
 function Navbar({ myRacesQuery, setMyRacesQuery }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [query, setQuery] = useState('')
-  const { myRaces, isLoggedIn, session, openLogin, logout } = useApp()
-  const username = session.username
+  const { myRaces, isLoggedIn, openLogin } = useApp()
 
   const onMyRacesList = location.pathname === '/my-races' ||
     (location.pathname === '/' && location.hash === '#my-races')
@@ -25,15 +26,6 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
     const trimmed = query.trim()
     navigate(trimmed ? `/?q=${encodeURIComponent(trimmed)}` : '/')
     setQuery('')
-  }
-
-  async function handleLogout() {
-    try {
-      await logout()
-      if (onMyRacesRoute) navigate('/')
-    } catch {
-      // 退出失败时保持当前页面
-    }
   }
 
   return (
@@ -91,13 +83,7 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
 
         {isLoggedIn ? (
           <div className="nav-account">
-            <span className="nav-user" title={`已登录：${username}`}>
-              <IconShield size={13} />
-              {username}
-            </span>
-            <button type="button" className="btn nav-auth-btn" onClick={handleLogout}>
-              退出登录
-            </button>
+            <AccountMenu />
           </div>
         ) : (
           <button type="button" className="btn primary nav-auth-btn" onClick={openLogin}>
@@ -136,6 +122,7 @@ export default function Layout() {
       </main>
       <Footer />
       <LoginDialog />
+      <ProfileDialog />
     </>
   )
 }

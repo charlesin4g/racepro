@@ -1,5 +1,6 @@
 ﻿import { createContext, useContext, useEffect, useState } from 'react'
 import { request } from '../api'
+import { loadProfile, saveProfile } from '../data/profile'
 
 const STORAGE_KEY = 'race-assistant-subscriptions-v2'
 const MY_RACES_KEY = 'race-assistant-my-races-v1'
@@ -43,16 +44,25 @@ export function AppProvider({ children }) {
   const [subscriptions, setSubscriptions] = useState(loadSubscriptions)
   const [myRaces, setMyRaces] = useState(() => loadList(MY_RACES_KEY))
   const [session, setSession] = useState({ loading: true, username: null, setup: false, needsReset: false })
+  const [profile, setProfile] = useState(() => loadProfile(window.localStorage, null))
   const [loginOpen, setLoginOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
 
   useEffect(() => {
     let active = true
     request('auth/session').then(
       (data) => {
-        if (active) setSession({ loading: false, username: data.username || null, setup: !!data.setup, needsReset: !!data.needsReset })
+        if (active) {
+          const username = data.username || null
+          setSession({ loading: false, username, setup: !!data.setup, needsReset: !!data.needsReset })
+          setProfile(loadProfile(window.localStorage, username))
+        }
       },
       () => {
-        if (active) setSession({ loading: false, username: null, setup: false, needsReset: false })
+        if (active) {
+          setSession({ loading: false, username: null, setup: false, needsReset: false })
+          setProfile(loadProfile(window.localStorage, null))
+        }
       },
     )
     return () => { active = false }
@@ -80,7 +90,9 @@ export function AppProvider({ children }) {
 
   const login = async (username, password) => {
     const data = await request('auth/login', 'POST', { username, password })
-    setSession({ loading: false, username: data.username || null, setup: false, needsReset: false })
+    const nextUsername = data.username || null
+    setSession({ loading: false, username: nextUsername, setup: false, needsReset: false })
+    setProfile(loadProfile(window.localStorage, nextUsername))
     setLoginOpen(false)
     return data
   }
@@ -88,7 +100,20 @@ export function AppProvider({ children }) {
   const logout = async () => {
     await request('auth/logout', 'POST', {})
     setSession((prev) => ({ ...prev, username: null }))
+    setProfile(loadProfile(window.localStorage, null))
+    setProfileOpen(false)
     setLoginOpen(false)
+  }
+
+  const openProfile = () => setProfileOpen(true)
+  const closeProfile = () => setProfileOpen(false)
+
+  const updateProfile = (next) => {
+    const username = session.username
+    if (!username) return false
+    if (!saveProfile(window.localStorage, username, next)) return false
+    setProfile(loadProfile(window.localStorage, username))
+    return true
   }
 
   const isSubscribed = (raceId) => subscriptions.some((s) => s.raceId === raceId)
@@ -198,6 +223,11 @@ export function AppProvider({ children }) {
     toggleMyRace,
     session,
     isLoggedIn,
+    profile,
+    updateProfile,
+    profileOpen,
+    openProfile,
+    closeProfile,
     loginOpen,
     openLogin,
     closeLogin,
