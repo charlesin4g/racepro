@@ -75,11 +75,22 @@ test('LAN gateway bypasses only import POST for the actual allowlisted peer', as
     assert.equal(result.status, 200, path)
     assert.equal(JSON.parse(result.text).via, 'public-auth-gateway')
   }
-  for (const path of ['/m', '/m/', '/m/races/example', '/m/assets/app.js', '/profile', '/profile/']) {
+  for (const path of [
+    '/m', '/m/', '/m/races/example', '/m/assets/app.js',
+    '/profile', '/profile/',
+    '/races', '/races?q=%E5%8E%A6%E9%97%A8', '/races?status=open',
+    '/races/00000000-0000-0000-0000-000000000000',
+  ]) {
     const page = await lanCall(path, 'GET', 'server.example:8787', '203.0.113.9')
     assert.equal(page.status, 200, path)
     assert.equal(JSON.parse(page.text).via, 'public-auth-gateway')
   }
+  for (const path of ['/races/', '/races/unknown/extra', '/races/..%2Fadmin']) {
+    const denied = await lanCall(path, 'GET', 'server.example:8787', '203.0.113.9')
+    assert.equal(denied.status, 404, path)
+  }
+  const plazaPost = await lanCall('/races', 'POST', 'server.example:8787', '203.0.113.9')
+  assert.equal(plazaPost.status, 404, 'non-GET page requests are not allowlisted')
   const otherPost = await lanCall('/api/v1/admin/races', 'POST', 'server.example:8787', '203.0.113.9')
   assert.equal(JSON.parse(otherPost.text).via, 'public-auth-gateway')
   const domainViaLan = await lanCall('/api/v1/admin/races/ai-import', 'POST',
