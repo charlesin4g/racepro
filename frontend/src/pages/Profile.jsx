@@ -13,6 +13,7 @@ import {
   AVATAR_CROP_SIZE,
   avatarInitial,
   avatarSrc,
+  avatarCropPreviewStyle,
   cropAvatarToCircle,
   emptyProfileDetails,
   fetchProfileDetails,
@@ -178,7 +179,7 @@ export default function Profile() {
 
   // 手工调整裁剪参数时刷新圆形预览。
   useEffect(() => {
-    if (!crop?.image || crop.blob) return undefined
+    if (!crop?.image) return undefined
     let active = true
     cropAvatarToCircle(crop.image, AVATAR_CROP_SIZE, transform).then(
       (blob) => {
@@ -194,7 +195,7 @@ export default function Profile() {
             return prev
           }
           if (prev.previewUrl) URL.revokeObjectURL(prev.previewUrl)
-          return { ...prev, previewUrl, blob }
+          return { ...prev, previewUrl, blob, renderedTransform: transform }
         })
       },
       (err) => { if (active) setError(err.message || '裁剪预览失败。') },
@@ -284,8 +285,10 @@ export default function Profile() {
   function pointerMove(event) {
     const drag = dragRef.current
     if (!drag || drag.id !== event.pointerId) return
-    const dx = event.clientX - drag.x
-    const dy = event.clientY - drag.y
+    const bounds = event.currentTarget.getBoundingClientRect()
+    if (!bounds.width || !bounds.height) return
+    const dx = (event.clientX - drag.x) * AVATAR_CROP_SIZE / bounds.width
+    const dy = (event.clientY - drag.y) * AVATAR_CROP_SIZE / bounds.height
     dragRef.current = { ...drag, x: event.clientX, y: event.clientY }
     setTransform((prev) => ({ ...prev, offsetX: prev.offsetX + dx, offsetY: prev.offsetY + dy }))
     clearFeedback()
@@ -308,7 +311,7 @@ export default function Profile() {
   }
 
   async function confirmCrop() {
-    if (!crop?.blob || disabled) return
+    if (!crop?.blob || crop.renderedTransform !== transform || disabled) return
     setAvatarBusy(true)
     clearFeedback()
     try {
@@ -518,9 +521,7 @@ export default function Profile() {
                     src={crop.dataUrl}
                     alt="拖动调整头像"
                     draggable="false"
-                    style={{
-                      transform: `translate(${transform.offsetX}px, ${transform.offsetY}px) rotate(${transform.rotation}deg) scale(${transform.scale})`,
-                    }}
+                    style={avatarCropPreviewStyle(crop.image, transform)}
                   />
                   <span className="profile-crop-ring" aria-hidden="true" />
                 </div>
@@ -552,7 +553,7 @@ export default function Profile() {
                     <span>{transform.rotation}°</span>
                   </label>
                   <div className="profile-avatar-actions">
-                    <button type="button" className="btn sm primary" onClick={confirmCrop} disabled={disabled || !crop.blob}>
+                    <button type="button" className="btn sm primary" onClick={confirmCrop} disabled={disabled || !crop.blob || crop.renderedTransform !== transform}>
                       确认裁剪并上传
                     </button>
                     <button type="button" className="btn sm" onClick={resetCrop} disabled={disabled}>重置</button>

@@ -346,6 +346,20 @@ export async function uploadAvatarFile(file) {
   return { avatar: avatarSrc(data.avatarUrl), key: avatarKeyValue(data.avatar) }
 }
 
+// Preview dimensions are percentages of the crop frame; offsets use export pixels.
+export function avatarCropPreviewStyle(image, transform) {
+  const width = image.naturalWidth
+  const height = image.naturalHeight
+  const side = Math.min(width, height)
+  return {
+    width: `${width / side * 100}%`,
+    height: `${height / side * 100}%`,
+    left: `${50 + transform.offsetX / AVATAR_CROP_SIZE * 100}%`,
+    top: `${50 + transform.offsetY / AVATAR_CROP_SIZE * 100}%`,
+    transform: `translate(-50%, -50%) rotate(${transform.rotation}deg) scale(${transform.scale})`,
+  }
+}
+
 // 圆形裁剪：把用户选定的缩放/平移/旋转参数渲染为 256x256 透明背景 PNG。
 // transform: { scale, offsetX, offsetY, rotation }（offset 为裁剪框内的 CSS 像素）。
 export function cropAvatarToCircle(image, size = AVATAR_CROP_SIZE, transform = {}) {

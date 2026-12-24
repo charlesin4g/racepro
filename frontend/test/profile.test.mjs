@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   avatarInitial,
+  avatarCropPreviewStyle,
   avatarKeyValue,
   avatarSrc,
   cropAvatarToCircle,
@@ -203,6 +204,33 @@ test('cropAvatarToCircle applies manual scale, offset and rotation to a transpar
   assert.equal(cropped.dataUrl, 'blob:circle-preview')
   assert.equal(cropped.blob.type, 'image/png')
   assert.equal(MAX_AVATAR_BYTES, 1024 * 1024)
+})
+
+test('crop preview matches export geometry for landscape, portrait, square and rotation', async (t) => {
+  const originalDocument = globalThis.document
+  let drawn, center, angle
+  const ctx = {
+    save() {}, restore() {}, beginPath() {}, closePath() {}, clip() {}, arc() {},
+    translate(x, y) { center = [x, y] }, rotate(value) { angle = value },
+    drawImage(_image, ...args) { drawn = args },
+  }
+  globalThis.document = { createElement: () => ({ getContext: () => ctx, toBlob: cb => cb(new Blob(['png'], { type: 'image/png' })) }) }
+  t.after(() => { globalThis.document = originalDocument })
+  for (const [width, height] of [[400, 200], [200, 400], [300, 300]]) {
+    for (const rotation of [0, 45, -90]) {
+      const image = { naturalWidth: width, naturalHeight: height }
+      const transform = { scale: 1.5, offsetX: 24, offsetY: -16, rotation }
+      const preview = avatarCropPreviewStyle(image, transform)
+      await cropAvatarToCircle(image, 256, transform)
+      assert.equal(drawn[2] / drawn[3], width / height)
+      assert.equal(parseFloat(preview.width) / parseFloat(preview.height), width / height)
+      assert.equal(parseFloat(preview.width) / 100 * 256 * transform.scale, drawn[2])
+      assert.equal(parseFloat(preview.height) / 100 * 256 * transform.scale, drawn[3])
+      assert.deepEqual([parseFloat(preview.left) / 100 * 256, parseFloat(preview.top) / 100 * 256], center)
+      assert.equal(angle, rotation * Math.PI / 180)
+      assert.match(preview.transform, new RegExp(`rotate\\(${rotation}deg\\)`))
+    }
+  }
 })
 
 test('personal profile validators cover phone, id card, age, height and required fields', () => {
