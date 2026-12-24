@@ -1,8 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { request } from '../api'
 
 const PAGE_SIZE = 100
+const MS_PER_DAY = 86400000
+export const DEFAULT_RANGE = '7'
 const inFlight = new Map()
+
+// 延迟加载浏览器 API 模块，使本文件中的纯查询构造逻辑可在 Node 测试中直接导入。
+async function apiRequest(path) {
+  const { request } = await import('../api')
+  return request(path)
+}
 
 function pageUrl(offset, today) {
   const params = new URLSearchParams({
@@ -14,10 +21,36 @@ function pageUrl(offset, today) {
   return 'races?' + params
 }
 
+/** 正在报名的全局分页查询（与后端 summary.open 同一口径，不受首页 feed 首屏 100 条限制）。 */
+export function openPageUrl(offset) {
+  return 'races?' + new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset), openNow: '1' })
+}
+
+/** 「未来 N 天」按含今天的 N 个自然日计算，上界为 today + N - 1。 */
+export function rangeEndDate(today, range) {
+  if (range === 'all') return null
+  const days = Number(range)
+  if (!Number.isInteger(days) || days < 1) return null
+  const [y, m, d] = String(today || '').split('-').map(Number)
+  if (!y || !m || !d) return null
+  return new Date(Date.UTC(y, m - 1, d) + (days - 1) * MS_PER_DAY).toISOString().slice(0, 10)
+}
+
+/** 按比赛日期范围后端过滤并排序，避免被默认 feed 首屏截断。 */
+export function calendarPageUrl(from, to, offset) {
+  return 'races?' + new URLSearchParams({
+    limit: String(PAGE_SIZE),
+    offset: String(offset),
+    dateFrom: from,
+    dateTo: to,
+    sort: 'date',
+  })
+}
+
 function fetchPage(offset, today) {
   const key = `${today}:${offset}`
   if (!inFlight.has(key)) {
-    inFlight.set(key, request(pageUrl(offset, today)).finally(() => {
+    inFlight.set(key, apiRequest(pageUrl(offset, today)).finally(() => {
       inFlight.delete(key)
     }))
   }
@@ -88,4 +121,113 @@ export function useRaceFeed(onSummary) {
   }
 
   return { ...feed, loading, error, sentinelRef, loadMore, retry }
+}
+
+/** 独立加载后端「正在报名」分页，支持按需翻页且与 summary.open 口径一致。 */
+export function useOpenRaces() {
+  const [state, setState] = useState({ races: [], offset: 0, total: null, hasMore: true })
+  const [pendingOffset, setPendingOffset] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [retryToken, setRetryToken] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    apiRequest(openPageUrl(pendingOffset)).then(
+      (page) => {
+        if (!active) return
+        setState((previous) => ({
+          races: [
+            ...previous.races,
+            ...page.races.filter((race) => !previous.races.some((r) => r.id === race.id)),
+          ],
+          offset: pendingOffset + page.races.length,
+          total: page.total ?? null,
+          hasMore: page.hasMore,
+        }))
+        setLoading(false)
+      },
+      (error) => {
+        if (!active) return
+        setError(error)
+        setLoading(false)
+      },
+    )
+    return () => { active = false }
+  }, [pendingOffset, retryToken])
+
+  return {
+    ...state,
+    loading,
+    error,
+    loadMore: () => {
+      if (!loading && !error && state.hasMore) setPendingOffset(state.offset)
+    },
+    retry: () => {
+      setError(null)
+      setRetryToken((token) => token + 1)
+    },
+  }
+}
+
+/** 按日期范围加载赛历；range='all' 时由调用方直接使用首页 feed。 */
+export function useCalendarRaces(range, from, to) {
+  const bounded = range !== 'all'
+  const key = bounded ? `${range}:${from}:${to}` : 'all'
+  const [state, setState] = useState({ key: '', races: [], offset: 0, total: null, hasMore: true })
+  const [pending, setPending] = useState({ key, offset: 0 })
+  const [loading, setLoading] = useState(bounded)
+  const [error, setError] = useState(null)
+  const [retryToken, setRetryToken] = useState(0)
+
+  useEffect(() => {
+    if (!bounded) {
+      setState({ key: 'all', races: [], offset: 0, total: null, hasMore: true })
+      setLoading(false)
+      return
+    }
+    const offset = pending.key === key ? pending.offset : 0
+    let active = true
+    setLoading(true)
+    apiRequest(calendarPageUrl(from, to, offset)).then(
+      (page) => {
+        if (!active) return
+        setState((previous) => {
+          const base = previous.key === key ? previous.races : []
+          return {
+            key,
+            races: [
+              ...base,
+              ...page.races.filter((race) => !base.some((r) => r.id === race.id)),
+            ],
+            offset: offset + page.races.length,
+            total: page.total ?? null,
+            hasMore: page.hasMore,
+          }
+        })
+        setLoading(false)
+      },
+      (error) => {
+        if (!active) return
+        setError(error)
+        setLoading(false)
+      },
+    )
+    return () => { active = false }
+  }, [bounded, key, from, to, pending, retryToken])
+
+  return {
+    ...state,
+    loading,
+    error,
+    loadMore: () => {
+      if (bounded && !loading && !error && state.key === key && state.hasMore)
+        setPending({ key, offset: state.offset })
+    },
+    retry: () => {
+      setError(null)
+      setRetryToken((token) => token + 1)
+    },
+  }
 }
