@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, HashRouter } from 'react-router-dom'
 import './styles.css'
 import './glass.css'
+import './theme.css'
 import App from './App'
 import { AppProvider } from './context/AppContext'
 

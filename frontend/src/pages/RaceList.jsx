@@ -123,11 +123,16 @@ function List() {
   const feed = useRaceFeed(today, setSummary)
   const races = feed.races
   const isNew = (r) => r.created && localDay(r.created) === today
+  const upcoming = races.filter((r) => r.date && r.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3)
+  const regionsSummary = Object.entries(races.reduce((acc, r) => {
+    if (r.region) acc[r.region] = (acc[r.region] || 0) + 1
+    return acc
+  }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5)
   const stats = {
     races: [
-      { label: '收录赛事', n: summary ? summary.total : races.length, filter: 'all', tone: '' },
-      { label: '报名中', n: summary ? summary.open : races.filter((r) => r.status === 'open').length, filter: 'open', tone: 'cta' },
-      { label: '今日新增', n: summary ? summary.today : races.filter(isNew).length, filter: 'today', tone: '' },
+      { label: '收录赛事', n: summary ? summary.total : '—', filter: 'all', tone: '' },
+      { label: '报名中', n: summary ? summary.open : '—', filter: 'open', tone: 'cta' },
+      { label: '今日新增', n: summary ? summary.today : '—', filter: 'today', tone: '' },
     ],
   }
   const upcomingDeadlines = summary
@@ -276,7 +281,7 @@ function List() {
 
   return (
     <>
-      <section className="hero">
+      <section className="hero home-hero">
         <div>
           <span className="eyebrow">
             <IconStar size={12} /> RacePro · 赛事日历
@@ -306,6 +311,21 @@ function List() {
         </div>
       </section>
 
+      <div className="trail-overview">
+        <section className="trail-section" aria-labelledby="trail-regions-title">
+          <div className="trail-heading"><h2 id="trail-regions-title"><span>01</span>赛事分布</h2><p>{feed.hasMore ? '以下为已加载赛事，继续浏览可加载更多' : '按已收录赛事的地区统计'}</p></div>
+          {regionsSummary.length ? <ul className="trail-regions">{regionsSummary.map(([name, count]) => <li key={name}><span>{name}</span><strong>{count} 场</strong></li>)}</ul> : <p>{feed.error ? '赛事数据暂不可用，请稍后重试。' : feed.loading ? '正在加载赛事…' : '暂无地区数据'}</p>}
+        </section>
+        <section className="trail-section" aria-labelledby="trail-upcoming-title">
+          <div className="trail-heading"><h2 id="trail-upcoming-title"><span>02</span>近期赛事</h2><p>根据已加载赛事的比赛日期排序</p></div>
+          {upcoming.length ? <div className="trail-focus">{upcoming.map((race) => <Link key={race.id} to={`/races/${encodeURIComponent(race.id)}`}><time>{race.date}</time><strong>{race.name}</strong><span>{race.location || race.region} · 查看详情 →</span></Link>)}</div> : <p>{feed.error ? '赛事数据暂不可用，请稍后重试。' : feed.loading ? '正在加载赛事…' : '已加载的赛事中暂无近期比赛'}</p>}
+        </section>
+        <section className="trail-section" aria-labelledby="trail-open-title">
+          <div className="trail-heading"><h2 id="trail-open-title"><span>03</span>正在报名</h2><p>来自已加载赛事，请以主办方公告为准</p></div>
+          {races.some((race) => race.status === 'open') ? <ul className="trail-registration">{races.filter((race) => race.status === 'open').slice(0, 4).map((race) => <li key={race.id}><Link to={`/races/${encodeURIComponent(race.id)}`}><strong>{race.name}</strong><span>{race.location || race.region} · {race.deadline || '截止时间待公布'}</span></Link></li>)}</ul> : <p>{feed.error ? '赛事数据暂不可用，请稍后重试。' : feed.loading ? '正在加载赛事…' : '已加载的赛事中暂无报名中的赛事'}</p>}
+        </section>
+        <div className="trail-heading"><h2><span>04</span>赛历明细</h2><p>筛选报名状态，发现适合你的赛事</p></div>
+      </div>
       <div className="compact-search">
         <input
           type="search"
@@ -401,7 +421,7 @@ function List() {
           <div className="sec-head">
             <h2>
               <span className="bar" />
-              赛事广场 <span className="count">· 共 {filtered.length} 场</span>
+              赛事广场 <span className="count">· {feed.error && !races.length ? '数据暂不可用' : `已加载匹配 ${filtered.length} 场`}</span>
             </h2>
             <Dropdown
               className="sort-dropdown"
@@ -480,7 +500,7 @@ function List() {
                 <span>报名即将截止</span>
               </span>
               <span className="deadline-toggle-trailing">
-                <span className="deadline-count">{upcomingDeadlines.length}</span>
+                <span className="deadline-count">{summary || races.length ? upcomingDeadlines.length : '—'}</span>
                 <IconChevronDown
                   className={deadlinesOpen ? 'expanded' : ''}
                   size={16}
@@ -493,7 +513,7 @@ function List() {
               hidden={!deadlinesOpen}
             >
               {!upcomingDeadlines.length ? (
-                <p>暂无即将截止的赛事</p>
+                <p>{feed.error && !races.length ? '赛事数据暂不可用' : feed.loading && !races.length ? '正在加载赛事…' : '暂无即将截止的赛事'}</p>
               ) : (
                 upcomingDeadlines.map((item) => (
                   <Link className="mini" key={item.raceId} to={`/races/${item.raceId}`}>

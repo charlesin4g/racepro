@@ -46,6 +46,24 @@ export function AppProvider({ children }) {
   const [session, setSession] = useState({ loading: true, username: null, setup: false, needsReset: false })
   const [profile, setProfile] = useState(() => ({ ...emptyProfileDetails(''), ...loadProfile(window.localStorage, null) }))
   const [loginOpen, setLoginOpen] = useState(false)
+  const [theme, setThemeState] = useState(() => document.documentElement.dataset.theme === 'trail' ? 'trail' : 'classic')
+  function setTheme(next) {
+    const value = next === 'trail' ? 'trail' : 'classic'
+    document.documentElement.dataset.theme = value
+    setThemeState(value)
+    try { window.localStorage.setItem('racepro-theme', value) } catch { /* storage may be unavailable */ }
+  }
+  useEffect(() => {
+    function syncTheme(event) {
+      if (event.key === 'racepro-theme' || event.key === null) {
+        const value = event.newValue === 'trail' ? 'trail' : 'classic'
+        document.documentElement.dataset.theme = value
+        setThemeState(value)
+      }
+    }
+    window.addEventListener('storage', syncTheme)
+    return () => window.removeEventListener('storage', syncTheme)
+  }, [])
 
   function localProfile(username) {
     return { ...emptyProfileDetails(username), ...loadProfile(window.localStorage, username) }
@@ -239,6 +257,8 @@ export function AppProvider({ children }) {
   }
 
   const value = {
+    theme,
+    setTheme,
     subscriptions,
     isSubscribed,
     addSubscription,

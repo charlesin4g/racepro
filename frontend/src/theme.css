@@ -1,0 +1,98 @@
+.trail-overview { display: none }
+
+/* The theme changes shared tokens; classic remains the existing root palette. */
+:root[data-theme="trail"] {
+  --paper: #F3EFE5; --card: #FBF8F1; --ink: #14201A; --line: #DCD6C6;
+  --forest: #163E2E; --forest-2: #2A6B50; --moss: #9DB38F; --sage: #E5EBDD;
+  --amber-2: #F3E1CB; --hero-highlight: #F2B469;
+  --primary: #163E2E; --primary-hover: #2A6B50; --primary-border: #DCD6C6;
+  --field-border: #DCD6C6; --admin-secondary: #405148; --admin-focus: #2A6B50;
+  --primary-light: #E5EBDD; --cta: #9A4E12; --cta-light: #F3E1CB;
+  --bg: var(--paper); --surface: var(--card); --text: var(--ink); --muted: #5D6C64;
+  --dim: #405148; --border: var(--line); --green: #1E5B3F; --green-bg: #E5EBDD;
+  --amber: #9A4E12; --amber-bg: #F3E1CB; --slate-bg: #EAE6DA;
+  --font-head: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Songti SC', 'Noto Serif SC', serif;
+  --radius-md: 16px; --radius-lg: 20px;
+  --trail-focus: #2A6B50; --trail-focus-ring: rgba(42,107,80,.25);
+  --trail-hero-start: #103627; --trail-hero-end: #1A4534;
+  --trail-on-hero: #FBF8F1; --trail-hero-muted: #F3E1CB;
+  --trail-status-red: #991B1B; --trail-status-red-bg: #FEE2E2;
+  --trail-card-gap: 16px; --trail-section-gap: 42px;
+}
+/* Theme is independent from a future color-mode attribute; mode-specific token
+   overrides can be added after these palette rules without changing selection. */
+[data-theme="trail"] body { background: var(--paper) }
+[data-theme="trail"] body::before { display:none }
+[data-theme="trail"] header, [data-theme="trail"] .tabs, [data-theme="trail"] .filters { background:var(--card); border-color:var(--line) }
+[data-theme="trail"] .btn { background:var(--card); border-color:var(--line); color:var(--text); box-shadow:none }
+[data-theme="trail"] .btn.primary, [data-theme="trail"] .apply { background:var(--forest); border-color:var(--forest); color:#fff; box-shadow:none }
+[data-theme="trail"] .btn.cta { background:var(--cta); border-color:var(--cta); color:#fff; box-shadow:none }
+[data-theme="trail"] .seg button.on, [data-theme="trail"] .seg-check label.on, [data-theme="trail"] .tab.on { background:var(--sage); color:var(--forest); box-shadow:none }
+[data-theme="trail"] .dropdown-menu, [data-theme="trail"] .dropdown-trigger, [data-theme="trail"] .field-block input, [data-theme="trail"] .field-block textarea, [data-theme="trail"] .field-block select { background:var(--card); border-color:var(--line); color:var(--ink) }
+[data-theme="trail"] .dropdown-option.active { background:var(--sage); color:var(--forest) }
+[data-theme="trail"] .login-icon { background:linear-gradient(135deg,var(--forest),var(--forest-2)); box-shadow:none }
+[data-theme="trail"] :is(.status.open, .race-badges .status.open, .badge.trail, .review-state-reviewed, .success-banner) { background:var(--green-bg); color:var(--green); border-color:var(--border) }
+[data-theme="trail"] :is(.status.soon, .review-state-unreviewed, .note) { background:var(--amber-bg); color:var(--amber); border-color:var(--border) }
+[data-theme="trail"] :is(.status.closed, .review-state:not([class*="review-state-"])) { background:var(--slate-bg); color:var(--dim); border-color:var(--border) }
+[data-theme="trail"] :is(.status.full, .review-state-needs_review, .success-banner.error) { background:var(--red-bg); color:var(--red); border-color:var(--red-bg) }
+[data-theme="trail"] :is(.hero-top, .preview-hero-card) .status { background:rgba(229,235,221,.18); color:var(--trail-on-hero); border-color:rgba(229,235,221,.4) }
+[data-theme="trail"] :is(.hero-top, .preview-hero-card) .badge { background:rgba(229,235,221,.18); color:var(--trail-on-hero); border-color:rgba(229,235,221,.4) }
+[data-theme="trail"] :is(.seg button, .seg-check label, .tab, .yr) { color:var(--dim) }
+[data-theme="trail"] :is(.seg button.on, .seg-check label.on, .tab.on) { color:var(--primary) }
+[data-theme="trail"] :is(.seg, .countdown, .callout) { background:var(--slate-bg); border-color:var(--border) }
+[data-theme="trail"] .countdown { color:var(--text) }
+[data-theme="trail"] :is(.btn:hover, .dropdown-trigger:hover) { color:var(--primary); border-color:var(--primary) }
+[data-theme="trail"] :is(.btn.primary:hover, .btn.cta:hover, .btn.ghost:hover) { color:#fff }
+[data-theme="trail"] :is(.tab.on, .tab:hover) { border-color:var(--primary) }
+[data-theme="trail"] :is(.note.info, .success-banner.info, .review-state-auto_fetched) { background:var(--primary-light); color:var(--primary); border-color:var(--border) }
+/* Shared surfaces, including the separate administration bundle. */
+[data-theme="trail"] :is(.login input, .ai-key-form input, .ai-key-created code, .evidence-popover, .personal-result-form input, .personal-result-form select, .personal-result-form textarea, .compact-search input) { background:var(--surface); border-color:var(--border); color:var(--text) }
+[data-theme="trail"] :is(.bulk-toolbar, .ai-key-created, .review-state-auto_fetched, .evidence-use, .note.info, .success-banner.info, .tip, .panel table tr.is-selected td) { background:var(--primary-light); border-color:var(--border); color:var(--primary) }
+[data-theme="trail"] :is(.login p, .ai-key-form label, .search input, .nav-search input, .search-note, .field-block .hint-text) { color:var(--dim) }
+[data-theme="trail"] :is(.login .back, .password-visibility, .evidence-use, .tab:hover, .yr:hover, .btn.bell.subscribed) { color:var(--primary) }
+[data-theme="trail"] :is(.selection-control input, input[type="checkbox"], input[type="radio"]) { accent-color:var(--primary) }
+[data-theme="trail"] :is(.login input, .ai-key-form input, .selection-control input, .evidence-tip summary):focus-visible { outline-color:var(--trail-focus) }
+[data-theme="trail"] :is(.hero-card, .preview-hero-card, .mini-preview) { background:linear-gradient(120deg,var(--trail-hero-start),var(--forest-2)); color:var(--trail-on-hero) }
+[data-theme="trail"] :is(.hero-sub, .hero-top .src, .hero-top .hero-share, .fact .ic, .fact .k, .fact .v .map-link, .personal-race-hero p, .preview-group, .preview-group b, .preview-groups .cap, .preview-hero-card .p-sub, .preview-hero-card .preview-foot, .preview-fact span) { color:var(--trail-hero-muted) }
+[data-theme="trail"] .preview-hero-card .preview-foot b { color:var(--hero-highlight) }
+[data-theme="trail"] :is(.race, .race-field, .race-field-wide, th) { background:var(--surface); border-color:var(--border) }
+[data-theme="trail"] :is(.race-head, .race:hover, .card:hover) { border-color:var(--border) }
+[data-theme="trail"] :is(.yr.on, .toggle.on .sw) { background:var(--primary); color:var(--surface); border-color:var(--primary) }
+[data-theme="trail"] .ops .btn.primary { background:var(--primary-light); color:var(--primary); border-color:var(--border) }
+[data-theme="trail"] .btn.ghost { background:rgba(255,255,255,.14); color:#fff; border-color:rgba(255,255,255,.45) }
+[data-theme="trail"] :is(.field-block input, .field-block textarea, .field-block select)[aria-invalid="true"] { background:var(--trail-status-red-bg); border-color:var(--red) }
+[data-theme="trail"] :is(.dropdown-trigger, .field-block input, .field-block textarea, .field-block select, .search input):focus { border-color:var(--trail-focus); box-shadow:0 0 0 3px var(--trail-focus-ring) }
+[data-theme="trail"] .brand-mark, [data-theme="trail"] .account-avatar-default { background: linear-gradient(135deg, #163E2E, #2A6B50); box-shadow: none }
+[data-theme="trail"] .home-hero {
+  position: relative; overflow: hidden; border: 0; border-radius: 20px; color: #FBF8F1;
+  background: radial-gradient(ellipse at 90% 0%, rgba(215,123,46,.35), transparent 55%), linear-gradient(155deg,#103627,#1A4534);
+}
+[data-theme="trail"] .home-hero::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-radial-gradient(circle at 86% 22%,rgba(243,239,229,.12) 0 1px,transparent 1px 22px); opacity: .55 }
+[data-theme="trail"] .home-hero > * { position: relative }
+[data-theme="trail"] .home-hero h1 { font-family: var(--font-head); color: #FBF8F1; font-size: clamp(36px,5vw,66px); line-height: 1.14 }
+[data-theme="trail"] .home-hero { padding: 40px 32px }
+[data-theme="trail"] .home-hero p { color: #F3E1CB }
+[data-theme="trail"] .home-hero .eyebrow { background:transparent; color:#F2B469; border:0; padding:0; box-shadow:none }
+[data-theme="trail"] .home-hero .stat { position: relative; overflow: hidden; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 20px }
+[data-theme="trail"] .home-hero .stat::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg,#2A6B50,#D77B2E) }
+[data-theme="trail"] .home-hero .stat .n { color: var(--ink); font-family: var(--font-head) }
+[data-theme="trail"] .home-hero .stat .l { color: var(--muted) }
+[data-theme="trail"] .trail-overview { display: block; margin: 42px 0 20px }
+[data-theme="trail"] .trail-section { margin-bottom: 42px }
+[data-theme="trail"] .trail-heading { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:12px; border-bottom:1px solid var(--line); padding-bottom:14px; margin-bottom:20px }
+[data-theme="trail"] .trail-heading h2 { font-family:var(--font-head); font-size:30px }
+[data-theme="trail"] .trail-heading h2 span { font:600 12px var(--font-body); color:var(--muted); letter-spacing:.16em; margin-right:12px }
+[data-theme="trail"] .trail-heading p { color:var(--muted); font-size:13px }
+[data-theme="trail"] .trail-regions { list-style:none; display:flex; flex-wrap:wrap; gap:10px }
+[data-theme="trail"] .trail-regions li { display:flex; gap:16px; border:1px solid var(--line); border-radius:99px; padding:10px 16px; background:var(--card) }
+[data-theme="trail"] .trail-registration { list-style:none; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:16px }
+[data-theme="trail"] .trail-registration a { display:flex; flex-direction:column; gap:10px; height:100%; padding:20px; background:var(--card); border:1px solid var(--line); border-left:4px solid var(--forest-2); border-radius:16px }
+[data-theme="trail"] .trail-registration span { color:var(--muted); font-size:12px }
+[data-theme="trail"] .trail-focus { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px }
+[data-theme="trail"] .trail-focus a { display:flex; flex-direction:column; gap:12px; min-width:0; padding:24px; border-radius:20px; color:#FBF8F1; background:radial-gradient(ellipse at top right,rgba(215,123,46,.35),transparent 70%),linear-gradient(150deg,#173F30,#0F2C21) }
+[data-theme="trail"] .trail-focus time { color:#F2B469; font-family:var(--font-head); font-size:22px }
+[data-theme="trail"] .trail-focus span { color:#E5EBDD; font-size:12px }
+[data-theme="trail"] .site-footer { background:#163E2E; color:#F3EFE5 }
+@media (max-width:940px) { [data-theme="trail"] .trail-focus { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+@media (max-width:560px) { [data-theme="trail"] .trail-focus { grid-template-columns:1fr } [data-theme="trail"] .trail-heading h2 { font-size:25px } }
+@media (prefers-reduced-motion:reduce) { [data-theme="trail"] *, [data-theme="trail"] *::before, [data-theme="trail"] *::after { animation:none!important; transition:none!important; scroll-behavior:auto!important } }

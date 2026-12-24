@@ -6,11 +6,18 @@ import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom'
 import '../src/styles.css'
 import '../src/glass.css'
 import './admin.css'
+import '../src/theme.css'
 import { request } from '../src/api'
 import { IconLogo, IconShield } from '../src/components/Icons'
 import DataMaintenance from './DataMaintenance'
 import NewRace from './NewRace'
 import AiImportKey from './AiImportKey'
+
+// The public account menu can change the palette while this tab is open.
+window.addEventListener('storage', (event) => {
+  if (event.key === 'racepro-theme' || event.key === null)
+    document.documentElement.dataset.theme = event.newValue === 'trail' ? 'trail' : 'classic'
+})
 
 function Login({ setup, onSuccess, notice }) {
   const [error, setError] = useState('')

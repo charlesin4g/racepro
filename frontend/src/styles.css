@@ -4,6 +4,11 @@
    ============================================================ */
 :root {
   --primary: #2563EB;
+  --primary-hover: #1D4ED8;
+  --primary-border: #BFDBFE;
+  --field-border: #CAD6E7;
+  --admin-secondary: #485771;
+  --admin-focus: #93C5FD;
   --primary-light: #EFF6FF;
   --cta: #C2410C;
   --cta-light: #FFF7ED;

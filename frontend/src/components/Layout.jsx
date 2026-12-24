@@ -80,15 +80,8 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
           </button>
         </form>
 
-        {isLoggedIn ? (
-          <div className="nav-account">
-            <AccountMenu />
-          </div>
-        ) : (
-          <button type="button" className="btn primary nav-auth-btn" onClick={openLogin}>
-            登录
-          </button>
-        )}
+        {!isLoggedIn && <button type="button" className="btn primary nav-auth-btn" onClick={openLogin}>登录</button>}
+        <div className="nav-account"><AccountMenu /></div>
       </div>
     </header>
   )

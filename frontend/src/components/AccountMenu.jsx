@@ -11,7 +11,7 @@ import { avatarInitial, avatarSrc } from '../data/profile'
  * 移动端以底部弹层呈现，并 portal 到 body 以避开 sticky header 的 backdrop-filter 包含块。
  */
 export default function AccountMenu() {
-  const { session, profile, logout } = useApp()
+  const { session, profile, logout, theme, setTheme, isLoggedIn, openLogin } = useApp()
   const location = useLocation()
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
@@ -22,7 +22,7 @@ export default function AccountMenu() {
   const itemRefs = useRef([])
   const username = session.username || ''
   const items = [
-    {
+    ...(isLoggedIn ? [{
       key: 'profile',
       label: '个人信息',
       icon: IconEdit,
@@ -30,7 +30,11 @@ export default function AccountMenu() {
       state: { from: location.pathname + location.search + location.hash },
     },
     { key: 'my-races', label: '个人赛事', icon: IconStar, to: '/#my-races' },
-    { key: 'logout', label: '退出登录', icon: IconLogout, action: logout, danger: true },
+    { key: 'logout', label: '退出登录', icon: IconLogout, action: logout, danger: true }] : [
+      { key: 'login', label: '登录', action: openLogin },
+    ]),
+    { key: 'classic', label: '经典主题', checked: theme === 'classic', action: () => setTheme('classic') },
+    { key: 'trail', label: '山野日历', checked: theme === 'trail', action: () => setTheme('trail') },
   ]
 
   useEffect(() => {
@@ -78,7 +82,7 @@ export default function AccountMenu() {
   }
 
   async function choose(item) {
-    closeMenu(false)
+    closeMenu(item.checked !== undefined)
     if (item.action) {
       try {
         await item.action()
@@ -113,7 +117,7 @@ export default function AccountMenu() {
       setActiveIndex(items.length - 1)
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
-      choose(items[activeIndex])
+      itemRefs.current[activeIndex]?.click()
     } else if (event.key === 'Tab') {
       setOpen(false)
     }
@@ -123,7 +127,7 @@ export default function AccountMenu() {
     return (
       <div ref={menuRef} className="account-menu-panel" role="menu" aria-label="个人菜单" onKeyDown={handleMenuKeyDown}>
         <div className="account-menu-head">
-          <span className="account-menu-name">{profile.nickname || username}</span>
+          <span className="account-menu-name">{profile.nickname || username || '访客'}</span>
           <span className="account-menu-username">{username}</span>
         </div>
         {items.map((item, index) => {
@@ -132,6 +136,7 @@ export default function AccountMenu() {
           const content = <>
             {Icon && <Icon size={15} />}
             <span>{item.label}</span>
+            {item.checked && <span aria-hidden="true">✓</span>}
           </>
           return item.to ? (
             <Link
@@ -152,7 +157,8 @@ export default function AccountMenu() {
               key={item.key}
               ref={(node) => { itemRefs.current[index] = node }}
               type="button"
-              role="menuitem"
+              role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+              aria-checked={item.checked}
               tabIndex={-1}
               className={className}
               onMouseEnter={() => setActiveIndex(index)}
@@ -174,8 +180,8 @@ export default function AccountMenu() {
         className="account-avatar-trigger"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`个人菜单：${profile.nickname || username}`}
-        title={`${profile.nickname || username} · 个人菜单`}
+        aria-label={`个人菜单：${profile.nickname || username || '访客'}`}
+        title={`${profile.nickname || username || '访客'} · 个人菜单`}
         onClick={() => (open ? closeMenu(false) : setOpen(true))}
         onKeyDown={handleTriggerKeyDown}
       >
