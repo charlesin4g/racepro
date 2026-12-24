@@ -392,6 +392,7 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   assert.equal(publishedMulti.form.fee,'80')
   assert.equal(publishedMulti.groups[1].distance,'30')
   assert.equal(publishedMulti.groups[1].actualDistance,'31.4')
+  assert.equal(publishedMulti.groups[1].itraPoints,'0')
   assert.equal('teamFee' in publishedMulti.groups[1],false)
   const replaced = await call(path+'/'+multi.id,'PUT',{...multi.form,version:1,
     groups:[{...b,teamFee:'',itraPoints:'',extraPoints:[]},{name:'C'}]})

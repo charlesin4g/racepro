@@ -1,5 +1,12 @@
 const statusKey = value => ({ upcoming: 'soon', not_started: 'soon', pending: 'soon' })[value] || value
 const text = value => typeof value === 'string' ? value : ''
+const firstText = (...values) => values.find(value => text(value) !== '') || ''
+
+// 历史数据曾将 ITRA 积分写入 requirements.itra，而页面和导入逻辑读取 editor_options.itraPoints。
+// 仅在新字段为空时回退旧字段，不改变已迁移或有明确新值的数据。
+// selected 是公共查询直接选取的 g.editor_options->'itraPoints'，与 privileged 的 options 等价。
+export const fallbackItraPoints = (options, requirements, selected) =>
+  firstText(text(options?.itraPoints), text(selected), text(requirements?.itra))
 
 // 「正在报名」统一口径（Asia/Shanghai 墙钟）：
 // - 沿用公共查询的可见性约定：e.hidden IS NOT TRUE
@@ -54,23 +61,26 @@ function publicUrl(value) {
   }
 }
 
-function publicRecord(row, statusMap) {
-  const groups = row.groups.map(g => ({
-    code: g.code, name: g.name, distance: text(g.distance), elevation: text(g.elevation),
-    ...(g.actualDistance ? { actualDistance: text(g.actualDistance) } : {}),
-    cutoff: text(g.cutoff), startTime: text(g.start_time), fee: text(g.fee), earlyBirdFee: text(g.early_bird_fee),
-    itraPoints: text(g.itraPoints),
-    capacity: text(g.capacity), status: statusKey(g.status || row.status),
-    qualifying: text(g.requirements?.qualifying), experience: text(g.requirements?.experience),
-    earlyBirdUntil: text(g.requirements?.earlyBirdUntil),
-    description: text(g.requirements?.description), itra: text(g.requirements?.itra),
-    other: text(g.requirements?.other),
-    ...(Object.hasOwn(g, 'options') ? {
-      teamFee: text(g.options?.teamFee), specialFee: text(g.options?.specialFee),
-      itraPoints: text(g.options?.itraPoints), utmbPoints: text(g.options?.utmbPoints),
-      extraPoints: Array.isArray(g.options?.extraPoints) ? g.options.extraPoints : [],
-    } : {}),
-  }))
+export function publicRecord(row, statusMap) {
+  const groups = row.groups.map(g => {
+    const itraPoints = fallbackItraPoints(g.options, g.requirements, g.itraPoints)
+    return {
+      code: g.code, name: g.name, distance: text(g.distance), elevation: text(g.elevation),
+      ...(g.actualDistance ? { actualDistance: text(g.actualDistance) } : {}),
+      cutoff: text(g.cutoff), startTime: text(g.start_time), fee: text(g.fee), earlyBirdFee: text(g.early_bird_fee),
+      itraPoints,
+      capacity: text(g.capacity), status: statusKey(g.status || row.status),
+      qualifying: text(g.requirements?.qualifying), experience: text(g.requirements?.experience),
+      earlyBirdUntil: text(g.requirements?.earlyBirdUntil),
+      description: text(g.requirements?.description), itra: text(g.requirements?.itra),
+      other: text(g.requirements?.other),
+      ...(Object.hasOwn(g, 'options') ? {
+        teamFee: text(g.options?.teamFee), specialFee: text(g.options?.specialFee),
+        itraPoints, utmbPoints: text(g.options?.utmbPoints),
+        extraPoints: Array.isArray(g.options?.extraPoints) ? g.options.extraPoints : [],
+      } : {}),
+    }
+  })
   const form = {
     name: row.name, type: row.race_type, status: statusKey(row.status), date: row.event_date,
     category: text(row.series), distance: text(row.distance), location: text(row.location),
