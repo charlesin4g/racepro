@@ -3,8 +3,20 @@
    ============================================================ */
 
 :root {
+  --bg: #eef2f7;
   --surface: #FFFFFF;
   --border: #E2E8F0;
+  --text: #0f172a;
+  --muted: #64748B;
+  --primary: #2563EB;
+  --primary-hover: #1D4ED8;
+  --green: #15803D;
+  --green-bg: #DCFCE7;
+  --red: #B91C1C;
+  --red-bg: #FEE2E2;
+  --font-head: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --radius-md: 12px;
+  --radius-lg: 16px;
   /* A1: 与 Web 共享的 4/8 间距节奏、8 级字号、圆角、层级与动效时长令牌 */
   --space-1: 4px;
   --space-2: 8px;
@@ -48,8 +60,8 @@ body {
     'Microsoft YaHei', system-ui, sans-serif;
   font-size: var(--text-base);
   line-height: 1.5;
-  background: #eef2f7;
-  color: #0f172a;
+  background: var(--bg);
+  color: var(--text);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -72,8 +84,11 @@ button {
   max-width: 480px;
   min-height: 100vh;
   margin: 0 auto;
-  --lg-fill: #4338ca;
+  --lg-fill: var(--primary);
   --mobile-accent-soft: #eef0ff;
+  --mobile-header-tint: #e8faff;
+  --mobile-backdrop: linear-gradient(145deg, #a9eade 0%, #c5dcff 28%, #e5d7ff 58%, #ffd6e3 84%, #ffdeb9 100%);
+  --mobile-brand-gradient: linear-gradient(145deg, #4338ca, #2563eb 68%, #087c88);
   display: flex;
   flex-direction: column;
   position: relative;
@@ -87,7 +102,7 @@ button {
   height: 100%;
   margin-inline: auto;
   pointer-events: none;
-  background: linear-gradient(145deg, #a9eade 0%, #c5dcff 28%, #e5d7ff 58%, #ffd6e3 84%, #ffdeb9 100%);
+  background: var(--mobile-backdrop);
 }
 
 /* 顶部品牌栏 */
@@ -116,7 +131,7 @@ button {
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  background: linear-gradient(145deg, #4338ca, #2563eb 68%, #087c88);
+  background: var(--mobile-brand-gradient);
   color: #ffffff;
   display: grid;
   place-items: center;
@@ -1094,4 +1109,142 @@ html { scroll-padding-top: calc(72px + env(safe-area-inset-top, 0px)); scroll-pa
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+}
+
+/* ============================================================
+   Phase 00: dual-theme tokens, account menu, auth pages
+   ============================================================ */
+
+:root[data-theme="trail"] {
+  --bg: #F3EFE5;
+  --surface: #FBF8F1;
+  --border: #DCD6C6;
+  --text: #14201A;
+  --muted: #5D6C64;
+  --primary: #163E2E;
+  --primary-hover: #2A6B50;
+  --green: #1E5B3F;
+  --green-bg: #E5EBDD;
+  --red: #991B1B;
+  --red-bg: #FEE2E2;
+  --font-head: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Songti SC', 'Noto Serif SC', serif;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --mobile-accent-soft: #E5EBDD;
+  --mobile-header-tint: #F3EFE5;
+  --mobile-brand-gradient: linear-gradient(145deg, #163E2E, #2A6B50);
+  --lg-fill: #163E2E;
+}
+
+[data-theme="trail"] .mobile-shell {
+  --lg-fill: #163E2E;
+  --mobile-backdrop: linear-gradient(155deg, #E5EBDD 0%, #F3EFE5 45%, #F3E1CB 100%);
+}
+
+/* Glisse sets its own tint on .mobile-header-glass; override to follow the theme. */
+:root[data-theme="trail"] .mobile-header-glass {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  --lg-tint: #F3EFE5;
+}
+
+[data-theme="trail"] .mobile-brand-name,
+[data-theme="trail"] .mobile-auth-title,
+[data-theme="trail"] .mobile-empty-state h1 { font-family: var(--font-head) }
+
+.mobile-header-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.mobile-account-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.mobile-account-dot {
+  width: 8px; height: 8px; border-radius: 50%; background: var(--primary);
+}
+
+.mobile-account-scrim {
+  position: fixed; inset: 0; z-index: var(--z-dialog);
+  display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(15, 23, 42, .45);
+  padding: 12px;
+}
+
+.mobile-account-panel {
+  width: 100%; max-width: 480px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: var(--space-4);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, .2);
+}
+
+.mobile-account-panel-head {
+  font-size: var(--text-sm); font-weight: 700; color: var(--muted);
+  padding: 4px 8px 10px;
+}
+
+.mobile-account-item {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; min-height: 44px; padding: 0 8px;
+  border: 0; border-radius: 10px; background: transparent;
+  color: var(--text); font-size: var(--text-base); text-align: left;
+}
+
+.mobile-account-item:hover, .mobile-account-item:focus-visible { background: var(--mobile-accent-soft); color: var(--primary) }
+.mobile-account-item.danger { color: var(--red) }
+.mobile-account-divider { height: 1px; background: var(--border); margin: 8px 0 }
+
+.mobile-auth-card {
+  margin: var(--space-4) var(--space-4) 110px;
+  padding: var(--space-6) var(--space-5);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.mobile-auth-title { font-family: var(--font-head); font-size: var(--text-2xl); color: var(--text); margin-bottom: 6px }
+.mobile-auth-sub { font-size: var(--text-sm); color: var(--muted); line-height: 1.6; margin-bottom: var(--space-5) }
+.mobile-field { margin-bottom: var(--space-4) }
+.mobile-field label { display: block; font-size: var(--text-sm); font-weight: 600; color: var(--text); margin-bottom: 6px }
+.mobile-field input:not([type="checkbox"]) {
+  width: 100%; min-height: 44px; font-size: 16px;
+  padding: 0 12px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface); color: var(--text);
+}
+.mobile-field input[aria-invalid="true"] { border-color: var(--red); background: var(--red-bg) }
+.mobile-consent { display: flex !important; align-items: flex-start; gap: 10px; font-weight: 400 !important; color: var(--muted) !important; line-height: 1.5 }
+.mobile-consent input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--primary); margin-top: 2px }
+.mobile-field-error { font-size: var(--text-xs); color: var(--red); margin-top: 5px }
+.mobile-auth-error, .mobile-auth-success {
+  padding: 10px 12px; border-radius: 10px; font-size: var(--text-sm); margin-bottom: var(--space-4);
+}
+.mobile-auth-error { background: var(--red-bg); color: var(--red); border: 1px solid var(--border) }
+.mobile-auth-success { background: var(--green-bg); color: var(--green); border: 1px solid var(--border) }
+.mobile-auth-submit {
+  width: 100%; min-height: 46px; border: 0; border-radius: 12px;
+  background: var(--primary); color: #fff; font-size: var(--text-lg); font-weight: 700;
+}
+.mobile-auth-submit:disabled { opacity: .6 }
+.mobile-auth-foot { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; margin-top: var(--space-4) }
+.mobile-auth-link {
+  border: 0; background: transparent; color: var(--primary);
+  font-size: var(--text-sm); padding: 10px 4px; min-height: 44px;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+
+[data-theme="trail"] .mobile-brand-badge {
+  background: var(--mobile-brand-gradient);
+  box-shadow: none;
 }

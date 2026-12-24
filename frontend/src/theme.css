@@ -34,7 +34,7 @@
 [data-theme="trail"] :is(.status.open, .race-badges .status.open, .badge.trail, .review-state-reviewed, .success-banner) { background:var(--green-bg); color:var(--green); border-color:var(--border) }
 [data-theme="trail"] :is(.status.soon, .review-state-unreviewed, .note) { background:var(--amber-bg); color:var(--amber); border-color:var(--border) }
 [data-theme="trail"] :is(.status.closed, .review-state:not([class*="review-state-"])) { background:var(--slate-bg); color:var(--dim); border-color:var(--border) }
-[data-theme="trail"] :is(.status.full, .review-state-needs_review, .success-banner.error) { background:var(--red-bg); color:var(--red); border-color:var(--red-bg) }
+[data-theme="trail"] :is(.status.full, .review-state-needs_review, .success-banner.error) { background:var(--trail-status-red-bg); color:var(--trail-status-red); border-color:var(--trail-status-red-bg) }
 [data-theme="trail"] :is(.hero-top, .preview-hero-card) .status { background:rgba(229,235,221,.18); color:var(--trail-on-hero); border-color:rgba(229,235,221,.4) }
 [data-theme="trail"] :is(.hero-top, .preview-hero-card) .badge { background:rgba(229,235,221,.18); color:var(--trail-on-hero); border-color:rgba(229,235,221,.4) }
 [data-theme="trail"] :is(.seg button, .seg-check label, .tab, .yr) { color:var(--dim) }
@@ -48,7 +48,7 @@
 /* Shared surfaces, including the separate administration bundle. */
 [data-theme="trail"] :is(.login input, .ai-key-form input, .ai-key-created code, .evidence-popover, .personal-result-form input, .personal-result-form select, .personal-result-form textarea, .compact-search input) { background:var(--surface); border-color:var(--border); color:var(--text) }
 [data-theme="trail"] :is(.bulk-toolbar, .ai-key-created, .review-state-auto_fetched, .evidence-use, .note.info, .success-banner.info, .tip, .panel table tr.is-selected td) { background:var(--primary-light); border-color:var(--border); color:var(--primary) }
-[data-theme="trail"] :is(.login p, .ai-key-form label, .search input, .nav-search input, .search-note, .field-block .hint-text) { color:var(--dim) }
+[data-theme="trail"] :is(.login p, .ai-key-form label, .search input, .nav-search input, .search-note, .field-block .hint-text, .register-consent-label) { color:var(--dim) }
 [data-theme="trail"] :is(.login .back, .password-visibility, .evidence-use, .tab:hover, .yr:hover, .btn.bell.subscribed) { color:var(--primary) }
 [data-theme="trail"] :is(.selection-control input, input[type="checkbox"], input[type="radio"]) { accent-color:var(--primary) }
 [data-theme="trail"] :is(.login input, .ai-key-form input, .selection-control input, .evidence-tip summary):focus-visible { outline-color:var(--trail-focus) }
@@ -60,7 +60,7 @@
 [data-theme="trail"] :is(.yr.on, .toggle.on .sw) { background:var(--primary); color:var(--surface); border-color:var(--primary) }
 [data-theme="trail"] .ops .btn.primary { background:var(--primary-light); color:var(--primary); border-color:var(--border) }
 [data-theme="trail"] .btn.ghost { background:rgba(255,255,255,.14); color:#fff; border-color:rgba(255,255,255,.45) }
-[data-theme="trail"] :is(.field-block input, .field-block textarea, .field-block select)[aria-invalid="true"] { background:var(--trail-status-red-bg); border-color:var(--red) }
+[data-theme="trail"] :is(.field-block input, .field-block textarea, .field-block select)[aria-invalid="true"] { background:var(--trail-status-red-bg); border-color:var(--trail-status-red) }
 [data-theme="trail"] :is(.dropdown-trigger, .field-block input, .field-block textarea, .field-block select, .search input):focus { border-color:var(--trail-focus); box-shadow:0 0 0 3px var(--trail-focus-ring) }
 [data-theme="trail"] .brand-mark, [data-theme="trail"] .account-avatar-default { background: linear-gradient(135deg, #163E2E, #2A6B50); box-shadow: none }
 [data-theme="trail"] .home-hero {

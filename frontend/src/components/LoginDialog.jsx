@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { IconShield, IconX } from './Icons'
 import { useApp } from '../context/AppContext'
+import { ROLES, ROUTES } from '../data/roles'
 import PasswordInput from './PasswordInput'
 
 export default function LoginDialog() {
   const { loginOpen, closeLogin, login, session } = useApp()
+  const navigate = useNavigate()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -47,8 +50,9 @@ export default function LoginDialog() {
     setError('')
     setBusy(true)
     try {
-      await login(username.trim(), password)
+      const data = await login(username.trim(), password)
       setPassword('')
+      if (data.role === ROLES.ADMIN) navigate(ROUTES.ADMIN)
     } catch (err) {
       setError(err.message || '登录失败，请重试。')
     } finally {
@@ -81,8 +85,8 @@ export default function LoginDialog() {
         </button>
         <div className="login-head">
           <span className="login-icon"><IconShield size={20} /></span>
-          <h2 id="login-title">登录后查看我的赛事</h2>
-          <p>使用本站管理员账号登录，解锁「我的赛事」标签页。</p>
+          <h2 id="login-title">登录赛事助手</h2>
+          <p>使用跑者或管理员账号登录，解锁个人赛事与赛事管理。</p>
         </div>
 
         <form onSubmit={submit}>
@@ -118,6 +122,9 @@ export default function LoginDialog() {
           <button type="submit" className="btn primary login-submit" disabled={busy}>
             {busy ? '登录中…' : '登录'}
           </button>
+          <div className="login-foot">
+            <Link to={ROUTES.REGISTER} onClick={closeLogin}>注册跑者账号</Link>
+          </div>
         </form>
       </div>
     </div>,

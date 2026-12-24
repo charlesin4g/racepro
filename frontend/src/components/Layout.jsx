@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { IconGrid, IconLogo, IconSearch, IconStar } from './Icons'
 import { useApp } from '../context/AppContext'
+import { ROLES } from '../data/roles'
 import AccountMenu from './AccountMenu'
 import LoginDialog from './LoginDialog'
 
@@ -9,15 +10,18 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [query, setQuery] = useState('')
-  const { myRaces, isLoggedIn, openLogin } = useApp()
+  const { myRaces, isLoggedIn, isRunner, openLogin } = useApp()
 
   const onMyRacesList = location.pathname === '/my-races' ||
     (location.pathname === '/' && location.hash === '#my-races')
-  const onMyRacesRoute = onMyRacesList ||
-    (location.pathname === '/' && location.hash.startsWith('#my-race/'))
+  const onPersonalRoute = location.pathname === '/my-races' ||
+    (location.pathname === '/' && (location.hash === '#my-races' || location.hash.startsWith('#my-race/')))
+  const onMyRacesRoute = onPersonalRoute
+  const onRegisterRoute = location.pathname === '/' && location.hash === '#register'
   const onListRoute =
-    !onMyRacesRoute && (location.pathname === '/' || location.pathname.startsWith('/races/'))
-  const myRacesHref = isLoggedIn ? '/#my-races' : '/'
+    !onMyRacesRoute && !onRegisterRoute &&
+    (location.pathname === '/' || location.pathname.startsWith('/races/'))
+  const myRacesHref = isRunner ? '/#my-races' : '/'
 
   function handleSearch(event) {
     event.preventDefault()
@@ -44,22 +48,21 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
             <IconGrid size={15} />
             赛事广场
           </Link>
-          <Link
-            to={myRacesHref}
-            className={`nav-link nav-link-my-races${!isLoggedIn ? ' locked' : ''}${onMyRacesRoute ? ' active' : ''}`}
-            aria-disabled={!isLoggedIn}
-            title={isLoggedIn ? '我的赛事' : '登录后才能查看我的赛事'}
-            onClick={(event) => {
-              if (!isLoggedIn) {
-                event.preventDefault()
-                openLogin()
-              }
-            }}
-          >
-            <IconStar size={13} />
-            我的赛事
-            {isLoggedIn && myRaces.length > 0 && <span className="nav-count">{myRaces.length}</span>}
-          </Link>
+          {isRunner && (
+            <Link
+              to="/#my-races"
+              className={`nav-link nav-link-my-races${onMyRacesRoute ? ' active' : ''}`}
+            >
+              <IconStar size={13} />
+              我的赛事
+              {myRaces.length > 0 && <span className="nav-count">{myRaces.length}</span>}
+            </Link>
+          )}
+          {!isLoggedIn && (
+            <Link to="/#register" className={`nav-link${onRegisterRoute ? ' active' : ''}`}>
+              注册跑者
+            </Link>
+          )}
         </nav>
 
         <div className="nav-spacer" />
@@ -70,6 +73,7 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
             onChange={(event) => onMyRacesList ? setMyRacesQuery(event.target.value) : setQuery(event.target.value)}
             placeholder={onMyRacesList ? '搜索我的赛事或城市…' : '搜索赛事名称、城市…'}
             aria-label={onMyRacesList ? '搜索我的赛事' : '搜索赛事'}
+            disabled={onPersonalRoute && !isRunner}
           />
           <button
             type="submit"
@@ -80,7 +84,12 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
           </button>
         </form>
 
-        {!isLoggedIn && <button type="button" className="btn primary nav-auth-btn" onClick={openLogin}>登录</button>}
+        {!isLoggedIn && (
+          <div className="nav-auth-actions">
+            <Link to="/#register" className="btn nav-register-btn">注册</Link>
+            <button type="button" className="btn primary nav-auth-btn" onClick={openLogin}>登录</button>
+          </div>
+        )}
         <div className="nav-account"><AccountMenu /></div>
       </div>
     </header>
@@ -101,7 +110,6 @@ export default function Layout() {
   const location = useLocation()
   const onMyRacesRoute = location.pathname === '/my-races' ||
     (location.pathname === '/' && location.hash === '#my-races')
-
   useEffect(() => {
     if (!onMyRacesRoute) setMyRacesQuery('')
   }, [onMyRacesRoute])

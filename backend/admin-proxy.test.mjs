@@ -141,4 +141,45 @@ test('gateway forwards validated host and origin to the loopback backend', async
   assert.equal(upstreamHeaders.origin, 'https://www.racepro.run')
   assert.equal(upstreamHeaders['x-forwarded-host'], 'www.racepro.run')
   assert.equal(upstreamHeaders['x-forwarded-proto'], 'https')
+  assert.equal(upstreamHeaders['x-forwarded-for'], '127.0.0.1')
+})
+
+test('register API is reachable through the public proxy and strips caller X-Forwarded-For', async t => {
+  const upstreamHeaders = {}
+  const upstream = createServer((req, res) => {
+    Object.assign(upstreamHeaders, req.headers)
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify({ registered: true, method: req.method, path: req.url }))
+  })
+  const publicPort = await listen(upstream)
+  t.after(() => close(upstream))
+
+  const proxy = createAdminProxy({
+    host: 'www.racepro.run',
+    origins: new Set(['https://www.racepro.run']),
+    publicPort,
+    privatePort: publicPort,
+    lanEnabled: false,
+    lanClients: [],
+  })
+  const port = await listen(proxy)
+  t.after(() => close(proxy))
+
+  const result = await new Promise((resolve, reject) => {
+    const req = httpRequest({ hostname: '127.0.0.1', port, path: '/api/v1/auth/register', method: 'POST', headers: {
+      host: 'www.racepro.run',
+      origin: 'https://www.racepro.run',
+      'content-type': 'application/json',
+      'x-forwarded-for': '203.0.113.99',
+    } }, res => {
+      const chunks = []
+      res.on('data', chunk => chunks.push(chunk))
+      res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString() }))
+    })
+    req.on('error', reject)
+    req.end('{}')
+  })
+  assert.equal(result.status, 200, result.text)
+  assert.deepEqual(JSON.parse(result.text), { registered: true, method: 'POST', path: '/api/v1/auth/register' })
+  assert.equal(upstreamHeaders['x-forwarded-for'], '127.0.0.1')
 })

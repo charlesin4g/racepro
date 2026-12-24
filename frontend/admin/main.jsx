@@ -9,6 +9,7 @@ import './admin.css'
 import '../src/theme.css'
 import { request } from '../src/api'
 import { IconLogo, IconShield } from '../src/components/Icons'
+import { ROLES, ROUTES } from '../src/data/roles'
 import DataMaintenance from './DataMaintenance'
 import NewRace from './NewRace'
 import AiImportKey from './AiImportKey'
@@ -158,6 +159,15 @@ function Admin() {
         <h1>赛事管理暂不可用</h1>
         <p>当前为只读模式，管理员登录和写入已关闭。</p>
         <a href="/">返回赛事广场</a>
+      </main>
+    )
+  if (session.role === ROLES.RUNNER)
+    return (
+      <main className="empty-state">
+        <IconShield size={28} />
+        <h1>403 · 仅管理员角色可访问赛事管理</h1>
+        <p>当前账号为跑者，注册跑者账号不会获得赛事管理权限。</p>
+        <a href={ROUTES.HOME} className="btn primary">返回赛事广场</a>
       </main>
     )
   if (!session.username)

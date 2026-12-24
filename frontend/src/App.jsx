@@ -6,32 +6,29 @@ import MyRaceDetail from './pages/MyRaceDetail'
 import RaceDetail from './pages/RaceDetail'
 import Profile from './pages/Profile'
 import NotFound from './pages/NotFound'
+import RegisterPage from './pages/RegisterPage'
+import RequireRole, { GuestOnly } from './components/RequireRole'
 import { useApp } from './context/AppContext'
+import { ROLES, ROUTES, resolveHashRoute } from './data/roles'
 
 function Root() {
   const { hash } = useLocation()
-  const { isLoggedIn, session, openLogin } = useApp()
+  const { role } = useApp()
+  const route = resolveHashRoute(hash)
 
-  const personalRaceId = hash.startsWith('#my-race/') ? hash.slice('#my-race/'.length) : ''
-  if (hash === '#my-races' || personalRaceId) {
-    if (session.loading) return <section className="empty-state">正在检查登录状态…</section>
-    if (!isLoggedIn) {
-      return (
-        <section className="empty-state" role="alert">
-          <h1>请先登录</h1>
-          <p>登录后才能查看「我的赛事」标签页。</p>
-          <button type="button" className="btn primary" onClick={openLogin}>登录</button>
-        </section>
-      )
-    }
-    if (personalRaceId) {
-      let raceId
-      try { raceId = decodeURIComponent(personalRaceId) } catch { raceId = personalRaceId }
-      return <MyRaceDetail raceId={raceId} />
-    }
-    return <MyRaces />
+  // Single hash-route dispatch point; phase 00 only implements the routes below.
+  switch (route.name) {
+    case 'register':
+      return <GuestOnly><RegisterPage /></GuestOnly>
+    case 'my-races':
+      return <RequireRole role={ROLES.RUNNER}><MyRaces /></RequireRole>
+    case 'my-race-detail':
+      return <RequireRole role={ROLES.RUNNER}><MyRaceDetail raceId={route.params.raceId} /></RequireRole>
+    case 'home':
+      return <RaceList />
+    default:
+      return <NotFound />
   }
-  return <RaceList />
 }
 
 export default function App() {
@@ -40,8 +37,8 @@ export default function App() {
       <Route element={<Layout />}>
         <Route path="/" element={<Root />} />
         <Route path="/my-races" element={<Navigate to="/#my-races" replace />} />
-        <Route path="/profile" element={<Profile />} />
-        <Route path="/races/:id" element={<RaceDetail />} />
+        <Route path={ROUTES.PROFILE} element={<Profile />} />
+        <Route path={ROUTES.RACE_DETAIL} element={<RaceDetail />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

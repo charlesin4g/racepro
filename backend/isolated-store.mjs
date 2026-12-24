@@ -1,9 +1,14 @@
-import { timingSafeEqual } from 'node:crypto'
+import { timingSafeEqual, randomUUID } from 'node:crypto'
 import { mergeScrapedForm, nonEmptyFields, observedFields, hasSourceConflict, carryGroupCodes, planGroupCodes } from './ai-import.mjs'
 import { AI_IMPORT_KEY_PATTERN, AI_IMPORT_SCOPE, generateAiImportKey, hashAiImportKey } from './ai-import-keys.mjs'
 
 export const encode = (salt, digest) => ['racepro-scrypt-v1',salt.toString('hex'),digest.toString('hex')].join('$')
 const status = value => value === 'soon' ? 'upcoming' : value
+function parseAccount(user) {
+  if (!/^racepro-scrypt-v1\$[a-f0-9]{32}\$[a-f0-9]{128}$/.test(user.password_hash)) return null
+  const [,salt,digest] = user.password_hash.split('$')
+  return {id:user.id,username:user.username,role:user.role,salt:Buffer.from(salt,'hex'),digest:Buffer.from(digest,'hex')}
+}
 
 async function save(client, id, payload, create, options = {}) {
   const r = JSON.parse(payload)
@@ -315,13 +320,28 @@ export function isolatedStore(pool, reads, allowSetup) {
           profile.address || '', profile.emergencyContactName || '', profile.emergencyContactPhone || ''])
       return rows[0]
     },
+    async accountById(id) {
+      if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null
+      const { rows } = await pool.query(
+        "SELECT id,username,role,password_hash FROM users WHERE role IN ('admin','runner') AND id=$1",
+        [id],
+      )
+      return rows.length ? parseAccount(rows[0]) : null
+    },
+    async findAccount(username) {
+      const { rows } = await pool.query(
+        "SELECT id,username,role,password_hash FROM users WHERE lower(username)=lower($1) ORDER BY CASE WHEN role='admin' THEN 0 ELSE 1 END, id LIMIT 1",
+        [username],
+      )
+      return rows.length ? parseAccount(rows[0]) : null
+    },
     async account() {
-      const { rows } = await pool.query("SELECT id,username,password_hash FROM users WHERE role='admin'")
-      if (rows.length !== 1) return
-      const [user] = rows
-      if (!/^racepro-scrypt-v1\$[a-f0-9]{32}\$[a-f0-9]{128}$/.test(user.password_hash)) return
-      const [,salt,digest] = user.password_hash.split('$')
-      return {id:user.id,username:user.username,salt:Buffer.from(salt,'hex'),digest:Buffer.from(digest,'hex')}
+      const { rows } = await pool.query("SELECT id,username,role,password_hash FROM users WHERE role='admin'")
+      return rows.length === 1 ? parseAccount(rows[0]) : null
+    },
+    async hasAdmin() {
+      const { rows } = await pool.query("SELECT 1 FROM users WHERE role='admin' LIMIT 1")
+      return rows.length > 0
     },
     async setup(name,salt,digest) {
       if (!allowSetup) return false
@@ -329,8 +349,20 @@ export function isolatedStore(pool, reads, allowSetup) {
         VALUES($1,$1,'test@example.invalid','admin',$2) ON CONFLICT DO NOTHING`,[name,encode(salt,digest)])).rowCount
     },
     async change(salt,digest,previous) {
-      return (await pool.query(`UPDATE users SET password_hash=$1 WHERE role='admin'
-        AND id=$3 AND password_hash=$2`,[encode(salt,digest),encode(previous.salt,previous.digest),previous.id])).rowCount
+      return (await pool.query(`UPDATE users SET password_hash=$1
+        WHERE role IN ('admin','runner') AND id=$3 AND password_hash=$2`,[encode(salt,digest),encode(previous.salt,previous.digest),previous.id])).rowCount
+    },
+    async createRunner({ username, nickname, salt, digest }) {
+      const { rows } = await pool.query(
+        `WITH created AS (
+          INSERT INTO users(username,display_name,email,role,password_hash)
+          VALUES($1,$2,$3,'runner',$4) ON CONFLICT DO NOTHING RETURNING id
+        )
+        INSERT INTO racepro_profiles(user_id,nickname)
+          SELECT id,$2 FROM created RETURNING user_id AS id`,
+        [username, nickname, `runner-${randomUUID()}@users.racepro.invalid`, encode(salt, digest)],
+      )
+      return rows[0]?.id || null
     },
     async createAiImportKey({ label, scope = AI_IMPORT_SCOPE, createdBy = 'admin' }) {
       const key = generateAiImportKey()

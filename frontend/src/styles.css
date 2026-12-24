@@ -223,6 +223,25 @@ header {
 .login-head p { font-size: var(--text-xs); color: var(--muted); line-height: 1.6 }
 .login-dialog .field-block + .field-block { margin-top: 14px }
 .login-dialog .field-error { margin-top: var(--space-3) }
+.register-overlay { align-items: start; padding-block: max(24px, 6vh) }
+.register-dialog { max-width: 440px }
+.register-dialog .login-head { margin-bottom: 18px }
+.register-dialog .success-banner { margin-bottom: 14px }
+.register-dialog .field-block input[type="checkbox"] { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--primary); cursor: pointer }
+.register-consent-label { display: flex !important; align-items: flex-start; gap: 10px; font-size: var(--text-xs) !important; font-weight: 400 !important; line-height: 1.6; color: var(--muted); cursor: pointer }
+.register-foot, .login-foot { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; margin-top: 16px; font-size: var(--text-xs) }
+.register-foot .btn-link, .login-foot a { border: 0; background: transparent; color: var(--primary); font-size: var(--text-xs); padding: 8px 4px; min-height: 44px; text-decoration: underline; text-underline-offset: 3px }
+.account-menu-divider { height: 1px; background: var(--border); margin: 6px 10px }
+.nav-auth-actions { display: flex; align-items: center; gap: 8px }
+.nav-auth-actions .btn { min-height: 36px; padding: 6px 12px; font-size: var(--text-xs) }
+@media (max-width: 1120px) {
+  .nav-search { width: 190px }
+  .nav-auth-actions .btn { padding: 6px 9px }
+}
+@media (max-width: 900px) {
+  .nav-search { width: 140px }
+  .nav-link { padding: 0 8px }
+}
 .login-note { font-size: var(--text-xs); color: var(--muted); margin-top: 10px; line-height: 1.6 }
 .login-submit { width: 100%; justify-content: center; margin-top: 18px; padding: 10px 14px; font-size: var(--text-sm) }
 .nav-spacer { flex: 1 }
@@ -889,8 +908,11 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
 .ops { gap: var(--space-2) }
 .ops .btn { min-height: 32px; padding: 6px 12px; font-size: 12px }
 @media (max-width: 680px), (pointer: coarse) {
-  .ops .btn, .password-visibility { min-height: 44px }
+  .ops .btn, .password-visibility, .nav-auth-actions .btn { min-height: 44px }
   .login-dialog { padding: 24px 20px 20px }
+  .register-overlay { align-items: center; padding: 12px }
+  .register-consent-label { padding-top: 6px }
+  .register-consent-label input[type="checkbox"] { min-height: 18px; height: 18px }
 }
 
 /* ---------- Personal profile page ---------- */

@@ -52,6 +52,8 @@ export async function fixture(withExamples = false) {
     await db.query(migration('details')) // upgrade must be repeatable
     await db.query(readFileSync(new URL('./profile-up.sql', import.meta.url), 'utf8'))
     await db.query(readFileSync(new URL('./profile-up.sql', import.meta.url), 'utf8'))
+    await db.query(readFileSync(new URL('./roles-up.sql', import.meta.url), 'utf8'))
+    await db.query(readFileSync(new URL('./roles-up.sql', import.meta.url), 'utf8'))
     await db.query(migration('review-recommendation'))
     await db.query(migration('review-recommendation'))
     await db.query(migration('ai-import'))

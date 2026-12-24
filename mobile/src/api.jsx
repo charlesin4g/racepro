@@ -3,12 +3,17 @@ import { Capacitor, CapacitorHttp } from '@capacitor/core'
 
 const API_BASE = import.meta.env.VITE_API_BASE || ''
 
-export async function request(path, { signal } = {}) {
+export async function request(path, { method = 'GET', data, signal } = {}) {
   const url = API_BASE + '/api/v1/' + path
+  const headers = { Accept: 'application/json' }
+  if (data) headers['Content-Type'] = 'application/json'
 
   // 原生 WebView 里跨域 fetch 会被 CORS 拦截，改用 CapacitorHttp 的原生请求通道。
   if (Capacitor.isNativePlatform()) {
-    const response = await CapacitorHttp.get({ url, headers: { Accept: 'application/json' } })
+    const response = await CapacitorHttp.request({
+      url, method, headers,
+      data: data ? JSON.stringify(data) : undefined,
+    })
     const contentType = Object.entries(response.headers || {}).find(
       ([key]) => key.toLowerCase() === 'content-type'
     )?.[1]
@@ -25,7 +30,12 @@ export async function request(path, { signal } = {}) {
     return value
   }
 
-  const response = await fetch(url, { signal })
+  const response = await fetch(url, {
+    method,
+    signal,
+    headers,
+    body: data ? JSON.stringify(data) : undefined,
+  })
   if (!response.headers.get('content-type')?.includes('application/json'))
     throw Error('无法连接赛事服务，请检查后端。')
   const value = await response.json()

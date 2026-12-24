@@ -1,6 +1,7 @@
 ﻿import { createContext, useContext, useEffect, useState } from 'react'
 import { request } from '../api'
 import { emptyProfileDetails, avatarSrc, fetchProfileDetails, loadProfile, saveProfile, saveProfileDetails } from '../data/profile'
+import { ROLES } from '../data/roles'
 
 const STORAGE_KEY = 'race-assistant-subscriptions-v2'
 const MY_RACES_KEY = 'race-assistant-my-races-v1'
@@ -43,7 +44,7 @@ function defaultReminderLabels(race) {
 export function AppProvider({ children }) {
   const [subscriptions, setSubscriptions] = useState(loadSubscriptions)
   const [myRaces, setMyRaces] = useState(() => loadList(MY_RACES_KEY))
-  const [session, setSession] = useState({ loading: true, username: null, setup: false, needsReset: false })
+  const [session, setSession] = useState({ loading: true, username: null, role: null, setup: false, needsReset: false })
   const [profile, setProfile] = useState(() => ({ ...emptyProfileDetails(''), ...loadProfile(window.localStorage, null) }))
   const [loginOpen, setLoginOpen] = useState(false)
   const [theme, setThemeState] = useState(() => document.documentElement.dataset.theme === 'trail' ? 'trail' : 'classic')
@@ -80,25 +81,32 @@ export function AppProvider({ children }) {
     }
   }
 
+  function applySession(data) {
+    const username = data?.username || null
+    const role = data?.role || null
+    setSession({
+      loading: false,
+      username,
+      role,
+      setup: !!data?.setup,
+      needsReset: !!data?.needsReset,
+    })
+    setProfile(localProfile(username))
+    if (username) {
+      fetchProfileDetails(username).then(
+        (remote) => setProfile((prev) => mergeRemoteProfile(remote, username, prev)),
+        () => {},
+      )
+    }
+  }
+
   useEffect(() => {
     let active = true
     request('auth/session').then(
-      (data) => {
-        if (active) {
-          const username = data.username || null
-          setSession({ loading: false, username, setup: !!data.setup, needsReset: !!data.needsReset })
-          setProfile(localProfile(username))
-          if (username) {
-            fetchProfileDetails(username).then(
-              (remote) => setProfile((prev) => mergeRemoteProfile(remote, username, prev)),
-              () => {},
-            )
-          }
-        }
-      },
+      (data) => { if (active) applySession(data) },
       () => {
         if (active) {
-          setSession({ loading: false, username: null, setup: false, needsReset: false })
+          setSession({ loading: false, username: null, role: null, setup: false, needsReset: false })
           setProfile(localProfile(null))
         }
       },
@@ -123,27 +131,31 @@ export function AppProvider({ children }) {
   }, [myRaces])
 
   const isLoggedIn = Boolean(session.username)
+  const role = isLoggedIn ? session.role : null
+  const isRunner = role === ROLES.RUNNER
+  const isAdmin = role === ROLES.ADMIN
   const openLogin = () => setLoginOpen(true)
   const closeLogin = () => setLoginOpen(false)
 
   const login = async (username, password) => {
     const data = await request('auth/login', 'POST', { username, password })
-    const nextUsername = data.username || null
-    setSession({ loading: false, username: nextUsername, setup: false, needsReset: false })
-    setProfile(localProfile(nextUsername))
-    if (nextUsername) {
-      fetchProfileDetails(nextUsername).then(
-        (remote) => setProfile((prev) => mergeRemoteProfile(remote, nextUsername, prev)),
-        () => {},
-      )
-    }
+    applySession(data)
+    setLoginOpen(false)
+    return data
+  }
+
+  const register = async ({ username, password, nickname, consent }) => {
+    const data = await request('auth/register', 'POST', {
+      username, password, nickname, consent,
+    })
+    applySession(data)
     setLoginOpen(false)
     return data
   }
 
   const logout = async () => {
     await request('auth/logout', 'POST', {})
-    setSession((prev) => ({ ...prev, username: null }))
+    setSession((prev) => ({ ...prev, username: null, role: null, setup: false, needsReset: false }))
     setProfile(localProfile(null))
     setLoginOpen(false)
   }
@@ -274,12 +286,16 @@ export function AppProvider({ children }) {
     toggleMyRace,
     session,
     isLoggedIn,
+    role,
+    isRunner,
+    isAdmin,
     profile,
     updateProfile,
     loginOpen,
     openLogin,
     closeLogin,
     login,
+    register,
     logout,
   }
 

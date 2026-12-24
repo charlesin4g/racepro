@@ -1,0 +1,65 @@
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useMobileAuth } from '../auth'
+
+export default function MobileLoginPage() {
+  const { login, isLoggedIn, role } = useMobileAuth()
+  const navigate = useNavigate()
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function submit(event) {
+    event.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const data = await login(username.trim(), password)
+      setPassword('')
+      navigate('/')
+    } catch (err) {
+      setError(err.message || '登录失败，请重试。')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (isLoggedIn) {
+    return (
+      <section className="mobile-auth-card mobile-empty-state" role="status">
+        <h1>已登录</h1>
+        <p>{role === 'admin' ? '当前为管理员账号。' : '当前已登录跑者账号。'}</p>
+        <button type="button" className="mobile-retry-btn" onClick={() => navigate('/')}>返回赛事广场</button>
+      </section>
+    )
+  }
+
+  return (
+    <section className="mobile-auth-card">
+      <h1 className="mobile-auth-title">登录赛事助手</h1>
+      <p className="mobile-auth-sub">使用跑者或管理员账号登录。</p>
+      <form onSubmit={submit}>
+        <div className="mobile-field">
+          <label htmlFor="m-login-username">账号</label>
+          <input id="m-login-username" value={username} onChange={(e) => setUsername(e.target.value)}
+            maxLength={64} autoComplete="username" required />
+        </div>
+        <div className="mobile-field">
+          <label htmlFor="m-login-password">密码</label>
+          <input id="m-login-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+            maxLength={256} autoComplete="current-password" required />
+        </div>
+        {error && <p className="mobile-auth-error" role="alert">{error}</p>}
+        <button type="submit" className="mobile-auth-submit" disabled={busy}>
+          {busy ? '登录中…' : '登录'}
+        </button>
+      </form>
+      <div className="mobile-auth-foot">
+        <Link to="/register" className="mobile-auth-link">注册跑者账号</Link>
+        <Link to="/" className="mobile-auth-link">先浏览赛事广场</Link>
+      </div>
+    </section>
+  )
+}

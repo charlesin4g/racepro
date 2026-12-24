@@ -526,6 +526,9 @@ const server = createServer(async (req, res) => {
     // reach this loopback listener directly, so client-supplied X-Forwarded-*
     // headers are ignored.
     const fromGateway = localHost === '127.0.0.1:8080'
+    // The gateway reconstructs X-Forwarded-For from its validated TCP peer;
+    // only forwarded headers from that loopback gateway are trusted.
+    req.trustedGateway = fromGateway
     const forwarded = fromGateway && req.headers['x-forwarded-host']
       ? String(req.headers['x-forwarded-host']).split(',')[0].trim() : ''
     const requestHost = /^[a-z0-9.-]+(?::\d+)?$/i.test(forwarded) ? forwarded : localHost
@@ -540,6 +543,7 @@ const server = createServer(async (req, res) => {
         req.method === 'POST' &&
         (url.pathname.endsWith('/races') ||
           url.pathname.endsWith('/races/ai-import') ||
+          url.pathname === '/api/v1/auth/register' ||
           url.pathname === '/api/v1/admin/ai-import-keys')
           ? 201
           : 200
