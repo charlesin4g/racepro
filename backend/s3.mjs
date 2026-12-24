@@ -56,6 +56,25 @@ export function isRelativeKey(value) {
   return typeof value === 'string' && /^avatars\/[0-9a-f-]+\/[0-9a-f-]+\.(png|jpg|webp|gif)$/i.test(value)
 }
 
+// Extract the avatar object key from legacy absolute S3 URLs such as
+// https://s3api.rustfs.charlesin4g.icu/avatars/<...>.png or
+// http://192.168.3.42:9000/racepro/avatars/<...>.png so old values are served
+// through the site proxy rather than making browsers contact S3 directly.
+export function extractAvatarKeyFromUrl(value) {
+  if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) return ''
+  let url
+  try {
+    url = new URL(value)
+  } catch {
+    return ''
+  }
+  const path = url.pathname
+  if (/%2f/i.test(path)) return ''
+  const match = /(?:^|\/)(?:[^/]+\/)?avatars\/[0-9a-f-]+\/[0-9a-f-]+\.(png|jpg|webp|gif)$/i.exec(path)
+  const key = match ? path.slice(path.toLowerCase().lastIndexOf('/avatars/') + 1) : ''
+  return isRelativeKey(key) ? key : ''
+}
+
 function isLegacyImage(value) {
   return typeof value === 'string' && (
     /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(value) ||
@@ -70,19 +89,22 @@ export function normalizeAvatarKey(value) {
   const trimmed = value.trim()
   if (!trimmed) return ''
   if (isRelativeKey(trimmed)) return trimmed
-  // Legacy data URL / full URL / local path is returned verbatim so existing
-  // avatars keep displaying, but is never treated as a new S3 object key.
+  const fromUrl = extractAvatarKeyFromUrl(trimmed)
+  if (fromUrl) return fromUrl
+  // Legacy data URL / unrelated full URL / local path is returned verbatim so
+  // existing avatars keep displaying, but is never treated as a new S3 object key.
   if (isLegacyImage(trimmed) && trimmed.length <= 600000) return trimmed
   return ''
 }
 
 // Browser-facing avatar URLs always go through the application proxy route so
 // immediate reads never depend on RustFS anonymous bucket policy propagation.
-// Relative keys stay in the database; legacy values are returned verbatim.
+// Relative keys stay in the database; legacy data URLs and local paths are kept.
 export function buildAvatarUrl(key, origin, config = s3Config()) {
-  if (!key) return ''
-  if (!isRelativeKey(key)) return normalizeAvatarKey(key)
-  return '/api/v1/avatars/' + key.slice('avatars/'.length)
+  const normalized = normalizeAvatarKey(key)
+  if (!normalized) return ''
+  if (isRelativeKey(normalized)) return '/api/v1/avatars/' + normalized.slice('avatars/'.length)
+  return normalized
 }
 
 export function createS3Client(config = s3Config()) {

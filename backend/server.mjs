@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createAuth } from './auth.mjs'
-import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, s3Config, MAX_AVATAR_BYTES } from './s3.mjs'
+import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES } from './s3.mjs'
 import { buildProfileUpdate, maskIdCard } from './profile.mjs'
 import { createPrivateAiImportServer, requireAiImportCredential } from './private-ai-import.mjs'
 import { raceIdentityKey, normalizeUniformGroupFees, normalizeUniformGroupSchedule } from './ai-import.mjs'
@@ -301,7 +301,12 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
       ? normalizeAvatarKey(data.avatar)
       : normalizeAvatarKey(current?.avatar)
     if (Object.hasOwn(data, 'avatar')) {
-      check(typeof data.avatar === 'string' && avatar === data.avatar.trim(), '头像格式无效')
+      const rawAvatar = typeof data.avatar === 'string' ? data.avatar.trim() : ''
+      check(
+        rawAvatar === '' || rawAvatar === avatar ||
+          (avatar !== '' && isRelativeKey(avatar) && extractAvatarKeyFromUrl(rawAvatar) === avatar),
+        '头像格式无效',
+      )
     }
     const saved = await db.saveProfile(user.id, { ...update, avatar })
     return profilePayload(saved, user, avatarOrigin, avatarConfig)

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   avatarInitial,
+  avatarKeyValue,
   avatarSrc,
   cropAvatarToCircle,
   MAX_AVATAR_BYTES,
@@ -102,10 +103,26 @@ test('avatarInitial uses the first character of nickname or username', () => {
   assert.equal(avatarInitial({}, ''), '?')
 })
 
-test('avatarSrc filters unsafe values and preserves legacy URLs', () => {
+test('avatarSrc normalizes legacy S3 URLs to the site proxy and preserves other legacy values', () => {
+  const key = 'avatars/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222.png'
+  const proxy = '/api/v1/avatars/' + key.slice('avatars/'.length)
   assert.equal(avatarSrc(tinyPng), tinyPng)
   assert.equal(avatarSrc('/api/v1/avatars/a.png'), '/api/v1/avatars/a.png')
   assert.equal(avatarSrc('/uploads/old.png'), '/uploads/old.png')
+  assert.equal(avatarSrc('https://cdn.example.com/old.png'), 'https://cdn.example.com/old.png')
+  for (const legacy of [
+    'https://s3api.rustfs.charlesin4g.icu/' + key,
+    'https://s3api.rustfs.charlesin4g.icu/racepro/' + key + '?X-Amz-Signature=example',
+    'http://192.168.3.42:9000/racepro/' + key + '#frag',
+  ]) {
+    assert.equal(avatarSrc(legacy), proxy)
+    assert.equal(avatarKeyValue(legacy), key)
+    assert.deepEqual(normalizeProfile({ nickname: '跑者', avatar: legacy }, 'admin'), { nickname: '跑者', avatar: proxy })
+  }
+  const storage = memoryStorage()
+  storage.setItem(profileKey('admin'), JSON.stringify({ nickname: '老用户', avatar: 'https://s3api.rustfs.charlesin4g.icu/racepro/' + key }))
+  assert.deepEqual(loadProfile(storage, 'admin'), { nickname: '老用户', avatar: proxy })
+  assert.equal(avatarSrc('https://s3api.rustfs.charlesin4g.icu/racepro/avatars/%2E%2E%2Fother.png'), 'https://s3api.rustfs.charlesin4g.icu/racepro/avatars/%2E%2E%2Fother.png')
   assert.equal(avatarSrc('javascript:alert(1)'), '')
   assert.equal(avatarSrc(null), '')
 })

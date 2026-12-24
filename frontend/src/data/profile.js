@@ -6,11 +6,44 @@ export const PROFILE_API = '/api/v1/profile'
 export const AVATAR_UPLOAD_API = '/api/v1/profile/avatar'
 const ALLOWED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
 
-function isSupportedAvatar(value) {
-  if (value.length > 400000) return false
-  return /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(value) ||
-    /^https?:\/\/\S+$/i.test(value) ||
-    /^\/(?:api\/v1\/avatars|avatars|uploads|images|static|assets)\/[\w./-]+$/i.test(value)
+const AVATAR_KEY_TAIL = /avatars\/[0-9a-f-]+\/[0-9a-f-]+\.(png|jpg|webp|gif)$/i
+
+// Legacy cached/DB values may hold full S3 URLs. Extract their object key so
+// browsers always load avatars through /api/v1/avatars/... on this site.
+export function normalizeAvatarSrc(value) {
+  if (typeof value !== 'string') return ''
+  const trimmed = value.trim()
+  if (!trimmed || trimmed.length > 400000) return ''
+  const dataUrl = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(trimmed)
+  if (dataUrl) return trimmed
+  const localPath = /^\/(?:api\/v1\/avatars|avatars|uploads|images|static|assets)\/[\w./-]+$/i.test(trimmed)
+  if (localPath) return trimmed
+  if (/^https?:\/\/\S+$/i.test(trimmed)) {
+    try {
+      const url = new URL(trimmed)
+      if (!/%2f/i.test(url.pathname)) {
+        const tail = AVATAR_KEY_TAIL.exec(url.pathname)
+        if (tail) return '/api/v1/avatars/' + tail[0].slice('avatars/'.length)
+      }
+    } catch {
+      return ''
+    }
+    return trimmed
+  }
+  return ''
+}
+
+export function avatarSrc(value) {
+  return normalizeAvatarSrc(value)
+}
+
+export function avatarKeyValue(value) {
+  if (typeof value !== 'string') return ''
+  const trimmed = value.trim()
+  if (/^avatars\/[0-9a-f-]+\/[0-9a-f-]+\.(png|jpg|webp|gif)$/i.test(trimmed)) return trimmed
+  const src = normalizeAvatarSrc(trimmed)
+  if (src.startsWith('/api/v1/avatars/')) return 'avatars/' + src.slice('/api/v1/avatars/'.length)
+  return src
 }
 
 export function profileKey(username) {
@@ -25,8 +58,7 @@ export function normalizeProfile(value, username) {
   const fallback = defaultProfile(username)
   if (!value || typeof value !== 'object') return fallback
   const nickname = typeof value.nickname === 'string' ? value.nickname.trim().slice(0, 32) : ''
-  const avatar = typeof value.avatar === 'string' && isSupportedAvatar(value.avatar)
-    ? value.avatar : ''
+  const avatar = avatarSrc(value.avatar)
   return { nickname: nickname || fallback.nickname, avatar }
 }
 
@@ -88,10 +120,6 @@ export function avatarInitial(profile, username) {
   return text ? Array.from(text)[0].toUpperCase() : '?'
 }
 
-export function avatarSrc(value) {
-  return typeof value === 'string' && isSupportedAvatar(value.trim()) ? value.trim() : ''
-}
-
 export async function fetchProfile() {
   const res = await fetch(PROFILE_API, { credentials: 'same-origin' })
   const data = await res.json().catch(() => ({}))
@@ -99,7 +127,7 @@ export async function fetchProfile() {
   return {
     nickname: typeof data.nickname === 'string' ? data.nickname : '',
     avatar: avatarSrc(data.avatar),
-    avatarKey: typeof data.avatarKey === 'string' ? data.avatarKey : '',
+    avatarKey: avatarKeyValue(data.avatarKey || data.avatar),
   }
 }
 
@@ -150,7 +178,7 @@ export function normalizeProfileDetails(data, username = '') {
   return {
     nickname: (typeof value.nickname === 'string' ? value.nickname.trim().slice(0, PROFILE_LIMITS.nickname) : '') || fallback.nickname,
     avatar: avatarSrc(value.avatar),
-    avatarKey: typeof value.avatarKey === 'string' ? value.avatarKey : '',
+    avatarKey: avatarKeyValue(value.avatarKey || value.avatar),
     realName: text(value.realName, PROFILE_LIMITS.realName),
     phone: text(value.phone, 20),
     gender: GENDER_OPTIONS.some((option) => option.value === value.gender) ? value.gender : '',
@@ -260,7 +288,7 @@ export async function fetchProfileDetails(username = '') {
 export async function saveProfileDetails(profile) {
   const payload = {
     nickname: profile.nickname,
-    avatar: profile.avatarKey !== undefined ? profile.avatarKey : (profile.avatar || ''),
+    avatar: avatarKeyValue(profile.avatarKey !== undefined ? profile.avatarKey : (profile.avatar || '')),
     realName: profile.realName ?? '',
     phone: profile.phone ?? '',
     gender: profile.gender ?? '',
@@ -288,14 +316,14 @@ export async function saveServerProfile({ nickname, avatar, avatarKey }) {
     method: 'PUT',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ nickname, avatar: avatarKey !== undefined ? avatarKey : avatar }),
+    body: JSON.stringify({ nickname, avatar: avatarKeyValue(avatarKey !== undefined ? avatarKey : avatar) }),
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.error || '保存个人资料失败。')
   return {
     nickname: data.nickname || nickname,
     avatar: avatarSrc(data.avatar),
-    avatarKey: typeof data.avatarKey === 'string' ? data.avatarKey : (avatarKey || ''),
+    avatarKey: avatarKeyValue(data.avatarKey || data.avatar || avatarKey),
   }
 }
 
@@ -315,7 +343,7 @@ export async function uploadAvatarFile(file) {
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.error || '头像上传失败，请稍后重试。')
-  return { avatar: avatarSrc(data.avatarUrl), key: typeof data.avatar === 'string' ? data.avatar : '' }
+  return { avatar: avatarSrc(data.avatarUrl), key: avatarKeyValue(data.avatar) }
 }
 
 // 圆形裁剪：把用户选定的缩放/平移/旋转参数渲染为 256x256 透明背景 PNG。

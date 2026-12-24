@@ -70,7 +70,17 @@ test('头像对象路径、代理 URL 与旧数据兼容', () => {
   assert.equal(buildAvatarUrl(key, 'https://www.racepro.run/', config), proxyUrl)
   assert.equal(buildAvatarUrl(key, 'http://192.168.3.42:8787', config), proxyUrl)
   assert.equal(buildAvatarUrl(key, '127.0.0.1:8080', config), proxyUrl)
-  // Legacy data URL, absolute URL and local path are preserved as-is.
+  // Legacy full S3 URLs are migrated to relative keys / site-relative proxy paths.
+  for (const legacyUrl of [
+    'https://s3api.rustfs.charlesin4g.icu/' + key,
+    'https://s3api.rustfs.charlesin4g.icu/racepro/' + key + '?X-Amz-Signature=example',
+    'http://192.168.3.42:9000/racepro/' + key + '#frag',
+  ]) {
+    assert.equal(normalizeAvatarKey(legacyUrl), key)
+    assert.equal(buildAvatarUrl(legacyUrl, 'https://www.racepro.run', config), proxyUrl)
+  }
+  assert.equal(normalizeAvatarKey('https://s3api.rustfs.charlesin4g.icu/racepro/avatars/%2E%2E%2Fother.png'), 'https://s3api.rustfs.charlesin4g.icu/racepro/avatars/%2E%2E%2Fother.png')
+  // Data URLs, unrelated external URLs and local paths are preserved as-is.
   const dataUrl = 'data:image/png;base64,' + TINY_PNG.toString('base64')
   assert.equal(buildAvatarUrl(dataUrl, 'http://127.0.0.1:8787', config), dataUrl)
   assert.equal(buildAvatarUrl('https://cdn.example.com/a.png', 'http://127.0.0.1:8787', config), 'https://cdn.example.com/a.png')
@@ -203,6 +213,18 @@ test('头像上传、数据库相对路径、代理 URL 与旧数据兼容（端
   assert.equal(publicAvatar, '/api/v1/avatars/' + uploaded.avatar.slice('avatars/'.length))
   assert.equal(JSON.parse(publicProfile.body).avatarKey, uploaded.avatar)
 
+
+  // A full S3 URL saved in the DB is normalized to a relative key and served via proxy.
+  const oldS3Url = 'https://s3api.rustfs.charlesin4g.icu/racepro/' + uploaded.avatar
+  await database.query('UPDATE racepro_profiles SET avatar=$1', [oldS3Url])
+  const migratedGet = await authed('/profile')
+  assert.equal(migratedGet.status, 200, JSON.stringify(migratedGet.value))
+  assert.equal(migratedGet.value.avatarKey, uploaded.avatar)
+  assert.equal(migratedGet.value.avatar, proxyPath)
+  const migratedSave = await authed('/profile', 'PUT', { nickname: '迁移用户', avatar: oldS3Url })
+  assert.equal(migratedSave.status, 200, JSON.stringify(migratedSave.value))
+  assert.equal((await database.query('SELECT avatar FROM racepro_profiles')).rows[0].avatar, uploaded.avatar)
+  assert.equal(migratedSave.value.avatar, proxyPath)
 
   // Nickname and legacy avatars (data URL / full URL / local path) round-trip.
   let saved = await authed('/profile', 'PUT', { nickname: '越野跑者', avatar: uploaded.avatar })
