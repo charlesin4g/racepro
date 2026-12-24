@@ -9,7 +9,7 @@ import { createAuth } from './auth.mjs'
 import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES } from './s3.mjs'
 import { buildProfileUpdate, maskIdCard } from './profile.mjs'
 import { createPrivateAiImportServer, requireAiImportCredential } from './private-ai-import.mjs'
-import { raceIdentityKey, normalizeUniformGroupFees, normalizeUniformGroupSchedule } from './ai-import.mjs'
+import { raceIdentityKey, normalizeUniformGroupFees, normalizeUniformGroupSchedule, cleanGroupDescription, cleanPoints } from './ai-import.mjs'
 import {
   AI_IMPORT_SCOPE,
   normalizeAiImportKeyLabel,
@@ -111,6 +111,7 @@ function validate(input) {
     }
     for (const key of ['teamFee','specialFee','itraPoints','utmbPoints'])
       g[key] = optional(raw?.[key])
+    if (!g.itraPoints && cleanPoints(raw?.itra)) g.itraPoints = cleanPoints(raw?.itra)
     const points = raw?.extraPoints ?? []
     check(Array.isArray(points), '其他积分格式错误')
     g.extraPoints = points.map(point => {
@@ -139,6 +140,7 @@ function validate(input) {
     g.actualDistance = g.actualDistance.replace(/\s*(km|公里)$/i, '').trim()
     if (/^\d+(\.\d+)?$/.test(g.cutoff)) g.cutoff += ' 小时'
     if (g.startTime.includes('T') && /^\d{4}-/.test(g.startTime)) validDate(g.startTime,true)
+    if (g.description) g.description = cleanGroupDescription(g.description, g)
     check(!g.earlyBirdFee || /^\d+(\.\d+)?$/.test(g.earlyBirdFee), '早鸟价应为非负数字')
     check(!g.earlyBirdFee || Boolean(g.earlyBirdUntil), '请填写早鸟价截止日期')
     if (g.earlyBirdUntil) validDate(g.earlyBirdUntil, false)
