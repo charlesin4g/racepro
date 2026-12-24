@@ -22,7 +22,7 @@ body::before{
              radial-gradient(14rem 14rem at 24% 72%,rgba(255,255,255,.45),transparent 70%);
 }
 /* A6: 内容层使用不透明表面；玻璃材质仅保留给导航与控件 */
-.panel,.card,.stat,.side,.side-card,.preview-card,.form-panel,.group-card,.sub,.empty-list{
+.panel,.card,.stat,.preview-card,.form-panel,.group-card,.empty-list{
   background:var(--surface);
   -webkit-backdrop-filter:none;
   backdrop-filter:none;
@@ -35,7 +35,7 @@ body::before{
   backdrop-filter:none;
   border:1px solid #FED7AA;
 }
-.card:hover,.sub:hover{background:var(--surface);border-color:rgba(37,99,235,.45)}
+.card:hover{background:var(--surface);border-color:rgba(37,99,235,.45)}
 header,.tabs,.filters,.site-footer,.preview-sticky .countdown{
   background:linear-gradient(180deg,rgba(255,255,255,.94),rgba(255,255,255,.86));
   -webkit-backdrop-filter:blur(20px) saturate(160%);
@@ -152,7 +152,7 @@ header,.tabs,.filters,.site-footer,.preview-sticky .countdown{
 }
 /* 表格与列表的不透明表头与分隔 */
 th{background:#F1F5F9}
-td,.row,.issue,.qrow,.rem-item{border-bottom-color:var(--border)}
+td,.row{border-bottom-color:var(--border)}
 .countdown{background:linear-gradient(135deg,#FFF7ED,#FFEDD5);border-color:#FED7AA}
 .progress{background:rgba(148,163,184,.28);border:1px solid rgba(255,255,255,.6)}
 .progress i{background:linear-gradient(90deg,#FB923C,#F97316 60%,#FDBA74)}
@@ -166,15 +166,14 @@ td,.row,.issue,.qrow,.rem-item{border-bottom-color:var(--border)}
 
 /* A6: 降低透明度偏好下，导航/控件退化为不透明表面 */
 @media (prefers-reduced-transparency: reduce) {
-  header,.tabs,.filters,.site-footer,.preview-sticky .countdown,
-  .dropdown-menu,.btn,.seg,.sw,.badge,.status,.pill,.mini-day,.rem-day,
+  header,.tabs,.filters,.site-footer,.dropdown-menu,.btn,.seg,.badge,.status,.pill,.mini-day,
   .dropdown-trigger,.sel,.sel-sm,.search input,.field-block input,.field-block textarea,
-  .field input,.field select,.setting select,.rec button,.avatar,.brand-mark,.icon-btn{
+  .avatar,.brand-mark,.icon-btn{
     -webkit-backdrop-filter:none;
     backdrop-filter:none;
   }
   header,.tabs,.filters,.site-footer,.dropdown-menu,.btn,.seg,.dropdown-trigger,
-  .sel,.sel-sm,.search input,.field-block input,.field-block textarea,.field input,.field select{
+  .sel,.sel-sm,.search input,.field-block input,.field-block textarea{
     background:var(--surface);
   }
   .btn.primary,.apply{background:#1D4ED8;color:#fff}
@@ -214,14 +213,14 @@ tr.row-on td:first-child{box-shadow:inset 3px 0 0 var(--primary)}
 }
 /* Glass surfaces create independent stacking contexts. */
 .filters:has(.dropdown.open), .form-panel:has(.dropdown.open), .sec-head:has(.dropdown.open) { position: relative; z-index: var(--z-dropdown) }
-.hero-card, .race, .side-card, .panel { overflow-wrap: anywhere }
+.hero-card, .race, .panel { overflow-wrap: anywhere }
 @media(max-width: 680px){
  .form-panel:has(.dropdown.open){backdrop-filter:none;-webkit-backdrop-filter:none}
  .panel-h,.toolbar,.panel .ops{flex-wrap:wrap}
  .panel .toolbar .search{min-width:0;max-width:100%}
 }
 @media (prefers-reduced-motion: reduce) {
- .btn:hover, .card:hover, .sub:hover { transform:none }
+ .btn:hover { transform:none }
 }
 .compact-search {display:none}
 @media(max-width:1000px){
