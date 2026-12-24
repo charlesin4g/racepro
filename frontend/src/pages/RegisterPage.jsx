@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { IconShield, IconX } from '../components/Icons'
 import { useApp } from '../context/AppContext'
-import { ROLES, validateRegistration } from '../data/roles'
+import { ROLES, ROUTES, validateRegistration } from '../data/roles'
 import PasswordInput from '../components/PasswordInput'
 
 export default function RegisterPage() {
@@ -152,7 +152,7 @@ export default function RegisterPage() {
 
         <div className="register-foot">
           <button type="button" className="btn-link" onClick={openLogin}>已有账号？返回登录</button>
-          <Link to="/" className="btn-link">先浏览赛事广场</Link>
+          <Link to={ROUTES.HOME} className="btn-link">先浏览赛事总览</Link>
         </div>
       </div>
     </div>

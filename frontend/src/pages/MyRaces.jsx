@@ -149,7 +149,7 @@ export default function MyRaces() {
                 <IconX size={12} /> 清除搜索
               </button>
             ) : (
-              <Link to="/" className="btn primary">去赛事广场看看</Link>
+              <Link to="/races" className="btn primary">去赛事广场看看</Link>
             )}
           </div>
         )}

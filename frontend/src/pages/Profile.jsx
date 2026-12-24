@@ -75,7 +75,7 @@ export default function Profile() {
     ? location.state.from
     : ''
   const backTo = from || '/'
-  const backLabel = from ? '返回上一页' : '返回赛事广场'
+  const backLabel = from ? '返回上一页' : '返回首页'
 
   const [loading, setLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
@@ -422,7 +422,7 @@ export default function Profile() {
         <p>登录后才能维护个人信息。</p>
         <div className="profile-state-actions">
           <button type="button" className="btn primary" onClick={openLogin}>登录</button>
-          <Link className="btn" to="/">返回赛事广场</Link>
+          <Link className="btn" to="/races">返回赛事广场</Link>
         </div>
       </section>
     )

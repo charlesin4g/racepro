@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { IconGrid, IconLogo, IconSearch, IconStar } from './Icons'
+import { IconChart, IconGrid, IconLogo, IconSearch, IconStar } from './Icons'
 import { useApp } from '../context/AppContext'
 import { ROLES } from '../data/roles'
 import AccountMenu from './AccountMenu'
@@ -18,16 +18,15 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
     (location.pathname === '/' && (location.hash === '#my-races' || location.hash.startsWith('#my-race/')))
   const onMyRacesRoute = onPersonalRoute
   const onRegisterRoute = location.pathname === '/' && location.hash === '#register'
-  const onListRoute =
-    !onMyRacesRoute && !onRegisterRoute &&
-    (location.pathname === '/' || location.pathname.startsWith('/races/'))
+  const onOverviewRoute = location.pathname === '/' && !onMyRacesRoute && !onRegisterRoute
+  const onListRoute = location.pathname === '/races' || location.pathname.startsWith('/races/')
   const myRacesHref = isRunner ? '/#my-races' : '/'
 
   function handleSearch(event) {
     event.preventDefault()
     if (onMyRacesList) return
     const trimmed = query.trim()
-    navigate(trimmed ? `/?q=${encodeURIComponent(trimmed)}` : '/')
+    navigate(trimmed ? `/races?q=${encodeURIComponent(trimmed)}` : '/races')
     setQuery('')
   }
 
@@ -44,7 +43,11 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
         </Link>
 
         <nav className="nav-links" aria-label="主导航">
-          <Link to="/" className={`nav-link${onListRoute ? ' active' : ''}`}>
+          <Link to="/" className={`nav-link${onOverviewRoute ? ' active' : ''}`}>
+            <IconChart size={15} />
+            赛事总览
+          </Link>
+          <Link to="/races" className={`nav-link${onListRoute ? ' active' : ''}`}>
             <IconGrid size={15} />
             赛事广场
           </Link>

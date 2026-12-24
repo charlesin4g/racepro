@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Layout from './components/Layout'
+import RaceOverview from './pages/RaceOverview'
 import RaceList from './pages/RaceList'
 import MyRaces from './pages/MyRaces'
 import MyRaceDetail from './pages/MyRaceDetail'
@@ -12,7 +13,7 @@ import { useApp } from './context/AppContext'
 import { ROLES, ROUTES, resolveHashRoute } from './data/roles'
 
 function Root() {
-  const { hash } = useLocation()
+  const { hash, search } = useLocation()
   const { role } = useApp()
   const route = resolveHashRoute(hash)
 
@@ -25,7 +26,9 @@ function Root() {
     case 'my-race-detail':
       return <RequireRole role={ROLES.RUNNER}><MyRaceDetail raceId={route.params.raceId} /></RequireRole>
     case 'home':
-      return <RaceList />
+      // Legacy plaza bookmarks such as /?q=... or /?status=open used to render RaceList on root.
+      if (search) return <Navigate to={{ pathname: '/races', search }} replace />
+      return <RaceOverview />
     default:
       return <NotFound />
   }
@@ -36,6 +39,7 @@ export default function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route path="/" element={<Root />} />
+        <Route path="/races" element={<RaceList />} />
         <Route path="/my-races" element={<Navigate to="/#my-races" replace />} />
         <Route path={ROUTES.PROFILE} element={<Profile />} />
         <Route path={ROUTES.RACE_DETAIL} element={<RaceDetail />} />

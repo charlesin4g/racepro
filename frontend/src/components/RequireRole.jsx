@@ -30,7 +30,7 @@ export default function RequireRole({ role, children }) {
               <Link className="btn" to={ROUTES.REGISTER}>注册跑者账号</Link>
             </>
           )}
-          <Link className="btn" to="/">返回赛事广场</Link>
+          <Link className="btn" to={ROUTES.HOME}>返回首页</Link>
         </div>
       </section>
     )
@@ -57,7 +57,7 @@ export function GuestOnly({ children }) {
           <Link className="btn primary" to={role === ROLES.ADMIN ? ROUTES.ADMIN : ROUTES.MY_RACES}>
             {role === ROLES.ADMIN ? '前往赛事管理' : '前往我的赛事'} <IconArrowRight size={14} />
           </Link>
-          <Link className="btn" to="/">返回赛事广场</Link>
+          <Link className="btn" to={ROUTES.HOME}>返回首页</Link>
         </div>
       </section>
     )

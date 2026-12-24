@@ -95,7 +95,7 @@ function Detail({ race }) {
       <div className="crumb">
         <Link to="/">首页</Link>
         <span>/</span>
-        <Link to="/">赛事广场</Link>
+        <Link to="/races">赛事广场</Link>
         <span>/</span>
         <span className="now">{race.name}</span>
       </div>

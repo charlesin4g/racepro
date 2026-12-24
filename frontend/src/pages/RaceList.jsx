@@ -1,97 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import RaceCard from '../components/RaceCard'
 import Dropdown from '../components/Dropdown'
 import {
   IconAlert,
   IconChevronDown,
   IconFilter,
+  IconGrid,
   IconPin,
-  IconStar,
   IconX,
 } from '../components/Icons'
-import { request } from '../api'
+import { todayString, useRaceFeed } from '../hooks/useRaceFeed'
 
-const PAGE_SIZE = 20
-const inFlight = new Map()
-
-function pageUrl(offset, today) {
-  const params = new URLSearchParams({
-    limit: String(PAGE_SIZE),
-    offset: String(offset),
-    summary: offset === 0 ? '1' : '0',
-    today,
-  })
-  return 'races?' + params
-}
-
-function fetchPage(offset, today) {
-  const key = `${today}:${offset}`
-  if (!inFlight.has(key)) {
-    inFlight.set(key, request(pageUrl(offset, today)).finally(() => {
-      inFlight.delete(key)
-    }))
-  }
-  return inFlight.get(key)
-}
-
-function useRaceFeed(today, onSummary) {
-  const [feed, setFeed] = useState({ races: [], offset: 0, hasMore: true })
-  const [pendingOffset, setPendingOffset] = useState(0)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
-  const [retryToken, setRetryToken] = useState(0)
-  const onSummaryRef = useRef(onSummary)
-  onSummaryRef.current = onSummary
-
-  useEffect(() => {
-    let active = true
-    setLoading(true)
-    fetchPage(pendingOffset, today).then(
-      (page) => {
-        if (!active) return
-        setFeed((previous) => ({
-          races: [
-            ...previous.races,
-            ...page.races.filter((race) => !previous.races.some((r) => r.id === race.id)),
-          ],
-          offset: pendingOffset + page.races.length,
-          hasMore: page.hasMore,
-        }))
-        if (page.summary) onSummaryRef.current(page.summary)
-        setLoading(false)
-      },
-      (error) => {
-        if (!active) return
-        setError(error)
-        setLoading(false)
-      },
-    )
-    return () => { active = false }
-  }, [pendingOffset, today, retryToken])
-
-  const sentinelRef = useRef(null)
-  useEffect(() => {
-    if (loading || error || !feed.hasMore || !sentinelRef.current) return
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return
-      observer.disconnect()
-      setPendingOffset(feed.offset)
-    }, { rootMargin: '0px' })
-    observer.observe(sentinelRef.current)
-    return () => observer.disconnect()
-  }, [loading, error, feed.hasMore, feed.offset])
-
-  const retry = () => {
-    setError(null)
-    setPendingOffset(feed.offset)
-    setRetryToken((token) => token + 1)
-  }
-
-  return { ...feed, loading, error, sentinelRef, retry }
-}
-
+const localDay = (d) => new Date(d).toLocaleDateString('sv-SE')
+const deadline = (r) =>
+  r.deadline.match(/\d{4}-\d{2}-\d{2}/)?.[0] || '9999-12-31'
+const statusFilters = [
+  ['open', '报名中'],
+  ['soon', '即将开放'],
+  ['today', '今日新增'],
+  ['closed', '已截止'],
+]
 function distanceInKm(text) {
   text = (text || '').trim()
   const value = parseFloat(text)
@@ -103,31 +33,12 @@ function distanceInKm(text) {
       : value
 }
 
-const todayString = () => new Date().toLocaleDateString('sv-SE')
-
 export default function RaceList() {
-  return <List />
-}
-const localDay = (d) => new Date(d).toLocaleDateString('sv-SE')
-const deadline = (r) =>
-  r.deadline.match(/\d{4}-\d{2}-\d{2}/)?.[0] || '9999-12-31'
-const statusFilters = [
-  ['open', '报名中'],
-  ['soon', '即将开放'],
-  ['today', '今日新增'],
-  ['closed', '已截止'],
-]
-function List() {
   const today = todayString()
   const [summary, setSummary] = useState(null)
-  const feed = useRaceFeed(today, setSummary)
+  const feed = useRaceFeed(setSummary)
   const races = feed.races
   const isNew = (r) => r.created && localDay(r.created) === today
-  const upcoming = races.filter((r) => r.date && r.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3)
-  const regionsSummary = Object.entries(races.reduce((acc, r) => {
-    if (r.region) acc[r.region] = (acc[r.region] || 0) + 1
-    return acc
-  }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5)
   const stats = {
     races: [
       { label: '收录赛事', n: summary ? summary.total : '—', filter: 'all', tone: '' },
@@ -284,7 +195,7 @@ function List() {
       <section className="hero home-hero">
         <div>
           <span className="eyebrow">
-            <IconStar size={12} /> RacePro · 赛事日历
+            <IconGrid size={12} /> RacePro · 赛事广场
           </span>
           <h1>发现你的下一场赛事</h1>
           <p>越野与马拉松报名信息一站聚合，截止前不错过任何一场。</p>
@@ -311,21 +222,6 @@ function List() {
         </div>
       </section>
 
-      <div className="trail-overview">
-        <section className="trail-section" aria-labelledby="trail-regions-title">
-          <div className="trail-heading"><h2 id="trail-regions-title"><span>01</span>赛事分布</h2><p>{feed.hasMore ? '以下为已加载赛事，继续浏览可加载更多' : '按已收录赛事的地区统计'}</p></div>
-          {regionsSummary.length ? <ul className="trail-regions">{regionsSummary.map(([name, count]) => <li key={name}><span>{name}</span><strong>{count} 场</strong></li>)}</ul> : <p>{feed.error ? '赛事数据暂不可用，请稍后重试。' : feed.loading ? '正在加载赛事…' : '暂无地区数据'}</p>}
-        </section>
-        <section className="trail-section" aria-labelledby="trail-upcoming-title">
-          <div className="trail-heading"><h2 id="trail-upcoming-title"><span>02</span>近期赛事</h2><p>根据已加载赛事的比赛日期排序</p></div>
-          {upcoming.length ? <div className="trail-focus">{upcoming.map((race) => <Link key={race.id} to={`/races/${encodeURIComponent(race.id)}`}><time>{race.date}</time><strong>{race.name}</strong><span>{race.location || race.region} · 查看详情 →</span></Link>)}</div> : <p>{feed.error ? '赛事数据暂不可用，请稍后重试。' : feed.loading ? '正在加载赛事…' : '已加载的赛事中暂无近期比赛'}</p>}
-        </section>
-        <section className="trail-section" aria-labelledby="trail-open-title">
-          <div className="trail-heading"><h2 id="trail-open-title"><span>03</span>正在报名</h2><p>来自已加载赛事，请以主办方公告为准</p></div>
-          {races.some((race) => race.status === 'open') ? <ul className="trail-registration">{races.filter((race) => race.status === 'open').slice(0, 4).map((race) => <li key={race.id}><Link to={`/races/${encodeURIComponent(race.id)}`}><strong>{race.name}</strong><span>{race.location || race.region} · {race.deadline || '截止时间待公布'}</span></Link></li>)}</ul> : <p>{feed.error ? '赛事数据暂不可用，请稍后重试。' : feed.loading ? '正在加载赛事…' : '已加载的赛事中暂无报名中的赛事'}</p>}
-        </section>
-        <div className="trail-heading"><h2><span>04</span>赛历明细</h2><p>筛选报名状态，发现适合你的赛事</p></div>
-      </div>
       <div className="compact-search">
         <input
           type="search"

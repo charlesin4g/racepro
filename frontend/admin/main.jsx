@@ -87,7 +87,7 @@ function Login({ setup, onSuccess, notice }) {
         <button className="btn primary" disabled={busy}>
           {busy ? '请稍候…' : setup ? '创建并登录' : '登录'}
         </button>
-        <a href="/" className="back">
+        <a href="/races" className="back">
           返回赛事广场
         </a>
       </form>
@@ -158,7 +158,7 @@ function Admin() {
       <main className="empty-state">
         <h1>赛事管理暂不可用</h1>
         <p>当前为只读模式，管理员登录和写入已关闭。</p>
-        <a href="/">返回赛事广场</a>
+        <a href="/races">返回赛事广场</a>
       </main>
     )
   if (session.role === ROLES.RUNNER)
@@ -167,7 +167,7 @@ function Admin() {
         <IconShield size={28} />
         <h1>403 · 仅管理员角色可访问赛事管理</h1>
         <p>当前账号为跑者，注册跑者账号不会获得赛事管理权限。</p>
-        <a href={ROUTES.HOME} className="btn primary">返回赛事广场</a>
+        <a href="/races" className="btn primary">返回赛事广场</a>
       </main>
     )
   if (!session.username)
@@ -192,7 +192,7 @@ function Admin() {
             赛事管理
           </Link>
           <div className="nav-spacer" />
-          <a href="/" target="_blank" rel="noopener">
+          <a href="/races" target="_blank" rel="noopener">
             赛事广场 ↗
           </a>
           <span>{session.username}</span>
