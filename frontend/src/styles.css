@@ -955,7 +955,7 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
 .profile-side .panel { margin-bottom: 0 }
 .profile-summary { text-align: center; padding: 22px 18px }
 .profile-summary-avatar {
-  width: 160px; height: 160px; margin: 0 auto var(--space-3); border-radius: 50%;
+  width: 200px; height: 200px; margin: 0 auto var(--space-3); border-radius: 50%;
   overflow: hidden; border: 2px solid var(--border); background: var(--surface);
   display: grid; place-items: center;
 }
