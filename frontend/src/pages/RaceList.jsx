@@ -11,17 +11,20 @@ import {
   IconPin,
   IconX,
 } from '../components/Icons'
-import { todayString, useRaceFeed } from '../hooks/useRaceFeed'
+import {
+  DEFAULT_STATUSES,
+  STATUS_FILTERS,
+  resolveStatuses,
+  statusSearchParam,
+  useOpenNowFeed,
+} from '../data/raceStatusFilter'
+import { todayString, useRaceFeed, useRaceSummary } from '../hooks/useRaceFeed'
 
 const localDay = (d) => new Date(d).toLocaleDateString('sv-SE')
 const deadline = (r) =>
   r.deadline.match(/\d{4}-\d{2}-\d{2}/)?.[0] || '9999-12-31'
-const statusFilters = [
-  ['open', '报名中'],
-  ['soon', '即将开放'],
-  ['today', '今日新增'],
-  ['closed', '已截止'],
-]
+const statusFilters = STATUS_FILTERS
+
 function distanceInKm(text) {
   text = (text || '').trim()
   const value = parseFloat(text)
@@ -35,8 +38,12 @@ function distanceInKm(text) {
 
 export default function RaceList() {
   const today = todayString()
-  const [summary, setSummary] = useState(null)
-  const feed = useRaceFeed(setSummary)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const query = searchParams.get('q') || ''
+  const statuses = useMemo(() => resolveStatuses(searchParams), [searchParams])
+  const openNow = useOpenNowFeed(statuses)
+  const { summary } = useRaceSummary()
+  const feed = useRaceFeed(undefined, { openNow })
   const races = feed.races
   const isNew = (r) => r.created && localDay(r.created) === today
   const stats = {
@@ -63,8 +70,6 @@ export default function RaceList() {
           title: r.name,
         }))
 
-  const [searchParams, setSearchParams] = useSearchParams()
-  const query = searchParams.get('q') || ''
   const [draft, setDraft] = useState(query)
   const composingRef = useRef(false)
   const committedRef = useRef(query)
@@ -86,16 +91,25 @@ export default function RaceList() {
     }, { replace: true })
   }
 
+  function commitStatuses(nextStatuses) {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      const value = statusSearchParam(nextStatuses)
+      if (value === null) next.delete('status')
+      else next.set('status', value)
+      return next
+    })
+  }
+
   const [type, setType] = useState('all')
-  const [statuses, setStatuses] = useState(() => searchParams.get('status') === 'open' ? ['open'] : [])
   const [region, setRegion] = useState('all')
   const [distance, setDistance] = useState('all')
   const [sort, setSort] = useState('deadline')
   const [deadlinesOpen, setDeadlinesOpen] = useState(false)
 
   const regions = useMemo(
-    () => [...new Set(races.map((r) => r.region))],
-    [races],
+    () => [...new Set([...races, ...(summary?.focusRaces || [])].map((r) => r.region))],
+    [races, summary],
   )
 
   const matchStatus = (race, status) => {
@@ -107,21 +121,21 @@ export default function RaceList() {
   }
 
   const toggleStatus = (value) => {
-    setStatuses((prev) => prev.includes(value)
-      ? prev.filter((s) => s !== value)
-      : [...prev, value])
+    commitStatuses(statuses.includes(value)
+      ? statuses.filter((s) => s !== value)
+      : [...statuses, value])
   }
 
   const activeStat = statuses.length === 1 ? statuses[0] : ''
   const allPressed = statuses.length === 0 || statuses.length === statusFilters.length
   const toggleStat = (filter) => {
     if (filter === 'all') {
-      if (type === 'all' && region === 'all' && distance === 'all' && !query && statuses.length === 0)
+      if (type === 'all' && region === 'all' && distance === 'all' && !query && allPressed)
         return
       setType('all')
       setRegion('all')
       setDistance('all')
-      setStatuses([])
+      commitStatuses([])
       clearSearch()
       return
     }
@@ -133,7 +147,7 @@ export default function RaceList() {
       setType('all')
       setRegion('all')
       setDistance('all')
-      setStatuses([filter])
+      commitStatuses([filter])
       clearSearch()
     }
     if (typeof document.startViewTransition === 'function')
@@ -357,7 +371,7 @@ export default function RaceList() {
                   className="btn primary"
                   onClick={() => {
                     setType('all')
-                    setStatuses([])
+                    commitStatuses(DEFAULT_STATUSES)
                     setRegion('all')
                     setDistance('all')
                     setSort('deadline')

@@ -11,14 +11,25 @@ async function apiRequest(path) {
   return request(path)
 }
 
-function pageUrl(offset, today) {
+function pageUrl(offset, today, openNow) {
   const params = new URLSearchParams({
     limit: String(PAGE_SIZE),
     offset: String(offset),
-    summary: offset === 0 ? '1' : '0',
-    today,
+    ...(openNow
+      ? { openNow: '1' }
+      : { summary: offset === 0 ? '1' : '0', today }),
   })
   return 'races?' + params
+}
+
+/** 全局统计单独查询，兼容 openNow=1（后端该分支提前返回，不附带 summary）。 */
+export function summaryPageUrl(today) {
+  return 'races?' + new URLSearchParams({
+    limit: '1',
+    offset: '0',
+    summary: '1',
+    today,
+  })
 }
 
 /** 正在报名的全局分页查询（与后端 summary.open 同一口径，不受首页 feed 首屏 100 条限制）。 */
@@ -47,10 +58,10 @@ export function calendarPageUrl(from, to, offset) {
   })
 }
 
-function fetchPage(offset, today) {
-  const key = `${today}:${offset}`
+function fetchPage(offset, today, openNow) {
+  const key = `${openNow ? 'openNow' : 'all'}:${today}:${offset}`
   if (!inFlight.has(key)) {
-    inFlight.set(key, apiRequest(pageUrl(offset, today)).finally(() => {
+    inFlight.set(key, apiRequest(pageUrl(offset, today, openNow)).finally(() => {
       inFlight.delete(key)
     }))
   }
@@ -60,7 +71,7 @@ function fetchPage(offset, today) {
 export const todayString = () => new Date().toLocaleDateString('sv-SE')
 
 /** Loads real /api/v1/races pages, dedupes in-flight requests and exposes the global summary. */
-export function useRaceFeed(onSummary) {
+export function useRaceFeed(onSummary, { openNow = false } = {}) {
   const today = todayString()
   const [feed, setFeed] = useState({ races: [], offset: 0, hasMore: true, summary: null })
   const [pendingOffset, setPendingOffset] = useState(0)
@@ -72,8 +83,10 @@ export function useRaceFeed(onSummary) {
 
   useEffect(() => {
     let active = true
+    setFeed({ races: [], offset: 0, hasMore: true, summary: null })
     setLoading(true)
-    fetchPage(pendingOffset, today).then(
+    setError(null)
+    fetchPage(pendingOffset, today, openNow).then(
       (page) => {
         if (!active) return
         if (page.hasMore && page.races.length === 0) {
@@ -100,7 +113,7 @@ export function useRaceFeed(onSummary) {
       },
     )
     return () => { active = false }
-  }, [pendingOffset, today, retryToken])
+  }, [pendingOffset, today, openNow, retryToken])
 
   const sentinelRef = useRef(null)
   useEffect(() => {
@@ -126,6 +139,24 @@ export function useRaceFeed(onSummary) {
   }
 
   return { ...feed, loading, error, sentinelRef, loadMore, retry }
+}
+
+/** 加载用于统计卡片与截止提醒的全局 summary，与列表筛选解耦。 */
+export function useRaceSummary() {
+  const today = todayString()
+  const [summary, setSummary] = useState(null)
+  const [retryToken, setRetryToken] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    apiRequest(summaryPageUrl(today)).then(
+      (page) => { if (active) setSummary(page.summary || null) },
+      () => {},
+    )
+    return () => { active = false }
+  }, [today, retryToken])
+
+  return { summary, retry: () => setRetryToken((token) => token + 1) }
 }
 
 /** 独立加载后端「正在报名」分页，支持按需翻页且与 summary.open 口径一致。 */
