@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
-import { IconEdit, IconLogout, IconSettings, IconShield, IconStar, IconTrophy } from './Icons'
+import { IconEdit, IconLogout, IconSettings, IconShield, IconStar } from './Icons'
 import { useApp } from '../context/AppContext'
 import { avatarInitial, avatarSrc } from '../data/profile'
 import { ROLES, ROUTES } from '../data/roles'
@@ -34,7 +34,6 @@ export default function AccountMenu() {
     }] : []),
     ...(isRunner || isAdmin ? [{ key: 'my-races', label: '个人赛事', icon: IconStar, to: '/#my-races' }] : []),
     ...(isAdmin ? [{ key: 'admin', label: '赛事管理', icon: IconShield, to: '/admin' }] : []),
-    ...(isRunner || isAdmin ? [{ key: 'results', label: '个人成绩', icon: IconTrophy, to: ROUTES.RESULTS }] : []),
     ...(isLoggedIn ? [{ key: 'settings', label: '设置', icon: IconSettings, to: ROUTES.SETTINGS }] : []),
     ...(isLoggedIn
       ? [{ key: 'logout', label: '退出登录', icon: IconLogout, action: logout, danger: true }]

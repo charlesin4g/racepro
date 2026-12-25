@@ -19,9 +19,6 @@ export const ROUTES = {
   MY_RACES: '/#my-races',
   MY_RACE_DETAIL: '/#my-race/:id',
   DATA_MIGRATION: '/#data-migration',
-  RESULTS: '/#results',
-  RESULTS_NEW: '/#results/new',
-  RESULTS_DETAIL: '/#results/:id',
   TRAINING: '/#training',
   PROFILE: '/profile',
   SETTINGS: '/settings',
@@ -36,9 +33,6 @@ export const ROLE_MATRIX = {
   [ROUTES.MY_RACES]: { roles: [ROLES.RUNNER, ROLES.ADMIN] },
   [ROUTES.MY_RACE_DETAIL]: { roles: [ROLES.RUNNER, ROLES.ADMIN] },
   [ROUTES.DATA_MIGRATION]: { roles: [ROLES.RUNNER, ROLES.ADMIN] },
-  [ROUTES.RESULTS]: { roles: [ROLES.RUNNER, ROLES.ADMIN] },
-  [ROUTES.RESULTS_NEW]: { roles: [ROLES.RUNNER, ROLES.ADMIN] },
-  [ROUTES.RESULTS_DETAIL]: { roles: [ROLES.RUNNER, ROLES.ADMIN] },
   [ROUTES.TRAINING]: { roles: [ROLES.RUNNER, ROLES.ADMIN] },
   [ROUTES.PROFILE]: { authenticated: true },
   [ROUTES.SETTINGS]: { authenticated: true },
@@ -62,8 +56,6 @@ export function resolveHashRoute(hash = '') {
   if (normalized === 'register') return { name: 'register', guard: 'guest', params: {} }
   if (normalized === 'my-races') return { name: 'my-races', guard: [ROLES.RUNNER, ROLES.ADMIN], params: {} }
   if (normalized === 'data-migration') return { name: 'data-migration', guard: [ROLES.RUNNER, ROLES.ADMIN], params: {} }
-  if (normalized === 'results') return { name: 'results', guard: [ROLES.RUNNER, ROLES.ADMIN], params: {} }
-  if (normalized === 'results/new') return { name: 'results-new', guard: [ROLES.RUNNER, ROLES.ADMIN], params: {} }
   if (normalized === 'training') return { name: 'training', guard: [ROLES.RUNNER, ROLES.ADMIN], params: {} }
   const race = /^my-race\/(.+)$/.exec(normalized)
   if (race) {
@@ -71,8 +63,6 @@ export function resolveHashRoute(hash = '') {
     try { id = decodeURIComponent(id) } catch { /* keep raw value */ }
     return { name: 'my-race-detail', guard: [ROLES.RUNNER, ROLES.ADMIN], params: { raceId: id } }
   }
-  const result = /^results\/(.+)$/.exec(normalized)
-  if (result) return { name: 'results-detail', guard: [ROLES.RUNNER, ROLES.ADMIN], params: { id: result[1] } }
   return { name: 'unknown', guard: null, params: {} }
 }
 

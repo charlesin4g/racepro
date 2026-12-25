@@ -320,7 +320,7 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
   }
   if (url.pathname === '/api/v1/results' && req.method === 'GET') {
     const user = await auth.requireUser(req)
-    return db.listResults(user.id)
+    return db.listResults(user.id, url.searchParams.get('raceId'))
   }
   if (url.pathname === '/api/v1/results' && req.method === 'POST') {
     const user = await auth.requireUser(req)

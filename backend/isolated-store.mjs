@@ -332,14 +332,15 @@ export function isolatedStore(pool, reads, allowSetup) {
           profile.itraId || '', profile.itraIndex ?? null, profile.itraPerformanceScore ?? null])
       return rows[0]
     },
-    async listResults(userId) {
+    async listResults(userId, raceId) {
+      const filter = typeof raceId === 'string' && raceId.trim() ? raceId.trim() : null
       const { rows } = await pool.query(`SELECT id::text AS id,race_id AS "raceId",race_name AS "raceName",
           to_char(event_date,'YYYY-MM-DD') AS "eventDate",group_name AS "groupName",bib_no AS "bibNo",
           to_char(finish_time,'HH24:MI:SS') AS "finishTime",rank_overall AS "rankOverall",
           rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
           source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"
-        FROM public.race_results WHERE user_id=$1
-        ORDER BY event_date DESC NULLS LAST, created_at DESC`, [userId])
+        FROM public.race_results WHERE user_id=$1${filter ? ' AND race_id=$2' : ''}
+        ORDER BY event_date DESC NULLS LAST, created_at DESC`, filter ? [userId, filter] : [userId])
       return rows
     },
     async createResult(userId, input) {

@@ -61,8 +61,11 @@ function payloadFromForm(form) {
   }
 }
 
-export async function fetchResults() {
-  const res = await fetch(RESULTS_API, { credentials: 'same-origin' })
+export async function fetchResults(raceId) {
+  const query = typeof raceId === 'string' && raceId.trim()
+    ? `?${new URLSearchParams({ raceId: raceId.trim() })}`
+    : ''
+  const res = await fetch(RESULTS_API + query, { credentials: 'same-origin' })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.error || '加载成绩记录失败。')
   return Array.isArray(data) ? data : []

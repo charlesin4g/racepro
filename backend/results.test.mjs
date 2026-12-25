@@ -168,11 +168,18 @@ test('成绩接口端到端：增删改查、字段校验与账号隔离', async
   const adminId = (await database.query("SELECT id FROM users WHERE username='admin'")).rows[0].id
   assert.equal(row.user_id, adminId)
 
-  // 列表接口返回新增记录。
+  // 列表接口返回新增记录，并支持按 raceId 筛选。
   const list1 = await call('/results', 'GET', undefined, cookie)
   assert.equal(list1.status, 200)
   assert.equal(list1.value.length, 1)
   assert.equal(list1.value[0].id, resultId)
+  const filtered = await call('/results?raceId=race-abc', 'GET', undefined, cookie)
+  assert.equal(filtered.status, 200)
+  assert.equal(filtered.value.length, 1)
+  assert.equal(filtered.value[0].id, resultId)
+  // 同用户另一场赛事、以及空串 raceId（视为不过滤）分别验证。
+  assert.deepEqual((await call('/results?raceId=other-race', 'GET', undefined, cookie)).value, [])
+  assert.equal((await call('/results?raceId=', 'GET', undefined, cookie)).value.length, 1)
 
   // 编辑：只传部分字段，其余字段保留原值。
   const partial = await call('/results/' + resultId, 'PUT', { notes: '已更新备注' }, cookie)
@@ -199,6 +206,16 @@ test('成绩接口端到端：增删改查、字段校验与账号隔离', async
   const list2 = await call('/results', 'GET', undefined, cookie2)
   assert.equal(list2.status, 200)
   assert.deepEqual(list2.value, [])
+
+  // 按同一 raceId 筛选也严格按账号隔离。
+  assert.deepEqual((await call('/results?raceId=race-abc', 'GET', undefined, cookie2)).value, [])
+  const runnerResult = await call('/results', 'POST', { raceId: 'race-abc', raceName: '另一人的戈壁超百' }, cookie2)
+  assert.equal(runnerResult.status, 201, JSON.stringify(runnerResult.value))
+  const runnerFiltered = await call('/results?raceId=race-abc', 'GET', undefined, cookie2)
+  assert.equal(runnerFiltered.value.length, 1)
+  assert.equal(runnerFiltered.value[0].id, runnerResult.value.id)
+  assert.equal((await call('/results?raceId=race-abc', 'GET', undefined, cookie)).value.length, 1)
+  assert.equal((await call('/results/' + runnerResult.value.id, 'DELETE', undefined, cookie2)).status, 200)
 
   const editOther = await call('/results/' + resultId, 'PUT', { notes: '企图篡改' }, cookie2)
   assert.equal(editOther.status, 404)

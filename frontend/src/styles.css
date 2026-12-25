@@ -517,6 +517,13 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 .personal-result-form input, .personal-result-form select, .personal-result-form textarea { width: 100%; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; font: inherit; background: #fff; color: var(--text) }
 .personal-result-notes, .personal-result-actions { grid-column: 1 / -1 }
 .personal-result-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-xs); color: var(--muted) }
+.personal-result-list { list-style: none; display: grid; gap: var(--space-3); margin-top: var(--space-4) }
+.personal-result-item { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 15px; border: 1px solid var(--border); border-radius: var(--radius-md) }
+.personal-result-main { display: grid; gap: 5px; font-size: var(--text-xs); color: var(--muted); min-width: 0 }
+.personal-result-main h3 { font-size: var(--text-sm); font-weight: 700; color: var(--text); margin: 0 }
+.personal-result-main p { margin: 0 }
+.personal-result-item-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.personal-result-empty { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-xs); color: var(--muted) }
 .participation-groups { display: flex; flex-wrap: wrap; gap: 10px var(--space-5); margin-top: 10px }
 .participation-groups label { display: inline-flex; align-items: center; gap: 5px; font-size: var(--text-sm); cursor: pointer }
 .panel h3 { font-size: var(--text-base); font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 7px; margin-bottom: var(--space-4) }
