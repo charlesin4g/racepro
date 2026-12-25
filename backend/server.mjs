@@ -443,14 +443,36 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
   if (req.method === 'GET') {
     if (id) return record(await db.find(id, admin), admin)
     const q = url.searchParams
-    const dateFrom = !admin && q.get('dateFrom') || ''
-    const dateTo = !admin && q.get('dateTo') || ''
-    const openNow = !admin && q.get('openNow') === '1'
-    const sort = !admin && q.get('sort') === 'date' ? 'date' : ''
+    if (admin) {
+      const limit = q.has('limit') ? Number(q.get('limit')) : 100
+      const offset = q.has('offset') ? Number(q.get('offset')) : 0
+      check(Number.isInteger(limit) && limit >= 1 && limit <= 100, '每页条数必须在 1 到 100 之间')
+      check(Number.isSafeInteger(offset) && offset >= 0, '分页偏移无效')
+      const result = await db.adminPage({
+        limit,
+        offset,
+        type: q.get('type') || '',
+        status: q.get('status') || '',
+        keyword: (q.get('q') || '').trim().toLowerCase(),
+        reviewStatus: q.get('reviewStatus') || '',
+        sourceType: q.get('sourceType') || '',
+      })
+      return {
+        races: result.rows.slice(0, limit).map((row) => record(row, true)),
+        total: result.total,
+        hasMore: result.hasMore,
+        publishedCount: result.publishedCount,
+        hiddenCount: result.hiddenCount,
+      }
+    }
+    const dateFrom = q.get('dateFrom') || ''
+    const dateTo = q.get('dateTo') || ''
+    const openNow = q.get('openNow') === '1'
+    const sort = q.get('sort') === 'date' ? 'date' : ''
     if (dateFrom) validDate(dateFrom)
     if (dateTo) validDate(dateTo)
     check(!dateFrom || !dateTo || dateFrom <= dateTo, '结束日期不能早于开始日期')
-    if (!admin && q.has('limit')) {
+    if (q.has('limit')) {
       const limit = Number(q.get('limit'))
       const offset = Number(q.get('offset') ?? 0)
       check(Number.isInteger(limit) && limit >= 1 && limit <= 100, '每页条数必须在 1 到 100 之间')
@@ -524,8 +546,8 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
       }
       return result
     }
-    return (await db.list(admin))
-      .map((row) => record(row, admin))
+    return (await db.list(false))
+      .map((row) => record(row, false))
       .filter(
         (r) =>
           ['type', 'region', 'status'].every(

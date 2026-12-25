@@ -111,16 +111,28 @@ export function publicRecord(row, statusMap) {
   }
 }
 
+// statusMap 将 upcoming/not_started/pending 统一折算为 soon，管理端与公共查询口径一致。
+const statusFilterSql = value =>
+  `CASE WHEN r.status IN ('upcoming','not_started','pending') THEN 'soon' ELSE r.status::text END = ${value}`
+
 function publicFilters(page, idx = { type: 2, status: 3, keyword: 4, dateFrom: 7, dateTo: 8 }) {
   return `
     AND ($${idx.type} = '' OR r.race_type::text = $${idx.type})
-    AND ($${idx.status} = '' OR CASE WHEN r.status IN ('upcoming','not_started','pending') THEN 'soon'
-      ELSE r.status::text END = $${idx.status})
+    AND ($${idx.status} = '' OR ${statusFilterSql(`$${idx.status}`)})
     AND ($${idx.dateFrom}::date IS NULL OR r.event_date >= $${idx.dateFrom}::date)
     AND ($${idx.dateTo}::date IS NULL OR r.event_date <= $${idx.dateTo}::date)
     AND ($${idx.keyword} = '' OR strpos(lower(concat(r.name,' ',r.location,' ',r.region,' ',
       (SELECT string_agg(concat(g.name,' ',g.distance),' ' ORDER BY g.sort_order,g.code)
         FROM race_groups g WHERE g.race_id=r.id))), $${idx.keyword}) > 0)`
+}
+
+function adminFilters() {
+  return `
+    AND ($1 = '' OR r.race_type::text = $1)
+    AND ($2 = '' OR ${statusFilterSql('$2')})
+    AND ($3 = '' OR strpos(lower(concat_ws(' ',r.name,r.location,r.region,r.source_name)), $3) > 0)
+    AND ($4 = '' OR COALESCE(e.review_status,'unreviewed') = $4)
+    AND ($5 = '' OR r.source_name = $5)`
 }
 
 export async function publicStore(pool, statusMap) {
@@ -147,6 +159,28 @@ export async function publicStore(pool, statusMap) {
       ${page ? 'LIMIT $5 OFFSET $6' : ''}`, params)
     return rows.map(row => publicRecord(row, statusMap))
   }
+  async function adminPage(page) {
+    const params = [page.type || '', page.status || '', page.keyword || '',
+      page.reviewStatus || '', page.sourceType || '', page.limit + 1, page.offset]
+    const where = 'FROM races r LEFT JOIN race_editor e ON e.race_id=r.id WHERE 1=1'
+    // publishedCount/hiddenCount 是全局统计（供 hero 使用），不受本次筛选条件影响，
+    // 因此单独查询，不拼接 adminFilters()。
+    const [{ rows: [{ total }] }, { rows: [{ publishedCount, hiddenCount }] }, { rows }] = await Promise.all([
+      pool.query(`SELECT count(*)::int AS total ${where} ${adminFilters()}`, params.slice(0, 5)),
+      pool.query(`SELECT count(*) FILTER (WHERE e.hidden IS NOT TRUE)::int AS "publishedCount",
+        count(*) FILTER (WHERE e.hidden IS TRUE)::int AS "hiddenCount"
+        ${where}`),
+      pool.query(`SELECT ${selectColumns(true)} ${where} ${adminFilters()}
+        ORDER BY r.created_at DESC,r.id LIMIT $6 OFFSET $7`, params),
+    ])
+    return {
+      rows: rows.map(row => publicRecord(row, statusMap)),
+      total,
+      hasMore: rows.length > page.limit,
+      publishedCount,
+      hiddenCount,
+    }
+  }
   async function openNow(page, client = pool) {
     const filters = publicFilters(page, { type: 1, status: 2, keyword: 3, dateFrom: 4, dateTo: 5 })
     const params = [page.type || '', page.status || '', (page.keyword || '').trim().toLowerCase(),
@@ -168,6 +202,7 @@ export async function publicStore(pool, statusMap) {
   return {
     list,
     listPage: (page) => list(false, null, pool, page),
+    adminPage,
     countPage: async (page) => {
       const { rows: [{ total }] } = await pool.query(
         `SELECT count(*)::int AS total FROM races r LEFT JOIN race_editor e ON e.race_id=r.id
