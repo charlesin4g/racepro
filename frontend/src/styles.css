@@ -1057,8 +1057,8 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
 .ov-page :focus-visible { outline: 2px solid var(--ov-amber); outline-offset: 2px; border-radius: 4px }
 
 .ov-hero {
-  position: relative; overflow: hidden; color: #F3EFE5; margin: 22px 0 0;
-  border-radius: 20px; padding-bottom: 84px; margin-top: 0;
+  position: relative; overflow: hidden; color: #F3EFE5; margin: 20px 0 0;
+  border-radius: 20px; padding-bottom: 84px;
   background: radial-gradient(1100px 560px at 88% -20%, rgba(215, 123, 46, .34), transparent 62%),
     linear-gradient(180deg, #103627 0%, #173E2F 58%, #1A4534 100%);
 }

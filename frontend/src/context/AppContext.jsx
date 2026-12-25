@@ -2,6 +2,7 @@
 import { request } from '../api'
 import { emptyProfileDetails, avatarSrc, fetchProfileDetails, loadProfile, saveProfile, saveProfileDetails } from '../data/profile'
 import { ROLES } from '../data/roles'
+import { rememberLoginReturn } from '../data/loginReturn'
 
 const STORAGE_KEY = 'race-assistant-subscriptions-v2'
 const MY_RACES_KEY = 'race-assistant-my-races-v1'
@@ -134,7 +135,7 @@ export function AppProvider({ children }) {
   const role = isLoggedIn ? session.role : null
   const isRunner = role === ROLES.RUNNER
   const isAdmin = role === ROLES.ADMIN
-  const openLogin = () => setLoginOpen(true)
+  const openLogin = () => { rememberLoginReturn(window.location); setLoginOpen(true) }
   const closeLogin = () => setLoginOpen(false)
 
   const login = async (username, password) => {

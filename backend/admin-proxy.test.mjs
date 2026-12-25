@@ -89,6 +89,9 @@ test('LAN gateway bypasses only import POST for the actual allowlisted peer', as
     const denied = await lanCall(path, 'GET', 'server.example:8787', '203.0.113.9')
     assert.equal(denied.status, 404, path)
   }
+  const adminPage = await lanCall('/admin/', 'GET', 'races.example.test', '203.0.113.9')
+  assert.equal(adminPage.status, 200)
+  assert.equal(JSON.parse(adminPage.text).path, '/admin/')
   const plazaPost = await lanCall('/races', 'POST', 'server.example:8787', '203.0.113.9')
   assert.equal(plazaPost.status, 404, 'non-GET page requests are not allowlisted')
   const otherPost = await lanCall('/api/v1/admin/races', 'POST', 'server.example:8787', '203.0.113.9')

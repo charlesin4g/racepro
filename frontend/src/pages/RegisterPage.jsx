@@ -47,7 +47,7 @@ export default function RegisterPage() {
       })
       setSuccess(true)
       setValues((prev) => ({ ...prev, password: '', confirmPassword: '' }))
-      window.setTimeout(() => navigate('/'), 900)
+      window.setTimeout(() => navigate('/profile'), 900)
     } catch (err) {
       if (/账号.*(存在|占用)|用户名.*(存在|占用)/.test(err.message || '')) {
         setErrors((previous) => ({ ...previous, username: err.message }))

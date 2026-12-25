@@ -4,6 +4,7 @@ import RaceOverview from './pages/RaceOverview'
 import RaceList from './pages/RaceList'
 import MyRaces from './pages/MyRaces'
 import MyRaceDetail from './pages/MyRaceDetail'
+import MyResults from './pages/MyResults'
 import RaceDetail from './pages/RaceDetail'
 import Profile from './pages/Profile'
 import NotFound from './pages/NotFound'
@@ -25,6 +26,8 @@ function Root() {
       return <RequireRole role={ROLES.RUNNER}><MyRaces /></RequireRole>
     case 'my-race-detail':
       return <RequireRole role={ROLES.RUNNER}><MyRaceDetail raceId={route.params.raceId} /></RequireRole>
+    case 'results':
+      return <RequireRole role={ROLES.RUNNER}><MyResults /></RequireRole>
     case 'home':
       // Legacy plaza bookmarks such as /?q=... or /?status=open used to render RaceList on root.
       if (search) return <Navigate to={{ pathname: '/races', search }} replace />

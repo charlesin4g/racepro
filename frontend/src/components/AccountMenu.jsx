@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { IconEdit, IconLogout, IconShield, IconStar } from './Icons'
 import { useApp } from '../context/AppContext'
 import { avatarInitial, avatarSrc } from '../data/profile'
-import { ROLES } from '../data/roles'
+import { ROLES, ROUTES } from '../data/roles'
 
 /**
  * 登录后的个人头像菜单（操作菜单，非 select 下拉框）。
@@ -33,7 +33,8 @@ export default function AccountMenu() {
       state: { from: location.pathname + location.search + location.hash },
     }] : []),
     ...(isRunner ? [{ key: 'my-races', label: '个人赛事', icon: IconStar, to: '/#my-races' }] : []),
-    ...(isAdmin ? [{ key: 'admin', label: '赛事管理', icon: IconShield, to: '/admin/' }] : []),
+    ...(isAdmin ? [{ key: 'admin', label: '赛事管理后台', icon: IconShield, href: '/admin/' }] : []),
+    ...(isRunner ? [{ key: 'results', label: '个人成绩管理', icon: IconShield, to: ROUTES.RESULTS }] : []),
     ...(isLoggedIn
       ? [{ key: 'logout', label: '退出登录', icon: IconLogout, action: logout, danger: true }]
       : [
@@ -152,7 +153,20 @@ export default function AccountMenu() {
             <span>{item.label}</span>
             {item.checked && <span aria-hidden="true">✓</span>}
           </>
-          return item.to ? (
+          return item.href ? (
+            <a
+              key={item.key}
+              ref={(node) => { itemRefs.current[index] = node }}
+              href={item.href}
+              role="menuitem"
+              tabIndex={-1}
+              className={className}
+              onMouseEnter={() => setActiveIndex(index)}
+              onClick={() => closeMenu(false)}
+            >
+              {content}
+            </a>
+          ) : item.to ? (
             <Link
               key={item.key}
               ref={(node) => { itemRefs.current[index] = node }}

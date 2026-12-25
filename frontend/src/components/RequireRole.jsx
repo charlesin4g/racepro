@@ -54,9 +54,9 @@ export function GuestOnly({ children }) {
             : '当前已登录跑者账号，可直接前往个人赛事。'}
         </p>
         <div className="profile-state-actions">
-          <Link className="btn primary" to={role === ROLES.ADMIN ? ROUTES.ADMIN : ROUTES.MY_RACES}>
-            {role === ROLES.ADMIN ? '前往赛事管理' : '前往我的赛事'} <IconArrowRight size={14} />
-          </Link>
+          <a className="btn primary" href="/admin/">
+            前往赛事管理后台 <IconArrowRight size={14} />
+          </a>
           <Link className="btn" to={ROUTES.HOME}>返回首页</Link>
         </div>
       </section>

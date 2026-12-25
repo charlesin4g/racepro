@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { IconShield, IconX } from './Icons'
 import { useApp } from '../context/AppContext'
-import { ROLES, ROUTES } from '../data/roles'
+import { takeLoginReturn } from '../data/loginReturn'
+import { ROUTES } from '../data/roles'
 import PasswordInput from './PasswordInput'
 
 export default function LoginDialog() {
@@ -52,7 +53,7 @@ export default function LoginDialog() {
     try {
       const data = await login(username.trim(), password)
       setPassword('')
-      if (data.role === ROLES.ADMIN) navigate(ROUTES.ADMIN)
+      navigate(takeLoginReturn(), { replace: true })
     } catch (err) {
       setError(err.message || '登录失败，请重试。')
     } finally {
