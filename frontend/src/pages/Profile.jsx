@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
 import {
   IconAlert,
@@ -7,6 +8,7 @@ import {
   IconInfo,
   IconSave,
   IconShield,
+  IconX,
 } from '../components/Icons'
 import { useApp } from '../context/AppContext'
 import {
@@ -92,11 +94,14 @@ export default function Profile() {
   const [avatarBusy, setAvatarBusy] = useState(false)
   const [crop, setCrop] = useState(null)
   const [transform, setTransform] = useState(INITIAL_CROP)
-  const [avatarPreviewOpen, setAvatarPreviewOpen] = useState(false)
+  const [avatarEditOpen, setAvatarEditOpen] = useState(false)
   const nameRef = useRef(null)
   const fileRef = useRef(null)
   const dragRef = useRef(null)
   const idCardRef = useRef(null)
+  const avatarDialogRef = useRef(null)
+  const avatarDialogCloseRef = useRef(null)
+  const closeAvatarEditRef = useRef(null)
 
   const disabled = saving || avatarBusy
   const dirty = !loading && !loadError && (
@@ -208,6 +213,29 @@ export default function Profile() {
   useEffect(() => () => {
     if (crop?.previewUrl) URL.revokeObjectURL(crop.previewUrl)
   }, [crop?.previewUrl])
+
+  // 头像编辑弹窗：焦点捕获、Esc 关闭、关闭后归还焦点。
+  useEffect(() => {
+    if (!avatarEditOpen) return undefined
+    const previousFocus = document.activeElement
+    const timer = window.setTimeout(() => avatarDialogCloseRef.current?.focus(), 0)
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') { event.preventDefault(); closeAvatarEditRef.current?.(); return }
+      if (event.key !== 'Tab') return
+      const controls = [...(avatarDialogRef.current?.querySelectorAll('button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])') || [])].filter((el) => el.getClientRects().length)
+      if (!controls.length) { event.preventDefault(); avatarDialogRef.current?.focus(); return }
+      const first = controls[0]
+      const last = controls[controls.length - 1]
+      if (event.shiftKey && (document.activeElement === first || !avatarDialogRef.current.contains(document.activeElement))) { event.preventDefault(); last.focus() }
+      else if (!event.shiftKey && (document.activeElement === last || !avatarDialogRef.current.contains(document.activeElement))) { event.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('keydown', onKeyDown)
+      if (previousFocus?.isConnected) previousFocus.focus()
+    }
+  }, [avatarEditOpen])
 
   function clearFeedback() {
     setError('')
@@ -323,6 +351,7 @@ export default function Profile() {
       setCrop(null)
       setTransform(INITIAL_CROP)
       setMessage('圆形头像已上传，请点击「保存个人信息」生效。')
+      setAvatarEditOpen(false)
     } catch (err) {
       setError(err.message || '头像上传失败，请重试。')
     } finally {
@@ -343,6 +372,17 @@ export default function Profile() {
     setTransform(INITIAL_CROP)
     clearFeedback()
   }
+
+  function openAvatarEdit() {
+    clearFeedback()
+    setAvatarEditOpen(true)
+  }
+
+  function closeAvatarEdit() {
+    if (crop) cancelCrop()
+    setAvatarEditOpen(false)
+  }
+  closeAvatarEditRef.current = closeAvatarEdit
 
   function resetForm() {
     const nextForm = formFromProfile(details, username)
@@ -481,92 +521,23 @@ export default function Profile() {
             <p className="form-section-desc">头像与昵称展示在账号菜单，姓名、性别、年龄与身高用于赛事服务与物资准备。</p>
 
             <div className="profile-avatar-row">
-              {renderAvatar('profile-avatar-preview')}
-              <div className="profile-avatar-actions">
-                <input
-                  ref={fileRef}
-                  id="profile-avatar-input"
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,image/gif"
-                  onChange={handleAvatarChange}
-                  disabled={disabled}
-                  className="visually-hidden"
-                />
-                <label htmlFor="profile-avatar-input" className="btn sm profile-upload-label">
-                  {avatarBusy ? '处理中…' : (crop ? '重新选择' : (form.avatar ? '更换头像' : '上传头像'))}
-                </label>
-                {form.avatar && !crop && (
-                  <button type="button" className="btn sm danger" onClick={removeAvatar} disabled={disabled}>
-                    移除头像
-                  </button>
-                )}
+              <button
+                type="button"
+                className="profile-avatar-preview-btn"
+                onClick={openAvatarEdit}
+                disabled={disabled}
+                aria-label={form.avatar ? '更换头像' : '上传头像'}
+              >
+                {renderAvatar('profile-avatar-preview')}
+                <span className="profile-avatar-edit-badge" aria-hidden="true"><IconEdit size={12} /></span>
+              </button>
+              <div className="profile-avatar-meta">
+                <span className="profile-avatar-hint-inline">点击头像更换或移除</span>
                 {form.avatar && (
                   <span className="profile-avatar-current">当前头像将随资料保存</span>
                 )}
               </div>
             </div>
-
-            {crop && (
-              <div className="profile-crop-panel">
-                <div
-                  className="profile-crop-stage"
-                  role="application"
-                  aria-label="拖动图片调整圆形头像位置"
-                  onPointerDown={pointerDown}
-                  onPointerMove={pointerMove}
-                  onPointerUp={pointerUp}
-                  onPointerCancel={pointerUp}
-                  onWheel={wheelZoom}
-                >
-                  <img
-                    src={crop.dataUrl}
-                    alt="拖动调整头像"
-                    draggable="false"
-                    style={avatarCropPreviewStyle(crop.image, transform)}
-                  />
-                  <span className="profile-crop-ring" aria-hidden="true" />
-                </div>
-                <div className="profile-crop-actions">
-                  <p className="hint-text">拖动图片选择区域，滚轮或滑块缩放，旋转后仍保存为透明背景圆形 PNG。</p>
-                  <label className="profile-crop-slider">
-                    缩放
-                    <input
-                      type="range"
-                      min="0.5"
-                      max="4"
-                      step="0.05"
-                      value={transform.scale}
-                      onChange={(event) => updateTransform({ scale: Number(event.target.value) })}
-                      aria-label="缩放头像"
-                    />
-                  </label>
-                  <label className="profile-crop-slider">
-                    旋转
-                    <input
-                      type="range"
-                      min="-180"
-                      max="180"
-                      step="1"
-                      value={transform.rotation}
-                      onChange={(event) => updateTransform({ rotation: Number(event.target.value) })}
-                      aria-label="旋转头像"
-                    />
-                    <span>{transform.rotation}°</span>
-                  </label>
-                  <div className="profile-avatar-actions">
-                    <button type="button" className="btn sm primary" onClick={confirmCrop} disabled={disabled || !crop.blob || crop.renderedTransform !== transform}>
-                      确认裁剪并上传
-                    </button>
-                    <button type="button" className="btn sm" onClick={resetCrop} disabled={disabled}>重置</button>
-                    <button type="button" className="btn sm" onClick={cancelCrop} disabled={disabled}>取消</button>
-                  </div>
-                </div>
-                {crop.previewUrl && (
-                  <div className="profile-crop-preview"><img src={crop.previewUrl} alt="圆形裁剪预览" /></div>
-                )}
-              </div>
-            )}
-            <p className="hint-text profile-avatar-hint">支持 PNG、JPG、WebP、GIF，最大 1024 KB；选择图片后可自由拖动、缩放与旋转，确认后裁剪为圆形 PNG 并上传。</p>
 
             <div className="form-grid profile-form-grid">
               <div className="field-block">
@@ -836,10 +807,11 @@ export default function Profile() {
             <button
               type="button"
               className="profile-summary-avatar profile-summary-avatar-btn"
-              onClick={() => form.avatar && setAvatarPreviewOpen(true)}
-              aria-label={form.avatar ? '查看头像大图' : '当前为默认头像'}
+              onClick={openAvatarEdit}
+              aria-label={form.avatar ? '更换头像' : '上传头像'}
             >
               {renderAvatar('profile-summary-avatar-img')}
+              <span className="profile-avatar-edit-badge profile-avatar-edit-badge-lg" aria-hidden="true"><IconEdit size={14} /></span>
             </button>
             <h2>{form.nickname || username}</h2>
             <p>登录账号：{username}</p>
@@ -861,16 +833,125 @@ export default function Profile() {
         </aside>
       </div>
 
-      {avatarPreviewOpen && form.avatar && (
+      {avatarEditOpen && createPortal(
         <div
-          className="avatar-preview-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="头像大图"
-          onClick={() => setAvatarPreviewOpen(false)}
+          className="login-overlay avatar-edit-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeAvatarEdit()
+          }}
         >
-          <img src={avatarSrc(form.avatar)} alt="头像大图" />
-        </div>
+          <div
+            className="login-dialog avatar-edit-dialog profile-dialog"
+            ref={avatarDialogRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="avatar-edit-title"
+          >
+            <button
+              type="button"
+              className="login-close"
+              ref={avatarDialogCloseRef}
+              onClick={closeAvatarEdit}
+              aria-label="关闭头像编辑窗口"
+            >
+              <IconX size={16} />
+            </button>
+            <div className="login-head avatar-edit-head">
+              <h2 id="avatar-edit-title">更换头像</h2>
+              <p>{crop ? '拖动图片调整位置，滚轮或滑块缩放旋转，确认后裁剪为圆形并上传。' : '支持 PNG、JPG、WebP、GIF，最大 1024 KB。'}</p>
+            </div>
+
+            {!crop && (
+              <div className="avatar-edit-current">
+                {renderAvatar('avatar-edit-preview')}
+                <div className="profile-avatar-actions">
+                  <input
+                    ref={fileRef}
+                    id="profile-avatar-input"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    onChange={handleAvatarChange}
+                    disabled={disabled}
+                    className="visually-hidden"
+                  />
+                  <label htmlFor="profile-avatar-input" className="btn sm primary profile-upload-label">
+                    {avatarBusy ? '处理中…' : (form.avatar ? '更换头像' : '上传头像')}
+                  </label>
+                  {form.avatar && (
+                    <button type="button" className="btn sm danger" onClick={removeAvatar} disabled={disabled}>
+                      移除头像
+                    </button>
+                  )}
+                </div>
+                {form.avatar && (
+                  <span className="profile-avatar-current">当前头像将随资料保存</span>
+                )}
+              </div>
+            )}
+
+            {crop && (
+              <div className="profile-crop-panel avatar-edit-crop-panel">
+                <div
+                  className="profile-crop-stage"
+                  role="application"
+                  aria-label="拖动图片调整圆形头像位置"
+                  onPointerDown={pointerDown}
+                  onPointerMove={pointerMove}
+                  onPointerUp={pointerUp}
+                  onPointerCancel={pointerUp}
+                  onWheel={wheelZoom}
+                >
+                  <img
+                    src={crop.dataUrl}
+                    alt="拖动调整头像"
+                    draggable="false"
+                    style={avatarCropPreviewStyle(crop.image, transform)}
+                  />
+                  <span className="profile-crop-ring" aria-hidden="true" />
+                </div>
+                <div className="profile-crop-actions">
+                  <label className="profile-crop-slider">
+                    缩放
+                    <input
+                      type="range"
+                      min="0.5"
+                      max="4"
+                      step="0.05"
+                      value={transform.scale}
+                      onChange={(event) => updateTransform({ scale: Number(event.target.value) })}
+                      aria-label="缩放头像"
+                    />
+                  </label>
+                  <label className="profile-crop-slider">
+                    旋转
+                    <input
+                      type="range"
+                      min="-180"
+                      max="180"
+                      step="1"
+                      value={transform.rotation}
+                      onChange={(event) => updateTransform({ rotation: Number(event.target.value) })}
+                      aria-label="旋转头像"
+                    />
+                    <span>{transform.rotation}°</span>
+                  </label>
+                  <div className="profile-avatar-actions">
+                    <button type="button" className="btn sm primary" onClick={confirmCrop} disabled={disabled || !crop.blob || crop.renderedTransform !== transform}>
+                      确认裁剪并上传
+                    </button>
+                    <button type="button" className="btn sm" onClick={resetCrop} disabled={disabled}>重置</button>
+                    <button type="button" className="btn sm" onClick={cancelCrop} disabled={disabled}>取消</button>
+                  </div>
+                </div>
+                {crop.previewUrl && (
+                  <div className="profile-crop-preview"><img src={crop.previewUrl} alt="圆形裁剪预览" /></div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>,
+        document.body,
       )}
     </div>
   )

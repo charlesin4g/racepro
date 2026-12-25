@@ -180,6 +180,24 @@ header {
 .profile-avatar-preview { width: 56px; height: 56px; font-size: var(--text-2xl); flex-shrink: 0 }
 .profile-avatar-actions { display: flex; flex-wrap: wrap; gap: var(--space-2) }
 .profile-upload-label { display: inline-flex; align-items: center; cursor: pointer }
+.profile-avatar-preview-btn { position: relative; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer }
+.profile-avatar-preview-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px }
+.profile-avatar-edit-badge {
+  position: absolute; right: -2px; bottom: -2px; width: 22px; height: 22px; display: grid; place-items: center;
+  border-radius: 50%; background: var(--primary); color: #fff; border: 2px solid var(--surface);
+}
+.profile-avatar-edit-badge-lg { width: 30px; height: 30px; right: 4px; bottom: 4px }
+.profile-avatar-meta { display: flex; flex-direction: column; gap: 4px }
+.profile-avatar-hint-inline { font-size: var(--text-xs); color: var(--muted) }
+.avatar-edit-dialog { max-width: 380px }
+.avatar-edit-head h2 { margin-bottom: 4px }
+.avatar-edit-current { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); margin: var(--space-2) 0 var(--space-3) }
+.avatar-edit-preview { width: 96px; height: 96px; font-size: var(--text-3xl); border-radius: 50%; overflow: hidden; object-fit: cover; display: block }
+.avatar-edit-current .profile-avatar-actions { justify-content: center }
+.avatar-edit-crop-panel { flex-direction: column; align-items: center; text-align: center }
+.avatar-edit-crop-panel .profile-crop-actions { width: 100%; align-items: center }
+.avatar-edit-crop-panel .profile-crop-slider { width: 100%; max-width: 260px }
+.avatar-edit-crop-panel .profile-avatar-actions { justify-content: center; margin-top: 4px }
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
@@ -959,18 +977,10 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   overflow: hidden; border: 2px solid var(--border); background: var(--surface);
   display: grid; place-items: center;
 }
-.profile-summary-avatar-btn { padding: 0; border: 0; background: transparent; cursor: zoom-in }
+.profile-summary-avatar-btn { position: relative; padding: 0; border: 0; background: transparent; cursor: pointer }
 .profile-summary-avatar-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px }
 .profile-summary-avatar .account-avatar-default { font-size: var(--text-4xl) }
 .profile-summary-avatar-img { width: 100%; height: 100%; object-fit: cover; display: block }
-.avatar-preview-overlay {
-  position: fixed; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center;
-  padding: var(--space-5); background: rgba(15, 23, 42, .72); cursor: zoom-out;
-}
-.avatar-preview-overlay img {
-  max-width: min(420px, 90vw); max-height: 80vh; border-radius: 50%;
-  box-shadow: 0 24px 60px rgba(15, 23, 42, .35);
-}
 .settings-theme-options { display: grid; gap: var(--space-3); margin-top: var(--space-3) }
 .settings-theme-option {
   display: grid; gap: 4px; text-align: left; padding: 14px 16px; border-radius: var(--radius-md);
