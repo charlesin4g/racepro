@@ -26,4 +26,5 @@
 !backend/ai-import-keys.mjs
 !backend/s3.mjs
 !backend/results.mjs
+!backend/results-schema.mjs
 !backend/profile.mjs

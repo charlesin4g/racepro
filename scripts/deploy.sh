@@ -189,6 +189,8 @@ if [[ "\$CMD" == deploy ]]; then
       docker cp "\$SRC/backend/editor-\$migration.sql" "\$PG_CONTAINER:/tmp/staging-editor-\$migration.sql"
       docker exec "\$PG_CONTAINER" sh -c "psql -U \\"\\\$POSTGRES_USER\\" -d \$DB_NAME -v ON_ERROR_STOP=1 -f /tmp/staging-editor-\$migration.sql"
     done
+    docker cp "\$SRC/backend/results-up.sql" "\$PG_CONTAINER:/tmp/staging-results-up.sql"
+    docker exec "\$PG_CONTAINER" sh -c "psql -U \\"\\\$POSTGRES_USER\\" -d \$DB_NAME -v ON_ERROR_STOP=1 -f /tmp/staging-results-up.sql"
     sed -i "s/^RACEPRO_DB_NAME=.*/RACEPRO_DB_NAME=\$DB_NAME/" "\$DIR/.env"
   fi
 
@@ -216,6 +218,8 @@ if [[ "\$CMD" == deploy ]]; then
   curl -sS -o /dev/null -w '%{http_code}' "https://\$PUBLIC_HOST/admin/"
   printf '\\napi='
   curl -sS -o /dev/null -w '%{http_code}' "https://\$PUBLIC_HOST/api/v1/races"
+  printf '\\nresults_api_unauth='
+  curl -sS -o /dev/null -w '%{http_code}' "https://\$PUBLIC_HOST/api/v1/results"
   printf '\\nkey_api_unauth='
   curl -sS -o /dev/null -w '%{http_code}' "https://\$PUBLIC_HOST/api/v1/admin/ai-import-keys"
   printf '\\nwrite_unauth='
