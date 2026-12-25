@@ -233,12 +233,6 @@
   .manage > span {
     display: none;
   }
-  .manage .brand {
-    font-size: 15px;
-  }
-  .manage > a {
-    font-size: var(--text-xs);
-  }
 }
 
 .login.password-page {

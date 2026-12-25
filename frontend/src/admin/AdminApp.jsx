@@ -286,12 +286,6 @@ export default function AdminApp({ embedded = false }) {
     <>
       <header>
         <div className="wrap nav manage">
-          <Link className="brand" to="/admin">
-            <span className="brand-mark">
-              <IconShield />
-            </span>
-            赛事管理
-          </Link>
           <div className="nav-spacer" />
           <div className="nav-account"><AdminAccountMenu username={session.username} logout={logout} /></div>
         </div>
