@@ -119,12 +119,12 @@ header {
   display: grid; place-items: center; color: #fff;
   box-shadow: 0 4px 10px rgba(37, 99, 235, .25);
 }
-.brand-name { font-family: var(--font-head); font-weight: 700; font-size: 17px; letter-spacing: 0 }
+.brand-name { font-family: var(--font-head); font-weight: 700; font-size: 18px; letter-spacing: 0 }
 .brand-name span { color: var(--primary) }
 .nav-links { display: flex; gap: var(--space-1); height: 100%; align-items: center }
 .nav-link {
   display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 var(--space-3);
-  border-radius: var(--radius-sm); color: var(--muted); font-weight: 500; font-size: var(--text-sm);
+  border-radius: var(--radius-sm); color: var(--muted); font-weight: 600; font-size: var(--text-base);
   transition: all var(--motion-base);
 }
 .nav-link:hover { background: var(--slate-bg); color: var(--text) }
@@ -268,6 +268,8 @@ header {
 }
 
 /* ---------- Shared hero / stats ---------- */
+/* Clear the 65px sticky brand bar with a comfortable gap above the plaza hero. */
+section.hero.home-hero { margin-top: 20px }
 .hero { padding: var(--space-8) 0 var(--space-6); display: flex; justify-content: space-between; align-items: flex-end; gap: var(--space-6); flex-wrap: wrap }
 .eyebrow {
   display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-head);
@@ -310,7 +312,7 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 .seg-check label { display: inline-flex; align-items: center; gap: 6px; padding: 7px var(--space-3); border: 1px solid transparent; border-radius: 7px; font-size: var(--text-xs); font-weight: 600; color: var(--muted); cursor: pointer; transition: var(--motion-base); white-space: nowrap; user-select: none }
 .seg-check label.on { background: #fff; color: var(--primary); box-shadow: 0 1px 3px rgba(15, 23, 42, .12) }
 .seg-check input { appearance: none; -webkit-appearance: none; flex: none; width: 13px; height: 13px; margin: 0; display: inline-grid; place-content: center; border: 1.5px solid #CBD5E1; border-radius: 4px; background: #fff; cursor: pointer; transition: var(--motion-base) }
-.seg-check input::before { content: ''; width: 7px; height: 4px; border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: rotate(-45deg) scale(0); transition: var(--motion-base) }
+.seg-check input::before { pointer-events: none; content: '';  width: 7px; height: 4px; border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: rotate(-45deg) scale(0); transition: var(--motion-base) }
 .seg-check input:checked { background: var(--primary); border-color: var(--primary) }
 .seg-check input:checked::before { transform: rotate(-45deg) scale(1) }
 .seg-check input:focus-visible { outline: 2px solid rgba(37, 99, 235, .35); outline-offset: 2px }
@@ -1051,8 +1053,8 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
 .ov-topline { display: flex; justify-content: space-between; align-items: center; gap: 20px; font-size: 13px; letter-spacing: .04em }
 .ov-topline-brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: .08em; color: #F2B469 }
 .ov-anchor-links { display: flex; gap: 22px }
-.ov-anchor-links a { color: rgba(243, 239, 229, .78); padding-bottom: 3px; border-bottom: 1px solid transparent; transition: .2s }
-.ov-anchor-links a:hover { color: #F2B469; border-bottom-color: #F2B469 }
+.ov-anchor-links button { background: none; border: 0; border-bottom: 1px solid transparent; color: rgba(243, 239, 229, .78); padding: 4px 0 3px; font: inherit; cursor: pointer; transition: .2s }
+.ov-anchor-links button:hover { color: #F2B469; border-bottom-color: #F2B469 }
 .ov-hero-content { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 40px; padding-top: 46px }
 .ov-eyebrow { margin: 0; font-size: 11.5px; letter-spacing: .24em; color: #E9C9A4; font-weight: 500 }
 .ov-hero h1 { margin: 16px 0 18px; font-weight: 600; font-size: clamp(40px, 5.6vw, 72px); line-height: 1.08; letter-spacing: .01em; color: #F3EFE5 }
@@ -1097,10 +1099,10 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
 .ov-sec-head h2 { margin: 0; font-size: 30px; font-weight: 600; letter-spacing: .01em; color: var(--ov-ink) }
 .ov-idx { font-family: var(--font-body); font-size: 12px; letter-spacing: .18em; color: #A09A8A; margin-right: 12px; vertical-align: middle; font-weight: 600 }
 .ov-sec-head p { margin: 0; font-size: 13px; color: var(--ov-muted) }
-.ov-grid2 { display: grid; grid-template-columns: 1.28fr .92fr; gap: 20px }
-.ov-card { background: var(--ov-card); border: 1px solid var(--ov-line); border-radius: 20px; padding: 24px 26px 20px; box-shadow: 0 14px 34px -28px rgba(17, 40, 30, .5) }
-.ov-card header h3 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: .02em; color: var(--ov-ink) }
-.ov-card header p { margin: 5px 0 0; font-size: 12px; color: var(--ov-muted) }
+.ov-grid2 { display: grid; grid-template-columns: minmax(0, 1.28fr) minmax(0, .92fr); gap: 20px }
+.ov-card { min-width: 0; background: var(--ov-card); border: 1px solid var(--ov-line); border-radius: 20px; padding: 24px 26px 20px; box-shadow: 0 14px 34px -28px rgba(17, 40, 30, .5) }
+.ov-card-head h3 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: .02em; color: var(--ov-ink) }
+.ov-card-head p { margin: 5px 0 0; font-size: 12px; color: var(--ov-muted) }
 .ov-month-chart { margin-top: 24px }
 .ov-month-bars { display: flex; align-items: flex-end; gap: 12px; height: 180px }
 .ov-m { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; min-width: 0 }
@@ -1191,7 +1193,7 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   .ov-hero-content { grid-template-columns: 1fr; gap: 26px }
   .ov-stamp { justify-self: start; text-align: left }
   .ov-kpis { grid-template-columns: repeat(2, 1fr) }
-  .ov-grid2 { grid-template-columns: 1fr }
+  .ov-grid2 { grid-template-columns: minmax(0, 1fr) }
   .ov-anchor-links { display: none }
 }
 @media (max-width: 680px) {
@@ -1213,3 +1215,7 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   .ov-topline-brand { font-size: 12px }
   .ov-stamp strong { font-size: 26px }
 }
+
+@media (max-width: 680px) { .ov-chip, .ov-link-main, .ov-btn-more { min-height: 44px; display: inline-flex; align-items: center; } .ov-kpi-sub, .ov-sec-head p, .ov-rcard-dl, .ov-note, .ov-hint { font-size: 14px; } }
+.ov-month-chart { overflow-x: auto }
+.ov-month-bars, .ov-month-labels { min-width: max(100%, 500px) }
