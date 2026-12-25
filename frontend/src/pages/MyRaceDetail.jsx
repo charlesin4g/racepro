@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { request } from '../api.jsx'
 import { useApp } from '../context/AppContext'
-import { IconAlert, IconCalendar, IconClock, IconEdit, IconPlus, IconTrash } from '../components/Icons'
+import { IconAlert, IconCamera, IconCalendar, IconClock, IconEdit, IconImage, IconPlus, IconTrash, IconX } from '../components/Icons'
 import {
   createResult,
   deleteResult,
@@ -14,6 +14,12 @@ import {
   updateResult,
   RESULT_STATUSES,
 } from '../data/results'
+import {
+  MAX_PHOTOS_PER_RACE,
+  deletePhoto,
+  fetchPhotos,
+  uploadPhotoFile,
+} from '../data/photos'
 
 export default function MyRaceDetail({ raceId }) {
   const { myRaces } = useApp()
@@ -55,6 +61,7 @@ function PersonalRace({ item }) {
         </div>
       </section>
       <RaceResults item={item} liveRace={liveRace} groups={groups} />
+      <RacePhotos raceId={item.raceId} />
     </>
   )
 }
@@ -332,6 +339,146 @@ function RaceResults({ item, liveRace, groups }) {
             </ul>
           )}
         </>
+      )}
+    </section>
+  )
+}
+
+function RacePhotos({ raceId }) {
+  const { openLogin, isLoggedIn, session } = useApp()
+  const [state, setState] = useState({ loading: true, photos: [], error: '' })
+  const [uploading, setUploading] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const [preview, setPreview] = useState(null)
+  const inputId = 'race-photo-input'
+
+  function load() {
+    setState((prev) => ({ ...prev, loading: true, error: '' }))
+    fetchPhotos(raceId).then(
+      (photos) => setState({ loading: false, photos, error: '' }),
+      (error) => setState({ loading: false, photos: [], error: error.message || '加载赛事照片失败。' }),
+    )
+  }
+
+  useEffect(() => {
+    if (session.loading) return
+    if (isLoggedIn) load()
+    else setState({ loading: false, photos: [], error: '' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.loading, isLoggedIn, raceId])
+
+  useEffect(() => {
+    if (!preview) return
+    const onKey = (event) => { if (event.key === 'Escape') setPreview(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [preview])
+
+  async function pickAndUpload(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setUploading(true)
+    setActionError('')
+    try {
+      await uploadPhotoFile(raceId, file)
+      load()
+    } catch (error) {
+      setActionError(error.message || '照片上传失败，请稍后重试。')
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  async function remove(photo) {
+    if (!window.confirm('确定删除这张照片吗？删除后不可恢复。')) return
+    setActionError('')
+    try {
+      await deletePhoto(photo.id)
+      setPreview((prev) => (prev?.id === photo.id ? null : prev))
+      load()
+    } catch (error) {
+      setActionError(error.message || '删除照片失败，请稍后重试。')
+    }
+  }
+
+  const { loading, photos, error } = state
+  const full = photos.length >= MAX_PHOTOS_PER_RACE
+
+  return (
+    <section className="panel personal-panel">
+      <div className="panel-h personal-result-head">
+        <div>
+          <h2><IconImage size={16} /> 赛事照片</h2>
+          <p>照片仅自己可见，可上传 PNG、JPG、WebP 或 GIF，单张不超过 8 MB，每场赛事最多 {MAX_PHOTOS_PER_RACE} 张。</p>
+        </div>
+        {!session.loading && isLoggedIn && (
+          <span className="btn primary personal-photo-upload-btn">
+            <IconCamera size={16} /> {uploading ? '上传中…' : full ? '照片已满' : '上传照片'}
+            <input
+              id={inputId}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              className="visually-hidden-input"
+              disabled={uploading || full}
+              onChange={pickAndUpload}
+            />
+          </span>
+        )}
+      </div>
+      {!session.loading && !isLoggedIn ? (
+        <div className="personal-result-empty">
+          <IconAlert size={20} />
+          <span>登录后才能上传和查看这场比赛的照片。</span>
+          <button type="button" className="btn" onClick={openLogin}>登录</button>
+        </div>
+      ) : (
+        <>
+          {actionError && <p className="field-error" role="alert">{actionError}</p>}
+          {loading && <p>正在加载赛事照片…</p>}
+          {!loading && error && <p role="alert">{error}</p>}
+          {!loading && !error && !photos.length && (
+            <p>暂无照片，可点击上方「上传照片」添加一张。</p>
+          )}
+          {!loading && !error && photos.length > 0 && (
+            <ul className="personal-photo-grid">
+              {photos.map((photo) => (
+                <li key={photo.id} className="personal-photo-cell">
+                  <button
+                    type="button"
+                    className="personal-photo-thumb"
+                    onClick={() => setPreview(photo)}
+                    aria-label={`查看第 ${photos.indexOf(photo) + 1} 张照片`}
+                  >
+                    <img src={photo.fileUrl} alt="赛事照片" loading="lazy" />
+                  </button>
+                  <button
+                    type="button"
+                    className="personal-photo-delete"
+                    onClick={() => remove(photo)}
+                    aria-label="删除这张照片"
+                    disabled={uploading}
+                  >
+                    <IconTrash size={14} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+      {preview && (
+        <div className="personal-photo-lightbox" role="dialog" aria-modal="true" aria-label="查看照片" onClick={() => setPreview(null)}>
+          <button type="button" className="personal-photo-lightbox-close" aria-label="关闭大图">
+            <IconX size={20} />
+          </button>
+          <img src={preview.fileUrl} alt="赛事照片大图" onClick={(event) => event.stopPropagation()} />
+          <div className="personal-photo-lightbox-actions" onClick={(event) => event.stopPropagation()}>
+            <button type="button" className="btn danger" onClick={() => remove(preview)}>
+              <IconTrash size={16} /> 删除这张照片
+            </button>
+          </div>
+        </div>
       )}
     </section>
   )

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createAuth } from './auth.mjs'
-import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES } from './s3.mjs'
+import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES, uploadPhoto, readPhoto, deletePhoto, isPhotoKey, MAX_PHOTO_BYTES } from './s3.mjs'
 import { buildProfileUpdate, maskIdCard } from './profile.mjs'
 import { buildResultInput } from './results.mjs'
 import { createPrivateAiImportServer, requireAiImportCredential } from './private-ai-import.mjs'
@@ -231,7 +231,8 @@ async function body(req, maxBytes = 262144) {
   fail(400, 'JSON 格式错误')
 }
 const MAX_UPLOAD_BYTES = MAX_AVATAR_BYTES + 8192
-async function multipartAvatar(req) {
+const MAX_PHOTO_UPLOAD_BYTES = MAX_PHOTO_BYTES + 8192
+async function multipartFile(req, { field, maxBytes, emptyMessage, oversizeMessage }) {
   const contentType = req.headers['content-type'] || ''
   const match = /^multipart\/form-data;\s*boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(contentType)
   check(match, '上传格式错误，需要 multipart/form-data')
@@ -241,7 +242,7 @@ async function multipartAvatar(req) {
   let file = null
   for await (const chunk of req) {
     size += chunk.length
-    if (size > MAX_UPLOAD_BYTES) fail(413, '头像图片不能超过 1024 KB。')
+    if (size > maxBytes) fail(413, oversizeMessage)
     parts.push(chunk)
   }
   const raw = Buffer.concat(parts)
@@ -255,15 +256,31 @@ async function multipartAvatar(req) {
     if (bodyEnd < 0) break
     const headers = raw.subarray(start + 2, headerEnd).toString('utf8')
     const name = /name="([^"]+)"/i.exec(headers)?.[1]
-    if (name === 'avatar') {
+    if (name === field) {
       const type = /Content-Type:\s*([^\r\n]+)/i.exec(headers)?.[1]?.trim().toLowerCase() || ''
       const content = raw.subarray(headerEnd + 4, bodyEnd)
       file = { type, content }
     }
     cursor = bodyEnd + 2
   }
-  check(file && file.content.length, '请选择头像图片')
+  check(file && file.content.length, emptyMessage)
   return file
+}
+function multipartAvatar(req) {
+  return multipartFile(req, {
+    field: 'avatar',
+    maxBytes: MAX_UPLOAD_BYTES,
+    emptyMessage: '请选择头像图片',
+    oversizeMessage: '头像图片不能超过 1024 KB。',
+  })
+}
+function multipartPhoto(req) {
+  return multipartFile(req, {
+    field: 'photo',
+    maxBytes: MAX_PHOTO_UPLOAD_BYTES,
+    emptyMessage: '请选择照片文件',
+    oversizeMessage: '单张照片不能超过 8 MB。',
+  })
 }
 const auth = createAuth(db, fail, body)
 function profilePayload(row, user, avatarOrigin, avatarConfig) {
@@ -347,6 +364,50 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
       return { deleted: true }
     }
     fail(405, 'Method not allowed')
+  }
+  // 赛事照片（个人相册）：仅登录用户本人上传、查看与删除，与 results 同口径按 raceId 过滤。
+  if (url.pathname === '/api/v1/race-photos' && req.method === 'GET') {
+    const user = await auth.requireUser(req)
+    return db.listPhotos(user.id, url.searchParams.get('raceId'))
+  }
+  if (url.pathname === '/api/v1/race-photos' && req.method === 'POST') {
+    const user = await auth.requireUser(req)
+    const file = await multipartPhoto(req)
+    const raceId = url.searchParams.get('raceId')?.trim() || ''
+    check(raceId.length <= 200, '赛事标识无效')
+    const key = await uploadPhoto(file.content, file.type, user.id)
+    try {
+      const photo = await db.createPhoto(user.id, raceId, key, file.content.length)
+      return { ...photo, fileUrl: '/api/v1/race-photos/' + photo.id + '/file' }
+    } catch (error) {
+      await deletePhoto(key)
+      throw error
+    }
+  }
+  const photoMatch = /^\/api\/v1\/race-photos\/([0-9a-f-]{36})$/.exec(url.pathname)
+  if (photoMatch) {
+    const user = await auth.requireUser(req)
+    const id = photoMatch[1]
+    if (req.method === 'DELETE') {
+      const photo = await db.findPhoto(user.id, id)
+      if (!photo) fail(404, '未找到该照片')
+      await db.deletePhoto(user.id, id)
+      await deletePhoto(photo.objectKey)
+      return { deleted: true }
+    }
+    fail(405, 'Method not allowed')
+  }
+  const photoFileMatch = /^\/api\/v1\/race-photos\/([0-9a-f-]{36})\/file$/.exec(url.pathname)
+  if (photoFileMatch) {
+    const user = await auth.requireUser(req)
+    const photo = await db.findPhoto(user.id, photoFileMatch[1])
+    if (!photo) fail(404, '未找到该照片')
+    const object = await readPhoto(photo.objectKey)
+    res.setHeader('Content-Type', object.contentType)
+    res.setHeader('Cache-Control', 'private, max-age=60')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.end(object.body)
+    return
   }
   if (url.pathname === '/api/v1/profile/avatar') {
     const user = await auth.requireUser(req)

@@ -386,6 +386,41 @@ export function isolatedStore(pool, reads, allowSetup) {
       const result = await pool.query('DELETE FROM public.race_results WHERE id=$1 AND user_id=$2', [id, userId])
       return result.rowCount > 0
     },
+    async listPhotos(userId, raceId) {
+      const filter = typeof raceId === 'string' && raceId.trim() ? raceId.trim() : null
+      const { rows } = await pool.query(`SELECT id::text AS id,race_id AS "raceId",object_key AS "objectKey",
+          content_type AS "contentType",byte_size AS "byteSize",created_at AS "createdAt"
+        FROM public.race_photos WHERE user_id=$1${filter ? ' AND race_id=$2' : ''}
+        ORDER BY created_at DESC, id DESC`, filter ? [userId, filter] : [userId])
+      return rows
+    },
+    async createPhoto(userId, raceId, objectKey, byteSize) {
+      const contentType = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' }
+        [objectKey.split('.').pop()?.toLowerCase()]
+      if (!contentType || !raceId) throw Object.assign(Error('请先选择要上传照片的赛事。'), { status: 422 })
+      const { rows: counted } = await pool.query(
+        'SELECT count(*)::int AS n FROM public.race_photos WHERE user_id=$1 AND race_id=$2', [userId, raceId])
+      if (counted[0].n >= 20)
+        throw Object.assign(Error('每场赛事最多保存 20 张照片，请先删除部分照片再上传。'), { status: 422 })
+      const { rows } = await pool.query(`INSERT INTO public.race_photos(user_id,race_id,object_key,content_type,byte_size)
+          VALUES($1,$2,$3,$4,$5)
+          RETURNING id::text AS id,race_id AS "raceId",object_key AS "objectKey",
+            content_type AS "contentType",byte_size AS "byteSize",created_at AS "createdAt"`,
+        [userId, raceId, objectKey, contentType, byteSize])
+      return rows[0]
+    },
+    async findPhoto(userId, id) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id))) return null
+      const { rows } = await pool.query(`SELECT id::text AS id,race_id AS "raceId",object_key AS "objectKey",
+          content_type AS "contentType",byte_size AS "byteSize",created_at AS "createdAt"
+        FROM public.race_photos WHERE id=$1::uuid AND user_id=$2`, [id, userId])
+      return rows[0] || null
+    },
+    async deletePhoto(userId, id) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id))) return false
+      const result = await pool.query('DELETE FROM public.race_photos WHERE id=$1::uuid AND user_id=$2', [id, userId])
+      return result.rowCount > 0
+    },
     async accountById(id) {
       if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null
       const { rows } = await pool.query(

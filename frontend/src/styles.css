@@ -559,6 +559,36 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 [data-theme="trail"] .personal-result-item-actions .btn:hover { color: var(--primary) }
 [data-theme="trail"] .personal-result-item-actions .btn.danger:hover { color: var(--trail-status-red); background: var(--trail-status-red-bg); border-color: var(--trail-status-red) }
 .personal-result-empty { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-xs); color: var(--muted) }
+
+/* 赛事照片（个人相册）卡片 */
+.personal-photo-upload-btn { position: relative; overflow: hidden; cursor: pointer }
+.personal-photo-upload-btn:has(.visually-hidden-input:disabled) { opacity: .6; cursor: not-allowed }
+.visually-hidden-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 0 }
+.personal-photo-upload-btn:has(.visually-hidden-input:disabled) .visually-hidden-input { cursor: not-allowed }
+.personal-photo-grid { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-2); margin-top: var(--space-4) }
+.personal-photo-cell { position: relative; aspect-ratio: 1; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--border); background: var(--slate-bg) }
+.personal-photo-thumb { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in }
+.personal-photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .15s ease }
+.personal-photo-thumb:hover img { transform: scale(1.04) }
+.personal-photo-delete {
+  position: absolute; top: 6px; right: 6px; display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .5);
+  background: rgba(15, 23, 42, .55); color: #fff; cursor: pointer;
+}
+.personal-photo-delete:hover { background: var(--red); border-color: var(--red) }
+.personal-photo-lightbox {
+  position: fixed; inset: 0; z-index: var(--z-toast); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-5);
+  background: rgba(15, 23, 42, .82); cursor: zoom-out;
+}
+.personal-photo-lightbox img { max-width: min(92vw, 1100px); max-height: 78vh; object-fit: contain; border-radius: var(--radius-md); box-shadow: 0 18px 60px rgba(0, 0, 0, .45); cursor: default }
+.personal-photo-lightbox-close {
+  position: absolute; top: 14px; right: 14px; display: inline-flex; align-items: center; justify-content: center;
+  width: 38px; height: 38px; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .4);
+  background: rgba(15, 23, 42, .55); color: #fff; cursor: pointer;
+}
+.personal-photo-lightbox-close:hover { background: rgba(15, 23, 42, .8) }
+.personal-photo-lightbox-actions { cursor: default }
 .participation-groups { display: flex; flex-wrap: wrap; gap: 10px var(--space-5); margin-top: 10px }
 .participation-groups label { display: inline-flex; align-items: center; gap: 5px; font-size: var(--text-sm); cursor: pointer }
 .panel h3 { font-size: var(--text-base); font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 7px; margin-bottom: var(--space-4) }

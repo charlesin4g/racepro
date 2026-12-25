@@ -1,4 +1,4 @@
-import { S3Client, CreateBucketCommand, HeadBucketCommand, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3'
+import { S3Client, CreateBucketCommand, HeadBucketCommand, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { parseEnv } from 'node:util'
@@ -212,5 +212,82 @@ export async function readAvatar(key, config = s3Config()) {
     if (status === 404 || error?.name === 'NoSuchKey')
       throw Object.assign(Error('头像不存在。'), { status: 404 })
     throw Object.assign(Error('读取头像失败。'), { status: 502, cause: error })
+  }
+}
+
+// 赛事照片与头像共用对象存储桶，但使用独立的 photos/<userId>/<uuid>.<ext> 键空间
+// 与独立的键校验，避免复用头像的 avatars/ 键规则。
+export const MAX_PHOTO_BYTES = 8 * 1024 * 1024
+export const PHOTO_CONTENT_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+
+export function isPhotoKey(value) {
+  return typeof value === 'string' && /^photos\/[0-9a-f-]+\/[0-9a-f-]+\.(png|jpg|webp|gif)$/i.test(value)
+}
+
+const PHOTO_EXTENSIONS = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+}
+
+export async function uploadPhoto(buffer, contentType, userId, config = s3Config()) {
+  if (!Buffer.isBuffer(buffer) || !buffer.length) throw Object.assign(Error('照片文件不能为空。'), { status: 422 })
+  if (buffer.length > MAX_PHOTO_BYTES) throw Object.assign(Error('单张照片不能超过 8 MB。'), { status: 413 })
+  const type = String(contentType || '').split(';')[0].trim().toLowerCase()
+  if (!PHOTO_CONTENT_TYPES.has(type)) throw Object.assign(Error('仅支持 PNG、JPG、WebP 或 GIF 照片。'), { status: 422 })
+  const ext = PHOTO_EXTENSIONS[type]
+  const header = {
+    'image/png': '89504e470d0a1a0a',
+    'image/jpeg': 'ffd8ff',
+    'image/gif': '474946',
+    'image/webp': '52494646',
+  }[type]
+  if (buffer.subarray(0, header.length / 2).toString('hex') !== header)
+    throw Object.assign(Error('照片内容与声明的类型不符，请更换文件。'), { status: 422 })
+  const key = `photos/${userId}/${randomUUID()}.${ext}`
+  const client = createS3Client(config)
+  await ensureBucket(client, config)
+  try {
+    await client.send(new PutObjectCommand({
+      Bucket: config.bucket,
+      Key: key,
+      Body: buffer,
+      ContentType: type,
+    }))
+  } catch (error) {
+    bucketReady = null
+    throw Object.assign(Error('照片上传失败，请稍后重试。'), { status: 502, cause: error })
+  }
+  return key
+}
+
+export async function readPhoto(key, config = s3Config()) {
+  if (!isPhotoKey(key)) throw Object.assign(Error('照片路径无效。'), { status: 400 })
+  const client = createS3Client(config)
+  try {
+    const reply = await client.send(new GetObjectCommand({ Bucket: config.bucket, Key: key }))
+    const chunks = []
+    for await (const chunk of reply.Body) chunks.push(Buffer.from(chunk))
+    return {
+      body: Buffer.concat(chunks),
+      contentType: reply.ContentType || 'application/octet-stream',
+    }
+  } catch (error) {
+    const status = error?.$metadata?.httpStatusCode
+    if (status === 404 || error?.name === 'NoSuchKey')
+      throw Object.assign(Error('照片不存在。'), { status: 404 })
+    throw Object.assign(Error('读取照片失败。'), { status: 502, cause: error })
+  }
+}
+
+// 删除对象失败不抛错：数据库行已删除，残留对象只是无害的孤儿文件。
+export async function deletePhoto(key, config = s3Config()) {
+  if (!isPhotoKey(key)) return
+  try {
+    const client = createS3Client(config)
+    await client.send(new DeleteObjectCommand({ Bucket: config.bucket, Key: key }))
+  } catch (error) {
+    console.error('Failed to delete photo object from S3:', error?.message || error)
   }
 }

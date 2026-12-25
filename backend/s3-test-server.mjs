@@ -48,6 +48,11 @@ export async function startFakeS3(options = {}) {
       res.end(object.body)
       return
     }
+    if (req.method === 'DELETE' && part.length > 1) {
+      objects.delete(key)
+      res.writeHead(204).end()
+      return
+    }
     json(405, '<Error><Code>MethodNotAllowed</Code></Error>')
   })
   server.listen(0, '127.0.0.1')
