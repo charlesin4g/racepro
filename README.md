@@ -202,6 +202,7 @@ npm test
 2. **所有环境**在升级应用前执行或重跑 `backend/editor-details.sql`：补齐 `race_editor` 的 `organizations`、`register_start_at`，以及 `race_groups` 的 `early_bird_fee`、`editor_options`。
 3. 执行 `backend/editor-review-recommendation.sql`：增加审核状态和推荐星级。
 4. 执行 `backend/editor-review-auto-import.sql`：将每日赛事检索补录记录标记为自动抓取，并为后续同来源的直接写入设置审核状态。
+5. **所有环境**在升级到含个人成绩功能的版本前，确认 `public.race_results` 是个人成绩表结构并执行 `backend/results-up.sql`；启动时会核对 `user_id`、`race_name` 等列，结构不匹配将直接拒绝启动。注意线上旧库可能存在同名的赛事成绩统计表（`id uuid, race_id text, year integer, stats jsonb, podium jsonb, distribution jsonb`），`CREATE TABLE IF NOT EXISTS` 会静默跳过旧表；需由数据库负责人先备份/迁移旧表数据并移除旧表，再执行 `backend/results-up.sql`。`backend/results-down.sql` 会拒绝删除非空表。
 
 要点：
 

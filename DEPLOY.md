@@ -130,7 +130,7 @@ RUSTFS_BUCKET=racepro
 RUSTFS_REGION=us-east-1
 ```
 
-Compose 当前要求通过 `SERVER_BIND_IP` 指定端口绑定地址，`PUBLIC_HOST` 必须与用户访问时使用的 Host 一致（公网 Caddy 入口为 `www.racepro.run`，不带端口）。请在部署副本中按实际服务器地址配置后再启动；不要把服务器专属地址提交回源码。确认 pgpass 文件权限及 RustFS 凭据仅授权服务器运维账号与 Docker 服务读取；头像 URL 使用站点相对路径 `/api/v1/avatars/<相对 key>`，由后端带签名读取 RustFS，无需为 `avatars/*` 配置桶匿名读策略；并确认目标 PostgreSQL 已由数据库负责人按项目 SQL（含 `backend/profile-up.sql`）完成兼容性核对（含 `backend/profile-up.sql` 与 `backend/roles-up.sql`，两者均可重复执行）。Compose 使用宿主机已有镜像，不会构建或拉取镜像。
+Compose 当前要求通过 `SERVER_BIND_IP` 指定端口绑定地址，`PUBLIC_HOST` 必须与用户访问时使用的 Host 一致（公网 Caddy 入口为 `www.racepro.run`，不带端口）。请在部署副本中按实际服务器地址配置后再启动；不要把服务器专属地址提交回源码。确认 pgpass 文件权限及 RustFS 凭据仅授权服务器运维账号与 Docker 服务读取；头像 URL 使用站点相对路径 `/api/v1/avatars/<相对 key>`，由后端带签名读取 RustFS，无需为 `avatars/*` 配置桶匿名读策略；并确认目标 PostgreSQL 已由数据库负责人按项目 SQL（含 `backend/profile-up.sql`、`backend/roles-up.sql` 与 `backend/results-up.sql`）完成兼容性核对（前两者均可重复执行）。`backend/results-up.sql` 使用 `CREATE TABLE IF NOT EXISTS`，不会替换同名的旧赛事成绩统计表；服务启动时会核对 `public.race_results` 的个人成绩列，若旧库结构不匹配则直接退出，须由数据库负责人先备份/处置旧表数据再执行迁移，不得依赖重新部署镜像修复。Compose 使用宿主机已有镜像，不会构建或拉取镜像。
 
 切换前确认备份、现行容器、目标版本和回滚镜像均已登记。获批后通过 MCP 调用 `terminal_execute`（命令会触发 Netcatty 写操作审批，按客户端提示审核批准）：
 
