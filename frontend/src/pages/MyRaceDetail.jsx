@@ -54,11 +54,6 @@ function PersonalRace({ item }) {
           <Link className="btn ghost" to={`/races/${encodeURIComponent(item.raceId)}`}>查看公共赛事详情</Link>
         </div>
       </section>
-      <section className="panel personal-panel">
-        <h2>我参加的组别</h2>
-        {groups.length ? <div className="personal-group-list">{groups.map((group) => <span className="pill b" key={group}>{group}</span>)}</div> : <p>尚未选择实际参加的组别。</p>}
-        <Link className="panel-link" to={`/races/${encodeURIComponent(item.raceId)}#participation-groups`}>选择或修改参赛组别 →</Link>
-      </section>
       <RaceResults item={item} liveRace={liveRace} groups={groups} />
     </>
   )
