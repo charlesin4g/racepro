@@ -9,6 +9,8 @@ export const RESULT_STATUSES = [
   { value: 'dq', label: 'DQ 取消资格' },
 ]
 
+export { formatRank, resultStatusMeta } from './resultPresentation.js'
+
 export function emptyResultForm() {
   return {
     raceId: '',

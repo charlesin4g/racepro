@@ -2,22 +2,18 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { request } from '../api.jsx'
 import { useApp } from '../context/AppContext'
-import { IconAlert, IconEdit, IconPlus, IconTrash } from '../components/Icons'
+import { IconAlert, IconCalendar, IconClock, IconEdit, IconPlus, IconTrash } from '../components/Icons'
 import {
   createResult,
   deleteResult,
   emptyResultForm,
   fetchResults,
+  formatRank,
+  resultStatusMeta,
   resultFormFromRecord,
   updateResult,
   RESULT_STATUSES,
 } from '../data/results'
-
-const STATUS_LABELS = Object.fromEntries(RESULT_STATUSES.map((item) => [item.value, item.label]))
-
-function formatRank(value) {
-  return value === null || value === undefined ? '—' : `第 ${value} 名`
-}
 
 export default function MyRaceDetail({ raceId }) {
   const { myRaces } = useApp()
@@ -154,8 +150,17 @@ function RaceResults({ item, liveRace, groups }) {
 
   return (
     <section className="panel personal-panel">
-      <h2>我的成绩</h2>
-      <p>成绩仅自己可见，由本人手动录入，不会公开展示，也不做姓名或身份证号匹配。</p>
+      <div className="panel-h personal-result-head">
+        <div>
+          <h2>我的成绩</h2>
+          <p>成绩仅自己可见，由本人手动录入，不会公开展示，也不做姓名或身份证号匹配。</p>
+        </div>
+        {!session.loading && isLoggedIn && (
+          <button type="button" className="btn primary" onClick={openCreate}>
+            <IconPlus size={16} /> 添加成绩
+          </button>
+        )}
+      </div>
       {!session.loading && !isLoggedIn ? (
         <div className="personal-result-empty">
           <IconAlert size={20} />
@@ -164,12 +169,6 @@ function RaceResults({ item, liveRace, groups }) {
         </div>
       ) : (
         <>
-          <div className="personal-result-actions">
-            <button type="button" className="btn primary" onClick={openCreate}>
-              <IconPlus size={16} /> 添加成绩
-            </button>
-          </div>
-
           {formOpen && (
             <form className="personal-result-form" onSubmit={submit}>
               <div className="field-block">
@@ -287,27 +286,54 @@ function RaceResults({ item, liveRace, groups }) {
           )}
           {!loading && !error && results.length > 0 && (
             <ul className="personal-result-list">
-              {results.map((record) => (
-                <li key={record.id} className="personal-result-item">
-                  <div className="personal-result-main">
-                    <h3>{record.raceName}</h3>
-                    <p>{[record.eventDate, record.groupName, record.bibNo && `号码 ${record.bibNo}`].filter(Boolean).join(' · ') || '暂无补充信息'}</p>
-                    <p>
-                      完赛时间：{record.finishTime || '—'} · 总名次：{formatRank(record.rankOverall)} · 性别名次：{formatRank(record.rankGender)} · 组别名次：{formatRank(record.rankGroup)}
-                    </p>
-                    {record.notes && <p>备注：{record.notes}</p>}
-                    <span className="pill b">{STATUS_LABELS[record.status] || record.status}</span>
-                  </div>
-                  <div className="personal-result-item-actions">
-                    <button type="button" className="btn ghost" onClick={() => openEdit(record)}>
-                      <IconEdit size={16} /> 编辑
-                    </button>
-                    <button type="button" className="btn ghost" onClick={() => remove(record)}>
-                      <IconTrash size={16} /> 删除
-                    </button>
-                  </div>
-                </li>
-              ))}
+              {results.map((record) => {
+                const status = resultStatusMeta(record.status)
+                return (
+                  <li key={record.id} className="personal-result-card">
+                    <div className="personal-result-card-head">
+                      <div className="personal-result-title">
+                        <h3>{record.raceName || '未命名赛事'}</h3>
+                        <div className="personal-result-meta">
+                          {record.eventDate && <span><IconCalendar size={14} /> {record.eventDate}</span>}
+                          {record.bibNo && <span>号码 {record.bibNo}</span>}
+                        </div>
+                      </div>
+                      <span className={`pill ${status.tone}`}>{status.label}</span>
+                    </div>
+                    <div className="personal-result-group">
+                      <span className="personal-result-group-label">参赛组别</span>
+                      <span className="personal-result-group-name">{record.groupName || '未填写'}</span>
+                    </div>
+                    <div className="personal-result-metrics">
+                      <div className="personal-result-metric personal-result-metric-time">
+                        <span className="personal-result-metric-label"><IconClock size={14} /> 完赛时间</span>
+                        <strong className="personal-result-metric-value">{record.finishTime || '—'}</strong>
+                      </div>
+                      <div className="personal-result-metric">
+                        <span className="personal-result-metric-label">总名次</span>
+                        <strong className="personal-result-metric-value">{formatRank(record.rankOverall)}</strong>
+                      </div>
+                      <div className="personal-result-metric">
+                        <span className="personal-result-metric-label">性别名次</span>
+                        <strong className="personal-result-metric-value">{formatRank(record.rankGender)}</strong>
+                      </div>
+                      <div className="personal-result-metric">
+                        <span className="personal-result-metric-label">组别名次</span>
+                        <strong className="personal-result-metric-value">{formatRank(record.rankGroup)}</strong>
+                      </div>
+                    </div>
+                    {record.notes && <p className="personal-result-notes-text">备注：{record.notes}</p>}
+                    <div className="personal-result-item-actions">
+                      <button type="button" className="btn" onClick={() => openEdit(record)}>
+                        <IconEdit size={16} /> 编辑
+                      </button>
+                      <button type="button" className="btn danger" onClick={() => remove(record)}>
+                        <IconTrash size={16} /> 删除
+                      </button>
+                    </div>
+                  </li>
+                )
+              })}
             </ul>
           )}
         </>
