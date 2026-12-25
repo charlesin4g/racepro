@@ -12,7 +12,7 @@ import { ROLES } from './roles'
 function RunnerOnly({ children }) {
   const { session, isLoggedIn, role } = useMobileAuth()
   if (session.loading) return <section className="mobile-empty-state">正在检查登录状态…</section>
-  if (!isLoggedIn || role !== ROLES.RUNNER) {
+  if (!isLoggedIn || (role !== ROLES.RUNNER && role !== ROLES.ADMIN)) {
     return (
       <section className="mobile-empty-state" role="alert">
         <h1>{isLoggedIn ? '角色不符' : '请先登录'}</h1>

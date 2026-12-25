@@ -24,9 +24,9 @@ function Root() {
     case 'register':
       return <GuestOnly><RegisterPage /></GuestOnly>
     case 'my-races':
-      return <RequireRole role={ROLES.RUNNER}><MyRaces /></RequireRole>
+      return <RequireRole role={[ROLES.RUNNER, ROLES.ADMIN]}><MyRaces /></RequireRole>
     case 'my-race-detail':
-      return <RequireRole role={ROLES.RUNNER}><MyRaceDetail raceId={route.params.raceId} /></RequireRole>
+      return <RequireRole role={[ROLES.RUNNER, ROLES.ADMIN]}><MyRaceDetail raceId={route.params.raceId} /></RequireRole>
     case 'results':
       return <RequireRole role={[ROLES.RUNNER, ROLES.ADMIN]}><MyResults /></RequireRole>
     case 'home':
