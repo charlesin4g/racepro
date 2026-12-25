@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { IconCalendar, IconCheck, IconClock, IconMountain, IconPin, IconUsers, IconShare, IconRuler, IconTrendingUp, IconWallet, IconPlayCircle, IconHourglass, IconClipboardList, IconPlus } from '../components/Icons'
 import { Resource, Official } from '../api'
+import { groupDistance, badgeItraPoints, requirementText } from './race-detail-utils.mjs'
 import RecommendationRating from '../components/RecommendationRating'
 import { useApp } from '../context/AppContext'
 
@@ -44,8 +45,9 @@ const displayedFee = (group) => {
     ? group.earlyBirdFee : group.fee
 }
 const pendingValue = (value) => value ? '' : '待公布'
-const requirementText = (group) =>
-  [group.qualifying, group.experience, group.description, group.other].filter(Boolean).map((value) => String(value).includes('\uFFFD') ? '部分组别信息编码损坏，请联系数据维护人员' : value).join(' · ') || '详见主办方公告'
+const safeRequirementText = (group) =>
+  requirementText(group).split(' · ').map((value) => String(value).includes('\uFFFD') ? '部分组别信息编码损坏，请联系数据维护人员' : value).join(' · ')
+
 
 // 组别状态是中文短句，映射到卡片标签的配色
 const groupStatusCls = (text) => {
@@ -260,14 +262,14 @@ function Detail({ race }) {
                   <div className="race-head">
                     <h3>{g.name}</h3>
                     <div className="race-badges">
-                      {Number(g.itraPoints) > 0 && <span className="pill itra">ITRA {g.itraPoints} 分</span>}
+                      {Number(badgeItraPoints(g)) > 0 && <span className="pill itra">ITRA {badgeItraPoints(g)} 分</span>}
                       {g.status && <span className={`status ${groupStatusCls(g.status)}`}>{g.status}</span>}
                     </div>
                   </div>
                   <div className="race-fields">
                     <div className="race-field" title="距离">
                       <IconRuler size={15} role="img" aria-label="距离" aria-hidden={false} />
-                      <b className={pendingValue(withUnit(g.distance || race.distance, '公里')) ? 'pending' : ''}>{withUnit(g.distance || race.distance, '公里') || '待公布'}</b>
+                      <b className={pendingValue(withUnit(groupDistance(g, race.distance), '公里')) ? 'pending' : ''}>{withUnit(groupDistance(g, race.distance), '公里') || '待公布'}</b>
                     </div>
                     {race.type === 'trail' && (
                       <div className="race-field" title="爬升">
@@ -289,7 +291,7 @@ function Detail({ race }) {
                     </div>
                     <div className={`race-field race-field-wide${race.type === 'trail' ? '' : ' race-field-full'}`} title="参赛要求">
                       <IconClipboardList size={15} role="img" aria-label="参赛要求" aria-hidden={false} />
-                      <span className={pendingValue(requirementText(g)) ? 'pending' : ''}>{requirementText(g)}</span>
+                      <span className={pendingValue(safeRequirementText(g)) ? 'pending' : ''}>{safeRequirementText(g)}</span>
                     </div>
                   </div>
                 </div>

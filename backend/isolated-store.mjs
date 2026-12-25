@@ -1,5 +1,5 @@
 import { timingSafeEqual, randomUUID } from 'node:crypto'
-import { mergeScrapedForm, nonEmptyFields, observedFields, hasSourceConflict, carryGroupCodes, planGroupCodes } from './ai-import.mjs'
+import { mergeScrapedForm, nonEmptyFields, observedFields, hasSourceConflict, carryGroupCodes, planGroupCodes, cleanGroupDescription, cleanPoints, groupPointsFromDescription } from './ai-import.mjs'
 import { AI_IMPORT_KEY_PATTERN, AI_IMPORT_SCOPE, generateAiImportKey, hashAiImportKey } from './ai-import-keys.mjs'
 
 export const encode = (salt, digest) => ['racepro-scrypt-v1',salt.toString('hex'),digest.toString('hex')].join('$')
@@ -44,9 +44,13 @@ async function save(client, id, payload, create, options = {}) {
     if (codes.slice(0, i).some(c => c.toLowerCase() === code.toLowerCase()))
       throw Object.assign(Error('Duplicate group code'), {status:422})
     const { qualifying,experience,other,teamFee,specialFee,itraPoints,utmbPoints,extraPoints,earlyBirdUntil,description } = g
+    const normalizedDesc = cleanGroupDescription(description, g)
+    const mergedItraPoints = cleanPoints(String(itraPoints || '').trim() ||
+      cleanPoints(g?.itra) ||
+      cleanPoints(groupPointsFromDescription({ description: normalizedDesc || description }, 'itraPoints')))
     const values = [code,g.name,g.distance,g.elevation,status(g.status),g.cutoff,g.startTime,g.fee,g.capacity,
-      { qualifying,experience,other,earlyBirdUntil,description },i,g.earlyBirdFee,
-      { actualDistance:g.actualDistance,teamFee,specialFee,itraPoints,utmbPoints,extraPoints }]
+      { qualifying,experience,other,earlyBirdUntil,description: normalizedDesc },i,g.earlyBirdFee,
+      { actualDistance:g.actualDistance,teamFee,specialFee,itraPoints:mergedItraPoints,utmbPoints,extraPoints }]
     const previous = planned[i].existingIndex >= 0 && !keptIds.has(existing[planned[i].existingIndex].id)
       ? existing[planned[i].existingIndex]
       : existingByCode.get(code)
@@ -54,7 +58,7 @@ async function save(client, id, payload, create, options = {}) {
       keptIds.add(previous.id)
       await client.query(`UPDATE race_groups SET code=$2,name=$3,distance=$4,elevation=$5,status=$6,
         cutoff=$7,start_time=$8,fee=$9,capacity=$10,
-        requirements=coalesce(requirements,'{}'::jsonb)||$11::jsonb,sort_order=$12,
+        requirements=$11::jsonb,sort_order=$12,
         early_bird_fee=$13,editor_options=$14 WHERE id=$1`, [previous.id,...values])
     } else {
       await client.query(`INSERT INTO race_groups(race_id,code,name,distance,elevation,status,cutoff,start_time,

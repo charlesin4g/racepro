@@ -91,15 +91,14 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
       VALUES ('later','Original Later','original later','trail','open','2028-06-01')
   `)
   const filtered = '/races?limit=1&type=trail&status=open&q=original&dateTo=2028-05-01'
-  assert.deepEqual(await call(filtered), { races: [visible], hasMore: false })
-  assert.deepEqual(await call(filtered + '&offset=1'), { races: [], hasMore: false })
+  assert.deepEqual(await call(filtered), { races: [visible], hasMore: false, total: 1 })
+  assert.deepEqual(await call(filtered + '&offset=1'), { races: [], hasMore: false, total: 1 })
   assert.deepEqual(await call('/races?dateFrom=2028-05-01&dateTo=2028-05-01'), [visible])
   assert.deepEqual((await call('/races?limit=1&dateFrom=2028-06-01')).races.map(race => race.id), ['later'])
   const withSummary = await call('/races?limit=1&summary=1&today=2028-01-01')
   assert.equal(withSummary.races.length, 1)
-  assert.equal(withSummary.summary.open, 2)
+  assert.equal(withSummary.summary.open, 0) // 空截止时间的 open 赛事不计入「正在报名」
   assert.deepEqual(withSummary.summary.months, [['2028-05', 1], ['2028-06', 1]])
-  assert.equal(withSummary.summary.openRaces.length, 2)
   assert.deepEqual(withSummary.summary.dates.slice().sort(), ['2028-05-01', '2028-06-01'])
   assert.equal(withSummary.summary.today, 0)
   assert.deepEqual(withSummary.summary.upcoming, [])
@@ -396,6 +395,7 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   assert.equal(publishedMulti.form.fee,'80')
   assert.equal(publishedMulti.groups[1].distance,'30')
   assert.equal(publishedMulti.groups[1].actualDistance,'31.4')
+  assert.equal(publishedMulti.groups[1].itraPoints,'0')
   assert.equal('teamFee' in publishedMulti.groups[1],false)
   const replaced = await call(path+'/'+multi.id,'PUT',{...multi.form,version:1,
     groups:[{...b,teamFee:'',itraPoints:'',extraPoints:[]},{name:'C'}]})
@@ -630,4 +630,128 @@ test('/m 提供移动端 SPA 与静态资源，既有静态路由不回归', asy
     })
   assert.equal(await rawStatus('/m/', 'evil.example'), 403)
   assert.equal(await rawStatus('/m/', '127.0.0.1:' + port), 200)
+})
+
+test('正在报名全局分页与日期范围口径：过期/同日时刻/报名开始/空截止/hidden/跨页', async (t) => {
+  const database = await fixture()
+  const port = Number(process.env.OPEN_NOW_TEST_PORT || 18791)
+  const child = spawn(
+    process.execPath,
+    [fileURLToPath(new URL('./server.mjs', import.meta.url))],
+    { env: { ...database.env, PORT: port }, windowsHide: true },
+  )
+  t.after(async () => {
+    if (child?.exitCode === null && child.signalCode === null) {
+      const done = once(child, 'exit')
+      child.kill()
+      await done
+    }
+    await database.close()
+  })
+  await Promise.race([
+    once(child.stdout, 'data'),
+    once(child, 'exit').then(() => { throw Error('服务未启动') }),
+  ])
+  const call = async (path) => {
+    const res = await fetch('http://127.0.0.1:' + port + '/api/v1' + path)
+    assert.equal(res.status, 200, path)
+    return res.json()
+  }
+  const shanghaiParts = (date) => Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(date).filter(p => p.type !== 'literal').map(p => [p.type, p.value]),
+  )
+  const shanghai = (date) => {
+    const p = shanghaiParts(date)
+    return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`
+  }
+  const now = Date.now()
+  const ts = (minutes) => shanghai(new Date(now + minutes * 60000)) + ':00+08:00'
+  const day = (days) => shanghai(new Date(now + days * 86400000)).slice(0, 10)
+  const today = day(0)
+  const end7 = day(6)
+  const insert = async (id, {
+    status = 'open', deadline = ts(60), eventDate = day(20),
+    hidden = false, registerStart = null, registerStartAt = null,
+  } = {}) => {
+    await database.query(`INSERT INTO races(id,name,name_norm,race_type,status,event_date,deadline)
+      VALUES($1,$1,$1,'trail',$2,$3::date,$4::timestamptz)`, [id, status, eventDate, deadline])
+    if (hidden || registerStart || registerStartAt)
+      await database.query(`INSERT INTO race_editor(race_id,hidden,register_start,register_start_at)
+        VALUES($1,$2,$3::date,$4::timestamp)`, [id, hidden, registerStart, registerStartAt])
+  }
+
+  // 边界案例：过去截止、同日不同时刻、未到报名开始、空截止、hidden、非 open 状态。
+  const p = shanghaiParts(new Date())
+  const minuteOfDay = Number(p.hour) * 60 + Number(p.minute)
+  // 当上海时间允许时，用今天 00:05（已过）与 23:55/23:58（未过）验证同日按具体时刻判定。
+  const canUseTodayPair = minuteOfDay > 10 && minuteOfDay < 23 * 60 + 50
+  const sameDayPast = canUseTodayPair ? `${today}T00:05:00+08:00` : ts(-120)
+  const sameDayEarly = canUseTodayPair ? `${today}T23:55:00+08:00` : `${day(2)}T09:00:00+08:00`
+  const sameDayLate = canUseTodayPair ? `${today}T23:58:00+08:00` : `${day(2)}T18:00:00+08:00`
+  await insert('expired-past', { deadline: ts(-120) })
+  await insert('expired-same-day', { deadline: sameDayPast })
+  await insert('no-deadline', { deadline: null })
+  await insert('hidden-open', { hidden: true, deadline: ts(30) })
+  await insert('soon-status', { status: 'upcoming', deadline: ts(30) })
+  await insert('future-register-date', { deadline: ts(1440), registerStart: day(1) })
+  await insert('future-register-at', {
+    deadline: ts(1440), registerStart: today,
+    registerStartAt: shanghai(new Date(now + 60 * 60000)),
+  })
+  await insert('past-register-date', { deadline: ts(240), registerStart: day(-1) })
+  await insert('past-register-at', {
+    deadline: ts(300), registerStart: day(-1),
+    registerStartAt: shanghai(new Date(now - 60 * 60000)),
+  })
+  await insert('same-day-late', { deadline: sameDayLate })
+  await insert('same-day-early', { deadline: sameDayEarly })
+
+  // 复现线上问题：首屏 100 条按截止日期升序全部是旧 closed 赛事，而 openNow 需要从后端全局分页取。
+  for (let i = 0; i < 105; i++)
+    await insert(`closed-${String(i).padStart(3, '0')}`, { status: 'closed', deadline: ts(-10000 - i) })
+  for (let i = 0; i < 105; i++)
+    await insert(`open-${String(i).padStart(3, '0')}`, { deadline: ts(10 + i), eventDate: day(20) })
+
+  const firstDefaultPage = await call('/races?limit=100&offset=0&summary=1&today=' + today)
+  assert.equal(firstDefaultPage.races.length, 100)
+  assert.ok(firstDefaultPage.races.every(race => race.status === 'closed'))
+  assert.equal(firstDefaultPage.hasMore, true)
+  assert.equal(firstDefaultPage.summary.open, 109) // 105 条 bulk + past-register-date/at + same-day-early/late
+
+  const openPage1 = await call('/races?limit=100&offset=0&openNow=1')
+  const openPage2 = await call('/races?limit=100&offset=100&openNow=1')
+  assert.equal(openPage1.total, 109)
+  assert.equal(openPage1.races.length, 100)
+  assert.equal(openPage1.hasMore, true)
+  assert.equal(openPage2.races.length, 9)
+  assert.equal(openPage2.hasMore, false)
+  const openIds = [...openPage1.races, ...openPage2.races].map(race => race.id)
+  assert.equal(new Set(openIds).size, 109)
+  assert.deepEqual(openIds.slice(0, 4), firstDefaultPage.summary.upcoming.slice(0, 4).map(item => item.id))
+  const deadlines = [...openPage1.races, ...openPage2.races].map(race => race.deadline)
+  assert.deepEqual(deadlines, [...deadlines].sort())
+  for (const excluded of ['expired-past', 'expired-same-day', 'no-deadline', 'hidden-open',
+    'soon-status', 'future-register-date', 'future-register-at', ...Array.from({ length: 105 }, (_, i) => `closed-${String(i).padStart(3, '0')}`)])
+    assert.ok(!openIds.includes(excluded), excluded)
+  assert.ok(openIds.indexOf('same-day-early') < openIds.indexOf('same-day-late'))
+  assert.equal(openPage1.races[0].deadline.slice(0, 10), deadlines[0].slice(0, 10))
+
+  // 默认 7 天（含今天，today..today+6）后端日期过滤 + 按比赛日期排序，超 100 条可翻页。
+  for (let i = 0; i < 110; i++)
+    await insert(`calendar-${String(i).padStart(3, '0')}`, { eventDate: day(i % 7) })
+  await insert('calendar-outside', { eventDate: day(7) })
+  const calPage1 = await call(`/races?limit=100&offset=0&dateFrom=${today}&dateTo=${end7}&sort=date`)
+  const calPage2 = await call(`/races?limit=100&offset=100&dateFrom=${today}&dateTo=${end7}&sort=date`)
+  assert.equal(calPage1.total, 110)
+  assert.equal(calPage1.races.length, 100)
+  assert.equal(calPage1.hasMore, true)
+  assert.equal(calPage2.races.length, 10)
+  assert.equal(calPage2.hasMore, false)
+  const calDates = [...calPage1.races, ...calPage2.races].map(race => race.date)
+  assert.deepEqual(calDates, [...calDates].sort())
+  assert.ok(calDates.every(date => date >= today && date <= end7))
+  assert.ok(![...calPage1.races, ...calPage2.races].some(race => race.id === 'calendar-outside'))
 })

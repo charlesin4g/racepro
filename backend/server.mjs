@@ -9,7 +9,7 @@ import { createAuth } from './auth.mjs'
 import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES } from './s3.mjs'
 import { buildProfileUpdate, maskIdCard } from './profile.mjs'
 import { createPrivateAiImportServer, requireAiImportCredential } from './private-ai-import.mjs'
-import { raceIdentityKey, normalizeUniformGroupFees, normalizeUniformGroupSchedule } from './ai-import.mjs'
+import { raceIdentityKey, normalizeUniformGroupFees, normalizeUniformGroupSchedule, cleanGroupDescription, cleanPoints } from './ai-import.mjs'
 import {
   AI_IMPORT_SCOPE,
   normalizeAiImportKeyLabel,
@@ -111,6 +111,7 @@ function validate(input) {
     }
     for (const key of ['teamFee','specialFee','itraPoints','utmbPoints'])
       g[key] = optional(raw?.[key])
+    if (!g.itraPoints && cleanPoints(raw?.itra)) g.itraPoints = cleanPoints(raw?.itra)
     const points = raw?.extraPoints ?? []
     check(Array.isArray(points), '其他积分格式错误')
     g.extraPoints = points.map(point => {
@@ -139,6 +140,7 @@ function validate(input) {
     g.actualDistance = g.actualDistance.replace(/\s*(km|公里)$/i, '').trim()
     if (/^\d+(\.\d+)?$/.test(g.cutoff)) g.cutoff += ' 小时'
     if (g.startTime.includes('T') && /^\d{4}-/.test(g.startTime)) validDate(g.startTime,true)
+    if (g.description) g.description = cleanGroupDescription(g.description, g)
     check(!g.earlyBirdFee || /^\d+(\.\d+)?$/.test(g.earlyBirdFee), '早鸟价应为非负数字')
     check(!g.earlyBirdFee || Boolean(g.earlyBirdUntil), '请填写早鸟价截止日期')
     if (g.earlyBirdUntil) validDate(g.earlyBirdUntil, false)
@@ -408,6 +410,8 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     const q = url.searchParams
     const dateFrom = !admin && q.get('dateFrom') || ''
     const dateTo = !admin && q.get('dateTo') || ''
+    const openNow = !admin && q.get('openNow') === '1'
+    const sort = !admin && q.get('sort') === 'date' ? 'date' : ''
     if (dateFrom) validDate(dateFrom)
     if (dateTo) validDate(dateTo)
     check(!dateFrom || !dateTo || dateFrom <= dateTo, '结束日期不能早于开始日期')
@@ -424,12 +428,22 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
         keyword: (q.get('q') || '').trim().toLowerCase(),
         dateFrom,
         dateTo,
+        sort,
+      }
+      if (openNow) {
+        const result = await db.openNow(page)
+        return {
+          races: result.rows.slice(0, limit).map((row) => record(row, false)),
+          hasMore: result.hasMore,
+          total: result.total,
+        }
       }
       const rows = await db.listPage(page)
       const result = {
         races: rows.slice(0, limit).map((row) => record(row, false)),
         hasMore: rows.length > limit,
       }
+      if (dateFrom || dateTo) result.total = await db.countPage(page)
       if (q.get('summary') === '1') {
         const today = q.get('today') || ''
         if (today) validDate(today)
@@ -447,15 +461,13 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
                 .toLowerCase()
                 .includes((q.get('q') || '').trim().toLowerCase()),
           )
-        const open = summary.filter((row) => row.status === 'open')
         const localDay = (value) => String(value || '').match(/\d{4}-\d{2}-\d{2}/)?.[0] || ''
-        const eligible = (row) => {
-          const deadline = localDay(row.deadline)
-          return deadline >= today && deadline !== '' && deadline !== '9999-12-31'
-        }
+        // 与 /races?openNow=1 使用同一条 SQL 口径，确保首页列表与 summary.open 一致。
+        const openPage = await db.openNow({ limit: 4, offset: 0 })
+        const open = openPage.rows.map((row) => record(row, false))
         result.summary = {
           total: summary.length,
-          open: open.length,
+          open: openPage.total,
           today: summary.filter((row) => localDay(row.created) === today).length,
           months: Object.entries(summary.reduce((counts, race) => {
             const month = localDay(race.date).slice(0, 7)
@@ -466,18 +478,13 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
             if (race.region) counts[race.region] = (counts[race.region] || 0) + 1
             return counts
           }, {})).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN')),
-          openRaces: [...open].sort((a, b) => (localDay(a.deadline) || '9999-12-31').localeCompare(localDay(b.deadline) || '9999-12-31')).slice(0, 6),
           dates: summary.map((race) => localDay(race.date)).filter(Boolean),
           focusRaces: summary.filter((race) => today && race.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3),
-          upcoming: open
-            .filter(eligible)
-            .sort((a, b) => localDay(a.deadline).localeCompare(localDay(b.deadline)))
-            .slice(0, 4)
-            .map((row) => ({
-              id: row.id,
-              date: localDay(row.deadline).slice(5),
-              title: row.name,
-            })),
+          upcoming: open.map((row) => ({
+            id: row.id,
+            date: localDay(row.deadline).slice(5),
+            title: row.name,
+          })),
         }
       }
       return result

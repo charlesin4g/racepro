@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { IconArrowRight, IconCalendar, IconMountain } from '../components/Icons'
-import { todayString, useRaceFeed } from '../hooks/useRaceFeed'
+import { DEFAULT_RANGE, rangeEndDate, todayString, useCalendarRaces, useOpenRaces, useRaceFeed } from '../hooks/useRaceFeed'
 
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 const MS_PER_DAY = 86400000
@@ -41,9 +41,13 @@ function countBy(races, key) {
 export default function RaceOverview() {
   const today = todayString()
   const [summary, setSummary] = useState(null)
-  const openLimit = 6
-  const [range, setRange] = useState('all')
+  const [openLimit, setOpenLimit] = useState(6)
+  const [calendarVisible, setCalendarVisible] = useState(30)
+  const [range, setRange] = useState(DEFAULT_RANGE)
   const feed = useRaceFeed(setSummary)
+  const openFeed = useOpenRaces()
+  const calendarEnd = rangeEndDate(today, range)
+  const calendarFeed = useCalendarRaces(range, today, calendarEnd || '')
   const races = feed.races
   const todayTs = dayStart(today)
   const end30 = addDays(todayTs, 29)
@@ -52,10 +56,15 @@ export default function RaceOverview() {
   const endWeek = addDays(todayTs, dow === 0 ? 0 : 7 - dow)
   const weekendLabel = `${weekendStart.slice(5).replace('-', '.')} – ${endWeek.slice(5).replace('-', '.')} · 周六与周日`
 
+  // 全部收录赛事的全局统计口径来自 summary，避免首屏 100 条截断。
   const future30 = summary?.dates?.filter((date) => date >= today && date <= end30) || []
   const thisWeekend = summary?.dates?.filter((date) => date >= weekendStart && date <= endWeek) || []
-  const openRaces = summary?.openRaces || []
-  const focusRaces = summary?.focusRaces || []
+  // 后端 openNow=1 已按上海时区精确截止时间升序过滤并排序，且排除 hidden / 空截止 / 未到报名开始时间。
+  const openRaces = openFeed.races
+  const focusRaces = summary?.focusRaces || races
+    .filter((r) => r.date && r.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(0, 3)
   const months = useMemo(() => {
     if (!summary?.months?.length) return []
     const counts = Object.fromEntries(summary.months)
@@ -120,13 +129,24 @@ export default function RaceOverview() {
     ['90', '未来 90 天'],
     ['all', '全部已加载'],
   ]
-  const calendarLimit = range === 'all' ? null : dayStart(today) + Number(range) * MS_PER_DAY
-  const calendarRaces = races
-    .filter((r) => {
-      if (!r.date || r.date < today) return false
-      return calendarLimit === null || dayStart(r.date) <= calendarLimit
-    })
-    .sort((a, b) => a.date.localeCompare(b.date))
+  const calendarRaces = range === 'all'
+    ? races
+        .filter((r) => r.date && r.date >= today)
+        .sort((a, b) => a.date.localeCompare(b.date))
+    : calendarFeed.races
+  const calendarHasMore = calendarVisible < calendarRaces.length
+    || (range === 'all' ? feed.hasMore : calendarFeed.hasMore)
+  const loadCalendarMore = () => {
+    setCalendarVisible((n) => n + 30)
+    if (calendarVisible + 30 > calendarRaces.length) {
+      if (range === 'all') feed.loadMore()
+      else calendarFeed.loadMore()
+    }
+  }
+  const calendarRows = calendarRaces.slice(0, calendarVisible)
+  const calendarCount = range === 'all' || calendarFeed.total == null
+    ? calendarRaces.length
+    : calendarFeed.total
 
   const scrollToSection = (id) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -293,12 +313,11 @@ export default function RaceOverview() {
             {openVisible.map((race) => {
               const dl = deadlineDay(race)
               const urgent = dl && dl >= today && dl <= end30
-              const over = dl && dl < today
               return (
-                <article className={`ov-rcard${urgent ? ' is-urgent' : ''}${over ? ' is-over' : ''}`} key={race.id}>
+                <article className={`ov-rcard${urgent ? ' is-urgent' : ''}`} key={race.id}>
                   <div className="ov-rcard-top">
                     <span className="ov-rcard-date">{race.date || '日期待公布'}</span>
-                    <span className="ov-rcard-badge">{urgent ? '即将截止' : over ? '截止已过' : '报名中'}</span>
+                    <span className="ov-rcard-badge">{urgent ? '即将截止' : '报名中'}</span>
                   </div>
                   <h3>{race.name}</h3>
                   <p className="ov-rcard-loc">{locationText(race)}{race.distanceShort ? ` · ${race.distanceShort}` : ''}</p>
@@ -316,11 +335,19 @@ export default function RaceOverview() {
             })}
           </div>
         ) : (
-          <p className="ov-empty">{feed.error ? '赛事数据暂不可用' : feed.loading ? '正在加载赛事…' : '暂无报名中的赛事'}</p>
+          <p className="ov-empty">{openFeed.error ? '赛事数据暂不可用' : openFeed.loading ? '正在加载赛事…' : '暂无正在报名的赛事'}</p>
         )}
-        {summary?.open > openVisible.length && (
-          <Link className="ov-btn-more" to="/races">前往赛事广场查看全部赛事 →</Link>
+        {(openVisible.length < openRaces.length || openFeed.hasMore) && (
+          <button type="button" className="ov-btn-more" onClick={() => {
+            setOpenLimit((n) => n + 6)
+            if (openLimit + 6 > openRaces.length) openFeed.loadMore()
+          }}>
+            显示更多报名中赛事（剩余 {openFeed.total != null
+              ? Math.max(0, openFeed.total - openVisible.length)
+              : Math.max(0, openRaces.length - openLimit)} 场）
+          </button>
         )}
+        <Link className="ov-btn-more" to="/races">前往赛事广场查看全部赛事 →</Link>
       </section>
 
       <section id="ov-calendar" className="ov-section" aria-labelledby="ov-calendar-title">
@@ -342,7 +369,7 @@ export default function RaceOverview() {
               </button>
             ))}
           </div>
-          <span className="ov-counter">共 <b>{calendarRaces.length}</b> 场</span>
+          <span className="ov-counter">共 <b>{calendarCount}</b> 场</span>
           <Link className="ov-link-main" to="/races">打开赛事广场 →</Link>
         </div>
         <div className="ov-table-wrap">
@@ -351,7 +378,7 @@ export default function RaceOverview() {
               <tr><th>比赛日期</th><th>赛事名称</th><th>地点</th><th>状态</th></tr>
             </thead>
             <tbody>
-              {calendarRaces.length ? calendarRaces.slice(0, 30).map((race) => (
+              {calendarRows.length ? calendarRows.map((race) => (
                 <tr key={race.id}>
                   <td><span className="ov-datecell"><strong>{race.date.slice(5).replace('-', '/')}</strong><span className="ov-wk">{dateLabel(race.date).split('·')[1]?.trim()}</span></span></td>
                   <td><Link className="ov-ev" to={`/races/${encodeURIComponent(race.id)}`}>{race.name}</Link></td>
@@ -359,12 +386,12 @@ export default function RaceOverview() {
                   <td><span className={`ov-pill ov-pill--${race.status === 'open' ? 'open' : race.status === 'soon' ? 'soon' : 'ended'}`}>{race.status === 'open' ? '报名中' : race.status === 'soon' ? '即将开放' : race.status === 'full' ? '名额已满' : race.status === 'closed' ? '已截止' : '状态待确认'}</span>{race.status !== 'open' && race.groups?.some((g) => g.status === '报名中' || g.status === 'open') && <span> · 有组别报名中</span>}</td>
                 </tr>
               )) : (
-                <tr><td colSpan={4}><p className="ov-empty">{feed.loading ? '正在加载赛事…' : '该时间范围内暂无已加载赛事'}</p></td></tr>
+                <tr><td colSpan={4}><p className="ov-empty">{calendarFeed.error && range !== 'all' ? '赛事数据暂不可用' : feed.loading || (range !== 'all' && calendarFeed.loading) ? '正在加载赛事…' : '该时间范围内暂无赛事'}</p></td></tr>
               )}
             </tbody>
           </table>
         </div>
-        <p className="ov-hint"><span><IconCalendar size={12} /> 展示已加载赛事的前 30 条；更多赛事与筛选请使用赛事广场。</span>{feed.hasMore && <button type="button" className="ov-link-main" onClick={feed.loadMore}>加载下一页</button>}</p>
+        <p className="ov-hint"><span><IconCalendar size={12} /> 展示当前筛选的前 {calendarRows.length} 条；更多赛事与筛选请使用赛事广场。</span>{calendarHasMore && <button type="button" className="ov-link-main" onClick={loadCalendarMore}>加载下一页</button>}</p>
       </section>
     </div>
   )

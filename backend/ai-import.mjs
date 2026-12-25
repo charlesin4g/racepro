@@ -205,16 +205,79 @@ export function uniformScheduleFromDescription(description) {
 }
 
 // 说明文字中提取无歧义的统一 ITRA / UTMB 积分；多个不同值或区间一律跳过。
+const POINTS_PATTERNS = {
+  itraPoints: /ITRA\s*(?:积分|表现分|分)?\s*[:：]?\s*(?:拟|预估|约|暂定)?\s*(\d+(?:\.\d+)?)\s*分/gi,
+  utmbPoints: /UTMB\s*(?:积分|表现分|分)?\s*[:：]?\s*(?:拟|预估|约|暂定)?\s*(\d+(?:\.\d+)?)\s*分/gi,
+}
+
+const firstUniqueMatch = (text, pattern) => uniqueMatch(String(text || '').normalize('NFKC'), pattern)
+
+export const cleanPoints = (value) =>
+  /^\d+(?:\.\d+)?$/.test(String(value || '').trim()) ? String(value).trim() : ''
+
 export function uniformPointsFromDescription(description) {
-  const text = String(description || '').normalize('NFKC')
-  const read = (pattern) => {
-    const values = new Set([...text.matchAll(pattern)].map(match => match[1]))
-    return values.size === 1 ? values.values().next().value : ''
-  }
   return {
-    itraPoints: read(/ITRA\s*(?:拟|预估|约|暂定)?\s*(\d+(?:\.\d+)?)\s*分/gi),
-    utmbPoints: read(/UTMB\s*(?:拟|预估|约|暂定)?\s*(\d+(?:\.\d+)?)\s*分/gi),
+    itraPoints: firstUniqueMatch(description, POINTS_PATTERNS.itraPoints),
+    utmbPoints: firstUniqueMatch(description, POINTS_PATTERNS.utmbPoints),
   }
+}
+
+// 从单个组别的说明或历史 requirements.itra 中读取唯一积分；混合组别各自解析，不互相回填。
+export function groupPointsFromDescription(group, field = 'itraPoints') {
+  const pattern = POINTS_PATTERNS[field]
+  if (!pattern) return ''
+  const existing = String(group?.[field] ?? '').trim()
+  if (existing) return existing
+  const legacy = field === 'itraPoints' ? String(group?.itra ?? '').trim() : ''
+  if (legacy) return legacy
+  const fromDescription = firstUniqueMatch(group?.description, pattern)
+  return fromDescription
+}
+
+// 剔除组别说明中与独立字段重复的比赛时间、实际/标称距离、累计爬升和 ITRA/UTMB 积分表述。
+const CLEANUP_PATTERNS = [
+  /(?:比赛时间|赛事时间|发枪时间|起跑时间|开跑时间|开赛时间)\s*[:：]?\s*\d{4}[-年]\d{1,2}[-月]\d{1,2}日?\s*\d{1,2}:\d{2}\s*[-~至]\s*\d{1,2}:\d{2}\s*(?:[（(]\s*\d+(?:\.\d+)?\s*小时\s*[）)])?/g,
+  /(?:实际距离|赛道距离|全程距离|距离)\s*[:：]?\s*\d+(?:\.\d+)?\s*(?:km|公里|米|m)(?![a-z])/gi,
+  /(?:累计爬升|爬升|累计下降|下降|爬升下降)\s*[:：]?\s*[-+]?\d+(?:\.\d+)?\s*(?:米|m)(?![a-z])/gi,
+  /(?:ITRA|UTMB)\s*(?:积分|表现分|分)\s*[:：]?\s*(?:拟|预估|约|暂定)?\s*\d+(?:\.\d+)?\s*分/gi,
+  /关门(?:时间|时长)?\s*[:：]?\s*\d{1,2}:\d{2}\s*[-~至]\s*\d{1,2}:\d{2}\s*(?:[（(]\s*\d+(?:\.\d+)?\s*小时\s*[）)])?/g,
+  /关门(?:时间|时长)?\s*[:：]?\s*\d+(?:\.\d+)?\s*小时/g,
+]
+
+export function cleanGroupDescription(description, group = {}) {
+  const source = String(description || '')
+  if (!source.trim()) return ''
+  const trimmed = source.trim()
+  const title = trimmed.match(/^([^：:]{1,40})\s*[:：]\s*([\s\S]*)$/)
+  // 整段是「组别名：比赛时间…实际距离…累计爬升…ITRA积分…」摘要时，整段丢弃。
+  if (title && /(?:比赛时间|实际距离|累计爬升|ITRA|UTMB)/i.test(title[2])) {
+    const cleanedRest = title[2].replace(/[·•；;，,、。\s]+$/g, '')
+    if (!CLEANUP_PATTERNS.reduce((value, pattern) => value.replace(pattern, ''), cleanedRest)
+      .replace(/[（(]\s*[）)]/g, '').replace(/[:：]/g, '').replace(/[·•；;，,、\s。]+/g, ''))
+      return ''
+  }
+  return source
+    .split(/\r?\n/)
+    .map(line => {
+      const prefix = line.match(/^([^：:]{1,40})\s*[:：]\s*/)?.[0] || ''
+      const body = prefix ? line.slice(prefix.length) : line
+      // 摘要与真实要求混排在一行时，去掉前置结构化摘要，只保留其后的真实要求。
+      const summary = body.match(/^([\s\S]*?(?:ITRA|UTMB)\s*(?:积分|表现分|分)\s*[:：]?\s*(?:拟|预估|约|暂定)?\s*\d+(?:\.\d+)?\s*分)\s*[；;。]?\s*([\s\S]*)$/i)
+      const keep = summary && /(?:比赛时间|实际距离|累计爬升)/.test(summary[1]) ? summary[2] : body
+      return keep
+    })
+    .map(line => line
+      .replace(/^[·•]\s*/, '')
+      .replace(/^[^：:]{1,40}[：:]\s*(?=[^：:]{0,40}(?:比赛时间|实际距离|累计爬升|ITRA|UTMB))/i, '')
+      .replace(/[·•；;，,、]/g, '；')
+      .split('；')
+      .map(part => CLEANUP_PATTERNS.reduce((value, pattern) => value.replace(pattern, ''), part)
+        .replace(/[（(]\s*[）)]/g, '')
+        .replace(/^[\s·•；;，,、。]+|[\s·•；;，,、。]+$/g, ''))
+      .filter(Boolean)
+      .join('；'))
+    .filter(Boolean)
+    .join('\n')
 }
 
 // 仅在说明给出无歧义的统一信息时回填空白组别字段，绝不覆盖已有值。
@@ -234,7 +297,55 @@ export function normalizeUniformGroupSchedule(form) {
       : source
     for (const group of groups) group[field] = value
   }
+  // 混合组别的不同积分和旧 requirements.itra 只回填对应组，不触发统一积分逻辑。
+  for (const group of groups) {
+    for (const field of ['itraPoints', 'utmbPoints']) {
+      if (!String(group?.[field] ?? '').trim()) {
+        const points = groupPointsFromDescription(group, field)
+        if (points) group[field] = points
+      }
+    }
+  }
   return form
+}
+
+// 幂等迁移单组的历史字段：requirements.itra → editor_options.itraPoints，并清理说明中的重复结构化数据。
+export function planLegacyGroupMigration(group) {
+  const options = { ...(group?.options || {}) }
+  const requirements = { ...(group?.requirements || {}) }
+  const description = String(requirements.description ?? group?.description ?? '')
+  const changes = []
+  const itra = String(options.itraPoints ?? group?.itraPoints ?? '').trim()
+  const legacy = String(requirements.itra ?? group?.itra ?? '').trim()
+  const points = itra || legacy || String(groupPointsFromDescription({ description }, 'itraPoints'))
+  if (points && !String(options.itraPoints ?? '').trim()) {
+    options.itraPoints = points
+    if (itra) changes.push('itraPoints→options.itraPoints')
+    else changes.push('itra→itraPoints')
+  }
+  if (Object.hasOwn(requirements, 'itra')) {
+    delete requirements.itra
+    changes.push('drop requirements.itra')
+  }
+  const cleanedDescription = cleanGroupDescription(description, group)
+  if (cleanedDescription !== description || (description && !Object.hasOwn(requirements, 'description'))) {
+    if (cleanedDescription) requirements.description = cleanedDescription
+    else delete requirements.description
+    if (cleanedDescription !== description) changes.push('clean description')
+  }
+  return { options, requirements, changes }
+}
+
+// 把迁移计划应用到 API 表单数据；幂等，不覆盖已有 itraPoints。
+export function applyLegacyGroupMigration(form) {
+  if (!Array.isArray(form?.groups)) return form
+  const groups = form.groups.map(group => {
+    const plan = planLegacyGroupMigration(group)
+    const next = { ...group, ...plan.requirements, ...plan.options }
+    delete next.itra
+    return next
+  })
+  return { ...form, groups }
 }
 
 export function raceIdentityKey(form) {
