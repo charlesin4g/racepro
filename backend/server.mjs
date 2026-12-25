@@ -614,7 +614,7 @@ const server = createServer(async (req, res) => {
     )
     res.end(file)
   } catch (err) {
-    if (!err.status) console.error(err.code || 'Internal error')
+    if (!err.status) console.error(err.stack || err.message || err)
     res.statusCode = err.status || 500
     res.end(
       JSON.stringify({
