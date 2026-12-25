@@ -332,54 +332,122 @@ export function isolatedStore(pool, reads, allowSetup) {
           profile.itraId || '', profile.itraIndex ?? null, profile.itraPerformanceScore ?? null])
       return rows[0]
     },
+    async raceTypeById(raceId) {
+      if (typeof raceId !== 'string' || !raceId || raceId.length > 200) return null
+      const { rows } = await pool.query('SELECT race_type FROM races WHERE id=$1', [raceId])
+      return rows[0] || null
+    },
     async listResults(userId, raceId) {
       const filter = typeof raceId === 'string' && raceId.trim() ? raceId.trim() : null
       const { rows } = await pool.query(`SELECT id::text AS id,race_id AS "raceId",race_name AS "raceName",
-          to_char(event_date,'YYYY-MM-DD') AS "eventDate",group_name AS "groupName",bib_no AS "bibNo",
-          to_char(finish_time,'HH24:MI:SS') AS "finishTime",rank_overall AS "rankOverall",
+          race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
+          group_name AS "groupName",bib_no AS "bibNo",
+          to_char(finish_time,'HH24:MI:SS') AS "finishTime",
+          to_char(gun_time,'HH24:MI:SS') AS "gunTime",
+          to_char(net_time,'HH24:MI:SS') AS "netTime",
+          net_distance_km::text AS "netDistanceKm",
+          elevation_gain_m::text AS "elevationGainM",
+          elevation_loss_m::text AS "elevationLossM",
+          track_key AS "trackKey",track_name AS "trackName",
+          rank_overall AS "rankOverall",
           rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
           source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"
         FROM public.race_results WHERE user_id=$1${filter ? ' AND race_id=$2' : ''}
         ORDER BY event_date DESC NULLS LAST, created_at DESC`, filter ? [userId, filter] : [userId])
-      return rows
+      return rows.map((row) => ({ ...row, trackFileUrl: row.trackKey ? `/api/v1/results/${row.id}/track/file` : '' }))
     },
     async createResult(userId, input) {
-      const { rows } = await pool.query(`INSERT INTO public.race_results(user_id,race_id,race_name,event_date,
-          group_name,bib_no,finish_time,rank_overall,rank_gender,rank_group,status,notes,source,source_note)
-        VALUES($1,$2,$3,$4,$5,$6,$7::interval,$8,$9,$10,$11,$12,'manual','')
+      const { rows } = await pool.query(`INSERT INTO public.race_results(user_id,race_id,race_name,race_type,event_date,
+          group_name,bib_no,finish_time,gun_time,net_time,
+          net_distance_km,elevation_gain_m,elevation_loss_m,track_key,track_name,
+          rank_overall,rank_gender,rank_group,status,notes,source,source_note)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8::interval,$9::interval,$10::interval,
+          $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'manual','')
         RETURNING id::text AS id,race_id AS "raceId",race_name AS "raceName",
-          to_char(event_date,'YYYY-MM-DD') AS "eventDate",group_name AS "groupName",bib_no AS "bibNo",
-          to_char(finish_time,'HH24:MI:SS') AS "finishTime",rank_overall AS "rankOverall",
+          race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
+          group_name AS "groupName",bib_no AS "bibNo",
+          to_char(finish_time,'HH24:MI:SS') AS "finishTime",
+          to_char(gun_time,'HH24:MI:SS') AS "gunTime",
+          to_char(net_time,'HH24:MI:SS') AS "netTime",
+          net_distance_km::text AS "netDistanceKm",
+          elevation_gain_m::text AS "elevationGainM",
+          elevation_loss_m::text AS "elevationLossM",
+          track_key AS "trackKey",track_name AS "trackName",
+          rank_overall AS "rankOverall",
           rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
           source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"`,
-        [userId, input.raceId, input.raceName, input.eventDate, input.groupName, input.bibNo,
-          input.finishTime, input.rankOverall, input.rankGender, input.rankGroup, input.status, input.notes])
-      return rows[0]
+        [userId, input.raceId, input.raceName, input.raceType, input.eventDate, input.groupName, input.bibNo,
+          input.finishTime, input.gunTime, input.netTime,
+          input.netDistanceKm, input.elevationGainM, input.elevationLossM, input.trackKey, input.trackName,
+          input.rankOverall, input.rankGender, input.rankGroup, input.status, input.notes])
+      return { ...rows[0], trackFileUrl: rows[0].trackKey ? `/api/v1/results/${rows[0].id}/track/file` : '' }
     },
     async findResult(userId, id) {
       if (!/^\d+$/.test(String(id))) return null
       const { rows } = await pool.query(`SELECT id::text AS id,race_id AS "raceId",race_name AS "raceName",
-          to_char(event_date,'YYYY-MM-DD') AS "eventDate",group_name AS "groupName",bib_no AS "bibNo",
-          to_char(finish_time,'HH24:MI:SS') AS "finishTime",rank_overall AS "rankOverall",
+          race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
+          group_name AS "groupName",bib_no AS "bibNo",
+          to_char(finish_time,'HH24:MI:SS') AS "finishTime",
+          to_char(gun_time,'HH24:MI:SS') AS "gunTime",
+          to_char(net_time,'HH24:MI:SS') AS "netTime",
+          net_distance_km::text AS "netDistanceKm",
+          elevation_gain_m::text AS "elevationGainM",
+          elevation_loss_m::text AS "elevationLossM",
+          track_key AS "trackKey",track_name AS "trackName",
+          rank_overall AS "rankOverall",
           rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
           source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"
         FROM public.race_results WHERE id=$1 AND user_id=$2`, [id, userId])
-      return rows[0] || null
+      return rows[0] ? { ...rows[0], trackFileUrl: rows[0].trackKey ? `/api/v1/results/${rows[0].id}/track/file` : '' } : null
     },
     async updateResult(userId, id, input) {
       if (!/^\d+$/.test(String(id))) return null
       const { rows } = await pool.query(`UPDATE public.race_results SET
-          race_id=$3,race_name=$4,event_date=$5,group_name=$6,bib_no=$7,finish_time=$8::interval,
-          rank_overall=$9,rank_gender=$10,rank_group=$11,status=$12,notes=$13,updated_at=now()
+          race_id=$3,race_name=$4,race_type=$5,event_date=$6,group_name=$7,bib_no=$8,
+          finish_time=$9::interval,gun_time=$10::interval,net_time=$11::interval,
+          net_distance_km=$12,elevation_gain_m=$13,elevation_loss_m=$14,
+          track_key=$15,track_name=$16,
+          rank_overall=$17,rank_gender=$18,rank_group=$19,status=$20,notes=$21,updated_at=now()
         WHERE id=$1 AND user_id=$2
         RETURNING id::text AS id,race_id AS "raceId",race_name AS "raceName",
-          to_char(event_date,'YYYY-MM-DD') AS "eventDate",group_name AS "groupName",bib_no AS "bibNo",
-          to_char(finish_time,'HH24:MI:SS') AS "finishTime",rank_overall AS "rankOverall",
+          race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
+          group_name AS "groupName",bib_no AS "bibNo",
+          to_char(finish_time,'HH24:MI:SS') AS "finishTime",
+          to_char(gun_time,'HH24:MI:SS') AS "gunTime",
+          to_char(net_time,'HH24:MI:SS') AS "netTime",
+          net_distance_km::text AS "netDistanceKm",
+          elevation_gain_m::text AS "elevationGainM",
+          elevation_loss_m::text AS "elevationLossM",
+          track_key AS "trackKey",track_name AS "trackName",
+          rank_overall AS "rankOverall",
           rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
           source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"`,
-        [id, userId, input.raceId, input.raceName, input.eventDate, input.groupName, input.bibNo,
-          input.finishTime, input.rankOverall, input.rankGender, input.rankGroup, input.status, input.notes])
-      return rows[0] || null
+        [id, userId, input.raceId, input.raceName, input.raceType, input.eventDate, input.groupName, input.bibNo,
+          input.finishTime, input.gunTime, input.netTime,
+          input.netDistanceKm, input.elevationGainM, input.elevationLossM, input.trackKey, input.trackName,
+          input.rankOverall, input.rankGender, input.rankGroup, input.status, input.notes])
+      return rows[0] ? { ...rows[0], trackFileUrl: rows[0].trackKey ? `/api/v1/results/${rows[0].id}/track/file` : '' } : null
+    },
+    async setResultTrack(userId, id, trackKey, trackName) {
+      if (!/^\d+$/.test(String(id))) return null
+      const { rows } = await pool.query(`UPDATE public.race_results
+        SET track_key=$3,track_name=$4,updated_at=now()
+        WHERE id=$1 AND user_id=$2 AND race_type='trail'
+        RETURNING id::text AS id,race_id AS "raceId",race_name AS "raceName",
+          race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
+          group_name AS "groupName",bib_no AS "bibNo",
+          to_char(finish_time,'HH24:MI:SS') AS "finishTime",
+          to_char(gun_time,'HH24:MI:SS') AS "gunTime",
+          to_char(net_time,'HH24:MI:SS') AS "netTime",
+          net_distance_km::text AS "netDistanceKm",
+          elevation_gain_m::text AS "elevationGainM",
+          elevation_loss_m::text AS "elevationLossM",
+          track_key AS "trackKey",track_name AS "trackName",
+          rank_overall AS "rankOverall",
+          rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
+          source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"`,
+        [id, userId, trackKey, trackName])
+      return rows[0] ? { ...rows[0], trackFileUrl: rows[0].trackKey ? `/api/v1/results/${rows[0].id}/track/file` : '' } : null
     },
     async deleteResult(userId, id) {
       if (!/^\d+$/.test(String(id))) return false

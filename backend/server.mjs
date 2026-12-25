@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createAuth } from './auth.mjs'
-import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES, uploadPhoto, readPhoto, deletePhoto, isPhotoKey, MAX_PHOTO_BYTES } from './s3.mjs'
+import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES, uploadPhoto, readPhoto, deletePhoto, isPhotoKey, MAX_PHOTO_BYTES, uploadTrack, readTrack, deleteTrack, isTrackKey, MAX_TRACK_BYTES } from './s3.mjs'
 import { buildProfileUpdate, maskIdCard } from './profile.mjs'
 import { buildResultInput } from './results.mjs'
 import { createPrivateAiImportServer, requireAiImportCredential } from './private-ai-import.mjs'
@@ -232,6 +232,7 @@ async function body(req, maxBytes = 262144) {
 }
 const MAX_UPLOAD_BYTES = MAX_AVATAR_BYTES + 8192
 const MAX_PHOTO_UPLOAD_BYTES = MAX_PHOTO_BYTES + 8192
+const MAX_TRACK_UPLOAD_BYTES = MAX_TRACK_BYTES + 8192
 async function multipartFile(req, { field, maxBytes, emptyMessage, oversizeMessage }) {
   const contentType = req.headers['content-type'] || ''
   const match = /^multipart\/form-data;\s*boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(contentType)
@@ -258,8 +259,9 @@ async function multipartFile(req, { field, maxBytes, emptyMessage, oversizeMessa
     const name = /name="([^"]+)"/i.exec(headers)?.[1]
     if (name === field) {
       const type = /Content-Type:\s*([^\r\n]+)/i.exec(headers)?.[1]?.trim().toLowerCase() || ''
+      const fileName = /filename="([^"]*)"/i.exec(headers)?.[1] || ''
       const content = raw.subarray(headerEnd + 4, bodyEnd)
-      file = { type, content }
+      file = { type, name: fileName, content }
     }
     cursor = bodyEnd + 2
   }
@@ -281,6 +283,21 @@ function multipartPhoto(req) {
     emptyMessage: '请选择照片文件',
     oversizeMessage: '单张照片不能超过 8 MB。',
   })
+}
+function multipartTrack(req) {
+  return multipartFile(req, {
+    field: 'track',
+    maxBytes: MAX_TRACK_UPLOAD_BYTES,
+    emptyMessage: '请选择 GPX 轨迹文件',
+    oversizeMessage: '轨迹文件不能超过 8 MB。',
+  })
+}
+function pathBasename(value) {
+  return String(value || '').split(/[\\/]/).pop().trim().slice(0, 200)
+}
+function trackDownloadName(value) {
+  const safe = String(value || 'track').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120)
+  return safe.endsWith('.gpx') ? safe : safe + '.gpx'
 }
 const auth = createAuth(db, fail, body)
 function profilePayload(row, user, avatarOrigin, avatarConfig) {
@@ -335,6 +352,15 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     const saved = await db.saveProfile(user.id, { ...update, avatar })
     return profilePayload(saved, user, avatarOrigin, avatarConfig)
   }
+  async function resolveResultRaceType(userId, data, current = null) {
+    if (Object.hasOwn(data, 'raceType')) return null
+    const raceId = Object.hasOwn(data, 'raceId')
+      ? (typeof data.raceId === 'string' ? data.raceId.trim() : null)
+      : current?.raceId
+    if (!raceId || raceId.length > 200) return null
+    const row = await db.raceTypeById(raceId)
+    return row?.race_type || null
+  }
   if (url.pathname === '/api/v1/results' && req.method === 'GET') {
     const user = await auth.requireUser(req)
     return db.listResults(user.id, url.searchParams.get('raceId'))
@@ -342,7 +368,11 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
   if (url.pathname === '/api/v1/results' && req.method === 'POST') {
     const user = await auth.requireUser(req)
     const data = await body(req)
-    const input = buildResultInput(data, {})
+    const raceType = await resolveResultRaceType(user.id, data)
+    const input = buildResultInput(data, {}, {
+      raceType,
+      isValidTrackKey: isTrackKey,
+    })
     return db.createResult(user.id, input)
   }
   const resultMatch = /^\/api\/v1\/results\/(\d+)$/.exec(url.pathname)
@@ -353,15 +383,68 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
       const data = await body(req)
       const current = await db.findResult(user.id, id)
       if (!current) fail(404, '未找到该成绩记录')
-      const input = buildResultInput(data, current)
+      const raceType = await resolveResultRaceType(user.id, data, current)
+      const input = buildResultInput(data, current, {
+        raceType,
+        isValidTrackKey: isTrackKey,
+      })
       const updated = await db.updateResult(user.id, id, input)
       if (!updated) fail(404, '未找到该成绩记录')
+      if (current.trackKey && current.trackKey !== updated.trackKey) await deleteTrack(current.trackKey)
       return updated
     }
     if (req.method === 'DELETE') {
+      const current = await db.findResult(user.id, id)
+      if (!current) fail(404, '未找到该成绩记录')
       const deleted = await db.deleteResult(user.id, id)
       if (!deleted) fail(404, '未找到该成绩记录')
+      if (current.trackKey) await deleteTrack(current.trackKey)
       return { deleted: true }
+    }
+    fail(405, 'Method not allowed')
+  }
+  const resultTrackMatch = /^\/api\/v1\/results\/(\d+)\/track(?:\/(file|delete))?$/.exec(url.pathname)
+  if (resultTrackMatch) {
+    const user = await auth.requireUser(req)
+    const id = resultTrackMatch[1]
+    const action = resultTrackMatch[2] || ''
+    if (action === 'file' && req.method === 'GET') {
+      const current = await db.findResult(user.id, id)
+      if (!current) fail(404, '未找到该成绩记录')
+      check(current.raceType === 'trail' && current.trackKey, '该成绩没有轨迹文件。')
+      const object = await readTrack(current.trackKey)
+      res.setHeader('Content-Type', 'application/gpx+xml; charset=utf-8')
+      res.setHeader('Content-Disposition', `attachment; filename="${trackDownloadName(current.trackName)}"`)
+      res.setHeader('Cache-Control', 'private, max-age=60')
+      res.setHeader('X-Content-Type-Options', 'nosniff')
+      res.end(object.body)
+      return
+    }
+    if (action === 'delete' && req.method === 'DELETE') {
+      const current = await db.findResult(user.id, id)
+      if (!current) fail(404, '未找到该成绩记录')
+      if (current.trackKey) {
+        const updated = await db.setResultTrack(user.id, current.id, null, '')
+        if (updated) await deleteTrack(current.trackKey)
+        return updated
+      }
+      return current
+    }
+    if (!action && req.method === 'POST') {
+      const current = await db.findResult(user.id, id)
+      if (!current) fail(404, '未找到该成绩记录')
+      check(current.raceType === 'trail', '仅越野赛支持上传轨迹文件。')
+      const file = await multipartTrack(req)
+      const key = await uploadTrack(file.content, file.type, user.id)
+      try {
+        const updated = await db.setResultTrack(user.id, id, key, pathBasename(file.name))
+        if (!updated) throw Object.assign(Error('未找到该成绩记录'), { status: 404 })
+        if (current.trackKey && current.trackKey !== key) await deleteTrack(current.trackKey)
+        return updated
+      } catch (error) {
+        await deleteTrack(key)
+        throw error
+      }
     }
     fail(405, 'Method not allowed')
   }

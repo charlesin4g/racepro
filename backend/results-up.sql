@@ -9,7 +9,15 @@ CREATE TABLE IF NOT EXISTS public.race_results (
   event_date date,
   group_name text NOT NULL DEFAULT '' CHECK (char_length(group_name) <= 50),
   bib_no text NOT NULL DEFAULT '' CHECK (char_length(bib_no) <= 20),
-  finish_time interval,
+  finish_time interval,  -- 历史遗留字段：保留兼容，写入时与 net_time 同步
+  gun_time interval,     -- 枪声成绩
+  net_time interval,     -- 净成绩（历史 finish_time 回填至此）
+  race_type text CHECK (race_type IS NULL OR race_type IN ('trail','marathon')),
+  net_distance_km numeric(8,2) CHECK (net_distance_km IS NULL OR (net_distance_km > 0 AND net_distance_km <= 1000)),
+  elevation_gain_m numeric(8,1) CHECK (elevation_gain_m IS NULL OR (elevation_gain_m >= 0 AND elevation_gain_m <= 50000)),
+  elevation_loss_m numeric(8,1) CHECK (elevation_loss_m IS NULL OR (elevation_loss_m >= 0 AND elevation_loss_m <= 50000)),
+  track_key text CHECK (track_key IS NULL OR track_key ~ '^tracks/[0-9a-f-]+/[0-9a-f-]+\.gpx$'),
+  track_name text NOT NULL DEFAULT '' CHECK (char_length(track_name) <= 200),
   rank_overall integer CHECK (rank_overall IS NULL OR rank_overall > 0),
   rank_gender integer CHECK (rank_gender IS NULL OR rank_gender > 0),
   rank_group integer CHECK (rank_group IS NULL OR rank_group > 0),
@@ -20,6 +28,46 @@ CREATE TABLE IF NOT EXISTS public.race_results (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+-- 幂等升级：线上旧表会被 CREATE TABLE IF NOT EXISTS 跳过，逐列补齐并回填历史完赛时间。
+ALTER TABLE public.race_results
+  ADD COLUMN IF NOT EXISTS gun_time interval,
+  ADD COLUMN IF NOT EXISTS net_time interval,
+  ADD COLUMN IF NOT EXISTS race_type text,
+  ADD COLUMN IF NOT EXISTS net_distance_km numeric(8,2),
+  ADD COLUMN IF NOT EXISTS elevation_gain_m numeric(8,1),
+  ADD COLUMN IF NOT EXISTS elevation_loss_m numeric(8,1),
+  ADD COLUMN IF NOT EXISTS track_key text,
+  ADD COLUMN IF NOT EXISTS track_name text NOT NULL DEFAULT '';
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_race_type_check') THEN
+    ALTER TABLE public.race_results ADD CONSTRAINT race_results_race_type_check
+      CHECK (race_type IS NULL OR race_type IN ('trail','marathon'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_net_distance_km_check') THEN
+    ALTER TABLE public.race_results ADD CONSTRAINT race_results_net_distance_km_check
+      CHECK (net_distance_km IS NULL OR (net_distance_km > 0 AND net_distance_km <= 1000));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_elevation_gain_m_check') THEN
+    ALTER TABLE public.race_results ADD CONSTRAINT race_results_elevation_gain_m_check
+      CHECK (elevation_gain_m IS NULL OR (elevation_gain_m >= 0 AND elevation_gain_m <= 50000));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_elevation_loss_m_check') THEN
+    ALTER TABLE public.race_results ADD CONSTRAINT race_results_elevation_loss_m_check
+      CHECK (elevation_loss_m IS NULL OR (elevation_loss_m >= 0 AND elevation_loss_m <= 50000));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_track_key_check') THEN
+    ALTER TABLE public.race_results ADD CONSTRAINT race_results_track_key_check
+      CHECK (track_key IS NULL OR track_key ~ '^tracks/[0-9a-f-]+/[0-9a-f-]+\.gpx$');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_track_name_check') THEN
+    ALTER TABLE public.race_results ADD CONSTRAINT race_results_track_name_check
+      CHECK (char_length(track_name) <= 200);
+  END IF;
+END $$;
+-- 历史 finish_time 归到净成绩 net_time；gun_time 保持空，不凭空编造枪声成绩。
+UPDATE public.race_results SET net_time = finish_time
+  WHERE net_time IS NULL AND finish_time IS NOT NULL;
 CREATE INDEX IF NOT EXISTS race_results_user_idx
   ON public.race_results(user_id, event_date DESC NULLS LAST, created_at DESC);
 COMMIT;

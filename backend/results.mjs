@@ -1,15 +1,20 @@
 // 个人成绩字段校验：成绩直接绑定当前登录用户，不做姓名/身份证号匹配，不做管理员录入。
 // source/sourceNote 为「AI 识别成绩单上传」预留，这里一律不接受客户端传入。
+// 枪声成绩 gunTime 与净成绩 netTime 分开维护；历史 finishTime 等价于 netTime。
+// 越野赛专属字段（净距离、净爬升、净下降、GPX 轨迹）仅对 trail 类型维护。
 export const STATUSES = ['finished', 'dnf', 'dns', 'dq']
+export const RACE_TYPES = ['trail', 'marathon']
 export const RESULT_LIMITS = {
   raceName: 100,
   groupName: 50,
   bibNo: 20,
   notes: 1000,
+  trackName: 200,
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const TIME_RE = /^(\d{1,2}):([0-5]\d):([0-5]\d)$/
+const DECIMAL_RE = /^\d+(\.\d+)?$/
 
 function invalid(message) {
   return Object.assign(new Error(message), { status: 422 })
@@ -31,19 +36,30 @@ function normalizeEventDate(value) {
 // 校验后统一成 HH:MM:SS 文本，交给 SQL 转 interval；越野赛常见的 30+ 小时完赛时间
 // 不按 24 小时取模（已用 PGlite 验证 to_char(interval,'HH24:MI:SS') 对 30:00:00 这类
 // 超过 24 小时的 interval 原样输出，不会被截断为 06:00:00）。
-function normalizeFinishTime(value) {
+function normalizeTime(value, label) {
   if (value === null || value === undefined) return null
-  if (typeof value !== 'string') throw invalid('完赛时间格式错误。')
+  if (typeof value !== 'string') throw invalid(`${label}格式错误。`)
   const text = value.trim()
   if (!text) return null
   const match = TIME_RE.exec(text)
-  if (!match) throw invalid('完赛时间格式应为 H:MM:SS 或 HH:MM:SS，例如 4:30:00 或 04:30:00。')
+  if (!match) throw invalid(`${label}格式应为 H:MM:SS 或 HH:MM:SS，例如 4:30:00 或 04:30:00。`)
   return match[1].padStart(2, '0') + ':' + match[2] + ':' + match[3]
+}
+
+function normalizeDecimal(value, label, max, integer = false) {
+  if (value === null || value === undefined) return null
+  const text = (typeof value === 'number' ? String(value) : typeof value === 'string' ? value.trim() : null)
+  if (text === null || text === '') return null
+  const pattern = integer ? /^\d+$/ : DECIMAL_RE
+  const limit = integer ? Math.floor(max) : max
+  if (!pattern.test(text) || !Number.isFinite(Number(text)) || Number(text) > limit)
+    throw invalid(`${label}应为不超过 ${limit} 的非负数字。`)
+  return text
 }
 
 // 合并更新：未提交的字段沿用当前值，支持新增（current={}）和编辑两种场景；
 // 一旦提交某字段则按完整规则校验。
-export function buildResultInput(data, current = {}) {
+export function buildResultInput(data, current = {}, options = {}) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw invalid('成绩格式错误')
   const has = (key) => Object.hasOwn(data, key)
 
@@ -89,8 +105,55 @@ export function buildResultInput(data, current = {}) {
   let eventDate = typeof current?.eventDate === 'string' ? current.eventDate : null
   if (has('eventDate')) eventDate = normalizeEventDate(data.eventDate)
 
-  let finishTime = typeof current?.finishTime === 'string' ? current.finishTime : null
-  if (has('finishTime')) finishTime = normalizeFinishTime(data.finishTime)
+  // 赛事类型：优先显式传入，其次查询 races 表按 raceId 推断，最后沿用当前记录。
+  // 未关联公共赛事（raceId 为空或查无此赛事）时保持 null，后续可按公开赛事同步。
+  let raceType = typeof current?.raceType === 'string' && RACE_TYPES.includes(current.raceType)
+    ? current.raceType : null
+  if (has('raceType')) {
+    if (data.raceType !== null && data.raceType !== undefined && data.raceType !== '' &&
+        !RACE_TYPES.includes(data.raceType))
+      throw invalid('赛事类型无效。')
+    raceType = data.raceType || null
+  } else if (options.raceType && RACE_TYPES.includes(options.raceType)) {
+    raceType = options.raceType
+  }
+
+  let gunTime = typeof current?.gunTime === 'string' ? current.gunTime : null
+  if (has('gunTime')) gunTime = normalizeTime(data.gunTime, '枪声成绩')
+
+  let netTime = typeof current?.netTime === 'string' ? current.netTime : null
+  let finishTime = netTime
+  if (has('netTime')) {
+    netTime = normalizeTime(data.netTime, '净成绩')
+  } else if (has('finishTime')) {
+    // 兼容旧客户端提交单一 finishTime：视为净成绩。
+    netTime = normalizeTime(data.finishTime, '完赛时间')
+  } else if (netTime === null && typeof current?.finishTime === 'string') {
+    // 兼容历史记录尚未回填的 finishTime，编辑时不会把它清空。
+    netTime = normalizeTime(current.finishTime, '完赛时间')
+  }
+  // 历史 finish_time 列与 net_time 同步，兼容尚未迁移的读取逻辑。
+  finishTime = netTime
+
+  const trailFields = { netDistanceKm: null, elevationGainM: null, elevationLossM: null, trackKey: null, trackName: '' }
+  if (raceType === 'trail') {
+    for (const key of Object.keys(trailFields)) {
+      if (Object.hasOwn(current, key)) trailFields[key] = current[key]
+    }
+    if (has('netDistanceKm')) trailFields.netDistanceKm = normalizeDecimal(data.netDistanceKm, '净距离', 1000)
+    if (has('elevationGainM')) trailFields.elevationGainM = normalizeDecimal(data.elevationGainM, '净爬升', 50000, true)
+    if (has('elevationLossM')) trailFields.elevationLossM = normalizeDecimal(data.elevationLossM, '净下降', 50000, true)
+    if (has('trackName')) trailFields.trackName = text('trackName', '轨迹文件名', RESULT_LIMITS.trackName, false)
+    if (has('trackKey')) {
+      const raw = data.trackKey
+      if (raw !== null && typeof raw !== 'string') throw invalid('轨迹文件无效。')
+      const value = (raw ?? '').trim()
+      if (value && !options.isValidTrackKey?.(value)) throw invalid('轨迹文件无效。')
+      trailFields.trackKey = value || null
+    }
+  } else if (['netDistanceKm', 'elevationGainM', 'elevationLossM', 'trackKey', 'trackName'].some(has)) {
+    throw invalid('仅越野赛支持维护净距离、净爬升、净下降和轨迹文件。')
+  }
 
   const rankOverall = rank('rankOverall', '总名次')
   const rankGender = rank('rankGender', '性别名次')
@@ -106,9 +169,13 @@ export function buildResultInput(data, current = {}) {
     raceId,
     raceName,
     eventDate,
+    raceType,
     groupName,
     bibNo,
+    gunTime,
+    netTime,
     finishTime,
+    ...trailFields,
     rankOverall,
     rankGender,
     rankGroup,

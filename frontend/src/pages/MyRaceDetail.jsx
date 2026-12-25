@@ -2,17 +2,21 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { request } from '../api.jsx'
 import { useApp } from '../context/AppContext'
-import { IconAlert, IconCamera, IconCalendar, IconClock, IconEdit, IconImage, IconPlus, IconTrash, IconX } from '../components/Icons'
+import { IconAlert, IconCamera, IconCalendar, IconClock, IconEdit, IconImage, IconMountain, IconPlus, IconRoute, IconTrash, IconX } from '../components/Icons'
 import {
   createResult,
   deleteResult,
+  deleteResultTrack,
   emptyResultForm,
   fetchResults,
   formatRank,
   resultStatusMeta,
   resultFormFromRecord,
+  trackFileUrl,
   updateResult,
+  uploadResultTrack,
   RESULT_STATUSES,
+  TRACK_ACCEPT,
 } from '../data/results'
 import {
   MAX_PHOTOS_PER_RACE,
@@ -75,6 +79,8 @@ function RaceResults({ item, liveRace, groups }) {
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
   const [actionError, setActionError] = useState('')
+  const [uploadingTrackId, setUploadingTrackId] = useState('')
+  const isTrail = (liveRace?.type || item.type) === 'trail'
 
   function load() {
     setState((prev) => ({ ...prev, loading: true, error: '' }))
@@ -97,6 +103,7 @@ function RaceResults({ item, liveRace, groups }) {
       ...emptyResultForm(),
       raceId: item.raceId,
       raceName: liveRace?.name || item.name || '',
+      raceType: liveRace?.type || item.type || '',
       eventDate: liveRace?.date || item.date || '',
       groupName: groups[0] || '',
     })
@@ -126,8 +133,8 @@ function RaceResults({ item, liveRace, groups }) {
     setSaving(true)
     setFormError('')
     try {
-      if (editingId) await updateResult(editingId, form)
-      else await createResult(form)
+      if (editingId) await updateResult(editingId, form, isTrail)
+      else await createResult(form, isTrail)
       setFormOpen(false)
       load()
     } catch (error) {
@@ -145,6 +152,33 @@ function RaceResults({ item, liveRace, groups }) {
       load()
     } catch (error) {
       setActionError(error.message || '删除成绩失败，请稍后重试。')
+    }
+  }
+
+  async function pickTrack(resultId, event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setUploadingTrackId(resultId)
+    setActionError('')
+    try {
+      await uploadResultTrack(resultId, file)
+      load()
+    } catch (error) {
+      setActionError(error.message || '轨迹上传失败，请稍后重试。')
+    } finally {
+      setUploadingTrackId('')
+    }
+  }
+
+  async function removeTrack(record) {
+    if (!window.confirm('确定删除这条成绩已上传的 GPX 轨迹吗？')) return
+    setActionError('')
+    try {
+      await deleteResultTrack(record.id)
+      load()
+    } catch (error) {
+      setActionError(error.message || '删除轨迹失败，请稍后重试。')
     }
   }
 
@@ -213,15 +247,68 @@ function RaceResults({ item, liveRace, groups }) {
                 />
               </div>
               <div className="field-block">
-                <label htmlFor="result-time">完赛时间（可选）</label>
+                <label htmlFor="result-gun-time">枪声成绩（可选）</label>
                 <input
-                  id="result-time"
-                  value={form.finishTime}
-                  onChange={(event) => setField('finishTime', event.target.value)}
+                  id="result-gun-time"
+                  value={form.gunTime}
+                  onChange={(event) => setField('gunTime', event.target.value)}
+                  placeholder="例如 04:35:00"
+                  maxLength={10}
+                />
+              </div>
+              <div className="field-block">
+                <label htmlFor="result-net-time">净成绩（可选）</label>
+                <input
+                  id="result-net-time"
+                  value={form.netTime}
+                  onChange={(event) => setField('netTime', event.target.value)}
                   placeholder="例如 04:30:00"
                   maxLength={10}
                 />
               </div>
+              {isTrail && (
+                <>
+                  <div className="field-block">
+                    <label htmlFor="result-net-distance"><IconRoute size={13} /> 净距离 km（可选）</label>
+                    <input
+                      id="result-net-distance"
+                      type="number"
+                      min={0}
+                      max={1000}
+                      step="0.01"
+                      value={form.netDistanceKm}
+                      onChange={(event) => setField('netDistanceKm', event.target.value)}
+                      placeholder="例如 102.50"
+                    />
+                  </div>
+                  <div className="field-block">
+                    <label htmlFor="result-elevation-gain"><IconMountain size={13} /> 净爬升 m（可选）</label>
+                    <input
+                      id="result-elevation-gain"
+                      type="number"
+                      min={0}
+                      max={50000}
+                      step="1"
+                      value={form.elevationGainM}
+                      onChange={(event) => setField('elevationGainM', event.target.value)}
+                      placeholder="例如 5200"
+                    />
+                  </div>
+                  <div className="field-block">
+                    <label htmlFor="result-elevation-loss"><IconMountain size={13} /> 净下降 m（可选）</label>
+                    <input
+                      id="result-elevation-loss"
+                      type="number"
+                      min={0}
+                      max={50000}
+                      step="1"
+                      value={form.elevationLossM}
+                      onChange={(event) => setField('elevationLossM', event.target.value)}
+                      placeholder="例如 5180"
+                    />
+                  </div>
+                </>
+              )}
               <div className="field-block">
                 <label htmlFor="result-rank-overall">总名次（可选）</label>
                 <input
@@ -308,8 +395,12 @@ function RaceResults({ item, liveRace, groups }) {
                     </div>
                     <div className="personal-result-metrics">
                       <div className="personal-result-metric personal-result-metric-time">
-                        <span className="personal-result-metric-label"><IconClock size={14} /> 完赛时间</span>
-                        <strong className="personal-result-metric-value">{record.finishTime || '—'}</strong>
+                        <span className="personal-result-metric-label"><IconClock size={14} /> 枪声成绩</span>
+                        <strong className="personal-result-metric-value">{record.gunTime || '—'}</strong>
+                      </div>
+                      <div className="personal-result-metric personal-result-metric-time">
+                        <span className="personal-result-metric-label"><IconClock size={14} /> 净成绩</span>
+                        <strong className="personal-result-metric-value">{record.netTime || record.finishTime || '—'}</strong>
                       </div>
                       <div className="personal-result-metric">
                         <span className="personal-result-metric-label">总名次</span>
@@ -324,6 +415,63 @@ function RaceResults({ item, liveRace, groups }) {
                         <strong className="personal-result-metric-value">{formatRank(record.rankGroup)}</strong>
                       </div>
                     </div>
+                    {(isTrail || record.raceType === 'trail') && (
+                      <div className="personal-result-metrics personal-result-trail-metrics">
+                        <div className="personal-result-metric">
+                          <span className="personal-result-metric-label"><IconRoute size={14} /> 净距离</span>
+                          <strong className="personal-result-metric-value">
+                            {record.netDistanceKm ? `${Number(record.netDistanceKm)} km` : '—'}
+                          </strong>
+                        </div>
+                        <div className="personal-result-metric">
+                          <span className="personal-result-metric-label"><IconMountain size={14} /> 净爬升</span>
+                          <strong className="personal-result-metric-value">
+                            {record.elevationGainM ? `${Number(record.elevationGainM)} m` : '—'}
+                          </strong>
+                        </div>
+                        <div className="personal-result-metric">
+                          <span className="personal-result-metric-label"><IconMountain size={14} /> 净下降</span>
+                          <strong className="personal-result-metric-value">
+                            {record.elevationLossM ? `${Number(record.elevationLossM)} m` : '—'}
+                          </strong>
+                        </div>
+                        <div className="personal-result-metric">
+                          <span className="personal-result-metric-label"><IconRoute size={14} /> GPX 轨迹</span>
+                          {trackFileUrl(record) ? (
+                            <div className="personal-result-track-actions">
+                              <a className="btn" href={trackFileUrl(record)} download={record.trackName || 'track.gpx'}>
+                                <IconRoute size={14} /> {record.trackName || '下载轨迹'}
+                              </a>
+                              <button
+                                type="button"
+                                className="btn danger"
+                                onClick={() => removeTrack(record)}
+                                disabled={uploadingTrackId === record.id}
+                                aria-label="删除轨迹文件"
+                              >
+                                <IconTrash size={14} />
+                              </button>
+                            </div>
+                          ) : (
+                            <strong className="personal-result-metric-value">未上传</strong>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    {(isTrail || record.raceType === 'trail') && (
+                      <div className="personal-result-track-upload">
+                        <label className="btn personal-result-upload-btn">
+                          <IconCamera size={14} /> {uploadingTrackId === record.id ? '上传中…' : '上传 / 替换 GPX 轨迹'}
+                          <input
+                            type="file"
+                            accept={TRACK_ACCEPT}
+                            className="visually-hidden-input"
+                            disabled={uploadingTrackId === record.id}
+                            onChange={(event) => pickTrack(record.id, event)}
+                          />
+                        </label>
+                      </div>
+                    )}
                     {record.notes && <p className="personal-result-notes-text">备注：{record.notes}</p>}
                     <div className="personal-result-item-actions">
                       <button type="button" className="btn" onClick={() => openEdit(record)}>

@@ -5,6 +5,12 @@ import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { fixture } from './fixture.mjs'
 import { buildResultInput } from './results.mjs'
+import { startFakeS3 } from './s3-test-server.mjs'
+
+const TINY_GPX = Buffer.from(
+  '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="RacePro"><trk><name>demo</name></trk></gpx>',
+  'utf8',
+)
 
 test('成绩字段校验：必填项、格式错误与合并更新', () => {
   const current = {
@@ -14,6 +20,14 @@ test('成绩字段校验：必填项、格式错误与合并更新', () => {
     groupName: '男子组',
     bibNo: '101',
     finishTime: '05:00:00',
+    gunTime: null,
+    netTime: '05:00:00',
+    raceType: null,
+    netDistanceKm: null,
+    elevationGainM: null,
+    elevationLossM: null,
+    trackKey: null,
+    trackName: '',
     rankOverall: 10,
     rankGender: 5,
     rankGroup: 2,
@@ -24,19 +38,32 @@ test('成绩字段校验：必填项、格式错误与合并更新', () => {
   assert.throws(() => buildResultInput({ raceName: '' }, current), /赛事名称/)
   assert.throws(() => buildResultInput({ raceName: 'x', eventDate: '2026-13-01' }), /日期/)
   assert.throws(() => buildResultInput({ raceName: 'x', eventDate: '2026-02-30' }), /日期/)
+  assert.throws(() => buildResultInput({ raceName: 'x', gunTime: '4:3:0' }), /枪声成绩/)
+  assert.throws(() => buildResultInput({ raceName: 'x', netTime: '25:60:00' }), /净成绩/)
   assert.throws(() => buildResultInput({ raceName: 'x', finishTime: '4:3:0' }), /完赛时间/)
   assert.throws(() => buildResultInput({ raceName: 'x', finishTime: '25:60:00' }), /完赛时间/)
   assert.throws(() => buildResultInput({ raceName: 'x', rankOverall: 0 }), /总名次/)
   assert.throws(() => buildResultInput({ raceName: 'x', rankGender: 1.5 }), /性别名次/)
   assert.throws(() => buildResultInput({ raceName: 'x', status: 'bad' }), /成绩状态/)
+  assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'bad' }), /赛事类型/)
+  assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'marathon', netDistanceKm: 100 }), /仅越野赛/)
+  assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', netDistanceKm: -1 }), /净距离/)
+  assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', elevationGainM: 1.5 }), /净爬升/)
+  assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', elevationLossM: 50001 }), /净下降/)
 
   const full = buildResultInput({
     raceId: ' race-2 ',
     raceName: ' 新赛事 ',
     eventDate: '2026-03-01',
+    raceType: 'trail',
     groupName: ' 女子组 ',
     bibNo: ' 202 ',
-    finishTime: ' 4:30:00 ',
+    gunTime: ' 4:35:00 ',
+    netTime: ' 4:30:00 ',
+    netDistanceKm: ' 101.50 ',
+    elevationGainM: ' 5200 ',
+    elevationLossM: ' 5180 ',
+    trackName: ' race.gpx ',
     rankOverall: '8',
     rankGender: '3',
     rankGroup: '1',
@@ -47,9 +74,17 @@ test('成绩字段校验：必填项、格式错误与合并更新', () => {
     raceId: 'race-2',
     raceName: '新赛事',
     eventDate: '2026-03-01',
+    raceType: 'trail',
     groupName: '女子组',
     bibNo: '202',
+    gunTime: '04:35:00',
+    netTime: '04:30:00',
     finishTime: '04:30:00',
+    netDistanceKm: '101.50',
+    elevationGainM: '5200',
+    elevationLossM: '5180',
+    trackKey: null,
+    trackName: 'race.gpx',
     rankOverall: 8,
     rankGender: 3,
     rankGroup: 1,
@@ -57,15 +92,22 @@ test('成绩字段校验：必填项、格式错误与合并更新', () => {
     notes: '备注',
   })
 
+  // 兼容旧 finishTime 输入：归到净成绩并同步 finish_time。
+  assert.equal(buildResultInput({ raceName: 'x', finishTime: '4:30:00' }, current).netTime, '04:30:00')
+  assert.equal(buildResultInput({ raceName: 'x', finishTime: '4:30:00' }, current).finishTime, '04:30:00')
+
   // 清空选填字段：提交空值后应回到未填写状态。
-  const cleared = buildResultInput({ raceName: 'x', eventDate: null, finishTime: '', raceId: null }, current)
+  const cleared = buildResultInput({ raceName: 'x', eventDate: null, netTime: '', gunTime: '', raceId: null }, current)
   assert.equal(cleared.eventDate, null)
+  assert.equal(cleared.netTime, null)
   assert.equal(cleared.finishTime, null)
+  assert.equal(cleared.gunTime, null)
   assert.equal(cleared.raceId, null)
 })
 
-test('成绩接口端到端：增删改查、字段校验与账号隔离', async (t) => {
+test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与账号隔离', async (t) => {
   const database = await fixture()
+  const s3 = await startFakeS3()
   const port = Number(process.env.RESULTS_TEST_PORT || 18798)
   let child
   t.after(async () => {
@@ -75,9 +117,10 @@ test('成绩接口端到端：增删改查、字段校验与账号隔离', async
       await done
     }
     await database.close()
+    await s3.close()
   })
   child = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], {
-    env: { ...database.env, PORT: String(port) },
+    env: { ...database.env, ...s3.env, PORT: String(port) },
     windowsHide: true,
   })
   await Promise.race([
@@ -97,12 +140,23 @@ test('成绩接口端到端：增删改查、字段校验与账号隔离', async
     })
     return { status: res.status, value: await res.json(), headers: res.headers }
   }
+  const upload = async (path, cookie, content = TINY_GPX, type = 'application/gpx+xml') => {
+    const form = new FormData()
+    form.append('track', new Blob([content], { type }), 'my-race.gpx')
+    const res = await fetch(origin + '/api/v1/' + path, {
+      method: 'POST',
+      headers: { origin, cookie },
+      body: form,
+    })
+    return { status: res.status, value: await res.json() }
+  }
 
   // 未登录：各方法均应 401。
   assert.equal((await call('/results')).status, 401)
   assert.equal((await call('/results', 'POST', { raceName: '测试赛事' })).status, 401)
   assert.equal((await call('/results/1', 'PUT', { raceName: 'x' })).status, 401)
   assert.equal((await call('/results/1', 'DELETE')).status, 401)
+  assert.equal((await call('/results/1/track/file')).status, 401)
 
   const adminPassword = 'racepro-admin-test-pw-1'
   const setup = await fetch(origin + '/api/v1/auth/setup', {
@@ -118,8 +172,10 @@ test('成绩接口端到端：增删改查、字段校验与账号隔离', async
   assert.equal(missingName.status, 422)
   assert.match(missingName.value.error || '', /赛事名称/)
 
-  // finishTime/eventDate/rank 格式错误应 422。
+  // 枪声/净成绩、日期、名次、越野字段格式错误应 422；路跑不接受越野专属字段。
   for (const [patch, message] of [
+    [{ gunTime: '4:3:00' }, /枪声成绩/],
+    [{ netTime: '25:60:00' }, /净成绩/],
     [{ finishTime: '4:3:00' }, /完赛时间/],
     [{ finishTime: '25:60:00' }, /完赛时间/],
     [{ eventDate: '2026/03/01' }, /日期/],
@@ -128,6 +184,10 @@ test('成绩接口端到端：增删改查、字段校验与账号隔离', async
     [{ rankOverall: -1 }, /总名次/],
     [{ rankGender: 1.5 }, /性别名次/],
     [{ status: '未知状态' }, /成绩状态/],
+    [{ raceType: 'trail', netDistanceKm: -1 }, /净距离/],
+    [{ raceType: 'trail', elevationGainM: 1.5 }, /净爬升/],
+    [{ raceType: 'trail', elevationLossM: 50001 }, /净下降/],
+    [{ raceType: 'marathon', netDistanceKm: 42 }, /仅越野赛/],
   ]) {
     const rejected = await call('/results', 'POST', { raceName: '测试赛事', ...patch }, cookie)
     assert.equal(rejected.status, 422, JSON.stringify(patch))
@@ -135,14 +195,43 @@ test('成绩接口端到端：增删改查、字段校验与账号隔离', async
   }
   assert.deepEqual((await call('/results', 'GET', undefined, cookie)).value, [])
 
-  // 新增一条完整成绩，确认返回字段与数据库落库一致。
+  // 路跑/马拉松赛事：仅枪声/净成绩，不维护越野字段；按 raceId 自动推断赛事类型。
+  await database.query(`
+    INSERT INTO races(id,name,name_norm,race_type,status,event_date,location)
+      VALUES ('race-marathon','城市马拉松','城市马拉松','marathon','open','2026-03-01','北京')`)
+  const marathon = await call('/results', 'POST', {
+    raceId: 'race-marathon',
+    raceName: '城市马拉松',
+    eventDate: '2026-03-01',
+    groupName: '男子全马',
+    bibNo: '1001',
+    gunTime: '03:35:12',
+    netTime: '03:30:08',
+    rankOverall: 12,
+    notes: '马拉松成绩',
+  }, cookie)
+  assert.equal(marathon.status, 201, JSON.stringify(marathon.value))
+  assert.equal(marathon.value.raceType, 'marathon')
+  assert.equal(marathon.value.gunTime, '03:35:12')
+  assert.equal(marathon.value.netTime, '03:30:08')
+  assert.equal(marathon.value.finishTime, '03:30:08')
+  assert.equal(marathon.value.netDistanceKm, null)
+  assert.equal(marathon.value.trackFileUrl, '')
+  assert.equal((await upload(`results/${marathon.value.id}/track`, cookie)).status, 422)
+
+  // 越野赛：按 races.race_type 推断为 trail，或显式传入 raceType='trail'。
   const payload = {
     raceId: 'race-abc',
+    raceType: 'trail',
     raceName: '戈壁超百',
     eventDate: '2026-03-01',
     groupName: '男子公开组',
     bibNo: '1001',
-    finishTime: '30:15:08',
+    gunTime: '30:25:08',
+    netTime: '30:15:08',
+    netDistanceKm: '102.50',
+    elevationGainM: '5200',
+    elevationLossM: '5180',
     rankOverall: 12,
     rankGender: 10,
     rankGroup: 3,
@@ -152,9 +241,15 @@ test('成绩接口端到端：增删改查、字段校验与账号隔离', async
   const created = await call('/results', 'POST', payload, cookie)
   assert.equal(created.status, 201, JSON.stringify(created.value))
   assert.equal(created.value.raceName, '戈壁超百')
+  assert.equal(created.value.raceType, 'trail')
   assert.equal(created.value.eventDate, '2026-03-01')
-  // 验证超过 24 小时的完赛时间不会被 to_char 截断为 06:15:08。
+  // 验证超过 24 小时的枪声/净成绩不会被 to_char 截断为 06:15:08。
+  assert.equal(created.value.gunTime, '30:25:08')
+  assert.equal(created.value.netTime, '30:15:08')
   assert.equal(created.value.finishTime, '30:15:08')
+  assert.equal(created.value.netDistanceKm, '102.50')
+  assert.equal(created.value.elevationGainM, '5200.0')
+  assert.equal(created.value.elevationLossM, '5180.0')
   assert.equal(created.value.rankOverall, 12)
   assert.equal(created.value.source, 'manual')
   assert.equal(created.value.sourceNote, '')
@@ -163,6 +258,18 @@ test('成绩接口端到端：增删改查、字段校验与账号隔离', async
 
   const row = (await database.query('SELECT * FROM public.race_results WHERE id=$1', [resultId])).rows[0]
   assert.equal(row.race_name, '戈壁超百')
+  assert.equal(row.gun_time.hours, 30)
+  assert.equal(row.gun_time.minutes, 25)
+  assert.equal(row.gun_time.seconds, 8)
+  assert.equal(row.net_time.hours, 30)
+  assert.equal(row.net_time.minutes, 15)
+  assert.equal(row.net_time.seconds, 8)
+  assert.equal(row.finish_time.hours, 30)
+  assert.equal(row.finish_time.minutes, 15)
+  assert.equal(row.finish_time.seconds, 8)
+  assert.equal(row.net_distance_km, '102.50')
+  assert.equal(row.elevation_gain_m, '5200.0')
+  assert.equal(row.elevation_loss_m, '5180.0')
   assert.equal(row.source, 'manual')
   assert.equal(row.source_note, '')
   const adminId = (await database.query("SELECT id FROM users WHERE username='admin'")).rows[0].id
@@ -171,29 +278,59 @@ test('成绩接口端到端：增删改查、字段校验与账号隔离', async
   // 列表接口返回新增记录，并支持按 raceId 筛选。
   const list1 = await call('/results', 'GET', undefined, cookie)
   assert.equal(list1.status, 200)
-  assert.equal(list1.value.length, 1)
-  assert.equal(list1.value[0].id, resultId)
+  assert.equal(list1.value.length, 2)
+  assert.equal(list1.value[0].gunTime, '30:25:08')
+  assert.equal(list1.value[0].netTime, '30:15:08')
   const filtered = await call('/results?raceId=race-abc', 'GET', undefined, cookie)
   assert.equal(filtered.status, 200)
   assert.equal(filtered.value.length, 1)
   assert.equal(filtered.value[0].id, resultId)
-  // 同用户另一场赛事、以及空串 raceId（视为不过滤）分别验证。
   assert.deepEqual((await call('/results?raceId=other-race', 'GET', undefined, cookie)).value, [])
-  assert.equal((await call('/results?raceId=', 'GET', undefined, cookie)).value.length, 1)
+  assert.equal((await call('/results?raceId=', 'GET', undefined, cookie)).value.length, 2)
 
-  // 编辑：只传部分字段，其余字段保留原值。
+  // 编辑：只传部分字段，其余字段保留原值；不提交越野字段也不会清空。
   const partial = await call('/results/' + resultId, 'PUT', { notes: '已更新备注' }, cookie)
   assert.equal(partial.status, 200, JSON.stringify(partial.value))
   assert.equal(partial.value.notes, '已更新备注')
   assert.equal(partial.value.raceName, '戈壁超百')
-  assert.equal(partial.value.finishTime, '30:15:08')
+  assert.equal(partial.value.gunTime, '30:25:08')
+  assert.equal(partial.value.netTime, '30:15:08')
+  assert.equal(partial.value.netDistanceKm, '102.50')
   assert.equal(partial.value.rankOverall, 12)
   assert.equal(partial.value.status, 'finished')
+
+  // GPX 轨迹上传、代理读取与删除；越野字段与轨迹仅越野赛可维护。
+  assert.equal((await upload(`results/${marathon.value.id}/track`, cookie)).status, 422)
+  const badType = await upload(`results/${resultId}/track`, cookie, Buffer.from('not gpx'), 'application/gpx+xml')
+  assert.equal(badType.status, 422)
+  assert.match(badType.value.error || '', /GPX/)
+  const uploaded = await upload(`results/${resultId}/track`, cookie)
+  assert.equal(uploaded.status, 200, JSON.stringify(uploaded.value))
+  assert.match(uploaded.value.trackKey, /^tracks\/[0-9a-f-]+\/[0-9a-f-]+\.gpx$/)
+  assert.equal(uploaded.value.trackName, 'my-race.gpx')
+  assert.equal(uploaded.value.trackFileUrl, `/api/v1/results/${resultId}/track/file`)
+  assert.equal([...s3.objects.keys()].filter((key) => key.startsWith('tracks/')).length, 1)
+  const fileRes = await fetch(origin + uploaded.value.trackFileUrl, { headers: { origin, cookie } })
+  assert.equal(fileRes.status, 200)
+  assert.match(fileRes.headers.get('content-type') || '', /application\/gpx\+xml/)
+  assert.match(fileRes.headers.get('content-disposition') || '', /my-race\.gpx/)
+  assert.equal(await fileRes.text(), TINY_GPX.toString('utf8'))
+
+  // 再次上传应替换旧轨迹并清理旧 S3 对象。
+  const replaced = await upload(`results/${resultId}/track`, cookie)
+  assert.equal(replaced.status, 200)
+  assert.notEqual(replaced.value.trackKey, uploaded.value.trackKey)
+  assert.equal([...s3.objects.keys()].filter((key) => key.startsWith('tracks/')).length, 1)
+  assert.equal((await call(`/results/${resultId}/track/delete`, 'DELETE', undefined, cookie)).status, 200)
+  assert.equal((await call(`/results/${resultId}/track/delete`, 'DELETE', undefined, cookie)).value.trackKey, null)
+  assert.equal([...s3.objects.keys()].filter((key) => key.startsWith('tracks/')).length, 0)
+  assert.equal((await fetch(origin + uploaded.value.trackFileUrl, { headers: { origin, cookie } })).status, 422)
+  await upload(`results/${resultId}/track`, cookie)
 
   // 编辑不存在的记录应 404。
   assert.equal((await call('/results/999999', 'PUT', { notes: 'x' }, cookie)).status, 404)
 
-  // 第二个跑者账号：互相看不到彼此记录，编辑/删除对方记录应 404（不泄露是否存在）。
+  // 第二个跑者账号：互相看不到彼此记录，编辑/删除/轨迹读取与上传对方记录应 404。
   const runnerPassword = 'racepro-runner2-test-pw-1'
   const register = await fetch(origin + '/api/v1/auth/register', {
     method: 'POST',
@@ -207,15 +344,16 @@ test('成绩接口端到端：增删改查、字段校验与账号隔离', async
   assert.equal(list2.status, 200)
   assert.deepEqual(list2.value, [])
 
-  // 按同一 raceId 筛选也严格按账号隔离。
   assert.deepEqual((await call('/results?raceId=race-abc', 'GET', undefined, cookie2)).value, [])
-  const runnerResult = await call('/results', 'POST', { raceId: 'race-abc', raceName: '另一人的戈壁超百' }, cookie2)
+  const runnerResult = await call('/results', 'POST', { raceId: 'race-abc', raceType: 'trail', raceName: '另一人的戈壁超百' }, cookie2)
   assert.equal(runnerResult.status, 201, JSON.stringify(runnerResult.value))
   const runnerFiltered = await call('/results?raceId=race-abc', 'GET', undefined, cookie2)
   assert.equal(runnerFiltered.value.length, 1)
   assert.equal(runnerFiltered.value[0].id, runnerResult.value.id)
-  assert.equal((await call('/results?raceId=race-abc', 'GET', undefined, cookie)).value.length, 1)
   assert.equal((await call('/results/' + runnerResult.value.id, 'DELETE', undefined, cookie2)).status, 200)
+  assert.equal((await fetch(origin + `/api/v1/results/${resultId}/track/file`, { headers: { origin, cookie: cookie2 } })).status, 404)
+  assert.equal((await upload(`results/${resultId}/track`, cookie2)).status, 404)
+  assert.equal((await call(`/results/${resultId}/track/delete`, 'DELETE', undefined, cookie2)).status, 404)
 
   const editOther = await call('/results/' + resultId, 'PUT', { notes: '企图篡改' }, cookie2)
   assert.equal(editOther.status, 404)
@@ -226,13 +364,60 @@ test('成绩接口端到端：增删改查、字段校验与账号隔离', async
   // 删除不存在的记录同样 404。
   assert.equal((await call('/results/999999', 'DELETE', undefined, cookie)).status, 404)
 
-  // 本人删除成功。
+  // 本人删除成功并清理 S3 轨迹对象。
   const deleted = await call('/results/' + resultId, 'DELETE', undefined, cookie)
   assert.equal(deleted.status, 200, JSON.stringify(deleted.value))
   assert.equal(deleted.value.deleted, true)
+  assert.equal([...s3.objects.keys()].filter((key) => key.startsWith('tracks/')).length, 0)
 
-  // 删除后再次 GET 列表确认已不在。
   const list3 = await call('/results', 'GET', undefined, cookie)
   assert.equal(list3.status, 200)
-  assert.deepEqual(list3.value, [])
+  assert.equal(list3.value.length, 1)
+  assert.equal(list3.value[0].id, marathon.value.id)
+})
+
+test('历史成绩迁移：旧表 finish_time 回填 net_time 且不编造枪声成绩', async (t) => {
+  const database = await fixture()
+  t.after(() => database.close())
+  // 模拟升级前的表结构：仅有 finish_time，写入一条历史成绩后重复执行迁移。
+  await database.query('DROP TABLE public.race_results')
+  await database.query(`
+    CREATE TABLE public.race_results (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+      race_id text,
+      race_name text NOT NULL CHECK (char_length(race_name) <= 100),
+      event_date date,
+      group_name text NOT NULL DEFAULT '' CHECK (char_length(group_name) <= 50),
+      bib_no text NOT NULL DEFAULT '' CHECK (char_length(bib_no) <= 20),
+      finish_time interval,
+      rank_overall integer CHECK (rank_overall IS NULL OR rank_overall > 0),
+      rank_gender integer CHECK (rank_gender IS NULL OR rank_gender > 0),
+      rank_group integer CHECK (rank_group IS NULL OR rank_group > 0),
+      status text NOT NULL DEFAULT 'finished' CHECK (status IN ('finished','dnf','dns','dq')),
+      notes text NOT NULL DEFAULT '' CHECK (char_length(notes) <= 1000),
+      source text NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','ai_import')),
+      source_note text NOT NULL DEFAULT '' CHECK (char_length(source_note) <= 200),
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )`)
+  const { rows: [user] } = await database.query(`
+    INSERT INTO users(username,display_name,email,role,password_hash)
+      VALUES ('legacy','Legacy','legacy@example.invalid','runner','legacy')
+      RETURNING id`)
+  await database.query(
+    `INSERT INTO public.race_results(user_id,race_name,finish_time) VALUES($1,'历史赛事','4:22:10')`,
+    [user.id],
+  )
+  const migration = (await import('node:fs')).readFileSync(new URL('./results-up.sql', import.meta.url), 'utf8')
+  await database.query(migration)
+  await database.query(migration)
+  const { rows: [row] } = await database.query(
+    `SELECT to_char(finish_time,'HH24:MI:SS') AS "finishTime",
+      to_char(gun_time,'HH24:MI:SS') AS "gunTime",
+      to_char(net_time,'HH24:MI:SS') AS "netTime" FROM public.race_results`,
+  )
+  assert.equal(row.finishTime, '04:22:10')
+  assert.equal(row.netTime, '04:22:10')
+  assert.equal(row.gunTime, null)
 })
