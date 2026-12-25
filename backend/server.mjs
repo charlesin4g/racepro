@@ -282,6 +282,10 @@ function profilePayload(row, user, avatarOrigin, avatarConfig) {
     address: row?.address || '',
     emergencyContactName: row?.emergencyContactName || '',
     emergencyContactPhone: row?.emergencyContactPhone || '',
+    itraId: row?.itraId || '',
+    itraIndex: row?.itraIndex === null || row?.itraIndex === undefined ? null : Number(row.itraIndex),
+    itraPerformanceScore: row?.itraPerformanceScore === null || row?.itraPerformanceScore === undefined
+      ? null : Number(row.itraPerformanceScore),
     hasIdCard: Boolean(idCard),
     idCardMasked: maskIdCard(idCard),
   }

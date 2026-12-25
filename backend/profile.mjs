@@ -5,14 +5,18 @@ export const PROFILE_LIMITS = {
   realName: 50,
   address: 200,
   emergencyContactName: 50,
+  itraId: 50,
   age: { min: 1, max: 120 },
   height: { min: 100, max: 250 },
+  itraIndex: { min: 0, max: 1000 },
+  itraPerformanceScore: { min: 0, max: 1000 },
 }
 
 const PHONE_RE = /^1[3-9]\d{9}$/
 const ID_CARD_RE = /^[1-9]\d{5}(?:18|19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dX]$/
 const ID_WEIGHTS = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2]
 const ID_CHECK_CODES = ['1', '0', 'X', '9', '8', '7', '6', '5', '4', '3', '2']
+const ITRA_ID_RE = /^[A-Za-z0-9]+$/
 
 function invalid(message) {
   return Object.assign(new Error(message), { status: 422 })
@@ -128,6 +132,60 @@ export function buildProfileUpdate(data, current = {}) {
   const emergencyContactName = text('emergencyContactName', '紧急联系人姓名', PROFILE_LIMITS.emergencyContactName, true)
   const emergencyContactPhone = phoneValue('emergencyContactPhone', '紧急联系人手机号')
 
+  // ITRA 跑者自填信息：均为选填，可随时清空（提交空值/null 即清除）。
+  function alnumText(key, label, max) {
+    if (!has(key)) {
+      const existing = current?.[key]
+      return typeof existing === 'string' ? existing : ''
+    }
+    const raw = data[key]
+    if (raw !== null && typeof raw !== 'string') throw invalid(`${label}格式错误。`)
+    const value = (raw ?? '').trim()
+    if (!value) return ''
+    if (value.length > max) throw invalid(`${label}不能超过 ${max} 个字符。`)
+    if (!ITRA_ID_RE.test(value)) throw invalid(`${label}只能包含字母和数字。`)
+    return value
+  }
+
+  function optionalInteger(key, label, min, max, rangeMessage) {
+    if (!has(key)) {
+      const existing = current?.[key]
+      return existing === null || existing === undefined || existing === '' ? null : Number(existing)
+    }
+    const raw = data[key]
+    if (raw === null || raw === undefined || (typeof raw === 'string' && !raw.trim())) return null
+    if (typeof raw === 'boolean' || (typeof raw !== 'number' && typeof raw !== 'string'))
+      throw invalid(`${label}格式错误。`)
+    const value = typeof raw === 'number' ? raw : Number(raw.trim())
+    if (!Number.isFinite(value)) throw invalid(`${label}应为数字。`)
+    if (!Number.isInteger(value)) throw invalid(`${label}应为整数。`)
+    if (value < min || value > max) throw invalid(rangeMessage)
+    return value
+  }
+
+  function optionalScore(key, label, min, max, rangeMessage) {
+    if (!has(key)) {
+      const existing = current?.[key]
+      return existing === null || existing === undefined || existing === '' ? null : Number(existing)
+    }
+    const raw = data[key]
+    if (raw === null || raw === undefined || (typeof raw === 'string' && !raw.trim())) return null
+    if (typeof raw === 'boolean' || (typeof raw !== 'number' && typeof raw !== 'string'))
+      throw invalid(`${label}格式错误。`)
+    const value = typeof raw === 'number' ? raw : Number(raw.trim())
+    if (!Number.isFinite(value)) throw invalid(`${label}应为数字。`)
+    if (value < min || value > max) throw invalid(rangeMessage)
+    return Math.round(value * 100) / 100
+  }
+
+  const itraId = alnumText('itraId', 'ITRA 编号', PROFILE_LIMITS.itraId)
+  const itraIndex = optionalInteger('itraIndex', 'ITRA 指数',
+    PROFILE_LIMITS.itraIndex.min, PROFILE_LIMITS.itraIndex.max,
+    `ITRA 指数应在 ${PROFILE_LIMITS.itraIndex.min} 到 ${PROFILE_LIMITS.itraIndex.max} 之间。`)
+  const itraPerformanceScore = optionalScore('itraPerformanceScore', 'ITRA 表现分',
+    PROFILE_LIMITS.itraPerformanceScore.min, PROFILE_LIMITS.itraPerformanceScore.max,
+    `ITRA 表现分应在 ${PROFILE_LIMITS.itraPerformanceScore.min} 到 ${PROFILE_LIMITS.itraPerformanceScore.max} 之间。`)
+
   return {
     nickname,
     realName,
@@ -139,5 +197,8 @@ export function buildProfileUpdate(data, current = {}) {
     address,
     emergencyContactName,
     emergencyContactPhone,
+    itraId,
+    itraIndex,
+    itraPerformanceScore,
   }
 }

@@ -303,25 +303,33 @@ export function isolatedStore(pool, reads, allowSetup) {
       const { rows } = await pool.query(`SELECT nickname,avatar,
         real_name AS "realName",phone,gender,age,height,id_card AS "idCard",address,
         emergency_contact_name AS "emergencyContactName",
-        emergency_contact_phone AS "emergencyContactPhone"
+        emergency_contact_phone AS "emergencyContactPhone",
+        itra_id AS "itraId",itra_index AS "itraIndex",
+        itra_performance_score AS "itraPerformanceScore"
         FROM racepro_profiles WHERE user_id=$1`, [id])
       return rows[0] || null
     },
     async saveProfile(id, profile = {}) {
       const { rows } = await pool.query(`INSERT INTO racepro_profiles(user_id,nickname,avatar,
-          real_name,phone,gender,age,height,id_card,address,emergency_contact_name,emergency_contact_phone)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+          real_name,phone,gender,age,height,id_card,address,emergency_contact_name,emergency_contact_phone,
+          itra_id,itra_index,itra_performance_score)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
         ON CONFLICT(user_id) DO UPDATE SET nickname=excluded.nickname,avatar=excluded.avatar,
           real_name=excluded.real_name,phone=excluded.phone,gender=excluded.gender,age=excluded.age,
           height=excluded.height,id_card=excluded.id_card,address=excluded.address,
           emergency_contact_name=excluded.emergency_contact_name,
-          emergency_contact_phone=excluded.emergency_contact_phone,updated_at=now()
+          emergency_contact_phone=excluded.emergency_contact_phone,
+          itra_id=excluded.itra_id,itra_index=excluded.itra_index,
+          itra_performance_score=excluded.itra_performance_score,updated_at=now()
         RETURNING nickname,avatar,real_name AS "realName",phone,gender,age,height,
           id_card AS "idCard",address,emergency_contact_name AS "emergencyContactName",
-          emergency_contact_phone AS "emergencyContactPhone"`,
+          emergency_contact_phone AS "emergencyContactPhone",
+          itra_id AS "itraId",itra_index AS "itraIndex",
+          itra_performance_score AS "itraPerformanceScore"`,
         [id, profile.nickname || '', profile.avatar || '', profile.realName || '', profile.phone || '',
           profile.gender || '', profile.age ?? null, profile.height ?? null, profile.idCard || '',
-          profile.address || '', profile.emergencyContactName || '', profile.emergencyContactPhone || ''])
+          profile.address || '', profile.emergencyContactName || '', profile.emergencyContactPhone || '',
+          profile.itraId || '', profile.itraIndex ?? null, profile.itraPerformanceScore ?? null])
       return rows[0]
     },
     async accountById(id) {

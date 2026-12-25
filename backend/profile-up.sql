@@ -14,6 +14,9 @@ CREATE TABLE IF NOT EXISTS public.racepro_profiles (
   address text NOT NULL DEFAULT '' CHECK (char_length(address) <= 200),
   emergency_contact_name text NOT NULL DEFAULT '' CHECK (char_length(emergency_contact_name) <= 50),
   emergency_contact_phone text NOT NULL DEFAULT '' CHECK (char_length(emergency_contact_phone) <= 20),
+  itra_id text NOT NULL DEFAULT '' CHECK (itra_id = '' OR itra_id ~ '^[A-Za-z0-9]{1,50}$'),
+  itra_index smallint CHECK (itra_index IS NULL OR (itra_index BETWEEN 0 AND 1000)),
+  itra_performance_score numeric(6,2) CHECK (itra_performance_score IS NULL OR (itra_performance_score BETWEEN 0 AND 1000)),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE public.racepro_profiles
@@ -25,5 +28,8 @@ ALTER TABLE public.racepro_profiles
   ADD COLUMN IF NOT EXISTS id_card text NOT NULL DEFAULT '' CHECK (char_length(id_card) <= 18),
   ADD COLUMN IF NOT EXISTS address text NOT NULL DEFAULT '' CHECK (char_length(address) <= 200),
   ADD COLUMN IF NOT EXISTS emergency_contact_name text NOT NULL DEFAULT '' CHECK (char_length(emergency_contact_name) <= 50),
-  ADD COLUMN IF NOT EXISTS emergency_contact_phone text NOT NULL DEFAULT '' CHECK (char_length(emergency_contact_phone) <= 20);
+  ADD COLUMN IF NOT EXISTS emergency_contact_phone text NOT NULL DEFAULT '' CHECK (char_length(emergency_contact_phone) <= 20),
+  ADD COLUMN IF NOT EXISTS itra_id text NOT NULL DEFAULT '' CHECK (itra_id = '' OR itra_id ~ '^[A-Za-z0-9]{1,50}$'),
+  ADD COLUMN IF NOT EXISTS itra_index smallint CHECK (itra_index IS NULL OR (itra_index BETWEEN 0 AND 1000)),
+  ADD COLUMN IF NOT EXISTS itra_performance_score numeric(6,2) CHECK (itra_performance_score IS NULL OR (itra_performance_score BETWEEN 0 AND 1000));
 COMMIT;
