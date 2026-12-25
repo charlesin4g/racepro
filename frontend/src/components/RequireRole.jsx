@@ -59,9 +59,9 @@ export function GuestOnly({ children }) {
             : '当前已登录跑者账号，可直接前往个人赛事。'}
         </p>
         <div className="profile-state-actions">
-          <a className="btn primary" href="/admin/">
+          <Link className="btn primary" to="/admin">
             前往赛事管理后台 <IconArrowRight size={14} />
-          </a>
+          </Link>
           <Link className="btn" to={ROUTES.HOME}>返回首页</Link>
         </div>
       </section>

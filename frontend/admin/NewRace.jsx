@@ -520,7 +520,7 @@ function Editor({ race }) {
         try {
           sessionStorage.removeItem(DRAFT_KEY)
         } catch {}
-      navigate('/', { replace: true, state: { saved: saved.name } })
+      navigate('/admin', { replace: true, state: { saved: saved.name } })
     } catch (error) {
       setFeedback({ tone: 'error', title: '保存失败', text: error.message })
       setSaving(false)
@@ -529,7 +529,7 @@ function Editor({ race }) {
   }
 
   function handleCancel() {
-    if (!dirty || window.confirm('有未保存的修改，确定离开吗？')) navigate('/')
+    if (!dirty || window.confirm('有未保存的修改，确定离开吗？')) navigate('/admin')
   }
 
   const inputProps = (key) => ({
@@ -564,7 +564,7 @@ function Editor({ race }) {
       </section>
 
       <div className="crumb">
-        <Link to="/">数据维护</Link>
+        <Link to="/admin">数据维护</Link>
         <span>/</span>
         <span className="now">{race ? '编辑赛事' : '新增赛事数据'}</span>
       </div>
