@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { IconChart, IconGrid, IconLogo, IconSearch, IconStar } from './Icons'
+import { IconChart, IconGrid, IconLogo, IconSearch, IconShield, IconStar } from './Icons'
 import { useApp } from '../context/AppContext'
 import { ROLES } from '../data/roles'
 import AccountMenu from './AccountMenu'
@@ -59,6 +59,12 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
               我的赛事
               {myRaces.length > 0 && <span className="nav-count">{myRaces.length}</span>}
             </Link>
+          )}
+          {isAdmin && (
+            <a href="/admin/" className="nav-link">
+              <IconShield size={15} />
+              赛事管理
+            </a>
           )}
         </nav>
 
