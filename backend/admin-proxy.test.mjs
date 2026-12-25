@@ -198,3 +198,134 @@ test('register API is reachable through the public proxy and strips caller X-For
   assert.deepEqual(JSON.parse(result.text), { registered: true, method: 'POST', path: '/api/v1/auth/register' })
   assert.equal(upstreamHeaders['x-forwarded-for'], '127.0.0.1')
 })
+
+test('results API reaches the authenticated backend through the gateway for all CRUD methods', async t => {
+  const upstreamHeaders = []
+  const results = new Map()
+  const publicServer = createServer((req, res) => {
+    upstreamHeaders.push(req.headers)
+    res.setHeader('Content-Type', 'application/json')
+    // Same authentication rule as backend/server.mjs:auth.requireUser.
+    if (req.headers.cookie !== 'racepro_session=valid-runner-session') {
+      res.statusCode = 401
+      return res.end(JSON.stringify({ error: '请先登录' }))
+    }
+    const chunks = []
+    req.on('data', chunk => chunks.push(chunk))
+    req.on('end', () => {
+      const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : undefined
+      const path = req.url.split('?')[0]
+      if (path === '/api/v1/results' && req.method === 'GET')
+        return res.end(JSON.stringify([...results.values()]))
+      if (path === '/api/v1/results' && req.method === 'POST') {
+        const record = { id: '1', ...body }
+        results.set(record.id, record)
+        res.statusCode = 201
+        return res.end(JSON.stringify(record))
+      }
+      const match = /^\/api\/v1\/results\/(\d+)$/.exec(path)
+      if (match && req.method === 'PUT') {
+        const record = { ...results.get(match[1]), ...body }
+        results.set(match[1], record)
+        return res.end(JSON.stringify(record))
+      }
+      if (match && req.method === 'DELETE') {
+        results.delete(match[1])
+        return res.end(JSON.stringify({ deleted: true }))
+      }
+      res.statusCode = 404
+      res.end(JSON.stringify({ error: '未找到该成绩记录' }))
+    })
+  })
+  const publicPort = await listen(publicServer)
+  t.after(() => close(publicServer))
+
+  const proxy = createAdminProxy({
+    host: 'www.racepro.run',
+    origins: new Set(['http://www.racepro.run', 'https://www.racepro.run']),
+    publicPort,
+    privatePort: publicPort,
+    lanEnabled: false,
+    lanClients: [],
+  })
+  const port = await listen(proxy)
+  t.after(() => close(proxy))
+
+  const call = (path, method, { cookie = '', origin = 'https://www.racepro.run', host = 'www.racepro.run', forwarded } = {}) =>
+    new Promise((resolve, reject) => {
+      const headers = {
+        host,
+        ...(origin ? { origin } : {}),
+        'content-type': 'application/json',
+        ...(cookie ? { cookie } : {}),
+        ...(forwarded ? { 'x-forwarded-for': forwarded } : {}),
+      }
+      const req = httpRequest({ hostname: '127.0.0.1', port, path, method, headers }, res => {
+        const chunks = []
+        res.on('data', chunk => chunks.push(chunk))
+        res.on('end', () => resolve({
+          status: res.statusCode,
+          body: Buffer.concat(chunks).toString() ? JSON.parse(Buffer.concat(chunks).toString()) : undefined,
+        }))
+      })
+      req.on('error', reject)
+      if (method === 'GET' || method === 'DELETE') req.end()
+      else req.end(JSON.stringify({ raceName: '戈壁超百' }))
+    })
+
+  const auth = { cookie: 'racepro_session=valid-runner-session' }
+  // Unauthenticated requests must be forwarded to the backend and rejected as 401, not 404.
+  for (const [path, method] of [
+    ['/api/v1/results', 'GET'],
+    ['/api/v1/results', 'POST'],
+    ['/api/v1/results/1', 'PUT'],
+    ['/api/v1/results/1', 'DELETE'],
+  ]) {
+    const unauth = await call(path, method)
+    assert.equal(unauth.status, 401, `${method} ${path}`)
+  }
+
+  const empty = await call('/api/v1/results', 'GET', auth)
+  assert.equal(empty.status, 200, JSON.stringify(empty.body))
+  assert.deepEqual(empty.body, [])
+
+  const created = await call('/api/v1/results', 'POST', auth)
+  assert.equal(created.status, 201, JSON.stringify(created.body))
+  assert.equal(created.body.raceName, '戈壁超百')
+  assert.equal(created.body.id, '1')
+
+  const listed = await call('/api/v1/results', 'GET', auth)
+  assert.equal(listed.status, 200)
+  assert.equal(listed.body.length, 1)
+
+  const updated = await call('/api/v1/results/1', 'PUT', { ...auth, forwarded: '203.0.113.99' })
+  assert.equal(updated.status, 200, JSON.stringify(updated.body))
+  assert.equal(updated.body.raceName, '戈壁超百')
+  assert.equal(upstreamHeaders.at(-1)['x-forwarded-for'], '127.0.0.1')
+
+  const deleted = await call('/api/v1/results/1', 'DELETE', auth)
+  assert.equal(deleted.status, 200, JSON.stringify(deleted.body))
+  assert.deepEqual(deleted.body, { deleted: true })
+  assert.deepEqual((await call('/api/v1/results', 'GET', auth)).body, [])
+
+  // Host/Origin checks stay in force for results writes and reads.
+  for (const options of [
+    { ...auth, host: 'evil.example' },
+    { ...auth, origin: null },
+    { ...auth, origin: 'https://evil.example' },
+  ]) {
+    const denied = await call('/api/v1/results', 'POST', options)
+    assert.equal(denied.status, 403, JSON.stringify(options))
+  }
+  assert.equal((await call('/api/v1/results/1', 'DELETE', { ...auth, origin: 'https://evil.example' })).status, 403)
+
+  // Only the exact backend-supported result paths are allowlisted.
+  for (const [path, method] of [
+    ['/api/v1/results/abc', 'GET'],
+    ['/api/v1/results/1/extra', 'GET'],
+    ['/api/v1/results/', 'POST'],
+  ]) {
+    const missing = await call(path, method, auth)
+    assert.equal(missing.status, 404, `${method} ${path}`)
+  }
+})

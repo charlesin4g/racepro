@@ -7,7 +7,7 @@ await import('./backend/server.mjs')
 
 // Leave the application's loopback and origin checks intact. Never forward
 // cookies, credentials, request bodies or caller-controlled upstream headers.
-const routes = /^\/(?:status\.json|assets\/[\w.-]+\.(?:js|css)|races(?:\/[\w-]+)?|m(?:\/(?:assets\/[\w.-]+\.(?:js|css)|races(?:\/[\w-]+)?)?)?|api\/v1\/(?:races(?:\/[\w-]+)?|avatars\/[0-9a-f-]+\/[0-9a-f-]+\.(?:png|jpg|webp|gif)))?$/
+const routes = /^\/(?:status\.json|assets\/[\w.-]+\.(?:js|css)|races(?:\/[\w-]+)?|m(?:\/(?:assets\/[\w.-]+\.(?:js|css)|races(?:\/[\w-]+)?)?)?|api\/v1\/(?:races(?:\/[\w-]+)?|results(?:\/\d+)?|avatars\/[0-9a-f-]+\/[0-9a-f-]+\.(?:png|jpg|webp|gif)))?$/
 createServer((req, res) => {
   const deny = (code) => res.writeHead(code).end()
   const host = req.headers.host

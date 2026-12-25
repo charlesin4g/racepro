@@ -9,7 +9,7 @@ export function createAdminProxy({ host, lanHost, origins, publicPort, privatePo
   if (lanHost) allowedOrigins.add('http://' + lanHost)
   const trustedClients = new Set(lanClients.map(normalizeIp))
   const pages = /^\/(?:status\.json|assets\/[\w.-]+\.(?:js|css)|races(?:\/[\w-]+)?|profile\/?|m(?:\/(?:assets\/[\w.-]+\.(?:js|css)|races(?:\/[\w-]+)?)?)?|admin(?:\/?|\/(?:password|races\/new|assets\/[\w.-]+\.(?:js|css))))?$/
-  const api = /^\/api\/v1\/(?:(?:admin\/)?races(?:\/[\w-]+)?(?:\/import-evidence)?|admin\/races\/ai-import|admin\/ai-import-keys?(?:\/[\w-]+)?|auth\/(?:session|login|logout|password|register)|profile(?:\/avatar)?|avatars\/[0-9a-f-]+\/[0-9a-f-]+\.(?:png|jpg|webp|gif))$/
+  const api = /^\/api\/v1\/(?:(?:admin\/)?races(?:\/[\w-]+)?(?:\/import-evidence)?|admin\/races\/ai-import|admin\/ai-import-keys?(?:\/[\w-]+)?|auth\/(?:session|login|logout|password|register)|profile(?:\/avatar)?|results(?:\/\d+)?|avatars\/[0-9a-f-]+\/[0-9a-f-]+\.(?:png|jpg|webp|gif))$/
 
   return createServer((req, res) => {
     const deny = code => res.writeHead(code).end()
