@@ -9,19 +9,24 @@ import { ROLES, ROUTES } from '../data/roles'
  */
 export default function RequireRole({ role, children }) {
   const { session, isLoggedIn, role: currentRole, openLogin } = useApp()
+  const allowedRoles = Array.isArray(role) ? role : [role]
   if (session.loading) {
     return <section className="empty-state" role="status">正在检查登录状态…</section>
   }
-  if (!isLoggedIn || (currentRole && currentRole !== role)) {
+  if (!isLoggedIn || (currentRole && !allowedRoles.includes(currentRole))) {
     const isAdmin = currentRole === ROLES.ADMIN
+    const onlyRunner = allowedRoles.length === 1 && allowedRoles[0] === ROLES.RUNNER
+    const onlyAdmin = allowedRoles.length === 1 && allowedRoles[0] === ROLES.ADMIN
     return (
       <section className="empty-state" role="alert">
         <IconAlert size={28} />
         <h1>{isLoggedIn ? '角色不符' : '请先登录'}</h1>
         <p>
-          {isAdmin && role === ROLES.RUNNER
+          {isAdmin && onlyRunner
             ? '当前账号为管理员，个人赛事、成绩与训练仅跑者可用。'
-            : `此页面仅${role === ROLES.RUNNER ? '跑者' : '管理员'}角色可用。`}
+            : onlyRunner || onlyAdmin
+              ? `此页面仅${onlyRunner ? '跑者' : '管理员'}角色可用。`
+              : '此页面需要登录后查看。'}
         </p>
         <div className="profile-state-actions">
           {!isLoggedIn && (

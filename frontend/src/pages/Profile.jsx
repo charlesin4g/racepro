@@ -92,6 +92,7 @@ export default function Profile() {
   const [avatarBusy, setAvatarBusy] = useState(false)
   const [crop, setCrop] = useState(null)
   const [transform, setTransform] = useState(INITIAL_CROP)
+  const [avatarPreviewOpen, setAvatarPreviewOpen] = useState(false)
   const nameRef = useRef(null)
   const fileRef = useRef(null)
   const dragRef = useRef(null)
@@ -832,7 +833,14 @@ export default function Profile() {
 
         <aside className="profile-side">
           <section className="panel profile-summary">
-            <div className="profile-summary-avatar">{renderAvatar('profile-summary-avatar-img')}</div>
+            <button
+              type="button"
+              className="profile-summary-avatar profile-summary-avatar-btn"
+              onClick={() => form.avatar && setAvatarPreviewOpen(true)}
+              aria-label={form.avatar ? '查看头像大图' : '当前为默认头像'}
+            >
+              {renderAvatar('profile-summary-avatar-img')}
+            </button>
             <h2>{form.nickname || username}</h2>
             <p>登录账号：{username}</p>
             <div className="profile-summary-badges">
@@ -852,6 +860,18 @@ export default function Profile() {
           </section>
         </aside>
       </div>
+
+      {avatarPreviewOpen && form.avatar && (
+        <div
+          className="avatar-preview-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="头像大图"
+          onClick={() => setAvatarPreviewOpen(false)}
+        >
+          <img src={avatarSrc(form.avatar)} alt="头像大图" />
+        </div>
+      )}
     </div>
   )
 }

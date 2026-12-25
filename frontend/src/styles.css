@@ -548,7 +548,7 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 .hero-card {
   background: linear-gradient(120deg, #1E40AF 0%, #1D4ED8 100%);
   border-radius: 18px; padding: 28px var(--space-8); color: #fff; position: relative; overflow: hidden;
-  box-shadow: 0 12px 32px rgba(15, 23, 42, .16);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .16); margin-bottom: var(--space-4);
 }
 .hero-card::after {
   content: ''; position: absolute; right: -60px; top: -80px; width: 340px; height: 340px;
@@ -955,12 +955,31 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
 .profile-side .panel { margin-bottom: 0 }
 .profile-summary { text-align: center; padding: 22px 18px }
 .profile-summary-avatar {
-  width: 128px; height: 128px; margin: 0 auto var(--space-3); border-radius: 50%;
+  width: 160px; height: 160px; margin: 0 auto var(--space-3); border-radius: 50%;
   overflow: hidden; border: 2px solid var(--border); background: var(--surface);
   display: grid; place-items: center;
 }
+.profile-summary-avatar-btn { padding: 0; border: 0; background: transparent; cursor: zoom-in }
+.profile-summary-avatar-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px }
 .profile-summary-avatar .account-avatar-default { font-size: var(--text-4xl) }
 .profile-summary-avatar-img { width: 100%; height: 100%; object-fit: cover; display: block }
+.avatar-preview-overlay {
+  position: fixed; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center;
+  padding: var(--space-5); background: rgba(15, 23, 42, .72); cursor: zoom-out;
+}
+.avatar-preview-overlay img {
+  max-width: min(420px, 90vw); max-height: 80vh; border-radius: 50%;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, .35);
+}
+.settings-theme-options { display: grid; gap: var(--space-3); margin-top: var(--space-3) }
+.settings-theme-option {
+  display: grid; gap: 4px; text-align: left; padding: 14px 16px; border-radius: var(--radius-md);
+  border: 1px solid var(--border); background: var(--surface); cursor: pointer;
+}
+.settings-theme-option.active { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset }
+.settings-theme-option-label { display: flex; align-items: center; gap: 6px; font-weight: 700; color: var(--text) }
+.settings-theme-option-label svg { color: var(--primary) }
+.settings-theme-option-desc { font-size: var(--text-xs); color: var(--muted) }
 .profile-summary h2 { display: block; margin: 0 0 var(--space-1); font-size: var(--profile-text-title); line-height: 1.4; overflow-wrap: anywhere }
 .profile-summary p { margin: 0; font-size: var(--profile-text-body); color: var(--dim); line-height: 1.6; overflow-wrap: anywhere }
 .profile-summary-badges { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: var(--space-3) }
@@ -1019,7 +1038,7 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   .profile-crop-actions { min-width: 180px }
   .profile-actions .btn { flex: 1 1 auto; justify-content: center }
   .profile-save-note { margin-left: 0; width: 100% }
-  .profile-summary-avatar { width: 112px; height: 112px }
+  .profile-summary-avatar { width: 128px; height: 128px }
   .profile-summary-avatar .account-avatar-default { font-size: var(--text-3xl) }
 }
 .profile-page .crumb { font-size: var(--profile-text-caption) }

@@ -24,6 +24,7 @@ export const ROUTES = {
   RESULTS_DETAIL: '/#results/:id',
   TRAINING: '/#training',
   PROFILE: '/profile',
+  SETTINGS: '/settings',
   ADMIN: '/admin/',
 }
 
@@ -35,11 +36,12 @@ export const ROLE_MATRIX = {
   [ROUTES.MY_RACES]: { role: ROLES.RUNNER },
   [ROUTES.MY_RACE_DETAIL]: { role: ROLES.RUNNER },
   [ROUTES.DATA_MIGRATION]: { role: ROLES.RUNNER },
-  [ROUTES.RESULTS]: { role: ROLES.RUNNER },
+  [ROUTES.RESULTS]: { roles: [ROLES.RUNNER, ROLES.ADMIN] },
   [ROUTES.RESULTS_NEW]: { role: ROLES.RUNNER },
   [ROUTES.RESULTS_DETAIL]: { role: ROLES.RUNNER },
   [ROUTES.TRAINING]: { role: ROLES.RUNNER },
   [ROUTES.PROFILE]: { authenticated: true },
+  [ROUTES.SETTINGS]: { authenticated: true },
   [ROUTES.ADMIN]: { adminPrefix: true },
 }
 
@@ -49,6 +51,7 @@ export function canAccess(route, role) {
   if (rule.guest) return !role
   if (rule.authenticated) return Boolean(role)
   if (rule.adminPrefix) return role === ROLES.ADMIN && String(route).startsWith(ROUTES.ADMIN)
+  if (rule.roles) return rule.roles.includes(role)
   if (rule.role === ROLES.ADMIN) return role === ROLES.ADMIN
   return role === ROLES.RUNNER
 }
@@ -59,7 +62,7 @@ export function resolveHashRoute(hash = '') {
   if (normalized === 'register') return { name: 'register', guard: 'guest', params: {} }
   if (normalized === 'my-races') return { name: 'my-races', guard: ROLES.RUNNER, params: {} }
   if (normalized === 'data-migration') return { name: 'data-migration', guard: ROLES.RUNNER, params: {} }
-  if (normalized === 'results') return { name: 'results', guard: ROLES.RUNNER, params: {} }
+  if (normalized === 'results') return { name: 'results', guard: [ROLES.RUNNER, ROLES.ADMIN], params: {} }
   if (normalized === 'results/new') return { name: 'results-new', guard: ROLES.RUNNER, params: {} }
   if (normalized === 'training') return { name: 'training', guard: ROLES.RUNNER, params: {} }
   const race = /^my-race\/(.+)$/.exec(normalized)
