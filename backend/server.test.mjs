@@ -498,7 +498,8 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   const after = await call(admin)
   assert.equal(after.name, '新名称')
   assert.equal(after.groups.length, 2)
-  assert.ok((await call(path)).some(row => row.id === r.id))
+  // /admin/races 现在统一返回分页对象（{races,total,hasMore,...}），不再是裸数组。
+  assert.ok((await call(path)).races.some(row => row.id === r.id))
   const writes = await Promise.all([true, false].map(hidden =>
     fetch('http://127.0.0.1:' + port + '/api/v1' + admin, {
       method: 'PATCH',
