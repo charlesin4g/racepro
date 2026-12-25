@@ -332,6 +332,59 @@ export function isolatedStore(pool, reads, allowSetup) {
           profile.itraId || '', profile.itraIndex ?? null, profile.itraPerformanceScore ?? null])
       return rows[0]
     },
+    async listResults(userId) {
+      const { rows } = await pool.query(`SELECT id::text AS id,race_id AS "raceId",race_name AS "raceName",
+          to_char(event_date,'YYYY-MM-DD') AS "eventDate",group_name AS "groupName",bib_no AS "bibNo",
+          to_char(finish_time,'HH24:MI:SS') AS "finishTime",rank_overall AS "rankOverall",
+          rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
+          source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"
+        FROM public.race_results WHERE user_id=$1
+        ORDER BY event_date DESC NULLS LAST, created_at DESC`, [userId])
+      return rows
+    },
+    async createResult(userId, input) {
+      const { rows } = await pool.query(`INSERT INTO public.race_results(user_id,race_id,race_name,event_date,
+          group_name,bib_no,finish_time,rank_overall,rank_gender,rank_group,status,notes,source,source_note)
+        VALUES($1,$2,$3,$4,$5,$6,$7::interval,$8,$9,$10,$11,$12,'manual','')
+        RETURNING id::text AS id,race_id AS "raceId",race_name AS "raceName",
+          to_char(event_date,'YYYY-MM-DD') AS "eventDate",group_name AS "groupName",bib_no AS "bibNo",
+          to_char(finish_time,'HH24:MI:SS') AS "finishTime",rank_overall AS "rankOverall",
+          rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
+          source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"`,
+        [userId, input.raceId, input.raceName, input.eventDate, input.groupName, input.bibNo,
+          input.finishTime, input.rankOverall, input.rankGender, input.rankGroup, input.status, input.notes])
+      return rows[0]
+    },
+    async findResult(userId, id) {
+      if (!/^\d+$/.test(String(id))) return null
+      const { rows } = await pool.query(`SELECT id::text AS id,race_id AS "raceId",race_name AS "raceName",
+          to_char(event_date,'YYYY-MM-DD') AS "eventDate",group_name AS "groupName",bib_no AS "bibNo",
+          to_char(finish_time,'HH24:MI:SS') AS "finishTime",rank_overall AS "rankOverall",
+          rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
+          source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"
+        FROM public.race_results WHERE id=$1 AND user_id=$2`, [id, userId])
+      return rows[0] || null
+    },
+    async updateResult(userId, id, input) {
+      if (!/^\d+$/.test(String(id))) return null
+      const { rows } = await pool.query(`UPDATE public.race_results SET
+          race_id=$3,race_name=$4,event_date=$5,group_name=$6,bib_no=$7,finish_time=$8::interval,
+          rank_overall=$9,rank_gender=$10,rank_group=$11,status=$12,notes=$13,updated_at=now()
+        WHERE id=$1 AND user_id=$2
+        RETURNING id::text AS id,race_id AS "raceId",race_name AS "raceName",
+          to_char(event_date,'YYYY-MM-DD') AS "eventDate",group_name AS "groupName",bib_no AS "bibNo",
+          to_char(finish_time,'HH24:MI:SS') AS "finishTime",rank_overall AS "rankOverall",
+          rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
+          source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"`,
+        [id, userId, input.raceId, input.raceName, input.eventDate, input.groupName, input.bibNo,
+          input.finishTime, input.rankOverall, input.rankGender, input.rankGroup, input.status, input.notes])
+      return rows[0] || null
+    },
+    async deleteResult(userId, id) {
+      if (!/^\d+$/.test(String(id))) return false
+      const result = await pool.query('DELETE FROM public.race_results WHERE id=$1 AND user_id=$2', [id, userId])
+      return result.rowCount > 0
+    },
     async accountById(id) {
       if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null
       const { rows } = await pool.query(

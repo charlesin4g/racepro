@@ -1,20 +1,275 @@
-import { IconAlert } from '../components/Icons'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { ROUTES } from '../data/roles'
-import { Link } from 'react-router-dom'
+import { IconAlert, IconEdit, IconPlus, IconTrash } from '../components/Icons'
+import {
+  createResult,
+  deleteResult,
+  emptyResultForm,
+  fetchResults,
+  resultFormFromRecord,
+  updateResult,
+  RESULT_STATUSES,
+} from '../data/results'
 
-/** Personal results are planned in the design spec; no result storage API exists yet. */
+const STATUS_LABELS = Object.fromEntries(RESULT_STATUSES.map((item) => [item.value, item.label]))
+
+function formatRank(value) {
+  return value === null || value === undefined ? '—' : `第 ${value} 名`
+}
+
 export default function MyResults() {
-  const { openLogin } = useApp()
+  const { openLogin, isLoggedIn, session } = useApp()
+  const [state, setState] = useState({ loading: true, results: [], error: '' })
+  const [formOpen, setFormOpen] = useState(false)
+  const [editingId, setEditingId] = useState(null)
+  const [form, setForm] = useState(emptyResultForm)
+  const [formError, setFormError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [actionError, setActionError] = useState('')
+
+  function load() {
+    setState((prev) => ({ ...prev, loading: true, error: '' }))
+    fetchResults().then(
+      (results) => setState({ loading: false, results, error: '' }),
+      (error) => setState({ loading: false, results: [], error: error.message || '加载成绩记录失败。' }),
+    )
+  }
+
+  useEffect(() => {
+    if (session.loading) return
+    if (isLoggedIn) load()
+    else setState({ loading: false, results: [], error: '' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.loading, isLoggedIn])
+
+  if (!session.loading && !isLoggedIn) {
+    return (
+      <section className="empty-state" role="status">
+        <IconAlert size={28} />
+        <h1>个人成绩</h1>
+        <p>登录后才能查看和记录属于自己的比赛成绩，成绩只有本人可见。</p>
+        <div className="profile-state-actions">
+          <Link className="btn primary" to={ROUTES.MY_RACES}>返回个人赛事</Link>
+          <button type="button" className="btn" onClick={openLogin}>登录</button>
+        </div>
+      </section>
+    )
+  }
+
+  function openCreate() {
+    setEditingId(null)
+    setForm(emptyResultForm())
+    setFormError('')
+    setFormOpen(true)
+  }
+
+  function openEdit(record) {
+    setEditingId(record.id)
+    setForm(resultFormFromRecord(record))
+    setFormError('')
+    setFormOpen(true)
+  }
+
+  function closeForm() {
+    setFormOpen(false)
+    setFormError('')
+  }
+
+  function setField(field, value) {
+    setForm((prev) => ({ ...prev, [field]: value }))
+  }
+
+  async function submit(event) {
+    event.preventDefault()
+    if (saving) return
+    setSaving(true)
+    setFormError('')
+    try {
+      if (editingId) await updateResult(editingId, form)
+      else await createResult(form)
+      setFormOpen(false)
+      load()
+    } catch (error) {
+      setFormError(error.message || '保存成绩失败，请稍后重试。')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function remove(record) {
+    if (!window.confirm(`确定删除「${record.raceName}」的这条成绩记录吗？`)) return
+    setActionError('')
+    try {
+      await deleteResult(record.id)
+      load()
+    } catch (error) {
+      setActionError(error.message || '删除成绩失败，请稍后重试。')
+    }
+  }
+
+  const { loading, results, error } = state
+
   return (
-    <section className="empty-state" role="status">
-      <IconAlert size={28} />
-      <h1>个人成绩</h1>
-      <p>成绩记录与统计功能尚未开放：目前还没有接入可靠的赛事成绩数据来源，为避免展示虚构成绩，这部分功能会在接入真实成绩数据后上线。</p>
-      <div className="profile-state-actions">
-        <Link className="btn primary" to={ROUTES.MY_RACES}>返回个人赛事</Link>
-        <button type="button" className="btn" onClick={openLogin}>登录其他账号</button>
-      </div>
-    </section>
+    <>
+      <section className="hero-card personal-race-hero">
+        <span className="eyebrow">我的赛事 · 个人成绩</span>
+        <h1>个人成绩</h1>
+        <p>成绩由本人手动录入，仅自己可见，不会公开展示，也不会与姓名或身份证号做匹配核对。</p>
+        <div className="personal-race-links">
+          <button type="button" className="btn primary" onClick={openCreate}>
+            <IconPlus size={16} /> 添加成绩
+          </button>
+        </div>
+      </section>
+
+      {formOpen && (
+        <section className="panel personal-panel">
+          <h2>{editingId ? '编辑成绩' : '添加成绩'}</h2>
+          <form className="personal-result-form" onSubmit={submit}>
+            <div className="field-block">
+              <label htmlFor="result-race-name">赛事名称 <span className="required">*</span></label>
+              <input
+                id="result-race-name"
+                value={form.raceName}
+                onChange={(event) => setField('raceName', event.target.value)}
+                maxLength={100}
+                placeholder="例如 XX 百公里越野赛"
+                required
+              />
+            </div>
+            <div className="field-block">
+              <label htmlFor="result-event-date">比赛日期（可选）</label>
+              <input
+                id="result-event-date"
+                type="date"
+                value={form.eventDate}
+                onChange={(event) => setField('eventDate', event.target.value)}
+              />
+            </div>
+            <div className="field-block">
+              <label htmlFor="result-group">组别（可选）</label>
+              <input
+                id="result-group"
+                value={form.groupName}
+                onChange={(event) => setField('groupName', event.target.value)}
+                maxLength={50}
+                placeholder="例如 100KM 组"
+              />
+            </div>
+            <div className="field-block">
+              <label htmlFor="result-bib">参赛号码（可选）</label>
+              <input
+                id="result-bib"
+                value={form.bibNo}
+                onChange={(event) => setField('bibNo', event.target.value)}
+                maxLength={20}
+              />
+            </div>
+            <div className="field-block">
+              <label htmlFor="result-time">完赛时间（可选）</label>
+              <input
+                id="result-time"
+                value={form.finishTime}
+                onChange={(event) => setField('finishTime', event.target.value)}
+                placeholder="例如 04:30:00"
+                maxLength={10}
+              />
+            </div>
+            <div className="field-block">
+              <label htmlFor="result-rank-overall">总名次（可选）</label>
+              <input
+                id="result-rank-overall"
+                type="number"
+                min={1}
+                value={form.rankOverall}
+                onChange={(event) => setField('rankOverall', event.target.value)}
+              />
+            </div>
+            <div className="field-block">
+              <label htmlFor="result-rank-gender">性别名次（可选）</label>
+              <input
+                id="result-rank-gender"
+                type="number"
+                min={1}
+                value={form.rankGender}
+                onChange={(event) => setField('rankGender', event.target.value)}
+              />
+            </div>
+            <div className="field-block">
+              <label htmlFor="result-rank-group">组别名次（可选）</label>
+              <input
+                id="result-rank-group"
+                type="number"
+                min={1}
+                value={form.rankGroup}
+                onChange={(event) => setField('rankGroup', event.target.value)}
+              />
+            </div>
+            <div className="field-block">
+              <label htmlFor="result-status">完赛状态</label>
+              <select
+                id="result-status"
+                value={form.status}
+                onChange={(event) => setField('status', event.target.value)}
+              >
+                {RESULT_STATUSES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+              </select>
+            </div>
+            <div className="field-block personal-result-notes">
+              <label htmlFor="result-notes">备注（可选）</label>
+              <textarea
+                id="result-notes"
+                value={form.notes}
+                onChange={(event) => setField('notes', event.target.value)}
+                rows={3}
+                maxLength={1000}
+              />
+            </div>
+            {formError && <p className="field-error" role="alert">{formError}</p>}
+            <div className="personal-result-actions">
+              <button type="submit" className="btn primary" disabled={saving}>{saving ? '保存中…' : '保存'}</button>
+              <button type="button" className="btn" onClick={closeForm} disabled={saving}>取消</button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      <section className="panel personal-panel">
+        <h2>成绩记录</h2>
+        {actionError && <p className="field-error" role="alert">{actionError}</p>}
+        {loading && <p>正在加载成绩记录…</p>}
+        {!loading && error && <p role="alert">{error}</p>}
+        {!loading && !error && !results.length && (
+          <p>暂无成绩记录，可点击上方「添加成绩」录入一条。</p>
+        )}
+        {!loading && !error && results.length > 0 && (
+          <ul className="personal-result-list">
+            {results.map((record) => (
+              <li key={record.id} className="personal-result-item">
+                <div className="personal-result-main">
+                  <h3>{record.raceName}</h3>
+                  <p>{[record.eventDate, record.groupName, record.bibNo && `号码 ${record.bibNo}`].filter(Boolean).join(' · ') || '暂无补充信息'}</p>
+                  <p>
+                    完赛时间：{record.finishTime || '—'} · 总名次：{formatRank(record.rankOverall)} · 性别名次：{formatRank(record.rankGender)} · 组别名次：{formatRank(record.rankGroup)}
+                  </p>
+                  {record.notes && <p>备注：{record.notes}</p>}
+                  <span className="pill b">{STATUS_LABELS[record.status] || record.status}</span>
+                </div>
+                <div className="personal-result-item-actions">
+                  <button type="button" className="btn ghost" onClick={() => openEdit(record)}>
+                    <IconEdit size={16} /> 编辑
+                  </button>
+                  <button type="button" className="btn ghost" onClick={() => remove(record)}>
+                    <IconTrash size={16} /> 删除
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
   )
 }

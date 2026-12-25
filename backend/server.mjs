@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { createAuth } from './auth.mjs'
 import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES } from './s3.mjs'
 import { buildProfileUpdate, maskIdCard } from './profile.mjs'
+import { buildResultInput } from './results.mjs'
 import { createPrivateAiImportServer, requireAiImportCredential } from './private-ai-import.mjs'
 import { raceIdentityKey, normalizeUniformGroupFees, normalizeUniformGroupSchedule, cleanGroupDescription, cleanPoints } from './ai-import.mjs'
 import {
@@ -317,6 +318,36 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     const saved = await db.saveProfile(user.id, { ...update, avatar })
     return profilePayload(saved, user, avatarOrigin, avatarConfig)
   }
+  if (url.pathname === '/api/v1/results' && req.method === 'GET') {
+    const user = await auth.requireUser(req)
+    return db.listResults(user.id)
+  }
+  if (url.pathname === '/api/v1/results' && req.method === 'POST') {
+    const user = await auth.requireUser(req)
+    const data = await body(req)
+    const input = buildResultInput(data, {})
+    return db.createResult(user.id, input)
+  }
+  const resultMatch = /^\/api\/v1\/results\/(\d+)$/.exec(url.pathname)
+  if (resultMatch) {
+    const user = await auth.requireUser(req)
+    const id = resultMatch[1]
+    if (req.method === 'PUT') {
+      const data = await body(req)
+      const current = await db.findResult(user.id, id)
+      if (!current) fail(404, '未找到该成绩记录')
+      const input = buildResultInput(data, current)
+      const updated = await db.updateResult(user.id, id, input)
+      if (!updated) fail(404, '未找到该成绩记录')
+      return updated
+    }
+    if (req.method === 'DELETE') {
+      const deleted = await db.deleteResult(user.id, id)
+      if (!deleted) fail(404, '未找到该成绩记录')
+      return { deleted: true }
+    }
+    fail(405, 'Method not allowed')
+  }
   if (url.pathname === '/api/v1/profile/avatar') {
     const user = await auth.requireUser(req)
     if (req.method !== 'POST') fail(405, '请使用 POST')
@@ -568,7 +599,8 @@ const server = createServer(async (req, res) => {
         (url.pathname.endsWith('/races') ||
           url.pathname.endsWith('/races/ai-import') ||
           url.pathname === '/api/v1/auth/register' ||
-          url.pathname === '/api/v1/admin/ai-import-keys')
+          url.pathname === '/api/v1/admin/ai-import-keys' ||
+          url.pathname === '/api/v1/results')
           ? 201
           : 200
       res.end(JSON.stringify(result))
