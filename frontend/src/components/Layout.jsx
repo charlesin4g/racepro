@@ -19,6 +19,7 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
   const onMyRacesRoute = onPersonalRoute
   const onOverviewRoute = location.pathname === '/' && !onMyRacesRoute && location.hash !== '#register'
   const onListRoute = location.pathname === '/races' || location.pathname.startsWith('/races/')
+  const onAdminRoute = location.pathname === '/admin' || location.pathname.startsWith('/admin/')
   const myRacesHref = (isRunner || isAdmin) ? '/#my-races' : '/'
 
   function handleSearch(event) {
@@ -61,10 +62,10 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
             </Link>
           )}
           {isAdmin && (
-            <a href="/admin/" className="nav-link">
+            <Link to="/admin" className={`nav-link${onAdminRoute ? ' active' : ''}`}>
               <IconShield size={15} />
               赛事管理
-            </a>
+            </Link>
           )}
         </nav>
 

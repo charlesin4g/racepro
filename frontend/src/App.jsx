@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Layout from './components/Layout'
 import RaceOverview from './pages/RaceOverview'
@@ -13,6 +14,11 @@ import RegisterPage from './pages/RegisterPage'
 import RequireRole, { GuestOnly } from './components/RequireRole'
 import { useApp } from './context/AppContext'
 import { ROLES, ROUTES, resolveHashRoute } from './data/roles'
+
+// Lazy-loaded so the admin bundle is only fetched when an admin navigates
+// into /admin/*; this is the same AdminApp module used by the standalone
+// frontend/admin entry point, so there is a single source of admin UI code.
+const AdminApp = lazy(() => import('./admin/AdminApp'))
 
 function Root() {
   const { hash, search } = useLocation()
@@ -48,6 +54,14 @@ export default function App() {
         <Route path={ROUTES.PROFILE} element={<Profile />} />
         <Route path={ROUTES.SETTINGS} element={<Settings />} />
         <Route path={ROUTES.RACE_DETAIL} element={<RaceDetail />} />
+        <Route
+          path="/admin/*"
+          element={
+            <Suspense fallback={<div className="empty-state" role="status">加载中…</div>}>
+              <AdminApp embedded />
+            </Suspense>
+          }
+        />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

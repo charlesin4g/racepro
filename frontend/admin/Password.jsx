@@ -47,7 +47,7 @@ export default function Password({ username, onChanged }) {
         <button className="btn primary" disabled={busy}>
           {busy ? '正在保存…' : '保存新密码'}
         </button>
-        <Link className="back" to="/">
+        <Link className="back" to="/admin">
           取消
         </Link>
       </form>

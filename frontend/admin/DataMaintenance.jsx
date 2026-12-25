@@ -148,7 +148,7 @@ function Records({ initial }) {
             <IconCalendar />
             赛事记录 · {filtered.length}
           </h2>
-          <Link to="/races/new" className="btn primary">
+          <Link to="/admin/races/new" className="btn primary">
             <IconPlus />
             手动录入赛事
           </Link>
@@ -305,7 +305,7 @@ function Records({ initial }) {
                   <td>{r.hidden ? '已下架' : '已上架'}</td>
                   <td>
                     <div className="ops">
-                      <Link className="btn sm primary" to={'/races/new?edit=' + r.id}>
+                      <Link className="btn sm primary" to={'/admin/races/new?edit=' + r.id}>
                         编辑
                       </Link>
                       <button

@@ -33,7 +33,7 @@ export default function AccountMenu() {
       state: { from: location.pathname + location.search + location.hash },
     }] : []),
     ...(isRunner || isAdmin ? [{ key: 'my-races', label: '个人赛事', icon: IconStar, to: '/#my-races' }] : []),
-    ...(isAdmin ? [{ key: 'admin', label: '赛事管理', icon: IconShield, href: '/admin/' }] : []),
+    ...(isAdmin ? [{ key: 'admin', label: '赛事管理', icon: IconShield, to: '/admin' }] : []),
     ...(isRunner || isAdmin ? [{ key: 'results', label: '个人成绩', icon: IconTrophy, to: ROUTES.RESULTS }] : []),
     ...(isLoggedIn ? [{ key: 'settings', label: '设置', icon: IconSettings, to: ROUTES.SETTINGS }] : []),
     ...(isLoggedIn
