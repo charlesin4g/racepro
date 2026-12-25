@@ -32,13 +32,13 @@ export const ROUTES = {
 // RequireRole component without creating dead navigation entries.
 export const ROLE_MATRIX = {
   [ROUTES.REGISTER]: { guest: true },
-  [ROUTES.MY_RACES]: { role: ROLES.RUNNER },
-  [ROUTES.MY_RACE_DETAIL]: { role: ROLES.RUNNER },
-  [ROUTES.DATA_MIGRATION]: { role: ROLES.RUNNER },
-  [ROUTES.RESULTS]: { role: ROLES.RUNNER },
-  [ROUTES.RESULTS_NEW]: { role: ROLES.RUNNER },
-  [ROUTES.RESULTS_DETAIL]: { role: ROLES.RUNNER },
-  [ROUTES.TRAINING]: { role: ROLES.RUNNER },
+  [ROUTES.MY_RACES]: { roles: [ROLES.RUNNER, ROLES.ADMIN] },
+  [ROUTES.MY_RACE_DETAIL]: { roles: [ROLES.RUNNER, ROLES.ADMIN] },
+  [ROUTES.DATA_MIGRATION]: { roles: [ROLES.RUNNER, ROLES.ADMIN] },
+  [ROUTES.RESULTS]: { roles: [ROLES.RUNNER, ROLES.ADMIN] },
+  [ROUTES.RESULTS_NEW]: { roles: [ROLES.RUNNER, ROLES.ADMIN] },
+  [ROUTES.RESULTS_DETAIL]: { roles: [ROLES.RUNNER, ROLES.ADMIN] },
+  [ROUTES.TRAINING]: { roles: [ROLES.RUNNER, ROLES.ADMIN] },
   [ROUTES.PROFILE]: { authenticated: true },
   [ROUTES.ADMIN]: { adminPrefix: true },
 }
@@ -57,19 +57,19 @@ export function resolveHashRoute(hash = '') {
   const normalized = String(hash || '').replace(/^#/, '')
   if (!normalized) return { name: 'home', guard: null, params: {} }
   if (normalized === 'register') return { name: 'register', guard: 'guest', params: {} }
-  if (normalized === 'my-races') return { name: 'my-races', guard: ROLES.RUNNER, params: {} }
-  if (normalized === 'data-migration') return { name: 'data-migration', guard: ROLES.RUNNER, params: {} }
-  if (normalized === 'results') return { name: 'results', guard: ROLES.RUNNER, params: {} }
-  if (normalized === 'results/new') return { name: 'results-new', guard: ROLES.RUNNER, params: {} }
-  if (normalized === 'training') return { name: 'training', guard: ROLES.RUNNER, params: {} }
+  if (normalized === 'my-races') return { name: 'my-races', guard: [ROLES.RUNNER, ROLES.ADMIN], params: {} }
+  if (normalized === 'data-migration') return { name: 'data-migration', guard: [ROLES.RUNNER, ROLES.ADMIN], params: {} }
+  if (normalized === 'results') return { name: 'results', guard: [ROLES.RUNNER, ROLES.ADMIN], params: {} }
+  if (normalized === 'results/new') return { name: 'results-new', guard: [ROLES.RUNNER, ROLES.ADMIN], params: {} }
+  if (normalized === 'training') return { name: 'training', guard: [ROLES.RUNNER, ROLES.ADMIN], params: {} }
   const race = /^my-race\/(.+)$/.exec(normalized)
   if (race) {
     let id = race[1]
     try { id = decodeURIComponent(id) } catch { /* keep raw value */ }
-    return { name: 'my-race-detail', guard: ROLES.RUNNER, params: { raceId: id } }
+    return { name: 'my-race-detail', guard: [ROLES.RUNNER, ROLES.ADMIN], params: { raceId: id } }
   }
   const result = /^results\/(.+)$/.exec(normalized)
-  if (result) return { name: 'results-detail', guard: ROLES.RUNNER, params: { id: result[1] } }
+  if (result) return { name: 'results-detail', guard: [ROLES.RUNNER, ROLES.ADMIN], params: { id: result[1] } }
   return { name: 'unknown', guard: null, params: {} }
 }
 

@@ -33,7 +33,7 @@ test('centralized role matrix matches phase 00 RBAC', () => {
   assert.equal(canAccess(ROUTES.REGISTER, ROLES.RUNNER), false)
   assert.equal(canAccess(ROUTES.REGISTER, ROLES.ADMIN), false)
   assert.equal(canAccess(ROUTES.MY_RACES, ROLES.RUNNER), true)
-  assert.equal(canAccess(ROUTES.MY_RACES, ROLES.ADMIN), false)
+  assert.equal(canAccess(ROUTES.MY_RACES, ROLES.ADMIN), true)
   assert.equal(canAccess(ROUTES.MY_RACES, null), false)
   assert.equal(canAccess(ROUTES.PROFILE, ROLES.RUNNER), true)
   assert.equal(canAccess(ROUTES.PROFILE, ROLES.ADMIN), true)
@@ -48,9 +48,9 @@ test('centralized role matrix matches phase 00 RBAC', () => {
 test('hash route parser preserves existing bookmarks and new register route', () => {
   assert.deepEqual(resolveHashRoute(''), { name: 'home', guard: null, params: {} })
   assert.deepEqual(resolveHashRoute('#register'), { name: 'register', guard: 'guest', params: {} })
-  assert.deepEqual(resolveHashRoute('#my-races'), { name: 'my-races', guard: ROLES.RUNNER, params: {} })
+  assert.deepEqual(resolveHashRoute('#my-races'), { name: 'my-races', guard: [ROLES.RUNNER, ROLES.ADMIN], params: {} })
   assert.deepEqual(resolveHashRoute('#my-race/abc%20def'), {
-    name: 'my-race-detail', guard: ROLES.RUNNER, params: { raceId: 'abc def' },
+    name: 'my-race-detail', guard: [ROLES.RUNNER, ROLES.ADMIN], params: { raceId: 'abc def' },
   })
   assert.equal(resolveHashRoute('#unknown').name, 'unknown')
 })

@@ -141,8 +141,11 @@ export const PROFILE_LIMITS = {
   realName: 50,
   address: 200,
   emergencyContactName: 50,
+  itraId: 50,
   age: { min: 1, max: 120 },
   height: { min: 100, max: 250 },
+  itraIndex: { min: 0, max: 1000 },
+  itraPerformanceScore: { min: 0, max: 1000 },
 }
 const PERSONAL_PHONE_RE = /^1[3-9]\d{9}$/
 const ID_CARD_RE = /^[1-9]\d{5}(?:18|19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dX]$/
@@ -164,6 +167,9 @@ export function emptyProfileDetails(username = '') {
     emergencyContactPhone: '',
     hasIdCard: false,
     idCardMasked: '',
+    itraId: '',
+    itraIndex: null,
+    itraPerformanceScore: null,
   }
 }
 
@@ -175,6 +181,12 @@ export function normalizeProfileDetails(data, username = '') {
     return Number.isInteger(number) && number >= min && number <= max ? number : null
   }
   const text = (input, max) => typeof input === 'string' ? input.slice(0, max) : ''
+  const floatValue = (input, min, max) => {
+    if (input === null || input === undefined || input === '') return null
+    const number = typeof input === 'number' ? input : Number(input)
+    if (!Number.isFinite(number) || number < min || number > max) return null
+    return Math.round(number * 100) / 100
+  }
   return {
     nickname: (typeof value.nickname === 'string' ? value.nickname.trim().slice(0, PROFILE_LIMITS.nickname) : '') || fallback.nickname,
     avatar: avatarSrc(value.avatar),
@@ -189,6 +201,9 @@ export function normalizeProfileDetails(data, username = '') {
     emergencyContactPhone: text(value.emergencyContactPhone, 20),
     hasIdCard: Boolean(value.hasIdCard),
     idCardMasked: typeof value.idCardMasked === 'string' ? value.idCardMasked : '',
+    itraId: typeof value.itraId === 'string' ? value.itraId.trim().slice(0, PROFILE_LIMITS.itraId) : '',
+    itraIndex: numeric(value.itraIndex, PROFILE_LIMITS.itraIndex.min, PROFILE_LIMITS.itraIndex.max),
+    itraPerformanceScore: floatValue(value.itraPerformanceScore, PROFILE_LIMITS.itraPerformanceScore.min, PROFILE_LIMITS.itraPerformanceScore.max),
   }
 }
 
@@ -275,6 +290,30 @@ export function validatePersonalInfo(form, { hasIdCard = false, editingIdCard = 
   const emergencyPhoneError = validatePhone(form.emergencyContactPhone, '紧急联系人手机号')
   if (emergencyPhoneError) errors.emergencyContactPhone = emergencyPhoneError
 
+  const itraId = String(form.itraId ?? '').trim()
+  if (itraId) {
+    if (itraId.length > PROFILE_LIMITS.itraId) errors.itraId = `ITRA 编号不能超过 ${PROFILE_LIMITS.itraId} 个字符。`
+    else if (!/^[A-Za-z0-9]+$/.test(itraId)) errors.itraId = 'ITRA 编号只能包含字母和数字。'
+  }
+
+  const itraIndexText = String(form.itraIndex ?? '').trim()
+  if (itraIndexText) {
+    if (!/^\d+$/.test(itraIndexText)) errors.itraIndex = 'ITRA 指数应为整数。'
+    else {
+      const itraIndexValue = Number(itraIndexText)
+      if (itraIndexValue < PROFILE_LIMITS.itraIndex.min || itraIndexValue > PROFILE_LIMITS.itraIndex.max)
+        errors.itraIndex = `ITRA 指数应在 ${PROFILE_LIMITS.itraIndex.min} 到 ${PROFILE_LIMITS.itraIndex.max} 之间。`
+    }
+  }
+
+  const itraScoreText = String(form.itraPerformanceScore ?? '').trim()
+  if (itraScoreText) {
+    const itraScoreValue = Number(itraScoreText)
+    if (!Number.isFinite(itraScoreValue)) errors.itraPerformanceScore = 'ITRA 表现分应为数字。'
+    else if (itraScoreValue < PROFILE_LIMITS.itraPerformanceScore.min || itraScoreValue > PROFILE_LIMITS.itraPerformanceScore.max)
+      errors.itraPerformanceScore = `ITRA 表现分应在 ${PROFILE_LIMITS.itraPerformanceScore.min} 到 ${PROFILE_LIMITS.itraPerformanceScore.max} 之间。`
+  }
+
   return errors
 }
 
@@ -297,6 +336,9 @@ export async function saveProfileDetails(profile) {
     address: profile.address ?? '',
     emergencyContactName: profile.emergencyContactName ?? '',
     emergencyContactPhone: profile.emergencyContactPhone ?? '',
+    itraId: profile.itraId ? String(profile.itraId).trim() : '',
+    itraIndex: profile.itraIndex === '' || profile.itraIndex === null || profile.itraIndex === undefined ? null : Number(profile.itraIndex),
+    itraPerformanceScore: profile.itraPerformanceScore === '' || profile.itraPerformanceScore === null || profile.itraPerformanceScore === undefined ? null : Number(profile.itraPerformanceScore),
   }
   const idCard = typeof profile.idCard === 'string' ? profile.idCard.trim() : ''
   if (idCard) payload.idCard = idCard.toUpperCase()

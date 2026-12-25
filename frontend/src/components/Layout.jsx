@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { IconChart, IconGrid, IconLogo, IconSearch, IconStar } from './Icons'
+import { IconChart, IconGrid, IconLogo, IconSearch, IconShield, IconStar } from './Icons'
 import { useApp } from '../context/AppContext'
 import { ROLES } from '../data/roles'
 import AccountMenu from './AccountMenu'
@@ -10,7 +10,7 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [query, setQuery] = useState('')
-  const { myRaces, isLoggedIn, isRunner, openLogin } = useApp()
+  const { myRaces, isLoggedIn, isRunner, isAdmin, openLogin } = useApp()
 
   const onMyRacesList = location.pathname === '/my-races' ||
     (location.pathname === '/' && location.hash === '#my-races')
@@ -19,7 +19,7 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
   const onMyRacesRoute = onPersonalRoute
   const onOverviewRoute = location.pathname === '/' && !onMyRacesRoute && location.hash !== '#register'
   const onListRoute = location.pathname === '/races' || location.pathname.startsWith('/races/')
-  const myRacesHref = isRunner ? '/#my-races' : '/'
+  const myRacesHref = (isRunner || isAdmin) ? '/#my-races' : '/'
 
   function handleSearch(event) {
     event.preventDefault()
@@ -50,7 +50,7 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
             <IconGrid size={15} />
             赛事广场
           </Link>
-          {isRunner && (
+          {(isRunner || isAdmin) && (
             <Link
               to="/#my-races"
               className={`nav-link nav-link-my-races${onMyRacesRoute ? ' active' : ''}`}
@@ -59,6 +59,12 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
               我的赛事
               {myRaces.length > 0 && <span className="nav-count">{myRaces.length}</span>}
             </Link>
+          )}
+          {isAdmin && (
+            <a href="/admin/" className="nav-link">
+              <IconShield size={15} />
+              赛事管理
+            </a>
           )}
         </nav>
 
@@ -70,7 +76,7 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
             onChange={(event) => onMyRacesList ? setMyRacesQuery(event.target.value) : setQuery(event.target.value)}
             placeholder={onMyRacesList ? '搜索我的赛事或城市…' : '搜索赛事名称、城市…'}
             aria-label={onMyRacesList ? '搜索我的赛事' : '搜索赛事'}
-            disabled={onPersonalRoute && !isRunner}
+            disabled={onPersonalRoute && !isRunner && !isAdmin}
           />
           <button
             type="submit"
