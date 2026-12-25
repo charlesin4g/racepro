@@ -377,6 +377,7 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     if (req.method !== 'POST') fail(405, '请使用 POST')
     await requireAiImportCredential(req, db, trustedPrivateImport)
     const data = await body(req)
+    check(!String(data.description || '').includes('\uFFFD') && !(Array.isArray(data.groups) && data.groups.some((group) => String(group.description || '').includes('\uFFFD'))), '赛事简介或组别描述包含替换字符，请核对原始编码并重新采集')
     const form = validate({ ...data, aiFetched: true, sourceType: 'AI 抓取' })
     const identityKey = raceIdentityKey(form)
     check(identityKey, '请填写赛事名称、比赛日期和地点以唯一标识赛事')
@@ -468,6 +469,17 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
           total: summary.length,
           open: openPage.total,
           today: summary.filter((row) => localDay(row.created) === today).length,
+          months: Object.entries(summary.reduce((counts, race) => {
+            const month = localDay(race.date).slice(0, 7)
+            if (month) counts[month] = (counts[month] || 0) + 1
+            return counts
+          }, {})).sort(([a], [b]) => a.localeCompare(b)),
+          regions: Object.entries(summary.reduce((counts, race) => {
+            if (race.region) counts[race.region] = (counts[race.region] || 0) + 1
+            return counts
+          }, {})).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN')),
+          dates: summary.map((race) => localDay(race.date)).filter(Boolean),
+          focusRaces: summary.filter((race) => today && race.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3),
           upcoming: open.map((row) => ({
             id: row.id,
             date: localDay(row.deadline).slice(5),

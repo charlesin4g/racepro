@@ -203,7 +203,7 @@ tr.row-on td:first-child{box-shadow:inset 3px 0 0 var(--primary)}
 @media(max-width:680px){
  .nav{height:auto;flex-wrap:wrap;padding-block:10px}
  .nav .nav-links{display:flex;width:100%;order:5;height:auto;justify-content:space-between}
- .nav .nav-link{padding:var(--space-2) 5px;gap:var(--space-1);font-size:var(--text-xs)}
+ .nav .nav-link{padding:var(--space-2) 5px;gap:var(--space-1);font-size:var(--text-base)}
  .nav .nav-link svg{display:none}
  .main-content .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,96px),1fr));width:100%}
  .main-content .stat{min-width:0;padding:10px}

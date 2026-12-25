@@ -98,6 +98,8 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   const withSummary = await call('/races?limit=1&summary=1&today=2028-01-01')
   assert.equal(withSummary.races.length, 1)
   assert.equal(withSummary.summary.open, 0) // 空截止时间的 open 赛事不计入「正在报名」
+  assert.deepEqual(withSummary.summary.months, [['2028-05', 1], ['2028-06', 1]])
+  assert.deepEqual(withSummary.summary.dates.slice().sort(), ['2028-05-01', '2028-06-01'])
   assert.equal(withSummary.summary.today, 0)
   assert.deepEqual(withSummary.summary.upcoming, [])
   await call('/races?limit=1&summary=1&today=2028-02-30', 'GET', undefined, 422)
@@ -166,6 +168,7 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
         authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(data),
     })
   }
+  assert.equal((await scrape({ ...government, description: '损坏\uFFFD数据' })).status, 422)
   const governmentRow = await (await scrape(government)).json()
   const zuicool = await (await scrape({ ...government, deadline: '2027-02-21',
     description: '', sourceUrl: 'https://reg.zuicool.com/15558', sourceName: '最酷' })).json()

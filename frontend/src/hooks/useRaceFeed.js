@@ -76,6 +76,11 @@ export function useRaceFeed(onSummary) {
     fetchPage(pendingOffset, today).then(
       (page) => {
         if (!active) return
+        if (page.hasMore && page.races.length === 0) {
+          setError(new Error('赛事分页数据异常，请重试。'))
+          setLoading(false)
+          return
+        }
         setFeed((previous) => ({
           races: [
             ...previous.races,

@@ -44,6 +44,10 @@ const displayedFee = (group) => {
   return group.earlyBirdFee && /^\d{4}-\d{2}-\d{2}$/.test(group.earlyBirdUntil || '') && today <= group.earlyBirdUntil
     ? group.earlyBirdFee : group.fee
 }
+const pendingValue = (value) => value ? '' : '待公布'
+const safeRequirementText = (group) =>
+  requirementText(group).split(' · ').map((value) => String(value).includes('\uFFFD') ? '部分组别信息编码损坏，请联系数据维护人员' : value).join(' · ')
+
 
 // 组别状态是中文短句，映射到卡片标签的配色
 const groupStatusCls = (text) => {
@@ -70,7 +74,8 @@ function Detail({ race }) {
   const joined = isMyRace(race.id)
   const selectedGroups = myRaces.find((item) => item.raceId === race.id)?.selectedGroups || []
   const groupNames = [...new Set((race.groups || []).map((group) => group.name?.trim()).filter(Boolean))]
-  const overview = overviewLines(race.description)
+  const descriptionDamaged = String(race.description || '').includes('\uFFFD')
+  const overview = descriptionDamaged ? [] : overviewLines(race.description)
   const eventText = [race.name, ...(race.groups || []).map((group) => group.name)].join(' ')
   const specialLabels = [
     { label: '亲子跑', pattern: /亲子|家庭跑|亲子组/ },
@@ -218,7 +223,9 @@ function Detail({ race }) {
         <section>
           <div className="panel">
             <h2>赛事概况</h2>
-            {overview.length ? (
+            {descriptionDamaged ? (
+              <p role="alert">赛事简介存在编码损坏，暂无法可靠显示，请联系数据维护人员重新采集原始资料。</p>
+            ) : overview.length ? (
               <>
                 <p className="overview-intro">{overview[0]}</p>
                 {overview.length > 1 && (
@@ -284,7 +291,7 @@ function Detail({ race }) {
                     </div>
                     <div className={`race-field race-field-wide${race.type === 'trail' ? '' : ' race-field-full'}`} title="参赛要求">
                       <IconClipboardList size={15} role="img" aria-label="参赛要求" aria-hidden={false} />
-                      <span className={pendingValue(requirementText(g)) ? 'pending' : ''}>{requirementText(g)}</span>
+                      <span className={pendingValue(safeRequirementText(g)) ? 'pending' : ''}>{safeRequirementText(g)}</span>
                     </div>
                   </div>
                 </div>

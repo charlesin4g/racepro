@@ -87,7 +87,7 @@ export default function RaceList() {
   }
 
   const [type, setType] = useState('all')
-  const [statuses, setStatuses] = useState(['open'])
+  const [statuses, setStatuses] = useState(() => searchParams.get('status') === 'open' ? ['open'] : [])
   const [region, setRegion] = useState('all')
   const [distance, setDistance] = useState('all')
   const [sort, setSort] = useState('deadline')
@@ -107,14 +107,9 @@ export default function RaceList() {
   }
 
   const toggleStatus = (value) => {
-    const update = () => setStatuses((prev) =>
-      prev.includes(value)
-        ? prev.filter((s) => s !== value)
-        : [...prev, value],
-    )
-    if (typeof document.startViewTransition === 'function')
-      document.startViewTransition(() => flushSync(update))
-    else update()
+    setStatuses((prev) => prev.includes(value)
+      ? prev.filter((s) => s !== value)
+      : [...prev, value])
   }
 
   const activeStat = statuses.length === 1 ? statuses[0] : ''
@@ -184,6 +179,12 @@ export default function RaceList() {
     else result.sort((a, b) => deadline(a).localeCompare(deadline(b)))
     return result
   }, [type, statuses, region, distance, query, sort, races, today])
+
+  // Keep searching successive pages when the current filters have no matches.
+  // Stop on errors so retry remains explicit and a failing request is not repeated.
+  useEffect(() => {
+    if (!filtered.length && !feed.loading && !feed.error && feed.hasMore) feed.loadMore()
+  }, [filtered.length, feed.loading, feed.error, feed.hasMore, feed.offset])
 
   function clearSearch() {
     setDraft('')
@@ -317,7 +318,7 @@ export default function RaceList() {
           <div className="sec-head">
             <h2>
               <span className="bar" />
-              赛事广场 <span className="count">· {feed.error && !races.length ? '数据暂不可用' : `已加载匹配 ${filtered.length} 场`}</span>
+              赛事广场 <span className="count">· {feed.error && !races.length ? '数据暂不可用' : `已加载匹配 ${filtered.length} 场${feed.hasMore ? ' · 排序基于已加载赛事' : ''}`}</span>
             </h2>
             <Dropdown
               className="sort-dropdown"
@@ -345,7 +346,7 @@ export default function RaceList() {
                 : feed.error
                   ? feed.error.message || '赛事加载失败'
                   : feed.hasMore
-                    ? '正在继续加载赛事…'
+                    ? '正在查找更多赛事…'
                     : races.length
                       ? '没有符合条件的赛事，试试调整筛选条件。'
                       : '暂无已核实的赛事'}</p>
@@ -356,7 +357,7 @@ export default function RaceList() {
                   className="btn primary"
                   onClick={() => {
                     setType('all')
-                    setStatuses(['open'])
+                    setStatuses([])
                     setRegion('all')
                     setDistance('all')
                     setSort('deadline')
@@ -370,14 +371,14 @@ export default function RaceList() {
           )}
           <div className="feed-status" aria-live="polite" aria-busy={feed.loading}>
             {feed.loading && races.length > 0 && <span role="status">正在加载更多赛事…</span>}
-            {feed.error && races.length > 0 && (
+            {feed.error && filtered.length > 0 && (
               <span role="alert">
                 {feed.error.message || '赛事加载失败'}{' '}
                 <button className="btn sm" onClick={feed.retry}>重新加载</button>
               </span>
             )}
             {!feed.loading && !feed.error && feed.hasMore && (
-              <span ref={feed.sentinelRef} className="feed-sentinel" aria-hidden="true" />
+              filtered.length > 0 && <span ref={feed.sentinelRef} className="feed-sentinel" aria-hidden="true" />
             )}
             {!feed.loading && !feed.error && !feed.hasMore && races.length > 0 && (
               <span role="status">已加载全部赛事</span>

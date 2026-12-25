@@ -17,8 +17,7 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
   const onPersonalRoute = location.pathname === '/my-races' ||
     (location.pathname === '/' && (location.hash === '#my-races' || location.hash.startsWith('#my-race/')))
   const onMyRacesRoute = onPersonalRoute
-  const onRegisterRoute = location.pathname === '/' && location.hash === '#register'
-  const onOverviewRoute = location.pathname === '/' && !onMyRacesRoute && !onRegisterRoute
+  const onOverviewRoute = location.pathname === '/' && !onMyRacesRoute && location.hash !== '#register'
   const onListRoute = location.pathname === '/races' || location.pathname.startsWith('/races/')
   const myRacesHref = isRunner ? '/#my-races' : '/'
 
@@ -59,11 +58,6 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
               <IconStar size={13} />
               我的赛事
               {myRaces.length > 0 && <span className="nav-count">{myRaces.length}</span>}
-            </Link>
-          )}
-          {!isLoggedIn && (
-            <Link to="/#register" className={`nav-link${onRegisterRoute ? ' active' : ''}`}>
-              注册跑者
             </Link>
           )}
         </nav>
