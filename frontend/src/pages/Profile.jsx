@@ -28,7 +28,8 @@ import {
 
 const INITIAL_CROP = { scale: 1, offsetX: 0, offsetY: 0, rotation: 0 }
 const FIELD_ORDER = [
-  'nickname', 'realName', 'gender', 'age', 'height', 'idCard',
+  'nickname', 'realName', 'gender', 'age', 'height',
+  'itraId', 'itraIndex', 'itraPerformanceScore', 'idCard',
   'phone', 'address', 'emergencyContactName', 'emergencyContactPhone',
 ]
 const FIELD_IDS = {
@@ -37,6 +38,9 @@ const FIELD_IDS = {
   gender: 'profile-gender',
   age: 'profile-age',
   height: 'profile-height',
+  itraId: 'profile-itra-id',
+  itraIndex: 'profile-itra-index',
+  itraPerformanceScore: 'profile-itra-score',
   idCard: 'profile-id-card',
   phone: 'profile-phone',
   address: 'profile-address',
@@ -58,6 +62,9 @@ function formFromProfile(details, username) {
     emergencyContactPhone: profile.emergencyContactPhone,
     avatar: profile.avatar,
     avatarKey: profile.avatarKey,
+    itraId: profile.itraId || '',
+    itraIndex: profile.itraIndex === null ? '' : String(profile.itraIndex),
+    itraPerformanceScore: profile.itraPerformanceScore === null ? '' : String(profile.itraPerformanceScore),
   }
 }
 
@@ -384,6 +391,9 @@ export default function Profile() {
         ...form,
         age: Number(form.age),
         height: Number(form.height),
+        itraId: form.itraId.trim(),
+        itraIndex: form.itraIndex === '' ? null : Number(form.itraIndex),
+        itraPerformanceScore: form.itraPerformanceScore === '' ? null : Number(form.itraPerformanceScore),
       }
       if (needsIdCard) payload.idCard = idCardInput.trim().toUpperCase()
       const saved = await updateProfile(payload)
@@ -478,7 +488,7 @@ export default function Profile() {
         <form className="profile-form" onSubmit={submit} noValidate>
           <section className="form-panel profile-section">
             <h2><span className="step">1</span> 基本资料</h2>
-            <p className="form-section-desc">头像与昵称展示在账号菜单，姓名、性别、年龄与身高用于赛事服务与物资准备。</p>
+            <p className="form-section-desc">头像与昵称展示在账号菜单，姓名、性别、年龄与身高用于赛事服务与物资准备；ITRA 编号、指数与表现分为选填，用于越野赛事分组参考。</p>
 
             <div className="profile-avatar-row">
               {renderAvatar('profile-avatar-preview')}
@@ -664,6 +674,62 @@ export default function Profile() {
                   aria-describedby={errors.height ? 'profile-height-error' : undefined}
                 />
                 <FieldError id="profile-height-error">{errors.height}</FieldError>
+              </div>
+
+              <div className="field-block">
+                <label htmlFor="profile-itra-id">ITRA 编号（选填）</label>
+                <input
+                  id="profile-itra-id"
+                  name="itraId"
+                  value={form.itraId}
+                  onChange={(event) => updateField('itraId', event.target.value)}
+                  maxLength={PROFILE_LIMITS.itraId}
+                  placeholder="字母和数字，最多 50 位"
+                  disabled={disabled}
+                  aria-invalid={Boolean(errors.itraId)}
+                  aria-describedby={errors.itraId ? 'profile-itra-id-error' : undefined}
+                />
+                <FieldError id="profile-itra-id-error">{errors.itraId}</FieldError>
+              </div>
+
+              <div className="field-block">
+                <label htmlFor="profile-itra-index">ITRA 指数（选填）</label>
+                <input
+                  id="profile-itra-index"
+                  name="itraIndex"
+                  type="number"
+                  inputMode="numeric"
+                  min={PROFILE_LIMITS.itraIndex.min}
+                  max={PROFILE_LIMITS.itraIndex.max}
+                  step="1"
+                  value={form.itraIndex}
+                  onChange={(event) => updateField('itraIndex', event.target.value)}
+                  placeholder={`${PROFILE_LIMITS.itraIndex.min}–${PROFILE_LIMITS.itraIndex.max}`}
+                  disabled={disabled}
+                  aria-invalid={Boolean(errors.itraIndex)}
+                  aria-describedby={errors.itraIndex ? 'profile-itra-index-error' : undefined}
+                />
+                <FieldError id="profile-itra-index-error">{errors.itraIndex}</FieldError>
+              </div>
+
+              <div className="field-block">
+                <label htmlFor="profile-itra-score">ITRA 表现分（选填）</label>
+                <input
+                  id="profile-itra-score"
+                  name="itraPerformanceScore"
+                  type="number"
+                  inputMode="decimal"
+                  min={PROFILE_LIMITS.itraPerformanceScore.min}
+                  max={PROFILE_LIMITS.itraPerformanceScore.max}
+                  step="0.01"
+                  value={form.itraPerformanceScore}
+                  onChange={(event) => updateField('itraPerformanceScore', event.target.value)}
+                  placeholder={`${PROFILE_LIMITS.itraPerformanceScore.min}–${PROFILE_LIMITS.itraPerformanceScore.max}`}
+                  disabled={disabled}
+                  aria-invalid={Boolean(errors.itraPerformanceScore)}
+                  aria-describedby={errors.itraPerformanceScore ? 'profile-itra-score-error' : undefined}
+                />
+                <FieldError id="profile-itra-score-error">{errors.itraPerformanceScore}</FieldError>
               </div>
             </div>
           </section>
