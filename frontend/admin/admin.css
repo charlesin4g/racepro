@@ -67,6 +67,28 @@
   opacity: .55;
   cursor: not-allowed;
 }
+.race-records-error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.race-records-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-3) 0 2px;
+  border-top: 1px solid var(--border);
+  color: var(--dim);
+  font-size: var(--text-xs);
+}
+.pagination-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
 .bulk-toolbar {
   display: flex;
   align-items: center;
@@ -210,12 +232,6 @@
   }
   .manage > span {
     display: none;
-  }
-  .manage .brand {
-    font-size: 15px;
-  }
-  .manage > a {
-    font-size: var(--text-xs);
   }
 }
 

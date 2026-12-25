@@ -1,32 +1,102 @@
 ﻿import { useState } from 'react'
+import { useEffect, useRef, useCallback } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Resource, offline, request } from '../src/api'
+import { offline, request } from '../src/api'
 import { statusMap } from '../src/data/status'
 import { reviewStatusLabels } from '../src/data/review'
 import Dropdown from '../src/components/Dropdown'
 import { IconPlus, IconSearch, IconCalendar } from '../src/components/Icons'
 import RecommendationRating from '../src/components/RecommendationRating'
+import {
+  MIN_PAGE_SIZE,
+  RESIZE_DEBOUNCE_MS,
+  adminRacesPageUrl,
+  clampPage,
+  pageSizeForViewport,
+} from '../src/admin/racesPagination'
 
 export default function DataMaintenance() {
+  const [limit, setLimit] = useState(() =>
+    pageSizeForViewport(typeof window === 'undefined' ? 0 : window.innerHeight),
+  )
+  const panelRef = useRef(null)
+
+  useEffect(() => {
+    let timer
+    const measure = () => {
+      const top = panelRef.current?.getBoundingClientRect().top ?? 0
+      setLimit(pageSizeForViewport(window.innerHeight, Math.max(0, top)))
+    }
+    const onResize = () => {
+      clearTimeout(timer)
+      timer = setTimeout(measure, RESIZE_DEBOUNCE_MS)
+    }
+    measure()
+    window.addEventListener('resize', onResize)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [])
+
   return (
-    <Resource path="admin/races">
-      {(rows) => <Records initial={rows} />}
-    </Resource>
+    <Records limit={limit} panelRef={panelRef} />
   )
 }
-function Records({ initial }) {
+
+function Records({ limit, panelRef }) {
   const saved = useLocation().state?.saved
-  const [rows, setRows] = useState(initial)
   const [q, search] = useState('')
   const [type, setType] = useState('')
   const [status, setStatus] = useState('')
-  const [selected, setSelected] = useState(() => new Set())
+  const [page, setPage] = useState(1)
+  const [retryToken, setRetryToken] = useState(0)
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
   const [busy, setBusy] = useState(false)
   const [bulkProgress, setBulkProgress] = useState(null)
+  const [selected, setSelected] = useState(() => new Set())
+
+  const url = adminRacesPageUrl({ page, limit, q, type, status })
+  useEffect(() => {
+    let active = true
+    const controller = new AbortController()
+    setLoading(true)
+    setError('')
+    request(url, 'GET', undefined, controller.signal).then(
+      (value) => {
+        if (!active) return
+        setData(value)
+        setLoading(false)
+        setPage((current) => clampPage(current, value.total, limit))
+      },
+      (e) => {
+        if (!active || e.name === 'AbortError') return
+        setError(e.message || '赛事列表加载失败')
+        setLoading(false)
+      },
+    )
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [url, limit, retryToken])
+
+  const rows = data?.races || []
+  const total = Number(data?.total) || 0
+  const totalPages = Math.max(1, Math.ceil(total / limit))
+  const safePage = clampPage(page, total, limit)
+  if (safePage !== page) setPage(safePage)
+  const publishedCount = Number(data?.publishedCount) || 0
+  const hiddenCount = Number(data?.hiddenCount) || 0
+
   function changeFilter(setFilter, value) {
     setFilter(value)
+    setPage(1)
     setSelected(new Set())
+    setActionError('')
   }
   function toggleSelected(id) {
     setSelected((current) => {
@@ -39,40 +109,50 @@ function Records({ initial }) {
   function toggleVisible() {
     setSelected((current) => {
       const next = new Set(current)
-      if (allVisibleSelected) filtered.forEach((r) => next.delete(r.id))
-      else filtered.forEach((r) => next.add(r.id))
+      if (allVisibleSelected) rows.forEach((r) => next.delete(r.id))
+      else rows.forEach((r) => next.add(r.id))
       return next
     })
   }
+  function replaceRow(updated) {
+    setData((current) =>
+      current ? { ...current, races: current.races.map((row) => (row.id === updated.id ? updated : row)) } : current,
+    )
+  }
   async function toggle(r) {
     setBusy(true)
-    setError('')
+    setActionError('')
     try {
       const updated = await request('admin/races/' + r.id, 'PATCH', {
         hidden: !r.hidden,
         version: r.version,
       })
-      setRows((list) => list.map((row) => (row.id === r.id ? updated : row)))
+      replaceRow(updated)
+      setData((current) => current ? {
+        ...current,
+        hiddenCount: current.hiddenCount + (updated.hidden ? 1 : -1),
+        publishedCount: current.publishedCount + (updated.hidden ? -1 : 1),
+      } : current)
       setSelected((current) => {
         const next = new Set(current)
         next.delete(r.id)
         return next
       })
     } catch (e) {
-      setError(e.message)
+      setActionError(e.message)
     } finally {
       setBusy(false)
     }
   }
   async function bulkSetHidden(hiddenValue) {
-    const targets = filtered.filter(
+    const targets = rows.filter(
       (r) => selected.has(r.id) && r.hidden !== hiddenValue,
     )
     if (!targets.length) return
     const pending = new Set(targets.map((r) => r.id))
     setBusy(true)
     setBulkProgress({ done: 0, total: targets.length })
-    setError('')
+    setActionError('')
     for (let index = 0; index < targets.length; index++) {
       const r = targets[index]
       try {
@@ -80,12 +160,17 @@ function Records({ initial }) {
           hidden: hiddenValue,
           version: r.version,
         })
-        setRows((list) => list.map((row) => (row.id === r.id ? updated : row)))
+        replaceRow(updated)
+        setData((current) => current ? {
+          ...current,
+          hiddenCount: current.hiddenCount + (updated.hidden ? 1 : -1),
+          publishedCount: current.publishedCount + (updated.hidden ? -1 : 1),
+        } : current)
         pending.delete(r.id)
         setBulkProgress({ done: index + 1, total: targets.length })
       } catch (e) {
         setSelected(pending)
-        setError(
+        setActionError(
           `${index ? `已完成 ${index} 项；` : ''}批量操作已暂停，剩余赛事仍保持选中。${e.message}`,
         )
         setBulkProgress(null)
@@ -95,27 +180,17 @@ function Records({ initial }) {
     }
     setSelected((current) => {
       const next = new Set(current)
-      filtered.forEach((r) => next.delete(r.id))
+      rows.forEach((r) => next.delete(r.id))
       return next
     })
     setBulkProgress(null)
     setBusy(false)
   }
-  const filtered = rows.filter(
-    (r) =>
-      (!type || type === r.type) &&
-      (!status || status === r.status) &&
-      [r.name, r.location, r.source]
-        .join(' ')
-        .toLowerCase()
-        .includes(q.trim().toLowerCase()),
-  )
-  const hidden = rows.filter((r) => r.hidden).length
-  const selectedRows = filtered.filter((r) => selected.has(r.id))
+  const selectedRows = rows.filter((r) => selected.has(r.id))
   const selectedHidden = selectedRows.filter((r) => r.hidden).length
   const selectedPublished = selectedRows.length - selectedHidden
   const allVisibleSelected =
-    filtered.length > 0 && selectedRows.length === filtered.length
+    rows.length > 0 && selectedRows.length === rows.length
   const someVisibleSelected = selectedRows.length > 0 && !allVisibleSelected
   return (
     <>
@@ -131,9 +206,9 @@ function Records({ initial }) {
         </div>
         <div className="stats">
           {[
-            [rows.length, '赛事总数'],
-            [rows.length - hidden, '已上架'],
-            [hidden, '已下架'],
+            [publishedCount + hiddenCount, '赛事总数'],
+            [publishedCount, '已上架'],
+            [hiddenCount, '已下架'],
           ].map(([n, label]) => (
             <div className="stat" key={label}>
               <div className="n">{n}</div>
@@ -142,11 +217,11 @@ function Records({ initial }) {
           ))}
         </div>
       </section>
-      <section className="panel">
+      <section className="panel" ref={panelRef}>
         <div className="panel-h">
           <h2>
             <IconCalendar />
-            赛事记录 · {filtered.length}
+            赛事记录 · {total}
           </h2>
           <Link to="/admin/races/new" className="btn primary">
             <IconPlus />
@@ -226,19 +301,27 @@ function Records({ initial }) {
             </div>
           </div>
         )}
-        {error && <p role="alert">{error}</p>}
+        {actionError && <p role="alert">{actionError}</p>}
+        {error && (
+          <p role="alert" className="race-records-error">
+            {error}
+            <button className="btn sm" onClick={() => setRetryToken((n) => n + 1)}>
+              重新加载
+            </button>
+          </p>
+        )}
         <div className="table-wrap">
-          <table>
+          <table aria-busy={loading}>
             <thead>
               <tr>
                 <th className="selection-cell">
                   <label className="selection-control">
                     <input
                       type="checkbox"
-                      aria-label={`选择当前筛选的全部赛事（${filtered.length} 场）`}
+                      aria-label={`选择当前页的全部赛事（${rows.length} 场）`}
                       aria-checked={someVisibleSelected ? 'mixed' : allVisibleSelected}
                       checked={allVisibleSelected}
-                      disabled={busy || offline || filtered.length === 0}
+                      disabled={busy || offline || rows.length === 0}
                       ref={(input) => {
                         if (input) input.indeterminate = someVisibleSelected
                       }}
@@ -261,7 +344,7 @@ function Records({ initial }) {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((r) => (
+              {rows.map((r) => (
                 <tr key={r.id} className={selected.has(r.id) ? 'is-selected' : ''}>
                   <td className="selection-cell">
                     <label className="selection-control">
@@ -291,12 +374,12 @@ function Records({ initial }) {
                   </td>
                   <td>{r.type === 'trail' ? '越野' : '马拉松'}</td>
                   <td>{r.date}</td>
-                  <td>{statusMap[r.status].label}</td>
+                  <td>{statusMap[r.status]?.label || r.status}</td>
                   <td>
                     <span className={`review-state review-state-${r.reviewStatus}`}>
                       {reviewStatusLabels[r.reviewStatus] || '未审核'}
                     </span>
-                    <EvidenceTip raceId={r.id} onResolved={(updated) => setRows(list => list.map(row => row.id === r.id ? updated : row))} />
+                    <EvidenceTip raceId={r.id} onResolved={replaceRow} />
                   </td>
                   <td>
                     <RecommendationRating value={r.recommendationStars} />
@@ -321,10 +404,32 @@ function Records({ initial }) {
               ))}
             </tbody>
           </table>
-          {!filtered.length && (
+          {!rows.length && !loading && !error && (
             <div className="table-empty">没有符合条件的赛事记录</div>
           )}
+          {loading && <div className="table-empty" role="status">正在读取当页赛事…</div>}
         </div>
+        <nav className="race-records-pagination" aria-label="赛事记录分页">
+          <span aria-live="polite">
+            第 {safePage} / {totalPages} 页 · 共 {total} 场 · 每页 {limit} 行
+          </span>
+          <div className="pagination-actions">
+            <button
+              className="btn sm"
+              disabled={loading || busy || safePage <= 1}
+              onClick={() => { setPage((p) => Math.max(1, p - 1)); setSelected(new Set()) }}
+            >
+              上一页
+            </button>
+            <button
+              className="btn sm"
+              disabled={loading || busy || safePage >= totalPages}
+              onClick={() => { setPage((p) => Math.min(totalPages, p + 1)); setSelected(new Set()) }}
+            >
+              下一页
+            </button>
+          </div>
+        </nav>
       </section>
     </>
   )

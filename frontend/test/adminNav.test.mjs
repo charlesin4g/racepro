@@ -33,3 +33,11 @@ test('AdminApp 内部链接使用绝对的 /admin 前缀，兼容独立与内嵌
   assert.match(adminApp, /to="\/admin\/password"/)
   assert.match(adminApp, /to="\/admin\/ai-import-key"/)
 })
+
+test('管理后台顶部导航移除“赛事管理”品牌块，保留个人菜单', () => {
+  const header = adminApp.match(/<header>[\s\S]*?<\/header>/)?.[0] || ''
+  assert.doesNotMatch(header, /赛事管理/)
+  assert.doesNotMatch(header, /className="brand"/)
+  assert.match(header, /className="wrap nav manage"/)
+  assert.match(header, /<AdminAccountMenu username=\{session\.username\} logout=\{logout\} \/>/)
+})
