@@ -94,10 +94,19 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
 }
 
 function Footer() {
+  const [version, setVersion] = useState('')
+  useEffect(() => {
+    let cancelled = false
+    fetch('/status.json')
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => { if (!cancelled && data?.version) setVersion(data.version) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
   return (
     <footer className="site-footer">
       <span>赛事助手 · 越野与马拉松报名信息聚合</span>
-      <span>报名请以主办方公告为准</span>
+      <span>报名请以主办方公告为准{version ? ` · v${version}` : ''}</span>
     </footer>
   )
 }

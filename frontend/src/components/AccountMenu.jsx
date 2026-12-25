@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
-import { IconEdit, IconLogout, IconSettings, IconShield, IconStar } from './Icons'
+import { IconEdit, IconLogout, IconSettings, IconShield, IconStar, IconTrophy } from './Icons'
 import { useApp } from '../context/AppContext'
 import { avatarInitial, avatarSrc } from '../data/profile'
 import { ROLES, ROUTES } from '../data/roles'
@@ -12,7 +12,7 @@ import { ROLES, ROUTES } from '../data/roles'
  * 移动端以底部弹层呈现，并 portal 到 body 以避开 sticky header 的 backdrop-filter 包含块。
  */
 export default function AccountMenu() {
-  const { session, profile, logout, theme, setTheme, isLoggedIn, role, openLogin } = useApp()
+  const { session, profile, logout, isLoggedIn, role, openLogin } = useApp()
   const location = useLocation()
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
@@ -34,7 +34,7 @@ export default function AccountMenu() {
     }] : []),
     ...(isRunner ? [{ key: 'my-races', label: '个人赛事', icon: IconStar, to: '/#my-races' }] : []),
     ...(isAdmin ? [{ key: 'admin', label: '赛事管理', icon: IconShield, href: '/admin/' }] : []),
-    ...(isRunner || isAdmin ? [{ key: 'results', label: '个人成绩管理', icon: IconShield, to: ROUTES.RESULTS }] : []),
+    ...(isRunner || isAdmin ? [{ key: 'results', label: '个人成绩', icon: IconTrophy, to: ROUTES.RESULTS }] : []),
     ...(isLoggedIn ? [{ key: 'settings', label: '设置', icon: IconSettings, to: ROUTES.SETTINGS }] : []),
     ...(isLoggedIn
       ? [{ key: 'logout', label: '退出登录', icon: IconLogout, action: logout, danger: true }]
@@ -43,12 +43,8 @@ export default function AccountMenu() {
         { key: 'register', label: '注册跑者账号', to: '/#register' },
       ]),
   ]
-  const items = [
-    ...accountItems,
-    { key: 'divider', divider: true },
-    { key: 'classic', label: '经典主题', checked: theme === 'classic', action: () => setTheme('classic') },
-    { key: 'trail', label: '山野日历', checked: theme === 'trail', action: () => setTheme('trail') },
-  ].filter((item) => !item.divider || accountItems.length > 0)
+  // 主题切换已在「设置」页提供完整选项，个人菜单不再重复展示。
+  const items = accountItems
 
   useEffect(() => {
     const query = window.matchMedia('(max-width: 680px)')
@@ -144,15 +140,11 @@ export default function AccountMenu() {
           <span className="account-menu-username">{username}</span>
         </div>
         {items.map((item, index) => {
-          if (item.divider)
-            return <div key={item.key} className="account-menu-divider" role="separator" />
-          const isThemeItem = item.checked !== undefined
           const Icon = item.icon
-          const className = `account-menu-item${index === activeIndex ? ' active' : ''}${item.danger ? ' danger' : ''}${isThemeItem ? ' theme-item' : ''}`
+          const className = `account-menu-item${index === activeIndex ? ' active' : ''}${item.danger ? ' danger' : ''}`
           const content = <>
             {Icon && <Icon size={15} />}
             <span>{item.label}</span>
-            {item.checked && <span aria-hidden="true">✓</span>}
           </>
           return item.href ? (
             <a
@@ -182,33 +174,18 @@ export default function AccountMenu() {
               {content}
             </Link>
           ) : (
-            isThemeItem ? (
-              <button
-                key={item.key}
-                type="button"
-                role="menuitemradio"
-                aria-checked={item.checked}
-                tabIndex={-1}
-                className={className}
-                onMouseEnter={() => setActiveIndex(index)}
-                onClick={() => item.action()}
-              >
-                {content}
-              </button>
-            ) : (
-              <button
-                key={item.key}
-                ref={(node) => { itemRefs.current[index] = node }}
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                className={className}
-                onMouseEnter={() => setActiveIndex(index)}
-                onClick={() => choose(item)}
-              >
-                {content}
-              </button>
-            )
+            <button
+              key={item.key}
+              ref={(node) => { itemRefs.current[index] = node }}
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              className={className}
+              onMouseEnter={() => setActiveIndex(index)}
+              onClick={() => choose(item)}
+            >
+              {content}
+            </button>
           )
         })}
       </div>
