@@ -549,6 +549,7 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 }
 .personal-result-metric-time { background: var(--surface) }
 .personal-result-trail-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+.personal-result-trail-metrics-five { grid-template-columns: repeat(5, minmax(0, 1fr)) }
 .personal-result-track-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
 .personal-result-track-actions .btn { padding: 6px 8px; font-size: var(--text-xs); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .personal-result-track-upload { display: flex; justify-content: flex-end }
@@ -962,7 +963,7 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   .card-foot { flex-wrap: wrap }
   table { font-size: var(--text-xs) }
   .personal-result-card { padding: var(--space-4) }
-  .personal-result-metrics, .personal-result-trail-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .personal-result-metrics, .personal-result-trail-metrics, .personal-result-trail-metrics-five { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .personal-result-item-actions { justify-content: stretch }
   .personal-result-item-actions .btn { flex: 1 1 auto; justify-content: center }
   .callout { padding: 14px }

@@ -528,7 +528,7 @@ export default function Profile() {
         <form className="profile-form" onSubmit={submit} noValidate>
           <section className="form-panel profile-section">
             <h2><span className="step">1</span> 基本资料</h2>
-            <p className="form-section-desc">头像与昵称展示在账号菜单，姓名、性别、年龄与身高用于赛事服务与物资准备；ITRA 编号、指数与表现分为选填，用于越野赛事分组参考。</p>
+            <p className="form-section-desc">头像与昵称展示在账号菜单，姓名、性别、年龄与身高用于赛事服务与物资准备；ITRA 编号、指数与历史最高表现分为选填，用于越野赛事分组参考。</p>
 
             <div className="profile-avatar-row">
               <button
@@ -684,7 +684,7 @@ export default function Profile() {
               </div>
 
               <div className="field-block">
-                <label htmlFor="profile-itra-score">ITRA 表现分（选填）</label>
+                <label htmlFor="profile-itra-score">ITRA 历史最高表现分（选填）</label>
                 <input
                   id="profile-itra-score"
                   name="itraPerformanceScore"
@@ -700,6 +700,7 @@ export default function Profile() {
                   aria-invalid={Boolean(errors.itraPerformanceScore)}
                   aria-describedby={errors.itraPerformanceScore ? 'profile-itra-score-error' : undefined}
                 />
+                <p className="hint-text">单场比赛的表现分请在对应的越野赛事成绩中填写。</p>
                 <FieldError id="profile-itra-score-error">{errors.itraPerformanceScore}</FieldError>
               </div>
             </div>

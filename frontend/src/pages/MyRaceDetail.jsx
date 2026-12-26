@@ -130,6 +130,11 @@ function RaceResults({ item, liveRace, groups }) {
   async function submit(event) {
     event.preventDefault()
     if (saving) return
+    const itraScoreText = String(form.itraScore ?? '').trim()
+    if (itraScoreText && !/^\d+$/.test(itraScoreText)) {
+      setFormError('ITRA 表现分应为非负整数。')
+      return
+    }
     setSaving(true)
     setFormError('')
     try {
@@ -307,6 +312,19 @@ function RaceResults({ item, liveRace, groups }) {
                       placeholder="例如 5180"
                     />
                   </div>
+                  <div className="field-block">
+                    <label htmlFor="result-itra-score">ITRA 表现分（可选）</label>
+                    <input
+                      id="result-itra-score"
+                      type="number"
+                      min={0}
+                      step="1"
+                      inputMode="numeric"
+                      value={form.itraScore}
+                      onChange={(event) => setField('itraScore', event.target.value)}
+                      placeholder="非负整数"
+                    />
+                  </div>
                 </>
               )}
               <div className="field-block">
@@ -416,7 +434,7 @@ function RaceResults({ item, liveRace, groups }) {
                       </div>
                     </div>
                     {(isTrail || record.raceType === 'trail') && (
-                      <div className="personal-result-metrics personal-result-trail-metrics">
+                      <div className={`personal-result-metrics personal-result-trail-metrics${record.itraScore !== null && record.itraScore !== undefined && record.itraScore !== '' ? ' personal-result-trail-metrics-five' : ''}`}>
                         <div className="personal-result-metric">
                           <span className="personal-result-metric-label"><IconRoute size={14} /> 净距离</span>
                           <strong className="personal-result-metric-value">
@@ -435,6 +453,12 @@ function RaceResults({ item, liveRace, groups }) {
                             {record.elevationLossM ? `${Number(record.elevationLossM)} m` : '—'}
                           </strong>
                         </div>
+                        {record.itraScore !== null && record.itraScore !== undefined && record.itraScore !== '' && (
+                          <div className="personal-result-metric">
+                            <span className="personal-result-metric-label">ITRA 表现分</span>
+                            <strong className="personal-result-metric-value">{Number(record.itraScore)}</strong>
+                          </div>
+                        )}
                         <div className="personal-result-metric">
                           <span className="personal-result-metric-label"><IconRoute size={14} /> GPX 轨迹</span>
                           {trackFileUrl(record) ? (

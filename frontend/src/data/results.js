@@ -26,6 +26,7 @@ export function emptyResultForm() {
     netDistanceKm: '',
     elevationGainM: '',
     elevationLossM: '',
+    itraScore: '',
     trackKey: '',
     trackName: '',
     rankOverall: '',
@@ -49,6 +50,7 @@ export function resultFormFromRecord(record) {
     netDistanceKm: record.netDistanceKm ?? '',
     elevationGainM: record.elevationGainM ?? '',
     elevationLossM: record.elevationLossM ?? '',
+    itraScore: record.itraScore ?? '',
     trackKey: record.trackKey || '',
     trackName: record.trackName || '',
     rankOverall: record.rankOverall ?? '',
@@ -83,6 +85,7 @@ export function payloadFromForm(form, isTrail = false) {
     payload.netDistanceKm = numeric(form.netDistanceKm)
     payload.elevationGainM = numeric(form.elevationGainM)
     payload.elevationLossM = numeric(form.elevationLossM)
+    payload.itraScore = numeric(form.itraScore)
     // trackKey/trackName 由轨迹上传接口维护，表单提交时仅允许清空轨迹。
     if (form.trackKey === '' && form.trackName === '') {
       payload.trackKey = null
