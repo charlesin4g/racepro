@@ -16,6 +16,7 @@ const REQUIRED_COLUMNS = [
   'elevation_loss_m',
   'track_key',
   'track_name',
+  'itra_score',
   'rank_overall',
   'rank_gender',
   'rank_group',

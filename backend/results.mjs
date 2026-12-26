@@ -1,7 +1,7 @@
 // 个人成绩字段校验：成绩直接绑定当前登录用户，不做姓名/身份证号匹配，不做管理员录入。
 // source/sourceNote 为「AI 识别成绩单上传」预留，这里一律不接受客户端传入。
 // 枪声成绩 gunTime 与净成绩 netTime 分开维护；历史 finishTime 等价于 netTime。
-// 越野赛专属字段（净距离、净爬升、净下降、GPX 轨迹）仅对 trail 类型维护。
+// 越野赛专属字段（净距离、净爬升、净下降、GPX 轨迹、单场 ITRA 表现分）仅对 trail 类型维护。
 export const STATUSES = ['finished', 'dnf', 'dns', 'dq']
 export const RACE_TYPES = ['trail', 'marathon']
 export const RESULT_LIMITS = {
@@ -48,8 +48,10 @@ function normalizeTime(value, label) {
 
 function normalizeDecimal(value, label, max, integer = false) {
   if (value === null || value === undefined) return null
-  const text = (typeof value === 'number' ? String(value) : typeof value === 'string' ? value.trim() : null)
-  if (text === null || text === '') return null
+  if (typeof value === 'boolean' || (typeof value !== 'number' && typeof value !== 'string'))
+    throw invalid(`${label}格式错误。`)
+  const text = (typeof value === 'number' ? String(value) : value.trim())
+  if (text === '') return null
   const pattern = integer ? /^\d+$/ : DECIMAL_RE
   const limit = integer ? Math.floor(max) : max
   if (!pattern.test(text) || !Number.isFinite(Number(text)) || Number(text) > limit)
@@ -135,7 +137,14 @@ export function buildResultInput(data, current = {}, options = {}) {
   // 历史 finish_time 列与 net_time 同步，兼容尚未迁移的读取逻辑。
   finishTime = netTime
 
-  const trailFields = { netDistanceKm: null, elevationGainM: null, elevationLossM: null, trackKey: null, trackName: '' }
+  const trailFields = {
+    netDistanceKm: null,
+    elevationGainM: null,
+    elevationLossM: null,
+    trackKey: null,
+    trackName: '',
+    itraScore: null,
+  }
   if (raceType === 'trail') {
     for (const key of Object.keys(trailFields)) {
       if (Object.hasOwn(current, key)) trailFields[key] = current[key]
@@ -151,8 +160,19 @@ export function buildResultInput(data, current = {}, options = {}) {
       if (value && !options.isValidTrackKey?.(value)) throw invalid('轨迹文件无效。')
       trailFields.trackKey = value || null
     }
+    if (has('itraScore')) {
+      const value = normalizeDecimal(data.itraScore, 'ITRA 表现分', 2147483647, true)
+      trailFields.itraScore = value === null ? null : Number(value)
+    } else if (trailFields.itraScore !== null && trailFields.itraScore !== '') {
+      trailFields.itraScore = Number(trailFields.itraScore)
+    } else {
+      trailFields.itraScore = null
+    }
   } else if (['netDistanceKm', 'elevationGainM', 'elevationLossM', 'trackKey', 'trackName'].some(has)) {
     throw invalid('仅越野赛支持维护净距离、净爬升、净下降和轨迹文件。')
+  } else if (has('itraScore') && data.itraScore !== null && data.itraScore !== undefined &&
+      !(typeof data.itraScore === 'string' && !data.itraScore.trim())) {
+    throw invalid('仅越野赛支持维护 ITRA 表现分。')
   }
 
   const rankOverall = rank('rankOverall', '总名次')

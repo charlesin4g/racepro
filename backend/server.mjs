@@ -379,7 +379,7 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
   if (resultMatch) {
     const user = await auth.requireUser(req)
     const id = resultMatch[1]
-    if (req.method === 'PUT') {
+    if (req.method === 'PUT' || req.method === 'PATCH') {
       const data = await body(req)
       const current = await db.findResult(user.id, id)
       if (!current) fail(404, '未找到该成绩记录')

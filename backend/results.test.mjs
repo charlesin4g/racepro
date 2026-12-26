@@ -28,6 +28,7 @@ test('成绩字段校验：必填项、格式错误与合并更新', () => {
     elevationLossM: null,
     trackKey: null,
     trackName: '',
+    itraScore: null,
     rankOverall: 10,
     rankGender: 5,
     rankGroup: 2,
@@ -47,9 +48,19 @@ test('成绩字段校验：必填项、格式错误与合并更新', () => {
   assert.throws(() => buildResultInput({ raceName: 'x', status: 'bad' }), /成绩状态/)
   assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'bad' }), /赛事类型/)
   assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'marathon', netDistanceKm: 100 }), /仅越野赛/)
+  assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'marathon', itraScore: 500 }), /仅越野赛.*ITRA 表现分/)
+  assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'marathon', itraScore: -1 }), /仅越野赛.*ITRA 表现分/)
   assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', netDistanceKm: -1 }), /净距离/)
   assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', elevationGainM: 1.5 }), /净爬升/)
   assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', elevationLossM: 50001 }), /净下降/)
+  assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', itraScore: -1 }), /ITRA 表现分/)
+  assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', itraScore: 'abc' }), /ITRA 表现分/)
+  assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', itraScore: 1.5 }), /ITRA 表现分/)
+  assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', itraScore: true }), /ITRA 表现分/)
+  assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', itraScore: 2147483648 }), /ITRA 表现分/)
+  assert.equal(buildResultInput({ raceName: 'x', raceType: 'trail', itraScore: ' 620 ' }).itraScore, 620)
+  assert.equal(buildResultInput({ raceName: 'x', raceType: 'marathon', itraScore: null }, { raceType: 'marathon' }).itraScore, null)
+  assert.equal(buildResultInput({ raceName: 'x', raceType: 'marathon', itraScore: '' }, { raceType: 'marathon' }).itraScore, null)
 
   const full = buildResultInput({
     raceId: ' race-2 ',
@@ -63,6 +74,7 @@ test('成绩字段校验：必填项、格式错误与合并更新', () => {
     netDistanceKm: ' 101.50 ',
     elevationGainM: ' 5200 ',
     elevationLossM: ' 5180 ',
+    itraScore: ' 620 ',
     trackName: ' race.gpx ',
     rankOverall: '8',
     rankGender: '3',
@@ -85,6 +97,7 @@ test('成绩字段校验：必填项、格式错误与合并更新', () => {
     elevationLossM: '5180',
     trackKey: null,
     trackName: 'race.gpx',
+    itraScore: 620,
     rankOverall: 8,
     rankGender: 3,
     rankGroup: 1,
@@ -103,6 +116,16 @@ test('成绩字段校验：必填项、格式错误与合并更新', () => {
   assert.equal(cleared.finishTime, null)
   assert.equal(cleared.gunTime, null)
   assert.equal(cleared.raceId, null)
+
+  // 合并更新时保留已有 itraScore，null / 空字符串清空。
+  const withScore = buildResultInput({ raceName: 'x', raceType: 'trail', itraScore: 580 }, current)
+  assert.equal(withScore.itraScore, 580)
+  assert.equal(buildResultInput({ raceName: 'x' }, withScore).itraScore, 580)
+  assert.equal(buildResultInput({ raceName: 'x', itraScore: null }, withScore).itraScore, null)
+  const withZero = buildResultInput({ raceName: 'x', itraScore: 0 }, withScore)
+  assert.equal(withZero.itraScore, 0)
+  assert.equal(buildResultInput({ raceName: 'x', itraScore: '' }, withZero).itraScore, null)
+  assert.equal(buildResultInput({ raceName: 'x', itraScore: 0 }, withZero).itraScore, 0)
 })
 
 test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与账号隔离', async (t) => {
@@ -187,7 +210,11 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
     [{ raceType: 'trail', netDistanceKm: -1 }, /净距离/],
     [{ raceType: 'trail', elevationGainM: 1.5 }, /净爬升/],
     [{ raceType: 'trail', elevationLossM: 50001 }, /净下降/],
+    [{ raceType: 'trail', itraScore: -1 }, /ITRA 表现分/],
+    [{ raceType: 'trail', itraScore: 'abc' }, /ITRA 表现分/],
+    [{ raceType: 'trail', itraScore: 1.5 }, /ITRA 表现分/],
     [{ raceType: 'marathon', netDistanceKm: 42 }, /仅越野赛/],
+    [{ raceType: 'marathon', itraScore: 600 }, /仅越野赛/],
   ]) {
     const rejected = await call('/results', 'POST', { raceName: '测试赛事', ...patch }, cookie)
     assert.equal(rejected.status, 422, JSON.stringify(patch))
@@ -216,8 +243,12 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   assert.equal(marathon.value.netTime, '03:30:08')
   assert.equal(marathon.value.finishTime, '03:30:08')
   assert.equal(marathon.value.netDistanceKm, null)
+  assert.equal(marathon.value.itraScore, null)
   assert.equal(marathon.value.trackFileUrl, '')
   assert.equal((await upload(`results/${marathon.value.id}/track`, cookie)).status, 422)
+  const marathonItra = await call('/results/' + marathon.value.id, 'PATCH', { itraScore: 500 }, cookie)
+  assert.equal(marathonItra.status, 422)
+  assert.match(marathonItra.value.error || '', /仅越野赛/)
 
   // 越野赛：按 races.race_type 推断为 trail，或显式传入 raceType='trail'。
   const payload = {
@@ -232,6 +263,7 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
     netDistanceKm: '102.50',
     elevationGainM: '5200',
     elevationLossM: '5180',
+    itraScore: 615,
     rankOverall: 12,
     rankGender: 10,
     rankGroup: 3,
@@ -250,6 +282,7 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   assert.equal(created.value.netDistanceKm, '102.50')
   assert.equal(created.value.elevationGainM, '5200.0')
   assert.equal(created.value.elevationLossM, '5180.0')
+  assert.equal(created.value.itraScore, 615)
   assert.equal(created.value.rankOverall, 12)
   assert.equal(created.value.source, 'manual')
   assert.equal(created.value.sourceNote, '')
@@ -270,6 +303,7 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   assert.equal(row.net_distance_km, '102.50')
   assert.equal(row.elevation_gain_m, '5200.0')
   assert.equal(row.elevation_loss_m, '5180.0')
+  assert.equal(row.itra_score, 615)
   assert.equal(row.source, 'manual')
   assert.equal(row.source_note, '')
   const adminId = (await database.query("SELECT id FROM users WHERE username='admin'")).rows[0].id
@@ -281,10 +315,12 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   assert.equal(list1.value.length, 2)
   assert.equal(list1.value[0].gunTime, '30:25:08')
   assert.equal(list1.value[0].netTime, '30:15:08')
+  assert.equal(list1.value[0].itraScore, 615)
   const filtered = await call('/results?raceId=race-abc', 'GET', undefined, cookie)
   assert.equal(filtered.status, 200)
   assert.equal(filtered.value.length, 1)
   assert.equal(filtered.value[0].id, resultId)
+  assert.equal(filtered.value[0].itraScore, 615)
   assert.deepEqual((await call('/results?raceId=other-race', 'GET', undefined, cookie)).value, [])
   assert.equal((await call('/results?raceId=', 'GET', undefined, cookie)).value.length, 2)
 
@@ -296,8 +332,22 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   assert.equal(partial.value.gunTime, '30:25:08')
   assert.equal(partial.value.netTime, '30:15:08')
   assert.equal(partial.value.netDistanceKm, '102.50')
+  assert.equal(partial.value.itraScore, 615)
   assert.equal(partial.value.rankOverall, 12)
   assert.equal(partial.value.status, 'finished')
+
+  // 单场 ITRA 表现分可独立更新，并支持 PATCH 设为 null 清空。
+  const updatedScore = await call('/results/' + resultId, 'PUT', { itraScore: ' 730 ' }, cookie)
+  assert.equal(updatedScore.status, 200, JSON.stringify(updatedScore.value))
+  assert.equal(updatedScore.value.itraScore, 730)
+  assert.equal((await database.query('SELECT itra_score FROM public.race_results WHERE id=$1', [resultId])).rows[0].itra_score, 730)
+  const clearedScore = await call('/results/' + resultId, 'PATCH', { itraScore: null }, cookie)
+  assert.equal(clearedScore.status, 200, JSON.stringify(clearedScore.value))
+  assert.equal(clearedScore.value.itraScore, null)
+  assert.equal((await database.query('SELECT itra_score FROM public.race_results WHERE id=$1', [resultId])).rows[0].itra_score, null)
+  const restoredScore = await call('/results/' + resultId, 'PATCH', { itraScore: 615 }, cookie)
+  assert.equal(restoredScore.status, 200)
+  assert.equal(restoredScore.value.itraScore, 615)
 
   // GPX 轨迹上传、代理读取与删除；越野字段与轨迹仅越野赛可维护。
   assert.equal((await upload(`results/${marathon.value.id}/track`, cookie)).status, 422)
@@ -308,6 +358,7 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   assert.equal(uploaded.status, 200, JSON.stringify(uploaded.value))
   assert.match(uploaded.value.trackKey, /^tracks\/[0-9a-f-]+\/[0-9a-f-]+\.gpx$/)
   assert.equal(uploaded.value.trackName, 'my-race.gpx')
+  assert.equal(uploaded.value.itraScore, 615)
   assert.equal(uploaded.value.trackFileUrl, `/api/v1/results/${resultId}/track/file`)
   assert.equal([...s3.objects.keys()].filter((key) => key.startsWith('tracks/')).length, 1)
   const fileRes = await fetch(origin + uploaded.value.trackFileUrl, { headers: { origin, cookie } })
@@ -323,6 +374,7 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   assert.equal([...s3.objects.keys()].filter((key) => key.startsWith('tracks/')).length, 1)
   assert.equal((await call(`/results/${resultId}/track/delete`, 'DELETE', undefined, cookie)).status, 200)
   assert.equal((await call(`/results/${resultId}/track/delete`, 'DELETE', undefined, cookie)).value.trackKey, null)
+  assert.equal((await call(`/results/${resultId}/track/delete`, 'DELETE', undefined, cookie)).value.itraScore, 615)
   assert.equal([...s3.objects.keys()].filter((key) => key.startsWith('tracks/')).length, 0)
   assert.equal((await fetch(origin + uploaded.value.trackFileUrl, { headers: { origin, cookie } })).status, 422)
   await upload(`results/${resultId}/track`, cookie)
@@ -415,9 +467,60 @@ test('历史成绩迁移：旧表 finish_time 回填 net_time 且不编造枪声
   const { rows: [row] } = await database.query(
     `SELECT to_char(finish_time,'HH24:MI:SS') AS "finishTime",
       to_char(gun_time,'HH24:MI:SS') AS "gunTime",
-      to_char(net_time,'HH24:MI:SS') AS "netTime" FROM public.race_results`,
+      to_char(net_time,'HH24:MI:SS') AS "netTime",
+      itra_score AS "itraScore" FROM public.race_results`,
   )
   assert.equal(row.finishTime, '04:22:10')
   assert.equal(row.netTime, '04:22:10')
   assert.equal(row.gunTime, null)
+  assert.equal(row.itraScore, null)
+  const { assertResultsSchema } = await import('./results-schema.mjs')
+  await assertResultsSchema(database)
+  await assert.rejects(
+    () => database.query(`UPDATE public.race_results SET itra_score=-1`),
+    /race_results_itra_score_check/,
+  )
+
+  // 模拟已包含 3807385 越野字段的旧表升级到 itra_score：重复执行迁移后约束生效。
+  await database.query('DROP TABLE public.race_results')
+  await database.query(`
+    CREATE TABLE public.race_results (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      user_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+      race_id text,
+      race_name text NOT NULL,
+      event_date date,
+      group_name text NOT NULL DEFAULT '',
+      bib_no text NOT NULL DEFAULT '',
+      finish_time interval,
+      gun_time interval,
+      net_time interval,
+      race_type text CHECK (race_type IS NULL OR race_type IN ('trail','marathon')),
+      net_distance_km numeric(8,2),
+      elevation_gain_m numeric(8,1),
+      elevation_loss_m numeric(8,1),
+      track_key text,
+      track_name text NOT NULL DEFAULT '',
+      rank_overall integer,
+      rank_gender integer,
+      rank_group integer,
+      status text NOT NULL DEFAULT 'finished',
+      notes text NOT NULL DEFAULT '',
+      source text NOT NULL DEFAULT 'manual',
+      source_note text NOT NULL DEFAULT '',
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )`)
+  await database.query(migration)
+  await database.query(migration)
+  await assertResultsSchema(database)
+  const { rows: [upgraded] } = await database.query(
+    `INSERT INTO public.race_results(user_id,race_name,race_type,itra_score)
+      VALUES($1,'越野升级','trail',645) RETURNING itra_score`, [user.id])
+  assert.equal(upgraded.itra_score, 645)
+  await assert.rejects(
+    () => database.query(`INSERT INTO public.race_results(user_id,race_name,race_type,itra_score)
+      VALUES($1,'非法分数','trail',-1)`, [user.id]),
+    /race_results_itra_score_check/,
+  )
 })

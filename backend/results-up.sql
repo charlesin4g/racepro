@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS public.race_results (
   elevation_loss_m numeric(8,1) CHECK (elevation_loss_m IS NULL OR (elevation_loss_m >= 0 AND elevation_loss_m <= 50000)),
   track_key text CHECK (track_key IS NULL OR track_key ~ '^tracks/[0-9a-f-]+/[0-9a-f-]+\.gpx$'),
   track_name text NOT NULL DEFAULT '' CHECK (char_length(track_name) <= 200),
+  itra_score integer CHECK (itra_score IS NULL OR itra_score >= 0),
   rank_overall integer CHECK (rank_overall IS NULL OR rank_overall > 0),
   rank_gender integer CHECK (rank_gender IS NULL OR rank_gender > 0),
   rank_group integer CHECK (rank_group IS NULL OR rank_group > 0),
@@ -37,7 +38,8 @@ ALTER TABLE public.race_results
   ADD COLUMN IF NOT EXISTS elevation_gain_m numeric(8,1),
   ADD COLUMN IF NOT EXISTS elevation_loss_m numeric(8,1),
   ADD COLUMN IF NOT EXISTS track_key text,
-  ADD COLUMN IF NOT EXISTS track_name text NOT NULL DEFAULT '';
+  ADD COLUMN IF NOT EXISTS track_name text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS itra_score integer;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_race_type_check') THEN
@@ -63,6 +65,10 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_track_name_check') THEN
     ALTER TABLE public.race_results ADD CONSTRAINT race_results_track_name_check
       CHECK (char_length(track_name) <= 200);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_itra_score_check') THEN
+    ALTER TABLE public.race_results ADD CONSTRAINT race_results_itra_score_check
+      CHECK (itra_score IS NULL OR itra_score >= 0);
   END IF;
 END $$;
 -- 历史 finish_time 归到净成绩 net_time；gun_time 保持空，不凭空编造枪声成绩。
