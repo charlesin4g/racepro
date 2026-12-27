@@ -16,7 +16,7 @@ const PHONE_RE = /^1[3-9]\d{9}$/
 const ID_CARD_RE = /^[1-9]\d{5}(?:18|19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dX]$/
 const ID_WEIGHTS = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2]
 const ID_CHECK_CODES = ['1', '0', 'X', '9', '8', '7', '6', '5', '4', '3', '2']
-const ITRA_ID_RE = /^[A-Za-z0-9]+$/
+const ITRA_ID_RE = /^[A-Za-z0-9-]+$/
 
 function invalid(message) {
   return Object.assign(new Error(message), { status: 422 })
@@ -143,7 +143,7 @@ export function buildProfileUpdate(data, current = {}) {
     const value = (raw ?? '').trim()
     if (!value) return ''
     if (value.length > max) throw invalid(`${label}不能超过 ${max} 个字符。`)
-    if (!ITRA_ID_RE.test(value)) throw invalid(`${label}只能包含字母和数字。`)
+    if (!ITRA_ID_RE.test(value)) throw invalid(`${label}只能包含字母、数字和连字符。`)
     return value
   }
 

@@ -55,7 +55,9 @@ test('资料更新保留未提交字段并校验已提交字段', () => {
   assert.throws(() => buildProfileUpdate({ nickname: 'x', height: 99 }, current), /身高/)
   assert.throws(() => buildProfileUpdate({ nickname: 'x', idCard: '110105194912310021' }, current), /身份证/)
   assert.throws(() => buildProfileUpdate({ nickname: 'x', emergencyContactPhone: '' }, current), /紧急联系人/)
-  assert.throws(() => buildProfileUpdate({ nickname: 'x', itraId: 'bad id!' }, current), /ITRA 编号/)
+  assert.throws(() => buildProfileUpdate({ nickname: 'x', itraId: 'bad id!' }, current), /ITRA 编号.*字母、数字和连字符/)
+  assert.throws(() => buildProfileUpdate({ nickname: 'x', itraId: 'itra_8100087' }, current), /ITRA 编号/)
+  assert.throws(() => buildProfileUpdate({ nickname: 'x', itraId: 'itra编号' }, current), /ITRA 编号/)
   assert.throws(() => buildProfileUpdate({ nickname: 'x', itraIndex: 1001 }, current), /ITRA 指数/)
   assert.throws(() => buildProfileUpdate({ nickname: 'x', itraPerformanceScore: -1 }, current), /ITRA 表现分/)
   const full = buildProfileUpdate({
@@ -93,12 +95,18 @@ test('资料更新保留未提交字段并校验已提交字段', () => {
   assert.equal(withItra.itraIndex, 650)
   assert.equal(withItra.itraPerformanceScore, 87.46)
   const filledCurrent = { ...current, itraId: 'abc123', itraIndex: 650, itraPerformanceScore: 87.46 }
+  for (const itraId of ['itra-8100087', 'ITRA-8100087', 'itra-8100087-A1', 'abc123', '']) {
+    assert.equal(buildProfileUpdate({ nickname: 'x', itraId }, current).itraId, itraId)
+  }
+  assert.equal(buildProfileUpdate({ nickname: 'x', itraId: ' itra-8100087 ' }, current).itraId, 'itra-8100087')
+  assert.equal(buildProfileUpdate({ nickname: 'x', itraId: null }, filledCurrent).itraId, '')
   const clearedItra = buildProfileUpdate(
     { nickname: 'x', itraId: '', itraIndex: null, itraPerformanceScore: null }, filledCurrent)
   assert.equal(clearedItra.itraId, '')
   assert.equal(clearedItra.itraIndex, null)
   assert.equal(clearedItra.itraPerformanceScore, null)
   assert.deepEqual(buildProfileUpdate({ nickname: 'x' }, filledCurrent).itraId, 'abc123')
+  assert.equal(buildProfileUpdate({ nickname: 'x' }, { ...filledCurrent, itraId: 'itra-8100087' }).itraId, 'itra-8100087')
 })
 
 test('个人信息接口端到端保存、脱敏与旧调用兼容', async (t) => {
@@ -199,6 +207,9 @@ test('个人信息接口端到端保存、脱敏与旧调用兼容', async (t) =
     [{ emergencyContactName: '' }, /紧急联系人/],
     [{ emergencyContactPhone: '12345' }, /紧急联系人/],
     [{ itraId: 'bad id!' }, /ITRA 编号/],
+    [{ itraId: 'itra 8100087' }, /ITRA 编号/],
+    [{ itraId: 'itra_8100087' }, /ITRA 编号/],
+    [{ itraId: 'itra8100087中文' }, /ITRA 编号/],
     [{ itraIndex: 1001 }, /ITRA 指数/],
     [{ itraPerformanceScore: -1 }, /ITRA 表现分/],
   ]) {
@@ -244,6 +255,17 @@ test('个人信息接口端到端保存、脱敏与旧调用兼容', async (t) =
   assert.equal(clearedItra.value.itraPerformanceScore, null)
   const restoredItra = await call('/profile', 'PUT', valid, cookie)
   assert.equal(restoredItra.value.itraId, 'ITRA123')
+
+  // 含连字符的 ITRA 编号可保存并读取，非法字符仍被拒绝。
+  const hyphenItra = await call('/profile', 'PUT', { ...valid, itraId: ' itra-8100087 ' }, cookie)
+  assert.equal(hyphenItra.status, 200, JSON.stringify(hyphenItra.value))
+  assert.equal(hyphenItra.value.itraId, 'itra-8100087')
+  assert.equal((await database.query('SELECT itra_id FROM racepro_profiles')).rows[0].itra_id, 'itra-8100087')
+  const hyphenFetched = await call('/profile', 'GET', undefined, cookie)
+  assert.equal(hyphenFetched.value.itraId, 'itra-8100087')
+  assert.equal((await call('/profile', 'PUT', { ...valid, itraId: 'itra_8100087' }, cookie)).status, 422)
+  assert.equal((await database.query('SELECT itra_id FROM racepro_profiles')).rows[0].itra_id, 'itra-8100087')
+  assert.equal((await call('/profile', 'PUT', valid, cookie)).value.itraId, 'ITRA123')
 
   // 不传 idCard 或只改头像相关字段时保留已保存的身份证号与资料。
   const partial = await call('/profile', 'PUT', { nickname: '新昵称' }, cookie)
