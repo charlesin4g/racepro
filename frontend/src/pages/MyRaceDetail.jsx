@@ -87,6 +87,7 @@ function ResultForm({
   officialStats,
   saving,
   formError,
+  onTimeIncompleteChange,
   onFieldChange,
   onSubmit,
   onCancel,
@@ -172,14 +173,14 @@ function ResultForm({
               label="枪声成绩"
               value={form.gunTime}
               onChange={(value) => onFieldChange('gunTime', value)}
-              placeholder="例如 04:35:00"
+              onIncompleteChange={(incomplete) => onTimeIncompleteChange('gunTime', incomplete)}
             />
             <ResultTimePicker
               id="result-net-time"
               label="净成绩"
               value={form.netTime}
               onChange={(value) => onFieldChange('netTime', value)}
-              placeholder="例如 04:30:00"
+              onIncompleteChange={(incomplete) => onTimeIncompleteChange('netTime', incomplete)}
             />
           </div>
         </section>
@@ -328,6 +329,7 @@ function RaceResults({ item, liveRace, groups }) {
   const [editingId, setEditingId] = useState(null)
   const [form, setForm] = useState(emptyResultForm)
   const [formError, setFormError] = useState('')
+  const [incompleteTimes, setIncompleteTimes] = useState({})
   const [saving, setSaving] = useState(false)
   const [actionError, setActionError] = useState('')
   const [uploadingTrackId, setUploadingTrackId] = useState('')
@@ -350,6 +352,7 @@ function RaceResults({ item, liveRace, groups }) {
   }, [session.loading, isLoggedIn, item.raceId])
 
   function openCreate() {
+    setIncompleteTimes({})
     setEditingId(null)
     setForm({
       ...emptyResultForm(),
@@ -366,6 +369,7 @@ function RaceResults({ item, liveRace, groups }) {
   function openEdit(record) {
     setFormOpen(false)
     setEditingId(record.id)
+    setIncompleteTimes({})
     // 历史成绩可能没有 raceType / raceId，用当前赛事详情补齐，避免编辑越野成绩时被误判为路跑。
     setForm(resultFormFromRecord(record, { raceId: item.raceId, raceType: raceTypeFallback }))
     setFormError('')
@@ -378,6 +382,7 @@ function RaceResults({ item, liveRace, groups }) {
   }
 
   function setField(field, value) {
+    if (field === 'status' && value !== 'finished') setIncompleteTimes({})
     setForm((prev) => {
       const next = { ...prev, [field]: value }
       // 非完赛状态不保留成绩与名次，隐藏字段同时清空，避免保存残留数据。
@@ -391,6 +396,10 @@ function RaceResults({ item, liveRace, groups }) {
   async function submit(event) {
     event.preventDefault()
     if (saving) return
+    if (form.status === 'finished' && (incompleteTimes.gunTime || incompleteTimes.netTime)) {
+      setFormError(`请完整填写${incompleteTimes.gunTime ? '枪声成绩' : '净成绩'}的小时、分钟和秒。`)
+      return
+    }
     const itraScoreText = String(form.itraScore ?? '').trim()
     if (form.status === 'finished' && itraScoreText && !/^\d+$/.test(itraScoreText)) {
       setFormError('ITRA 表现分应为非负整数。')
@@ -465,6 +474,7 @@ function RaceResults({ item, liveRace, groups }) {
     officialStats: officialStatsForGroup(liveRace, form.groupName),
     saving,
     formError,
+    onTimeIncompleteChange: (field, incomplete) => setIncompleteTimes((prev) => ({ ...prev, [field]: incomplete })),
     onFieldChange: setField,
     onSubmit: submit,
     onCancel: closeForm,
