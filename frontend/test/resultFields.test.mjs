@@ -124,9 +124,9 @@ test('ITRA 文案区分个人历史最高与单场越野成绩，越野成绩表
   assert.match(profilePage, /单场比赛的表现分请在对应的越野赛事成绩中填写/)
   assert.doesNotMatch(profilePage, /<label htmlFor="profile-itra-score">ITRA 表现分（选填）/)
 
-  const trailForm = myRaceDetail.match(/\{isTrail && \([\s\S]*?\n              \)\}/)?.[0] || ''
+  const trailForm = myRaceDetail.match(/\{isTrail && \([\s\S]*?\n      \)\}/)?.[0] || ''
   assert.match(trailForm, /id="result-itra-score"/)
-  assert.match(trailForm, /setField\('itraScore'/)
+  assert.match(trailForm, /onFieldChange\('itraScore'/)
   assert.match(trailForm, /type="number"\s+min=\{0\}\s+step="1"/)
 
   const trailCard = myRaceDetail.match(/personal-result-trail-metrics[\s\S]*?\n                    \)\}/)?.[0] || ''
