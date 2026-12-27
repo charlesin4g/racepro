@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { request } from '../api.jsx'
 import { useApp } from '../context/AppContext'
 import { IconAlert, IconCamera, IconCalendar, IconClock, IconEdit, IconImage, IconMountain, IconPlus, IconRoute, IconTrash, IconX } from '../components/Icons'
+import ResultTimePicker from '../components/ResultTimePicker'
 import {
   createResult,
   deleteResult,
@@ -24,6 +25,8 @@ import {
   fetchPhotos,
   uploadPhotoFile,
 } from '../data/photos'
+
+const FINISHED_ONLY_FIELDS = ['gunTime', 'netTime', 'rankOverall', 'rankGender', 'rankGroup', 'itraScore']
 
 export default function MyRaceDetail({ raceId }) {
   const { myRaces } = useApp()
@@ -70,6 +73,208 @@ function PersonalRace({ item }) {
   )
 }
 
+function ResultForm({
+  form,
+  groupOptions,
+  isTrail,
+  saving,
+  formError,
+  onFieldChange,
+  onSubmit,
+  onCancel,
+}) {
+  const finished = form.status === 'finished'
+  return (
+    <form className="personal-result-form" onSubmit={onSubmit}>
+      <div className="field-block">
+        <label htmlFor="result-status">完赛状态</label>
+        <select
+          id="result-status"
+          value={form.status}
+          onChange={(event) => onFieldChange('status', event.target.value)}
+        >
+          {RESULT_STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
+        </select>
+      </div>
+      <div className="field-block">
+        <label htmlFor="result-race-name">赛事名称 <span className="required">*</span></label>
+        <input
+          id="result-race-name"
+          value={form.raceName}
+          onChange={(event) => onFieldChange('raceName', event.target.value)}
+          maxLength={100}
+          placeholder="例如 XX 百公里越野赛"
+          required
+        />
+      </div>
+      <div className="field-block">
+        <label htmlFor="result-event-date">比赛日期（可选）</label>
+        <input
+          id="result-event-date"
+          type="date"
+          value={form.eventDate}
+          onChange={(event) => onFieldChange('eventDate', event.target.value)}
+        />
+      </div>
+      <div className="field-block">
+        <label htmlFor="result-group">参赛组别（可选）</label>
+        {groupOptions.length ? (
+          <select
+            id="result-group"
+            value={form.groupName}
+            onChange={(event) => onFieldChange('groupName', event.target.value)}
+          >
+            <option value="">请选择组别（可选）</option>
+            {groupOptions.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+        ) : (
+          <input
+            id="result-group"
+            value={form.groupName}
+            onChange={(event) => onFieldChange('groupName', event.target.value)}
+            maxLength={50}
+            placeholder="例如 100KM 组"
+          />
+        )}
+      </div>
+      <div className="field-block">
+        <label htmlFor="result-bib">参赛号码（可选）</label>
+        <input
+          id="result-bib"
+          value={form.bibNo}
+          onChange={(event) => onFieldChange('bibNo', event.target.value)}
+          maxLength={20}
+        />
+      </div>
+      {finished && (
+        <>
+          <ResultTimePicker
+            id="result-gun-time"
+            label="枪声成绩"
+            value={form.gunTime}
+            onChange={(value) => onFieldChange('gunTime', value)}
+            placeholder="例如 04:35:00"
+          />
+          <ResultTimePicker
+            id="result-net-time"
+            label="净成绩"
+            value={form.netTime}
+            onChange={(value) => onFieldChange('netTime', value)}
+            placeholder="例如 04:30:00"
+          />
+        </>
+      )}
+      {isTrail && (
+        <>
+          <div className="field-block">
+            <label htmlFor="result-net-distance"><span className="personal-result-label-icon"><IconRoute size={13} /> 净距离 km（可选）</span></label>
+            <input
+              id="result-net-distance"
+              type="number"
+              min={0}
+              max={1000}
+              step="0.01"
+              value={form.netDistanceKm}
+              onChange={(event) => onFieldChange('netDistanceKm', event.target.value)}
+              placeholder="例如 102.50"
+            />
+          </div>
+          <div className="field-block">
+            <label htmlFor="result-elevation-gain"><span className="personal-result-label-icon"><IconMountain size={13} /> 净爬升 m（可选）</span></label>
+            <input
+              id="result-elevation-gain"
+              type="number"
+              min={0}
+              max={50000}
+              step="1"
+              value={form.elevationGainM}
+              onChange={(event) => onFieldChange('elevationGainM', event.target.value)}
+              placeholder="例如 5200"
+            />
+          </div>
+          <div className="field-block">
+            <label htmlFor="result-elevation-loss"><span className="personal-result-label-icon"><IconMountain size={13} /> 净下降 m（可选）</span></label>
+            <input
+              id="result-elevation-loss"
+              type="number"
+              min={0}
+              max={50000}
+              step="1"
+              value={form.elevationLossM}
+              onChange={(event) => onFieldChange('elevationLossM', event.target.value)}
+              placeholder="例如 5180"
+            />
+          </div>
+          {finished && (
+            <div className="field-block">
+              <label htmlFor="result-itra-score">ITRA 表现分（可选）</label>
+              <input
+                id="result-itra-score"
+                type="number"
+                min={0}
+                step="1"
+                inputMode="numeric"
+                value={form.itraScore}
+                onChange={(event) => onFieldChange('itraScore', event.target.value)}
+                placeholder="非负整数"
+              />
+            </div>
+          )}
+        </>
+      )}
+      {finished && (
+        <>
+          <div className="field-block">
+            <label htmlFor="result-rank-overall">总名次（可选）</label>
+            <input
+              id="result-rank-overall"
+              type="number"
+              min={1}
+              value={form.rankOverall}
+              onChange={(event) => onFieldChange('rankOverall', event.target.value)}
+            />
+          </div>
+          <div className="field-block">
+            <label htmlFor="result-rank-gender">性别名次（可选）</label>
+            <input
+              id="result-rank-gender"
+              type="number"
+              min={1}
+              value={form.rankGender}
+              onChange={(event) => onFieldChange('rankGender', event.target.value)}
+            />
+          </div>
+          <div className="field-block">
+            <label htmlFor="result-rank-group">组别名次（可选）</label>
+            <input
+              id="result-rank-group"
+              type="number"
+              min={1}
+              value={form.rankGroup}
+              onChange={(event) => onFieldChange('rankGroup', event.target.value)}
+            />
+          </div>
+        </>
+      )}
+      <div className="field-block personal-result-notes">
+        <label htmlFor="result-notes">备注（可选）</label>
+        <textarea
+          id="result-notes"
+          value={form.notes}
+          onChange={(event) => onFieldChange('notes', event.target.value)}
+          rows={3}
+          maxLength={1000}
+        />
+      </div>
+      {formError && <p className="field-error" role="alert">{formError}</p>}
+      <div className="personal-result-actions">
+        <button type="submit" className="btn primary" disabled={saving}>{saving ? '保存中…' : '保存成绩'}</button>
+        <button type="button" className="btn" onClick={onCancel} disabled={saving}>取消</button>
+      </div>
+    </form>
+  )
+}
+
 function RaceResults({ item, liveRace, groups }) {
   const { openLogin, isLoggedIn, session } = useApp()
   const [state, setState] = useState({ loading: true, results: [], error: '' })
@@ -112,35 +317,46 @@ function RaceResults({ item, liveRace, groups }) {
   }
 
   function openEdit(record) {
+    setFormOpen(false)
     setEditingId(record.id)
     setForm(resultFormFromRecord(record))
     setFormError('')
-    setFormOpen(true)
   }
 
   function closeForm() {
     setFormOpen(false)
+    setEditingId(null)
     setFormError('')
   }
 
   function setField(field, value) {
-    setForm((prev) => ({ ...prev, [field]: value }))
+    setForm((prev) => {
+      const next = { ...prev, [field]: value }
+      // 非完赛状态不保留成绩与名次，隐藏字段同时清空，避免保存残留数据。
+      if (field === 'status' && value !== 'finished') {
+        for (const key of FINISHED_ONLY_FIELDS) next[key] = ''
+      }
+      return next
+    })
   }
 
   async function submit(event) {
     event.preventDefault()
     if (saving) return
     const itraScoreText = String(form.itraScore ?? '').trim()
-    if (itraScoreText && !/^\d+$/.test(itraScoreText)) {
+    if (form.status === 'finished' && itraScoreText && !/^\d+$/.test(itraScoreText)) {
       setFormError('ITRA 表现分应为非负整数。')
       return
     }
+    const submittedForm = form.status === 'finished'
+      ? form
+      : { ...form, ...Object.fromEntries(FINISHED_ONLY_FIELDS.map((key) => [key, ''])) }
     setSaving(true)
     setFormError('')
     try {
-      if (editingId) await updateResult(editingId, form, isTrail)
-      else await createResult(form, isTrail)
-      setFormOpen(false)
+      if (editingId) await updateResult(editingId, submittedForm, isTrail)
+      else await createResult(submittedForm, isTrail)
+      closeForm()
       load()
     } catch (error) {
       setFormError(error.message || '保存成绩失败，请稍后重试。')
@@ -154,6 +370,7 @@ function RaceResults({ item, liveRace, groups }) {
     setActionError('')
     try {
       await deleteResult(record.id)
+      if (editingId === record.id) closeForm()
       load()
     } catch (error) {
       setActionError(error.message || '删除成绩失败，请稍后重试。')
@@ -188,18 +405,38 @@ function RaceResults({ item, liveRace, groups }) {
   }
 
   const { loading, results, error } = state
+  const groupOptions = [...new Set([
+    ...(Array.isArray(liveRace?.groups) ? liveRace.groups.map((group) => (typeof group === 'string' ? group : group?.name)) : []),
+    ...groups,
+    form.groupName,
+  ].map((name) => (typeof name === 'string' ? name.trim() : '')).filter(Boolean))]
+  const formProps = {
+    form,
+    groupOptions,
+    isTrail,
+    saving,
+    formError,
+    onFieldChange: setField,
+    onSubmit: submit,
+    onCancel: closeForm,
+  }
 
   return (
     <section className="panel personal-panel">
       <div className="panel-h personal-result-head">
         <div>
           <h2>我的成绩</h2>
-          <p>成绩仅自己可见，由本人手动录入，不会公开展示，也不做姓名或身份证号匹配。</p>
         </div>
-        {!session.loading && isLoggedIn && (
-          <button type="button" className="btn primary" onClick={openCreate}>
-            <IconPlus size={16} /> 添加成绩
-          </button>
+        {!session.loading && isLoggedIn && !loading && (
+          results.length > 0 ? (
+            <button type="button" className="btn primary" onClick={() => openEdit(results[0])}>
+              <IconEdit size={16} /> 修正成绩
+            </button>
+          ) : (
+            <button type="button" className="btn primary" onClick={openCreate}>
+              <IconPlus size={16} /> 记录成绩
+            </button>
+          )
         )}
       </div>
       {!session.loading && !isLoggedIn ? (
@@ -210,190 +447,24 @@ function RaceResults({ item, liveRace, groups }) {
         </div>
       ) : (
         <>
-          {formOpen && (
-            <form className="personal-result-form" onSubmit={submit}>
-              <div className="field-block">
-                <label htmlFor="result-race-name">赛事名称 <span className="required">*</span></label>
-                <input
-                  id="result-race-name"
-                  value={form.raceName}
-                  onChange={(event) => setField('raceName', event.target.value)}
-                  maxLength={100}
-                  placeholder="例如 XX 百公里越野赛"
-                  required
-                />
-              </div>
-              <div className="field-block">
-                <label htmlFor="result-event-date">比赛日期（可选）</label>
-                <input
-                  id="result-event-date"
-                  type="date"
-                  value={form.eventDate}
-                  onChange={(event) => setField('eventDate', event.target.value)}
-                />
-              </div>
-              <div className="field-block">
-                <label htmlFor="result-group">组别（可选）</label>
-                <input
-                  id="result-group"
-                  value={form.groupName}
-                  onChange={(event) => setField('groupName', event.target.value)}
-                  maxLength={50}
-                  placeholder="例如 100KM 组"
-                />
-              </div>
-              <div className="field-block">
-                <label htmlFor="result-bib">参赛号码（可选）</label>
-                <input
-                  id="result-bib"
-                  value={form.bibNo}
-                  onChange={(event) => setField('bibNo', event.target.value)}
-                  maxLength={20}
-                />
-              </div>
-              <div className="field-block">
-                <label htmlFor="result-gun-time">枪声成绩（可选）</label>
-                <input
-                  id="result-gun-time"
-                  value={form.gunTime}
-                  onChange={(event) => setField('gunTime', event.target.value)}
-                  placeholder="例如 04:35:00"
-                  maxLength={10}
-                />
-              </div>
-              <div className="field-block">
-                <label htmlFor="result-net-time">净成绩（可选）</label>
-                <input
-                  id="result-net-time"
-                  value={form.netTime}
-                  onChange={(event) => setField('netTime', event.target.value)}
-                  placeholder="例如 04:30:00"
-                  maxLength={10}
-                />
-              </div>
-              {isTrail && (
-                <>
-                  <div className="field-block">
-                    <label htmlFor="result-net-distance"><IconRoute size={13} /> 净距离 km（可选）</label>
-                    <input
-                      id="result-net-distance"
-                      type="number"
-                      min={0}
-                      max={1000}
-                      step="0.01"
-                      value={form.netDistanceKm}
-                      onChange={(event) => setField('netDistanceKm', event.target.value)}
-                      placeholder="例如 102.50"
-                    />
-                  </div>
-                  <div className="field-block">
-                    <label htmlFor="result-elevation-gain"><IconMountain size={13} /> 净爬升 m（可选）</label>
-                    <input
-                      id="result-elevation-gain"
-                      type="number"
-                      min={0}
-                      max={50000}
-                      step="1"
-                      value={form.elevationGainM}
-                      onChange={(event) => setField('elevationGainM', event.target.value)}
-                      placeholder="例如 5200"
-                    />
-                  </div>
-                  <div className="field-block">
-                    <label htmlFor="result-elevation-loss"><IconMountain size={13} /> 净下降 m（可选）</label>
-                    <input
-                      id="result-elevation-loss"
-                      type="number"
-                      min={0}
-                      max={50000}
-                      step="1"
-                      value={form.elevationLossM}
-                      onChange={(event) => setField('elevationLossM', event.target.value)}
-                      placeholder="例如 5180"
-                    />
-                  </div>
-                  <div className="field-block">
-                    <label htmlFor="result-itra-score">ITRA 表现分（可选）</label>
-                    <input
-                      id="result-itra-score"
-                      type="number"
-                      min={0}
-                      step="1"
-                      inputMode="numeric"
-                      value={form.itraScore}
-                      onChange={(event) => setField('itraScore', event.target.value)}
-                      placeholder="非负整数"
-                    />
-                  </div>
-                </>
-              )}
-              <div className="field-block">
-                <label htmlFor="result-rank-overall">总名次（可选）</label>
-                <input
-                  id="result-rank-overall"
-                  type="number"
-                  min={1}
-                  value={form.rankOverall}
-                  onChange={(event) => setField('rankOverall', event.target.value)}
-                />
-              </div>
-              <div className="field-block">
-                <label htmlFor="result-rank-gender">性别名次（可选）</label>
-                <input
-                  id="result-rank-gender"
-                  type="number"
-                  min={1}
-                  value={form.rankGender}
-                  onChange={(event) => setField('rankGender', event.target.value)}
-                />
-              </div>
-              <div className="field-block">
-                <label htmlFor="result-rank-group">组别名次（可选）</label>
-                <input
-                  id="result-rank-group"
-                  type="number"
-                  min={1}
-                  value={form.rankGroup}
-                  onChange={(event) => setField('rankGroup', event.target.value)}
-                />
-              </div>
-              <div className="field-block">
-                <label htmlFor="result-status">完赛状态</label>
-                <select
-                  id="result-status"
-                  value={form.status}
-                  onChange={(event) => setField('status', event.target.value)}
-                >
-                  {RESULT_STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
-                </select>
-              </div>
-              <div className="field-block personal-result-notes">
-                <label htmlFor="result-notes">备注（可选）</label>
-                <textarea
-                  id="result-notes"
-                  value={form.notes}
-                  onChange={(event) => setField('notes', event.target.value)}
-                  rows={3}
-                  maxLength={1000}
-                />
-              </div>
-              {formError && <p className="field-error" role="alert">{formError}</p>}
-              <div className="personal-result-actions">
-                <button type="submit" className="btn primary" disabled={saving}>{saving ? '保存中…' : '保存成绩'}</button>
-                <button type="button" className="btn" onClick={closeForm} disabled={saving}>取消</button>
-              </div>
-            </form>
-          )}
+          {formOpen && !editingId && <ResultForm {...formProps} />}
 
           {actionError && <p className="field-error" role="alert">{actionError}</p>}
           {loading && <p>正在加载成绩记录…</p>}
           {!loading && error && <p role="alert">{error}</p>}
           {!loading && !error && !results.length && (
-            <p>暂无成绩记录，可点击上方「添加成绩」录入一条。</p>
+            <p>暂无成绩记录，可点击上方「记录成绩」录入一条。</p>
           )}
           {!loading && !error && results.length > 0 && (
             <ul className="personal-result-list">
               {results.map((record) => {
+                if (editingId === record.id) {
+                  return (
+                    <li key={record.id} className="personal-result-card personal-result-card-editing">
+                      <ResultForm {...formProps} />
+                    </li>
+                  )
+                }
                 const status = resultStatusMeta(record.status)
                 return (
                   <li key={record.id} className="personal-result-card">
@@ -582,7 +653,6 @@ function RacePhotos({ raceId }) {
       <div className="panel-h personal-result-head">
         <div>
           <h2><IconImage size={16} /> 赛事照片</h2>
-          <p>照片仅自己可见，可上传 PNG、JPG、WebP 或 GIF，单张不超过 8 MB，每场赛事最多 {MAX_PHOTOS_PER_RACE} 张。</p>
         </div>
         {!session.loading && isLoggedIn && (
           <span className="btn primary personal-photo-upload-btn">
