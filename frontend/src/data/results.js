@@ -37,11 +37,11 @@ export function emptyResultForm() {
   }
 }
 
-export function resultFormFromRecord(record) {
+export function resultFormFromRecord(record, fallback = {}) {
   return {
-    raceId: record.raceId || '',
+    raceId: record.raceId || fallback.raceId || '',
     raceName: record.raceName || '',
-    raceType: record.raceType || '',
+    raceType: record.raceType || fallback.raceType || '',
     eventDate: record.eventDate || '',
     groupName: record.groupName || '',
     bibNo: record.bibNo || '',
@@ -61,7 +61,19 @@ export function resultFormFromRecord(record) {
   }
 }
 
-export function payloadFromForm(form, isTrail = false) {
+const VALID_RACE_TYPES = new Set(['trail', 'marathon'])
+
+export function resolveRaceType(form, isTrail = false, fallbackType = '') {
+  const valid = (value) => {
+    const text = typeof value === 'string' ? value.trim() : ''
+    return VALID_RACE_TYPES.has(text) ? text : ''
+  }
+  // 当前赛事详情的 type 是权威口径：历史成绩记录的 raceType 可能为空或旧口径。
+  if (isTrail) return 'trail'
+  return valid(fallbackType) || valid(form?.raceType)
+}
+
+export function payloadFromForm(form, isTrail = false, fallbackRaceType = '') {
   const numeric = (value) => {
     const text = String(value ?? '').trim()
     return text ? Number(text) : null
@@ -69,7 +81,6 @@ export function payloadFromForm(form, isTrail = false) {
   const payload = {
     raceId: form.raceId?.trim() ? form.raceId.trim() : null,
     raceName: form.raceName?.trim() || '',
-    raceType: form.raceType?.trim() || null,
     eventDate: form.eventDate?.trim() ? form.eventDate.trim() : null,
     groupName: form.groupName?.trim() || '',
     bibNo: form.bibNo?.trim() || '',
@@ -81,6 +92,10 @@ export function payloadFromForm(form, isTrail = false) {
     status: form.status || 'finished',
     notes: form.notes?.trim() || '',
   }
+  // 仅在能确定赛事类型时提交 raceType；为空时省略字段，让后端按 raceId 查询 races.race_type。
+  // 若提交 raceType: null，后端 resolveResultRaceType 会跳过 races 表推断，导致越野赛被误判。
+  const raceType = resolveRaceType(form, isTrail, fallbackRaceType)
+  if (raceType) payload.raceType = raceType
   if (isTrail) {
     payload.netDistanceKm = numeric(form.netDistanceKm)
     payload.elevationGainM = numeric(form.elevationGainM)
@@ -111,24 +126,24 @@ export async function fetchResults(raceId) {
   return Array.isArray(data) ? data : []
 }
 
-export async function createResult(form, isTrail = false) {
+export async function createResult(form, isTrail = false, fallbackRaceType = '') {
   const res = await fetch(RESULTS_API, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payloadFromForm(form, isTrail)),
+    body: JSON.stringify(payloadFromForm(form, isTrail, fallbackRaceType)),
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.error || '保存成绩失败。')
   return data
 }
 
-export async function updateResult(id, form, isTrail = false) {
+export async function updateResult(id, form, isTrail = false, fallbackRaceType = '') {
   const res = await fetch(`${RESULTS_API}/${encodeURIComponent(id)}`, {
     method: 'PUT',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payloadFromForm(form, isTrail)),
+    body: JSON.stringify(payloadFromForm(form, isTrail, fallbackRaceType)),
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.error || '更新成绩失败。')

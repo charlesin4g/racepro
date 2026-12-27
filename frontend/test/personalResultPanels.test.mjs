@@ -28,11 +28,13 @@ test('反馈 2：点击编辑原地替换该卡片，保存或取消后回到查
   assert.equal((resultsSection.match(/<ResultForm /g) || []).length, 2)
 })
 
-test('反馈 3：编辑时参赛组别为可选控件，选项来自赛事组别数据；查看状态仍按原样显示', () => {
+test('反馈 3：编辑时参赛组别为整行大组件下拉选择，选项来自赛事组别数据；查看状态仍按原样显示', () => {
   assert.match(resultsSection, /const groupOptions = \[\.\.\.new Set\(\[\s*\.\.\.\(Array\.isArray\(liveRace\?\.groups\)/)
   assert.match(resultsSection, /\.\.\.groups,/)
-  assert.match(formSection, /<label htmlFor="result-group">参赛组别（可选）<\/label>/)
-  assert.match(formSection, /<select\s+id="result-group"/)
+  assert.match(formSection, /<div className="personal-result-group personal-result-group-field">/)
+  assert.match(formSection, /<label htmlFor="result-group" className="personal-result-group-label">参赛组别（可选）<\/label>/)
+  assert.match(formSection, /<select\s+id="result-group"\s+className="personal-result-group-name personal-result-group-dropdown"/)
+  assert.match(formSection, /<option value="">请选择组别（可选）<\/option>/)
   assert.match(formSection, /groupOptions\.map\(\(name\) => <option key=\{name\} value=\{name\}>\{name\}<\/option>\)/)
   assert.match(resultsSection, /<div className="personal-result-group">\s*<span className="personal-result-group-label">参赛组别<\/span>\s*<span className="personal-result-group-name">\{record\.groupName \|\| '未填写'\}<\/span>/)
 })
@@ -67,19 +69,19 @@ test('反馈 5：带图标/单位的 label 图标与文字保持同一行且不�
 })
 
 test('反馈 6：完赛状态置顶，仅完赛时展示成绩/名次字段，非完赛清空并保存', () => {
-  const firstFieldBlock = formSection.match(/<form className="personal-result-form" onSubmit=\{onSubmit\}>\s*<div className="field-block">([\s\S]*?)<\/div>/)?.[1] || ''
-  assert.match(firstFieldBlock, /<label htmlFor="result-status">完赛状态<\/label>/)
-  assert.match(firstFieldBlock, /id="result-status"/)
+  const basicSection = formSection.match(/<section className="personal-result-section" aria-labelledby="result-section-basic">([\s\S]*?)<\/section>/)?.[1] || ''
+  assert.match(basicSection, /<label htmlFor="result-status">完赛状态<\/label>/)
+  assert.match(basicSection, /id="result-status"/)
   assert.match(formSection, /RESULT_STATUSES\.map\(\(status\) => <option key=\{status\.value\} value=\{status\.value\}>\{status\.label\}<\/option>\)/)
   assert.match(formSection, /const finished = form\.status === 'finished'/)
-  assert.match(formSection, /\{finished && \(\s*<>\s*<ResultTimePicker\s+id="result-gun-time"/)
+  assert.match(formSection, /\{finished && \(\s*<section className="personal-result-section" aria-labelledby="result-section-time">[\s\S]*?<ResultTimePicker\s+id="result-gun-time"/)
   assert.match(formSection, /<ResultTimePicker\s+id="result-net-time"/)
-  assert.match(formSection, /\{finished && \(\s*<>\s*<div className="field-block">\s*<label htmlFor="result-rank-overall">/)
+  assert.match(formSection, /\{finished && \(\s*<section className="personal-result-section" aria-labelledby="result-section-rank">[\s\S]*?<label htmlFor="result-rank-overall">/)
   assert.match(source, /const FINISHED_ONLY_FIELDS = \['gunTime', 'netTime', 'rankOverall', 'rankGender', 'rankGroup', 'itraScore'\]/)
   assert.match(resultsSection, /if \(field === 'status' && value !== 'finished'\) \{\s*for \(const key of FINISHED_ONLY_FIELDS\) next\[key\] = ''\s*\}/)
   assert.match(resultsSection, /const submittedForm = form\.status === 'finished'\s*\? form\s*: \{ \.\.\.form, \.\.\.Object\.fromEntries\(FINISHED_ONLY_FIELDS\.map\(\(key\) => \[key, ''\]\)\) \}/)
-  assert.match(resultsSection, /await updateResult\(editingId, submittedForm, isTrail\)/)
-  assert.match(resultsSection, /await createResult\(submittedForm, isTrail\)/)
+  assert.match(resultsSection, /await updateResult\(editingId, submittedForm, isTrail, raceTypeFallback\)/)
+  assert.match(resultsSection, /await createResult\(submittedForm, isTrail, raceTypeFallback\)/)
 })
 
 test('反馈 7、8：移除成绩和照片面板的隐私说明文字', () => {
