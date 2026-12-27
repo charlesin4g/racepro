@@ -386,7 +386,7 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
   align-items: stretch;
 }
 #race-results .card { display: flex; flex-direction: column }
-#race-results .card-foot { margin-top: auto }
+#race-results .card-subline { flex-grow: 1 }
 .card {
   background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
   padding: var(--space-4); min-width: 0; overflow-wrap: anywhere; box-shadow: var(--shadow); transition: var(--motion-slow); cursor: pointer;
@@ -424,7 +424,7 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 .card-subline { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); margin-bottom: var(--space-3) }
 .card-tags { display: flex; flex-wrap: wrap; gap: 5px }
 .card-tags .pill { font-size: var(--text-xs); font-weight: 600 }
-.card-subline .meta { margin-bottom: 0; font-size: var(--text-xs); justify-content: flex-end }
+.card-subline .meta { margin-top: auto; margin-bottom: 0; font-size: var(--text-xs); justify-content: flex-end }
 .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: var(--text-xs); margin-bottom: 13px }
 .meta span { display: inline-flex; align-items: center; gap: 5px }
 .meta svg { color: var(--dim) }
@@ -436,7 +436,7 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 .card-foot .foot-meta .event-date b { color: var(--cta); font-family: var(--font-mono); font-weight: 600; line-height: 13px }
 .my-race-card { display: flex; flex-direction: column; position: relative }
 .my-race-card:focus-within { outline: 2px solid var(--primary); outline-offset: 2px }
-.my-race-card .card-foot { margin-top: auto; flex-wrap: wrap }
+.my-race-card .card-foot { flex-wrap: wrap }
 .my-race-joined { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-size: var(--text-xs); font-weight: 600; color: var(--primary) }
 .my-race-actions { display: flex; gap: 7px; flex-wrap: wrap }
 .my-race-actions .btn { padding: 5px 9px; font-size: var(--text-xs) }
