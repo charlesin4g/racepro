@@ -1,4 +1,4 @@
-// 个人信息页 9 项设计反馈回归测试：性别 radio 组、ITRA 分数文案与描述性文案清理。
+// 个人信息页设计反馈回归测试：9 项基础反馈 + 性别 radio 样式/仅男女性别、ITRA 连字符与选填标记清理。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -6,6 +6,7 @@ import {
   emptyProfileDetails,
   GENDER_OPTIONS,
   normalizeProfileDetails,
+  saveProfileDetails,
   validatePersonalInfo,
 } from '../src/data/profile.js'
 
@@ -43,26 +44,70 @@ test('反馈 1：性别改用样式一致的 radio button 组，保留空值语�
   assert.match(genderSection, /<span>\{option\.label\}<\/span>/)
   assert.match(genderSection, /id=\{index === 0 \? 'profile-gender' : `profile-gender-\$\{option\.value\}`\}/)
   assert.match(source, /gender: 'profile-gender'/)
-  assert.deepEqual(GENDER_OPTIONS, [
-    { value: 'male', label: '男' },
-    { value: 'female', label: '女' },
-    { value: 'other', label: '其他' },
-  ])
   assert.equal(emptyProfileDetails('admin').gender, '')
   assert.deepEqual(validatePersonalInfo({ ...validForm, gender: '' }), { gender: '请选择性别。' })
   for (const option of GENDER_OPTIONS) {
     assert.deepEqual(validatePersonalInfo({ ...validForm, gender: option.value }), {})
   }
-  assert.match(css, /\.profile-page \.field-block \.profile-radio-group/)
-  assert.match(css, /\.profile-page \.field-block \.profile-radio-option\.on/)
-  assert.match(css, /input\[type="radio"\]:checked::before/)
 })
 
-test('反馈 2、3：ITRA 指数改为 ITRA 分数，去掉单场表现分提示', () => {
-  assert.match(source, /<label htmlFor="profile-itra-index">ITRA 分数（选填）<\/label>/)
-  assert.doesNotMatch(source, /ITRA 指数（选填）/)
-  assert.match(source, /<label htmlFor="profile-itra-score">ITRA 历史最高表现分（选填）<\/label>/)
+test('性别 radio 样式覆盖全局 input/glass 规则，选中与未选中清晰可辨', () => {
+  const radioInput = css.match(/\.profile-page \.field-block \.profile-radio-option input\[type="radio"\] \{([\s\S]*?)\}/)?.[1] || ''
+  assert.match(radioInput, /appearance: none/)
+  assert.match(radioInput, /width: 18px; height: 18px/)
+  assert.match(radioInput, /padding: 0/)
+  assert.match(radioInput, /border: 2px solid #94A3B8; border-radius: 50%; background: #fff/)
+  assert.match(radioInput, /box-shadow: none/)
+  assert.match(radioInput, /-webkit-backdrop-filter: none; backdrop-filter: none/)
+  assert.match(css, /\.profile-page \.field-block \.profile-radio-group \{\s*display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
+  assert.match(css, /\.profile-page \.field-block \.profile-radio-option\.on/)
+  assert.match(css, /input\[type="radio"\]:checked::before \{ transform: scale\(1\) \}/)
+  assert.match(css, /\.profile-radio-group\[aria-invalid="true"\] \.profile-radio-option/)
+})
+
+test('性别仅保留男/女，移除「其他」', () => {
+  assert.deepEqual(GENDER_OPTIONS, [
+    { value: 'male', label: '男' },
+    { value: 'female', label: '女' },
+  ])
+  assert.doesNotMatch(genderSection, /其他/)
+  assert.deepEqual(validatePersonalInfo({ ...validForm, gender: 'other' }), { gender: '请选择性别。' })
+  assert.equal(normalizeProfileDetails({ gender: 'other' }, 'admin').gender, '')
+  assert.equal(normalizeProfileDetails({ gender: 'female' }, 'admin').gender, 'female')
+})
+
+test('ITRA 编号允许字母、数字与连字符（含 itra-8100087），大小写兼容', () => {
+  assert.match(source, /<label htmlFor="profile-itra-id">ITRA 编号<\/label>/)
+  assert.match(source, /pattern="\[A-Za-z0-9-\]\+"/)
+  for (const itraId of ['itra-8100087', 'ITRA-8100087', 'itra-8100087-A1', 'abc123', '']) {
+    assert.deepEqual(validatePersonalInfo({ ...validForm, itraId }), {}, itraId)
+  }
+  for (const itraId of ['itra 8100087', 'itra_8100087', 'itra.8100087']) {
+    assert.match(validatePersonalInfo({ ...validForm, itraId }).itraId, /字母、数字和连字符/, itraId)
+  }
+  assert.equal(normalizeProfileDetails({ itraId: ' itra-8100087 ' }, 'admin').itraId, 'itra-8100087')
+})
+
+test('ITRA 编号含连字符的值随保存请求提交', async (t) => {
+  const originalFetch = globalThis.fetch
+  let submitted = null
+  globalThis.fetch = async (url, options = {}) => {
+    submitted = { url, body: JSON.parse(options.body) }
+    return { ok: true, json: async () => ({ ...submitted.body, hasIdCard: true, idCardMasked: '1101**********002X' }) }
+  }
+  t.after(() => { globalThis.fetch = originalFetch })
+  await saveProfileDetails({ ...validForm, itraId: 'itra-8100087' })
+  assert.equal(submitted.url, '/api/v1/profile')
+  assert.equal(submitted.body.itraId, 'itra-8100087')
+})
+
+test('反馈 2、3：ITRA 标签去掉选填标记，去掉单场表现分提示', () => {
+  assert.match(source, /<label htmlFor="profile-itra-index">ITRA 分数<\/label>/)
+  assert.match(source, /<label htmlFor="profile-itra-score">ITRA 历史最高表现分<\/label>/)
+  assert.doesNotMatch(source, /ITRA 指数/)
   assert.doesNotMatch(source, /单场比赛的表现分请在对应的越野赛事成绩中填写/)
+  assert.doesNotMatch(source, /（选填）|\(选填\)/)
+  assert.doesNotMatch(source, /选填/)
 })
 
 test('反馈 4–9：移除各区块描述性文案，保留表单标题与身份证脱敏编辑能力', () => {

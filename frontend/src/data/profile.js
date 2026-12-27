@@ -134,7 +134,6 @@ export async function fetchProfile() {
 export const GENDER_OPTIONS = [
   { value: 'male', label: '男' },
   { value: 'female', label: '女' },
-  { value: 'other', label: '其他' },
 ]
 export const PROFILE_LIMITS = {
   nickname: 32,
@@ -293,7 +292,7 @@ export function validatePersonalInfo(form, { hasIdCard = false, editingIdCard = 
   const itraId = String(form.itraId ?? '').trim()
   if (itraId) {
     if (itraId.length > PROFILE_LIMITS.itraId) errors.itraId = `ITRA 编号不能超过 ${PROFILE_LIMITS.itraId} 个字符。`
-    else if (!/^[A-Za-z0-9]+$/.test(itraId)) errors.itraId = 'ITRA 编号只能包含字母和数字。'
+    else if (!/^[A-Za-z0-9-]+$/.test(itraId)) errors.itraId = 'ITRA 编号只能包含字母、数字和连字符。'
   }
 
   const itraIndexText = String(form.itraIndex ?? '').trim()
