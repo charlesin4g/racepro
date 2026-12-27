@@ -657,14 +657,17 @@ export default function Profile() {
               </div>
 
               <div className="field-block">
-                <label htmlFor="profile-itra-id">ITRA 编号（选填）</label>
+                <label htmlFor="profile-itra-id">ITRA 编号</label>
                 <input
                   id="profile-itra-id"
                   name="itraId"
                   value={form.itraId}
                   onChange={(event) => updateField('itraId', event.target.value)}
                   maxLength={PROFILE_LIMITS.itraId}
-                  placeholder="字母和数字，最多 50 位"
+                  pattern="[A-Za-z0-9-]+"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  placeholder="字母、数字或连字符，最多 50 位"
                   disabled={disabled}
                   aria-invalid={Boolean(errors.itraId)}
                   aria-describedby={errors.itraId ? 'profile-itra-id-error' : undefined}
@@ -673,7 +676,7 @@ export default function Profile() {
               </div>
 
               <div className="field-block">
-                <label htmlFor="profile-itra-index">ITRA 分数（选填）</label>
+                <label htmlFor="profile-itra-index">ITRA 分数</label>
                 <input
                   id="profile-itra-index"
                   name="itraIndex"
@@ -693,7 +696,7 @@ export default function Profile() {
               </div>
 
               <div className="field-block">
-                <label htmlFor="profile-itra-score">ITRA 历史最高表现分（选填）</label>
+                <label htmlFor="profile-itra-score">ITRA 历史最高表现分</label>
                 <input
                   id="profile-itra-score"
                   name="itraPerformanceScore"
@@ -786,7 +789,7 @@ export default function Profile() {
               </div>
 
               <div className="field-block full">
-                <label htmlFor="profile-address">地址（选填）</label>
+                <label htmlFor="profile-address">地址</label>
                 <input
                   id="profile-address"
                   name="address"
