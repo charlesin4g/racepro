@@ -121,7 +121,7 @@ test('轨迹上传走 racepro 后端代理，校验文件类型与大小', async
 
 test('ITRA 文案区分个人历史最高与单场越野成绩，越野成绩表单与卡片仅在 trail 展示', () => {
   assert.match(profilePage, /ITRA 历史最高表现分（选填）/)
-  assert.match(profilePage, /单场比赛的表现分请在对应的越野赛事成绩中填写/)
+  assert.doesNotMatch(profilePage, /单场比赛的表现分请在对应的越野赛事成绩中填写/)
   assert.doesNotMatch(profilePage, /<label htmlFor="profile-itra-score">ITRA 表现分（选填）/)
 
   const trailForm = myRaceDetail.match(/\{isTrail && \([\s\S]*?\n      \)\}/)?.[0] || ''

@@ -520,7 +520,6 @@ export default function Profile() {
         <div>
           <span className="eyebrow"><IconEdit size={12} /> 账户中心 · 个人信息</span>
           <h1>个人信息维护</h1>
-          <p>完善真实身份、联系方式与紧急联系人信息，用于赛事报名与安全联络。</p>
         </div>
       </section>
 
@@ -528,7 +527,6 @@ export default function Profile() {
         <form className="profile-form" onSubmit={submit} noValidate>
           <section className="form-panel profile-section">
             <h2><span className="step">1</span> 基本资料</h2>
-            <p className="form-section-desc">头像与昵称展示在账号菜单，姓名、性别、年龄与身高用于赛事服务与物资准备；ITRA 编号、指数与历史最高表现分为选填，用于越野赛事分组参考。</p>
 
             <div className="profile-avatar-row">
               <button
@@ -586,22 +584,33 @@ export default function Profile() {
               </div>
 
               <div className="field-block">
-                <label htmlFor="profile-gender">性别<span className="required">*</span></label>
-                <select
-                  id="profile-gender"
-                  name="gender"
-                  value={form.gender}
-                  onChange={(event) => updateField('gender', event.target.value)}
-                  required
-                  disabled={disabled}
+                <span className="field-label" id="profile-gender-label">性别<span className="required">*</span></span>
+                <div
+                  className="profile-radio-group"
+                  role="radiogroup"
+                  aria-labelledby="profile-gender-label"
                   aria-invalid={Boolean(errors.gender)}
                   aria-describedby={errors.gender ? 'profile-gender-error' : undefined}
                 >
-                  <option value="">请选择性别</option>
-                  {GENDER_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
+                  {GENDER_OPTIONS.map((option, index) => (
+                    <label
+                      key={option.value}
+                      className={`profile-radio-option${form.gender === option.value ? ' on' : ''}${disabled ? ' disabled' : ''}`}
+                    >
+                      <input
+                        id={index === 0 ? 'profile-gender' : `profile-gender-${option.value}`}
+                        type="radio"
+                        name="gender"
+                        value={option.value}
+                        checked={form.gender === option.value}
+                        onChange={(event) => updateField('gender', event.target.value)}
+                        required
+                        disabled={disabled}
+                      />
+                      <span>{option.label}</span>
+                    </label>
                   ))}
-                </select>
+                </div>
                 <FieldError id="profile-gender-error">{errors.gender}</FieldError>
               </div>
 
@@ -664,7 +673,7 @@ export default function Profile() {
               </div>
 
               <div className="field-block">
-                <label htmlFor="profile-itra-index">ITRA 指数（选填）</label>
+                <label htmlFor="profile-itra-index">ITRA 分数（选填）</label>
                 <input
                   id="profile-itra-index"
                   name="itraIndex"
@@ -700,7 +709,6 @@ export default function Profile() {
                   aria-invalid={Boolean(errors.itraPerformanceScore)}
                   aria-describedby={errors.itraPerformanceScore ? 'profile-itra-score-error' : undefined}
                 />
-                <p className="hint-text">单场比赛的表现分请在对应的越野赛事成绩中填写。</p>
                 <FieldError id="profile-itra-score-error">{errors.itraPerformanceScore}</FieldError>
               </div>
             </div>
@@ -708,7 +716,6 @@ export default function Profile() {
 
           <section className="form-panel profile-section">
             <h2><span className="step">2</span> 身份证件</h2>
-            <p className="form-section-desc">身份证号仅用于赛事报名身份核验；保存后服务端与页面只展示脱敏号码，不写入浏览器本地缓存。</p>
             <div className="field-block">
               <span className="field-label" id="profile-id-card-label">身份证号<span className="required">*</span></span>
               {details.hasIdCard && !editingIdCard ? (
@@ -719,7 +726,6 @@ export default function Profile() {
                       更换身份证号
                     </button>
                   </div>
-                  <p className="hint-text">为保护隐私仅展示脱敏号码；如需修改，请重新输入完整 18 位号码。</p>
                 </>
               ) : (
                 <>
@@ -758,7 +764,6 @@ export default function Profile() {
 
           <section className="form-panel profile-section">
             <h2><span className="step">3</span> 联系方式与地址</h2>
-            <p className="form-section-desc">用于接收赛事通知与邮寄参赛物资，请确保手机号准确有效。</p>
             <div className="form-grid profile-form-grid">
               <div className="field-block">
                 <label htmlFor="profile-phone">手机号<span className="required">*</span></label>
@@ -801,7 +806,6 @@ export default function Profile() {
 
           <section className="form-panel profile-section">
             <h2><span className="step">4</span> 紧急联系人</h2>
-            <p className="form-section-desc">紧急联系人仅在赛事期间发生紧急情况时联络使用，建议填写不同住址的亲友。</p>
             <div className="form-grid profile-form-grid">
               <div className="field-block">
                 <label htmlFor="profile-emergency-name">紧急联系人姓名<span className="required">*</span></label>
