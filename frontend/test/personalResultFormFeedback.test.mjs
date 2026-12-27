@@ -90,9 +90,9 @@ test('反馈 2：历史成绩缺少 raceType 时按当前赛事判定为越野�
 
 test('反馈 3：参赛组别为与查看成绩一致的整行大组件，保留下拉选择', () => {
   assert.match(formSection, /<div className="personal-result-group personal-result-group-field">/)
-  assert.match(formSection, /<label htmlFor="result-group" className="personal-result-group-label">参赛组别（可选）<\/label>/)
+  assert.match(formSection, /<label htmlFor="result-group" className="personal-result-group-label">参赛组别<\/label>/)
   assert.match(formSection, /<select\s+id="result-group"\s+className="personal-result-group-name personal-result-group-dropdown"/)
-  assert.match(formSection, /<option value="">请选择组别（可选）<\/option>/)
+  assert.match(formSection, /<option value="">请选择组别<\/option>/)
   assert.match(formSection, /\{groupOptions\.map\(\(name\) => <option key=\{name\} value=\{name\}>\{name\}<\/option>\)\}/)
   assert.match(resultsSection, /officialStats: officialStatsForGroup\(liveRace, form\.groupName\)/)
   assert.match(css, /\.personal-result-group-field \{ grid-column: 1 \/ -1; display: flex; align-items: center;/)

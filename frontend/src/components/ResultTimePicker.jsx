@@ -35,7 +35,7 @@ export default function ResultTimePicker({ id, label, value, onChange, onIncompl
 
   return (
     <div className="field-block result-time-field">
-      <span className="result-time-label" id={`${id}-label`}>{label}（可选）</span>
+      <span className="result-time-label" id={`${id}-label`}>{label}</span>
       <div className="result-time-units" role="group" aria-labelledby={`${id}-label`}>
         {units.map(({ key, label: unitLabel, max }, index) => (
           <label key={key}>

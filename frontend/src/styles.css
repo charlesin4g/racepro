@@ -530,6 +530,7 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 .personal-result-official-hint { font-size: var(--text-xs); color: var(--dim); margin-top: 5px; line-height: 1.45; overflow-wrap: anywhere }
 .personal-result-track-status { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); padding: 8px 10px; border: 1px dashed var(--border); border-radius: var(--radius-sm); background: var(--surface) }
 .personal-result-track-status .personal-result-official-hint { margin-top: 0 }
+.personal-result-track-status .personal-result-track-map { flex: 1 1 100% }
 .personal-result-form .field-error { grid-column: 1 / -1; white-space: nowrap; margin-top: 0; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--red-bg) }
 .personal-result-label-icon { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap }
 .personal-result-label-icon svg { flex-shrink: 0 }
@@ -575,6 +576,14 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 .personal-result-track-upload { display: flex; justify-content: flex-end }
 .personal-result-upload-btn { position: relative; overflow: hidden; cursor: pointer; font-size: var(--text-xs) }
 .personal-result-upload-btn:has(.visually-hidden-input:disabled) { opacity: .6; cursor: not-allowed }
+.personal-result-track-map { display: grid; gap: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); background: var(--bg) }
+.track-map-head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap }
+.track-map-provider { font-size: var(--text-xs); color: var(--dim) }
+.track-map-body { display: grid; gap: 6px }
+.track-map-canvas, .track-map-svg { width: 100%; min-height: 220px; height: 260px; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: var(--bg) }
+.track-map-svg { display: block }
+.track-map-note, .track-map-meta { font-size: var(--text-xs); color: var(--muted); margin: 0; line-height: 1.5 }
+.track-map-meta { color: var(--dim) }
 .personal-result-metric-label { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-xs); color: var(--muted) }
 .personal-result-metric-label svg { color: var(--dim) }
 .personal-result-metric-value { font-size: var(--text-base); font-weight: 700; color: var(--text); font-family: var(--font-mono); overflow-wrap: anywhere }
