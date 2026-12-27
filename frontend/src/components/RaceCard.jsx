@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { statusMap } from '../data/status'
 import { groupCode } from '../data/groupCode'
+import { cardLocation } from '../data/raceLocation'
 import { IconCalendar, IconMountain, IconPin, IconRunner } from './Icons'
 import RecommendationRating from './RecommendationRating'
 
@@ -56,7 +57,7 @@ export default function RaceCard({ race }) {
         <div className="meta">
           <span>
             <IconPin size={13} />
-            {race.location}
+            {cardLocation(race)}
           </span>
         </div>
       </div>

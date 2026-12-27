@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -71,6 +72,8 @@ export default defineConfig(({ mode }) => {
     preview: { proxy },
     server: {
       port: 5175,
+      // 与 Web 端共用同一套卡片地点格式化工具。
+      fs: { allow: [process.cwd(), fileURLToPath(new URL('..', import.meta.url))] },
       proxy,
     },
   }

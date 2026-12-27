@@ -3,6 +3,7 @@ import { IconBookmark, IconCalendar, IconPin } from './Icons'
 import MobileGroupRow from './MobileGroupRow'
 import MobileRaceStatus from './MobileRaceStatus'
 import { toggleSavedRace, useIsRaceSaved } from '../savedRaces'
+import { cardLocation } from '../../../frontend/src/data/raceLocation.js'
 
 export default function MobileRaceCard({
   race,
@@ -42,7 +43,7 @@ export default function MobileRaceCard({
         </span>
         <span>
           <IconPin size={13} />
-          {race.location}
+          {cardLocation(race)}
         </span>
       </div>
 

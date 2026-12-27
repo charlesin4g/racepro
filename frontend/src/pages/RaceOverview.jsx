@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { cardLocation as locationText } from '../data/raceLocation'
 import { IconArrowRight, IconCalendar, IconMountain } from '../components/Icons'
 import { DEFAULT_RANGE, rangeEndDate, todayString, useCalendarRaces, useOpenRaces, useRaceFeed } from '../hooks/useRaceFeed'
 
@@ -24,10 +25,6 @@ function dateLabel(date) {
 
 function deadlineDay(race) {
   return String(race.deadline || '').match(/\d{4}-\d{2}-\d{2}/)?.[0] || ''
-}
-
-function locationText(race) {
-  return race.location || race.region || '地点待公布'
 }
 
 function countBy(races, key) {

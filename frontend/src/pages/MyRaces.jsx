@@ -11,6 +11,7 @@ import {
 } from '../components/Icons'
 import { useApp } from '../context/AppContext'
 import { request } from '../api'
+import { cardLocation } from '../data/raceLocation'
 
 export default function MyRaces() {
   const { myRaces } = useApp()
@@ -121,7 +122,7 @@ export default function MyRaces() {
                     <div className="meta">
                       <span>
                         <IconPin size={13} />
-                        {item.location || '地点待公布'}
+                        {cardLocation(item)}
                       </span>
                     </div>
                   </div>
