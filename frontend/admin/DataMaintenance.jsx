@@ -1,5 +1,4 @@
-﻿import { useState } from 'react'
-import { useEffect, useRef, useCallback } from 'react'
+﻿import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { offline, request } from '../src/api'
 import { statusMap } from '../src/data/status'
@@ -8,7 +7,6 @@ import Dropdown from '../src/components/Dropdown'
 import { IconPlus, IconSearch, IconCalendar } from '../src/components/Icons'
 import RecommendationRating from '../src/components/RecommendationRating'
 import {
-  MIN_PAGE_SIZE,
   RESIZE_DEBOUNCE_MS,
   adminRacesPageUrl,
   clampPage,
@@ -52,43 +50,58 @@ function Records({ limit, panelRef }) {
   const [page, setPage] = useState(1)
   const [retryToken, setRetryToken] = useState(0)
   const [data, setData] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [failure, setFailure] = useState(null)
   const [actionError, setActionError] = useState('')
   const [busy, setBusy] = useState(false)
   const [bulkProgress, setBulkProgress] = useState(null)
   const [selected, setSelected] = useState(() => new Set())
 
-  const url = adminRacesPageUrl({ page, limit, q, type, status })
+  // Defer viewport changes during writes so an in-flight page cannot overwrite a mutation.
+  const pageLimit = busy && data ? data.pageLimit : limit
+  const url = adminRacesPageUrl({ page, limit: pageLimit, q, type, status })
+  // A return to an earlier URL is still a new request, not permission to reuse stale rows.
+  const [queryIdentity, setQueryIdentity] = useState({ url, retryToken, revision: 0 })
+  let identity = queryIdentity
+  if (identity.url !== url || identity.retryToken !== retryToken) {
+    identity = { url, retryToken, revision: identity.revision + 1 }
+    setQueryIdentity(identity)
+  }
+  const queryKey = `${url}#${retryToken}:${identity.revision}`
   useEffect(() => {
     let active = true
     const controller = new AbortController()
-    setLoading(true)
-    setError('')
+    setFailure(null)
     request(url, 'GET', undefined, controller.signal).then(
       (value) => {
         if (!active) return
-        setData(value)
-        setLoading(false)
-        setPage((current) => clampPage(current, value.total, limit))
+        const validPage = clampPage(page, value.total, pageLimit)
+        if (validPage !== page) {
+          setPage(validPage)
+          return
+        }
+        setData({ ...value, queryKey, pageLimit })
       },
       (e) => {
         if (!active || e.name === 'AbortError') return
-        setError(e.message || '赛事列表加载失败')
-        setLoading(false)
+        setFailure({ queryKey, message: e.message || '赛事列表加载失败' })
       },
     )
     return () => {
       active = false
       controller.abort()
     }
-  }, [url, limit, retryToken])
+  }, [url, page, pageLimit, queryKey])
 
-  const rows = data?.races || []
-  const total = Number(data?.total) || 0
-  const totalPages = Math.max(1, Math.ceil(total / limit))
-  const safePage = clampPage(page, total, limit)
-  if (safePage !== page) setPage(safePage)
+  useEffect(() => { setSelected(new Set()) }, [pageLimit])
+
+  // Matching the query during render also covers the interval before effect cleanup.
+  const currentData = data?.queryKey === queryKey ? data : null
+  const error = failure?.queryKey === queryKey ? failure.message : ''
+  const loading = !currentData && !error
+  const rows = currentData?.races || []
+  const total = Number(currentData?.total) || 0
+  const totalPages = Math.max(1, Math.ceil(total / pageLimit))
+  const safePage = page
   const publishedCount = Number(data?.publishedCount) || 0
   const hiddenCount = Number(data?.hiddenCount) || 0
 
@@ -221,7 +234,7 @@ function Records({ limit, panelRef }) {
         <div className="panel-h">
           <h2>
             <IconCalendar />
-            赛事记录 · {total}
+            赛事记录{currentData ? ` · ${total}` : ''}
           </h2>
           <Link to="/admin/races/new" className="btn primary">
             <IconPlus />
@@ -411,7 +424,9 @@ function Records({ limit, panelRef }) {
         </div>
         <nav className="race-records-pagination" aria-label="赛事记录分页">
           <span aria-live="polite">
-            第 {safePage} / {totalPages} 页 · 共 {total} 场 · 每页 {limit} 行
+            {currentData
+              ? `第 ${safePage} / ${totalPages} 页 · 共 ${total} 场 · 每页 ${pageLimit} 行`
+              : error ? '赛事加载失败' : '正在读取当页赛事…'}
           </span>
           <div className="pagination-actions">
             <button

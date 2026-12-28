@@ -186,6 +186,12 @@
   color: #991b1b;
 }
 @media (max-width: 680px) {
+  .panel .race-records-toolbar .search {
+    flex: 1 0 100%;
+    width: 100%;
+    min-width: 0;
+  }
+  .race-records-toolbar .search input { width: 100%; }
   .bulk-toolbar {
     align-items: flex-start;
     flex-direction: column;
