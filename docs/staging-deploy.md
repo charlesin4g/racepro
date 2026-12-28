@@ -36,7 +36,7 @@ scripts/deploy.sh rollback 0.1.15
 
 ## 数据库选项
 
-默认 `--db none`：不读写数据库。`--db reset` 和 `--db import` 都需要显式 `--yes`。
+默认 `--db none`：部署脚本不对数据库执行迁移或写入；应用启动和运行仍会连接数据库。照片表结构须在部署前由数据库负责人单独准备。`--db reset` 和 `--db import` 都需要显式 `--yes`。
 
 - `--db reset --yes`：创建新的 `race_intel_dev_<timestamp>` 数据库并执行项目迁移，只把服务容器指向该库；不删除 `race_intel`。
 - `--db import --yes`：先备份 `race_intel`，然后导出本地 PGlite 中经验证的 `races`、`race_groups` 和 `race_editor` 行，以 `ON CONFLICT DO NOTHING` 插入；排除 `users`、浏览器 localStorage 和 AI 密钥表。源目录可通过 `--pglite-dir` 或 `RACEPRO_TEST_PGLITE_DIR` 指定；如果本机没有安装 `@electric-sql/pglite`，可先用 `scripts/export-pglite-races.mjs <pglite-dir> <output.sql>` 生成 SQL，再通过 `--pglite-sql PATH` 提供。
