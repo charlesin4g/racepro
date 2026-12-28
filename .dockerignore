@@ -28,3 +28,4 @@
 !backend/results.mjs
 !backend/results-schema.mjs
 !backend/profile.mjs
+!backend/photos-schema.mjs
