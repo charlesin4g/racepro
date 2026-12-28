@@ -21,6 +21,7 @@ import {
   TRACK_ACCEPT,
 } from '../data/results'
 import { trackMapUrl } from '../data/gpx'
+import { hasResultValue } from '../data/resultPresentation'
 import { officialStatsForGroup } from '../data/raceOfficialStats'
 import {
   MAX_PHOTOS_PER_RACE,
@@ -488,6 +489,13 @@ function RaceResults({ item, liveRace, groups }) {
                   )
                 }
                 const status = resultStatusMeta(record.status)
+                const isTrailRecord = isTrail || record.raceType === 'trail'
+                const hasGunTime = hasResultValue(record.gunTime)
+                const hasNetTime = hasResultValue(record.netTime || record.finishTime)
+                const hasRank = hasResultValue(record.rankOverall) || hasResultValue(record.rankGender) || hasResultValue(record.rankGroup)
+                const hasTrailData = hasResultValue(record.netDistanceKm) || hasResultValue(record.elevationGainM)
+                  || hasResultValue(record.elevationLossM) || hasResultValue(record.itraScore)
+                const trackUrl = trackFileUrl(record)
                 return (
                   <li key={record.id} className="personal-result-card">
                     <div className="personal-result-card-head">
@@ -495,68 +503,83 @@ function RaceResults({ item, liveRace, groups }) {
                         <h3>{record.raceName || '未命名赛事'}</h3>
                         <div className="personal-result-meta">
                           {record.eventDate && <span><IconCalendar size={14} /> {record.eventDate}</span>}
-                          {record.bibNo && <span>号码 {record.bibNo}</span>}
                         </div>
                       </div>
                       <span className={`pill ${status.tone}`}>{status.label}</span>
                     </div>
-                    <div className="personal-result-group">
-                      <span className="personal-result-group-label">参赛组别</span>
-                      <span className="personal-result-group-name">{record.groupName || '未填写'}</span>
-                    </div>
-                    <div className="personal-result-metrics">
-                      <div className="personal-result-metric personal-result-metric-time">
-                        <span className="personal-result-metric-label"><IconClock size={14} /> 枪声成绩</span>
-                        <strong className="personal-result-metric-value">{record.gunTime || '—'}</strong>
-                      </div>
-                      <div className="personal-result-metric personal-result-metric-time">
-                        <span className="personal-result-metric-label"><IconClock size={14} /> 净成绩</span>
-                        <strong className="personal-result-metric-value">{record.netTime || record.finishTime || '—'}</strong>
-                      </div>
-                      <div className="personal-result-metric">
-                        <span className="personal-result-metric-label">总名次</span>
-                        <strong className="personal-result-metric-value">{formatRank(record.rankOverall)}</strong>
-                      </div>
-                      <div className="personal-result-metric">
-                        <span className="personal-result-metric-label">性别名次</span>
-                        <strong className="personal-result-metric-value">{formatRank(record.rankGender)}</strong>
-                      </div>
-                      <div className="personal-result-metric">
-                        <span className="personal-result-metric-label">组别名次</span>
-                        <strong className="personal-result-metric-value">{formatRank(record.rankGroup)}</strong>
-                      </div>
-                    </div>
-                    {(isTrail || record.raceType === 'trail') && (
-                      <div className={`personal-result-metrics personal-result-trail-metrics${record.itraScore !== null && record.itraScore !== undefined && record.itraScore !== '' ? ' personal-result-trail-metrics-five' : ''}`}>
-                        <div className="personal-result-metric">
-                          <span className="personal-result-metric-label"><IconRoute size={14} /> 净距离</span>
-                          <strong className="personal-result-metric-value">
-                            {record.netDistanceKm ? `${Number(record.netDistanceKm)} km` : '—'}
-                          </strong>
+
+                    <section className="personal-result-section" aria-label="完赛信息与参赛组别">
+                      <h4 className="personal-result-section-title">完赛信息与参赛组别</h4>
+                      <div className="personal-result-fields">
+                        <div className="personal-result-group">
+                          <span className="personal-result-group-label">参赛组别</span>
+                          <span className="personal-result-group-name">{record.groupName || '未填写'}</span>
                         </div>
-                        <div className="personal-result-metric">
-                          <span className="personal-result-metric-label"><IconMountain size={14} /> 净爬升</span>
-                          <strong className="personal-result-metric-value">
-                            {record.elevationGainM ? `${Number(record.elevationGainM)} m` : '—'}
-                          </strong>
-                        </div>
-                        <div className="personal-result-metric">
-                          <span className="personal-result-metric-label"><IconMountain size={14} /> 净下降</span>
-                          <strong className="personal-result-metric-value">
-                            {record.elevationLossM ? `${Number(record.elevationLossM)} m` : '—'}
-                          </strong>
-                        </div>
-                        {record.itraScore !== null && record.itraScore !== undefined && record.itraScore !== '' && (
+                        {hasResultValue(record.bibNo) && (
                           <div className="personal-result-metric">
-                            <span className="personal-result-metric-label">ITRA 表现分</span>
-                            <strong className="personal-result-metric-value">{Number(record.itraScore)}</strong>
+                            <span className="personal-result-metric-label">参赛号码</span>
+                            <strong className="personal-result-metric-value">{record.bibNo}</strong>
                           </div>
                         )}
-                        <div className="personal-result-metric">
+                      </div>
+                    </section>
+
+                    {(hasGunTime || hasNetTime) && (
+                      <section className="personal-result-section" aria-label="成绩与时间">
+                        <h4 className="personal-result-section-title">成绩与时间</h4>
+                        <div className="personal-result-metrics">
+                          {hasGunTime && (
+                            <div className="personal-result-metric personal-result-metric-time">
+                              <span className="personal-result-metric-label"><IconClock size={14} /> 枪声成绩</span>
+                              <strong className="personal-result-metric-value">{record.gunTime}</strong>
+                            </div>
+                          )}
+                          {hasNetTime && (
+                            <div className="personal-result-metric personal-result-metric-time">
+                              <span className="personal-result-metric-label"><IconClock size={14} /> 净成绩</span>
+                              <strong className="personal-result-metric-value">{record.netTime || record.finishTime}</strong>
+                            </div>
+                          )}
+                        </div>
+                      </section>
+                    )}
+
+                    {isTrailRecord && (
+                      <section className="personal-result-section" aria-label="越野数据">
+                        <h4 className="personal-result-section-title">越野数据</h4>
+                        {hasTrailData && (
+                          <div className="personal-result-metrics personal-result-trail-metrics">
+                            {hasResultValue(record.netDistanceKm) && (
+                              <div className="personal-result-metric">
+                                <span className="personal-result-metric-label"><IconRoute size={14} /> 净距离</span>
+                                <strong className="personal-result-metric-value">{Number(record.netDistanceKm)} km</strong>
+                              </div>
+                            )}
+                            {hasResultValue(record.elevationGainM) && (
+                              <div className="personal-result-metric">
+                                <span className="personal-result-metric-label"><IconMountain size={14} /> 净爬升</span>
+                                <strong className="personal-result-metric-value">{Number(record.elevationGainM)} m</strong>
+                              </div>
+                            )}
+                            {hasResultValue(record.elevationLossM) && (
+                              <div className="personal-result-metric">
+                                <span className="personal-result-metric-label"><IconMountain size={14} /> 净下降</span>
+                                <strong className="personal-result-metric-value">{Number(record.elevationLossM)} m</strong>
+                              </div>
+                            )}
+                            {hasResultValue(record.itraScore) && (
+                              <div className="personal-result-metric">
+                                <span className="personal-result-metric-label">ITRA 表现分</span>
+                                <strong className="personal-result-metric-value">{Number(record.itraScore)}</strong>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        <div className="personal-result-track-status">
                           <span className="personal-result-metric-label"><IconRoute size={14} /> GPX 轨迹</span>
-                          {trackFileUrl(record) ? (
+                          {trackUrl ? (
                             <div className="personal-result-track-actions">
-                              <a className="btn" href={trackFileUrl(record)} download={record.trackName || 'track.gpx'}>
+                              <a className="btn" href={trackUrl} download={record.trackName || 'track.gpx'}>
                                 <IconRoute size={14} /> {record.trackName || '下载轨迹'}
                               </a>
                               <button
@@ -573,34 +596,59 @@ function RaceResults({ item, liveRace, groups }) {
                             <strong className="personal-result-metric-value">未上传</strong>
                           )}
                         </div>
+                        <div className="personal-result-track-upload">
+                          <label className="btn personal-result-upload-btn">
+                            <IconCamera size={14} /> {uploadingTrackId === record.id ? '上传中…' : '上传 / 替换 GPX 轨迹'}
+                            <input
+                              type="file"
+                              accept={TRACK_ACCEPT}
+                              className="visually-hidden-input"
+                              disabled={uploadingTrackId === record.id}
+                              onChange={(event) => pickTrack(record.id, event)}
+                            />
+                          </label>
+                        </div>
+                        {trackUrl && <TrackMap trackUrl={trackMapUrl(record)} trackName={record.trackName} defaultOpen />}
+                      </section>
+                    )}
+
+                    {hasRank && (
+                      <section className="personal-result-section" aria-label="名次">
+                        <h4 className="personal-result-section-title">名次</h4>
+                        <div className="personal-result-metrics">
+                          {hasResultValue(record.rankOverall) && (
+                            <div className="personal-result-metric">
+                              <span className="personal-result-metric-label">总名次</span>
+                              <strong className="personal-result-metric-value">{formatRank(record.rankOverall)}</strong>
+                            </div>
+                          )}
+                          {hasResultValue(record.rankGender) && (
+                            <div className="personal-result-metric">
+                              <span className="personal-result-metric-label">性别名次</span>
+                              <strong className="personal-result-metric-value">{formatRank(record.rankGender)}</strong>
+                            </div>
+                          )}
+                          {hasResultValue(record.rankGroup) && (
+                            <div className="personal-result-metric">
+                              <span className="personal-result-metric-label">组别名次</span>
+                              <strong className="personal-result-metric-value">{formatRank(record.rankGroup)}</strong>
+                            </div>
+                          )}
+                        </div>
+                      </section>
+                    )}
+
+                    <section className="personal-result-section personal-result-section-actions" aria-label="备注与操作">
+                      {record.notes && <p className="personal-result-notes-text">备注：{record.notes}</p>}
+                      <div className="personal-result-item-actions">
+                        <button type="button" className="btn" onClick={() => openEdit(record)}>
+                          <IconEdit size={16} /> 编辑
+                        </button>
+                        <button type="button" className="btn danger" onClick={() => remove(record)}>
+                          <IconTrash size={16} /> 删除
+                        </button>
                       </div>
-                    )}
-                    {(isTrail || record.raceType === 'trail') && (
-                      <div className="personal-result-track-upload">
-                        <label className="btn personal-result-upload-btn">
-                          <IconCamera size={14} /> {uploadingTrackId === record.id ? '上传中…' : '上传 / 替换 GPX 轨迹'}
-                          <input
-                            type="file"
-                            accept={TRACK_ACCEPT}
-                            className="visually-hidden-input"
-                            disabled={uploadingTrackId === record.id}
-                            onChange={(event) => pickTrack(record.id, event)}
-                          />
-                        </label>
-                      </div>
-                    )}
-                    {(isTrail || record.raceType === 'trail') && trackFileUrl(record) && (
-                      <TrackMap trackUrl={trackMapUrl(record)} trackName={record.trackName} defaultOpen />
-                    )}
-                    {record.notes && <p className="personal-result-notes-text">备注：{record.notes}</p>}
-                    <div className="personal-result-item-actions">
-                      <button type="button" className="btn" onClick={() => openEdit(record)}>
-                        <IconEdit size={16} /> 编辑
-                      </button>
-                      <button type="button" className="btn danger" onClick={() => remove(record)}>
-                        <IconTrash size={16} /> 删除
-                      </button>
-                    </div>
+                    </section>
                   </li>
                 )
               })}

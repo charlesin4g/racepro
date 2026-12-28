@@ -10,6 +10,10 @@ export function resultStatusMeta(status) {
   return RESULT_STATUS_META[status] || { label: status || '状态未知', tone: 's' }
 }
 
+export function hasResultValue(value) {
+  return value !== null && value !== undefined && String(value).trim() !== ''
+}
+
 export function formatRank(value) {
-  return value === null || value === undefined || value === '' ? '—' : `第 ${value} 名`
+  return hasResultValue(value) ? `第 ${value} 名` : '—'
 }

@@ -590,6 +590,12 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 .personal-result-metric-value { font-size: var(--text-base); font-weight: 700; color: var(--text); font-family: var(--font-mono); overflow-wrap: anywhere }
 .personal-result-notes-text { font-size: var(--text-xs); color: var(--muted); line-height: 1.6; overflow-wrap: anywhere }
 .personal-result-item-actions { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding-top: var(--space-2); border-top: 1px dashed var(--border) }
+.personal-result-card > .personal-result-card-head + .personal-result-section { padding-top: 0; border-top: none }
+.personal-result-card .personal-result-group { grid-column: 1 / -1; min-height: 52px }
+.personal-result-card .personal-result-metrics,
+.personal-result-card .personal-result-trail-metrics,
+.personal-result-card .personal-result-trail-metrics-five { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)) }
+.personal-result-card .personal-result-track-status { grid-column: 1 / -1 }
 .personal-result-item-actions .btn { background: var(--surface); border-color: var(--border); color: var(--text); box-shadow: none }
 .personal-result-item-actions .btn:hover { border-color: var(--primary); color: var(--primary) }
 .personal-result-item-actions .btn.danger:hover { border-color: var(--red); background: var(--red-bg); color: var(--red) }
@@ -992,7 +998,9 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   .card-foot { flex-wrap: wrap }
   table { font-size: var(--text-xs) }
   .personal-result-card { padding: var(--space-4) }
-  .personal-result-metrics, .personal-result-trail-metrics, .personal-result-trail-metrics-five { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .personal-result-metrics, .personal-result-trail-metrics, .personal-result-trail-metrics-five,
+  .personal-result-card .personal-result-metrics, .personal-result-card .personal-result-trail-metrics,
+  .personal-result-card .personal-result-trail-metrics-five { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .personal-result-item-actions { justify-content: stretch }
   .personal-result-item-actions .btn { flex: 1 1 auto; justify-content: center }
   .callout { padding: 14px }

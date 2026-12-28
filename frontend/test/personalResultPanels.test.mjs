@@ -31,7 +31,7 @@ test('反馈 2：点击编辑原地替换该卡片，保存或取消后回到查
   assert.equal((resultsSection.match(/<ResultForm /g) || []).length, 2)
 })
 
-test('反馈 3：编辑时参赛组别为整行大组件下拉选择，选项来自赛事组别数据；查看状态仍按原样显示', () => {
+test('反馈 3：编辑时参赛组别为整行大组件下拉选择，选项来自赛事组别数据；查看卡片按分组展示组别', () => {
   assert.match(resultsSection, /const groupOptions = \[\.\.\.new Set\(\[\s*\.\.\.\(Array\.isArray\(liveRace\?\.groups\)/)
   assert.match(resultsSection, /\.\.\.groups,/)
   assert.match(formSection, /<div className="personal-result-group personal-result-group-field">/)
