@@ -110,6 +110,12 @@ try {
   const dbOwner = await ask(`Database owner: confirm this database is compatible with this release [type ${id}]: `)
   requireValue(dbOwner === id, 'Database compatibility was not confirmed; deployment stopped.')
 
+  console.log('Applying the idempotent race photos schema migration...')
+  run('psql', ['-v', 'ON_ERROR_STOP=1', '-f', join(root, 'backend/photos-up.sql')], {
+    env: confirmedHostEnv,
+    stdio: 'inherit',
+  })
+
   const releaseArgs = ['scripts/release.mjs', 'prepare', id, base]
   if (process.env.RACEPRO_PUBLISHED_VERSION) releaseArgs.push(process.env.RACEPRO_PUBLISHED_VERSION)
   const release = JSON.parse(run(process.execPath, releaseArgs))

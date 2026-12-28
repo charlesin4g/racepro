@@ -199,6 +199,73 @@ test('register API is reachable through the public proxy and strips caller X-For
   assert.equal(upstreamHeaders['x-forwarded-for'], '127.0.0.1')
 })
 
+test('photo proxy allows only the collection, file GET and photo DELETE routes', async t => {
+  const upstreamCalls = []
+  const upstream = createServer((req, res) => {
+    const chunks = []
+    req.on('data', chunk => chunks.push(chunk))
+    req.on('end', () => {
+      upstreamCalls.push({ method: req.method, path: req.url, body: Buffer.concat(chunks).toString() })
+      if (req.url.includes('raceId=error')) {
+        res.statusCode = 500
+        return res.end('{"error":"database unavailable"}')
+      }
+      if (req.url.startsWith('/api/v1/race-photos?')) return res.end('[]')
+      if (req.method === 'POST') { res.statusCode = 201; return res.end('{"created":true}') }
+      if (req.url.endsWith('/file')) return res.end('file')
+      if (req.method === 'DELETE') return res.end('{"deleted":true}')
+      res.statusCode = 500
+      res.end('{"error":"backend failure"}')
+    })
+  })
+  const publicPort = await listen(upstream)
+  t.after(() => close(upstream))
+  const proxy = createAdminProxy({
+    host: 'photos.example.test', origins: new Set(['https://photos.example.test']),
+    publicPort, privatePort: publicPort, lanEnabled: false, lanClients: [],
+  })
+  const port = await listen(proxy)
+  t.after(() => close(proxy))
+  const call = (path, method = 'GET', body = '') => new Promise((resolve, reject) => {
+    const req = httpRequest({ hostname: '127.0.0.1', port, path, method, headers: {
+      host: 'photos.example.test', origin: 'https://photos.example.test',
+    } }, res => {
+      const chunks = []
+      res.on('data', chunk => chunks.push(chunk))
+      res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString() }))
+    })
+    req.on('error', reject)
+    req.end(body)
+  })
+  const id = '00000000-0000-0000-0000-000000000000'
+  assert.deepEqual(await call('/api/v1/race-photos?raceId=empty'), { status: 200, body: '[]' })
+  assert.deepEqual(await call('/api/v1/race-photos?raceId=error'), {
+    status: 500, body: '{"error":"database unavailable"}',
+  })
+  assert.deepEqual(await call('/api/v1/race-photos', 'POST', 'multipart bytes'), {
+    status: 201, body: '{"created":true}',
+  })
+  assert.deepEqual(await call('/api/v1/race-photos/' + id + '/file'), { status: 200, body: 'file' })
+  assert.deepEqual(await call('/api/v1/race-photos/' + id, 'DELETE'), {
+    status: 200, body: '{"deleted":true}',
+  })
+  for (const [path, method] of [
+    ['/api/v1/race-photos', 'PUT'],
+    ['/api/v1/race-photos', 'DELETE'],
+    ['/api/v1/race-photos/' + id + '/file', 'POST'],
+    ['/api/v1/race-photos/' + id, 'GET'],
+    ['/api/v1/race-photos/not-a-uuid/file', 'GET'],
+    ['/api/v1/race-photos/' + id + '/extra', 'GET'],
+    ['/api/v1/race-photos-extra', 'GET'],
+  ]) {
+    const result = await call(path, method)
+    const recognized = path === '/api/v1/race-photos' ||
+      path === '/api/v1/race-photos/' + id || path === '/api/v1/race-photos/' + id + '/file'
+    assert.equal(result.status, recognized ? 405 : 404)
+  }
+  assert.equal(upstreamCalls.length, 5)
+})
+
 test('results API reaches the authenticated backend through the gateway for all CRUD methods', async t => {
   const upstreamHeaders = []
   const results = new Map()

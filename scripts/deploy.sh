@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Official quick deploy ("快速部署"): rebuild the current working tree and
 # replace the live home-rocky racepro-web-1 container.
-# Does not touch release.mjs, VERSION, official deployment directories, or the
-# database unless an explicit database option is supplied.
+# Does not touch release.mjs, VERSION, or official deployment directories. The
+# additive photos schema is applied on deploy; rollback leaves its rows/objects intact.
 set -euo pipefail
 
 SSH_HOST="${RACEPRO_TEST_SSH_HOST:-127.0.0.1}"
@@ -30,7 +30,7 @@ Commands:
   netcatty-plan      Print Netcatty terminal_execute commands for the active session
 
 Options:
-  --db none          Keep all database data unchanged (default)
+  --db none          Keep database data unchanged; photos schema is still applied (default)
   --db reset         Create a fresh race_intel_dev_<timestamp> database and point staging at it
   --db import        Backup race_intel, then insert-only import validated PGlite race rows;
                      PGlite must be exported on a machine with Node/pglite installed
@@ -50,8 +50,9 @@ Examples:
 
 scripts/deploy-test.sh is kept as a backward-compatible alias for scripts/deploy.sh.
 
-The database is never changed unless --db reset or --db import is given. Container
-rollback does not undo database changes. Browser localStorage data is not included.
+Deploy always applies the additive, idempotent photos schema migration. --db reset
+and --db import control other database changes. Container rollback leaves photo
+rows and their object-storage keys intact. Browser localStorage data is not included.
 EOF
 }
 
@@ -173,6 +174,7 @@ if [[ "\$CMD" == deploy ]]; then
   mkdir -p "\$BUILD/backend"
   cp "\$SRC/Dockerfile" "\$SRC/compose.yaml" "\$SRC/.dockerignore" "\$SRC/admin.mjs" "\$SRC/readonly.mjs" "\$BUILD/"
   cp "\$SRC/backend/"*.mjs "\$SRC/backend/package.json" "\$SRC/backend/package-lock.json" "\$SRC/backend/status.json" "\$BUILD/backend/"
+  cp "\$SRC/backend/photos-up.sql" "\$BUILD/backend/photos-up.sql"
   (cd "\$SRC/frontend" && node node_modules/vite/bin/vite.js build --mode production --configLoader runner --outDir "\$BUILD/frontend/dist")
   (cd "\$SRC/frontend" && node node_modules/vite/bin/vite.js build --mode admin --configLoader runner --outDir "\$BUILD/frontend/dist/admin")
   (cd "\$SRC/mobile" && node node_modules/vite/bin/vite.js build --mode web --configLoader runner --outDir "\$BUILD/frontend/dist/m" --emptyOutDir)
@@ -180,6 +182,7 @@ if [[ "\$CMD" == deploy ]]; then
   docker build --pull=false -t "racepro:\$DEV_TAG" "\$BUILD"
   IMAGE_ID=\$(docker image inspect "racepro:\$DEV_TAG" --format '{{.Id}}')
   printf 'image=%s\\nid=%s\\n' "\$DEV_TAG" "\$IMAGE_ID" > "\$DIR/last-dev-image.txt"
+  PG_CONTAINER=race-intel-db
 
   if [[ "\$DB_MODE" == reset ]]; then
     DB_NAME=race_intel_dev_\$STAMP
@@ -200,6 +203,11 @@ if [[ "\$CMD" == deploy ]]; then
     docker cp "\$DIR/staging-import.sql" "\$PG_CONTAINER:/tmp/staging-import.sql"
     docker exec "\$PG_CONTAINER" sh -c "psql -U \\"\\\$POSTGRES_USER\\" -d race_intel -v ON_ERROR_STOP=1 -f /tmp/staging-import.sql"
   fi
+
+  # Additive and idempotent. Keep this table and its object keys during image rollback.
+  DB_NAME=\$(grep '^RACEPRO_DB_NAME=' "\$DIR/.env" | cut -d= -f2-)
+  docker cp "\$SRC/backend/photos-up.sql" "\$PG_CONTAINER:/tmp/staging-photos-up.sql"
+  docker exec "\$PG_CONTAINER" sh -c "psql -U \\"\\\$POSTGRES_USER\\" -d \$DB_NAME -v ON_ERROR_STOP=1 -f /tmp/staging-photos-up.sql"
 
   sed -i "s/^VERSION=.*/VERSION=\$DEV_TAG/" "\$DIR/.env"
   sed -i "s/^PUBLIC_HOST=.*/PUBLIC_HOST=\$PUBLIC_HOST/" "\$DIR/.env"

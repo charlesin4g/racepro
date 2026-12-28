@@ -1,7 +1,7 @@
 // 赛事照片（个人相册）端到端测试：上传、列表、代理读取、删除与越权防护。
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
-import { request as httpRequest } from 'node:http'
+import { createServer, request as httpRequest } from 'node:http'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
@@ -9,6 +9,14 @@ import test from 'node:test'
 import { fixture } from './fixture.mjs'
 import { startFakeS3, TINY_PNG } from './s3-test-server.mjs'
 import { isPhotoKey, MAX_PHOTO_BYTES } from './s3.mjs'
+import { createAdminProxy } from './admin-proxy.mjs'
+
+async function listen(server, port = 0) {
+  server.listen(port, '127.0.0.1')
+  await once(server, 'listening')
+  return server.address().port
+}
+const close = server => new Promise(resolve => server.close(resolve))
 
 function multipart(field, filename, contentType, content) {
   const boundary = '----racepro-' + randomUUID()
@@ -36,7 +44,9 @@ function rawRequest(port, method, path, headers = {}, body) {
 test('赛事照片上传、列表、代理读取、删除与越权防护', async (t) => {
   const database = await fixture()
   const s3 = await startFakeS3()
-  const port = Number(process.env.PHOTO_TEST_PORT || 18799)
+  const backendPort = Number(process.env.PHOTO_TEST_PORT || 18799)
+  let port
+  let proxy
   let child
   t.after(async () => {
     if (child && child.exitCode === null && child.signalCode === null) {
@@ -50,7 +60,7 @@ test('赛事照片上传、列表、代理读取、删除与越权防护', async
   child = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], {
     env: {
       ...database.env,
-      PORT: String(port),
+      PORT: String(backendPort),
       RUSTFS_API_URL: s3.env.RUSTFS_API_URL,
       RUSTFS_ACCESS_KEY: s3.env.RUSTFS_ACCESS_KEY,
       RUSTFS_SECRET_KEY: s3.env.RUSTFS_SECRET_KEY,
@@ -61,7 +71,23 @@ test('赛事照片上传、列表、代理读取、删除与越权防护', async
     once(child.stdout, 'data'),
     once(child, 'exit').then(() => { throw Error('服务未启动') }),
   ])
-  const origin = 'http://127.0.0.1:' + port
+  const reservation = createServer()
+  const proxyPort = await listen(reservation)
+  await close(reservation)
+  const proxyHost = '127.0.0.1:' + proxyPort
+  const origin = 'http://' + proxyHost
+  proxy = createAdminProxy({
+    host: proxyHost,
+    origins: new Set([origin]),
+    publicPort: backendPort,
+    privatePort: backendPort,
+    lanEnabled: false,
+    lanClients: [],
+  })
+  proxy.listen(proxyPort, '127.0.0.1')
+  await once(proxy, 'listening')
+  port = proxyPort
+  t.after(() => close(proxy))
 
   // 两个独立账号，用于验证照片互不可见。
   const cookies = {}
@@ -180,6 +206,21 @@ test('赛事照片上传、列表、代理读取、删除与越权防护', async
   assert.match(JSON.parse(overflow.body).error, /最多保存 20 张/)
   // 限额拒绝时 S3 对象也应被清理：race-c 恰好 20 个对象，无孤儿。
   assert.equal([...s3.objects.keys()].filter((key) => key.startsWith('photos/')).length, 22)
+
+  // Exercise a near-limit payload through the real proxy, then read and delete it there too.
+  const nearLimitPng = Buffer.concat([TINY_PNG, Buffer.alloc(MAX_PHOTO_BYTES - TINY_PNG.length)])
+  const largeUpload = await upload('alice', 'race-d', 'near-limit.png', 'image/png', nearLimitPng)
+  assert.equal(largeUpload.status, 200, largeUpload.body.toString())
+  const largePhoto = JSON.parse(largeUpload.body)
+  const largeRead = await rawRequest(port, 'GET', largePhoto.fileUrl, {
+    host: '127.0.0.1:' + port, origin, cookie: cookies.alice,
+  })
+  assert.equal(largeRead.status, 200, largeRead.body.toString().slice(0, 200))
+  assert.equal(largeRead.body.length, MAX_PHOTO_BYTES)
+  assert.equal(largeRead.body.subarray(0, TINY_PNG.length).equals(TINY_PNG), true)
+  const largeDelete = await call('/race-photos/' + largePhoto.id, 'DELETE', undefined, cookies.alice)
+  assert.equal(largeDelete.status, 200)
+  assert.equal(s3.objects.has(largePhoto.objectKey), false)
 
   // 无效 id 形态直接 404，不触发 uuid 参数报错。
   const badId = await call('/race-photos/not-a-uuid', 'DELETE', undefined, cookies.alice)
