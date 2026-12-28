@@ -4,6 +4,7 @@ import { request } from '../api.jsx'
 import { useApp } from '../context/AppContext'
 import { IconAlert, IconCamera, IconCalendar, IconClock, IconEdit, IconImage, IconMountain, IconPlus, IconRoute, IconTrash, IconX } from '../components/Icons'
 import ResultTimePicker from '../components/ResultTimePicker'
+import Dropdown from '../components/Dropdown'
 import TrackMap from '../components/TrackMap'
 import {
   createResult,
@@ -101,15 +102,14 @@ function ResultForm({
           <div className="personal-result-group personal-result-group-field">
             <label htmlFor="result-group" className="personal-result-group-label">参赛组别</label>
             {groupOptions.length ? (
-              <select
+              <Dropdown
                 id="result-group"
                 className="personal-result-group-name personal-result-group-dropdown"
                 value={form.groupName}
-                onChange={(event) => onFieldChange('groupName', event.target.value)}
-              >
-                <option value="">请选择组别</option>
-                {groupOptions.map((name) => <option key={name} value={name}>{name}</option>)}
-              </select>
+                onChange={(value) => onFieldChange('groupName', value)}
+                ariaLabel="参赛组别"
+                options={[{ value: '', label: '请选择组别' }, ...groupOptions]}
+              />
             ) : (
               <input
                 id="result-group"
@@ -155,7 +155,7 @@ function ResultForm({
 
       {isTrail && (
         <section className="personal-result-section" aria-labelledby="result-section-trail">
-          <h3 id="result-section-trail" className="personal-result-section-title">越野赛专属数据</h3>
+          <h3 id="result-section-trail" className="personal-result-section-title">越野数据</h3>
           <div className="personal-result-fields">
             <div className="field-block">
               <label htmlFor="result-net-distance"><span className="personal-result-label-icon"><IconRoute size={13} /> 净距离 km</span></label>
@@ -262,8 +262,7 @@ function ResultForm({
         </div>
       </section>
 
-      <section className="personal-result-section personal-result-section-actions" aria-labelledby="result-section-notes">
-        <h3 id="result-section-notes" className="personal-result-section-title">备注与操作</h3>
+      <section className="personal-result-section personal-result-section-actions" aria-label="备注与操作">
         <div className="personal-result-fields">
           <div className="field-block personal-result-notes">
             <label htmlFor="result-notes">备注</label>

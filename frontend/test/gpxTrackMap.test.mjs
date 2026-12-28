@@ -70,7 +70,7 @@ test('反馈 1-3：编辑表单移除赛事名称/比赛日期/完赛状态，�
 test('反馈 4：页面与该页组件不再出现（可选）标记，保留请选择组别提示', () => {
   assert.doesNotMatch(detailSource, /（可选）|\(可选\)/)
   assert.doesNotMatch(pickerSource, /（可选）|\(可选\)/)
-  assert.match(formSection, /<option value="">请选择组别<\/option>/)
+  assert.match(formSection, /options=\{\[\{ value: '', label: '请选择组别' \}, \.\.\.groupOptions\]\}/)
   assert.match(formSection, /<label htmlFor="result-group" className="personal-result-group-label">参赛组别<\/label>/)
   assert.match(formSection, /<label htmlFor="result-bib">参赛号码<\/label>/)
   assert.match(formSection, /<label htmlFor="result-notes">备注<\/label>/)

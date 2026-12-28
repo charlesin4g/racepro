@@ -6,6 +6,9 @@ import { parseResultTime, formatResultTime, RESULT_TIME_PATTERN } from '../src/d
 
 const source = readFileSync(new URL('../src/pages/MyRaceDetail.jsx', import.meta.url), 'utf8')
 const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+const dropdown = readFileSync(new URL('../src/components/Dropdown.jsx', import.meta.url), 'utf8')
+const glass = readFileSync(new URL('../src/glass.css', import.meta.url), 'utf8')
+const theme = readFileSync(new URL('../src/theme.css', import.meta.url), 'utf8')
 const resultsSection = source.slice(source.indexOf('function RaceResults'), source.indexOf('function RacePhotos'))
 const formSection = source.slice(source.indexOf('function ResultForm'), source.indexOf('function RaceResults'))
 
@@ -33,10 +36,25 @@ test('反馈 3：编辑时参赛组别为整行大组件下拉选择，选项来
   assert.match(resultsSection, /\.\.\.groups,/)
   assert.match(formSection, /<div className="personal-result-group personal-result-group-field">/)
   assert.match(formSection, /<label htmlFor="result-group" className="personal-result-group-label">参赛组别<\/label>/)
-  assert.match(formSection, /<select\s+id="result-group"\s+className="personal-result-group-name personal-result-group-dropdown"/)
-  assert.match(formSection, /<option value="">请选择组别<\/option>/)
-  assert.match(formSection, /groupOptions\.map\(\(name\) => <option key=\{name\} value=\{name\}>\{name\}<\/option>\)/)
+  assert.match(formSection, /<Dropdown\s+id="result-group"/)
+  assert.match(formSection, /ariaLabel="参赛组别"/)
+  assert.match(formSection, /options=\{\[\{ value: '', label: '请选择组别' \}, \.\.\.groupOptions\]\}/)
+  assert.match(formSection, /\) : \(\s*<input\s+id="result-group"/)
+  assert.match(resultsSection, /typeof name === 'string' \? name\.trim\(\) : ''\)\)\.filter\(Boolean\)/)
   assert.match(resultsSection, /<div className="personal-result-group">\s*<span className="personal-result-group-label">参赛组别<\/span>\s*<span className="personal-result-group-name">\{record\.groupName \|\| '未填写'\}<\/span>/)
+})
+
+test('参赛组别下拉保留键盘、外部关闭、选中标记、响应式玻璃样式和 trail 主题', () => {
+  assert.match(dropdown, /event\.key === 'ArrowDown'/)
+  assert.match(dropdown, /event\.key === 'ArrowUp'/)
+  assert.match(dropdown, /event\.key === 'Enter' \|\| event\.key === ' '/)
+  assert.match(dropdown, /event\.key === 'Escape'/)
+  assert.match(dropdown, /document\.addEventListener\('mousedown', handleOutside\)/)
+  assert.match(dropdown, /aria-selected=\{item\.value === value\}/)
+  assert.match(dropdown, /item\.value === value && <IconCheck/)
+  assert.match(css, /@media \(max-width: 680px\) \{\s*\.dropdown-menu, \.account-menu-panel \{\s*position: fixed;[\s\S]*?bottom: 12px/)
+  assert.match(glass, /\.dropdown-menu\{[\s\S]*?backdrop-filter:blur\(24px\)/)
+  assert.match(theme, /\[data-theme="trail"\] \.dropdown-menu, \[data-theme="trail"\] \.dropdown-trigger/)
 })
 
 test('反馈 4：枪声/净成绩使用时间选择器，兼容超过 24 小时的 H:MM:SS 格式', () => {

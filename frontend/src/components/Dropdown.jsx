@@ -6,7 +6,7 @@ import { IconCheck, IconChevronDown } from './Icons'
  * options: 字符串数组或 { value, label } 数组。
  * 支持点击外部关闭、上下键 / 回车 / Esc / Home / End 键盘操作，移动端以底部弹层呈现避免溢出。
  */
-export default function Dropdown({ value, options, onChange, icon: Icon, label, align = 'left', ariaLabel, className = '', disabled = false, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy }) {
+export default function Dropdown({ id, value, options, onChange, icon: Icon, label, align = 'left', ariaLabel, className = '', disabled = false, 'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy }) {
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
   const rootRef = useRef(null)
@@ -94,6 +94,7 @@ export default function Dropdown({ value, options, onChange, icon: Icon, label, 
     <div ref={rootRef} className={`dropdown ${align === 'right' ? 'align-right' : ''} ${open ? 'open' : ''} ${className}`}>
       <button
         ref={triggerRef}
+        id={id}
         type="button"
         className="dropdown-trigger"
         disabled={disabled}

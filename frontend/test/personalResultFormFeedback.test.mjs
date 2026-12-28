@@ -91,9 +91,8 @@ test('反馈 2：历史成绩缺少 raceType 时按当前赛事判定为越野�
 test('反馈 3：参赛组别为与查看成绩一致的整行大组件，保留下拉选择', () => {
   assert.match(formSection, /<div className="personal-result-group personal-result-group-field">/)
   assert.match(formSection, /<label htmlFor="result-group" className="personal-result-group-label">参赛组别<\/label>/)
-  assert.match(formSection, /<select\s+id="result-group"\s+className="personal-result-group-name personal-result-group-dropdown"/)
-  assert.match(formSection, /<option value="">请选择组别<\/option>/)
-  assert.match(formSection, /\{groupOptions\.map\(\(name\) => <option key=\{name\} value=\{name\}>\{name\}<\/option>\)\}/)
+  assert.match(formSection, /<Dropdown\s+id="result-group"/)
+  assert.match(formSection, /options=\{\[\{ value: '', label: '请选择组别' \}, \.\.\.groupOptions\]\}/)
   assert.match(resultsSection, /officialStats: officialStatsForGroup\(liveRace, form\.groupName\)/)
   assert.match(css, /\.personal-result-group-field \{ grid-column: 1 \/ -1; display: flex; align-items: center;/)
   assert.match(css, /\.personal-result-form \.personal-result-group-dropdown/)
@@ -151,9 +150,12 @@ test('反馈 4：官方距离/爬升/下降解析与对比展示，缺数据时�
 
 test('反馈 5：编辑卡片按区块分组，并保留保存/取消/删除行为', () => {
   const titles = [...formSection.matchAll(/className="personal-result-section-title">([^<]+)</g)].map((m) => m[1])
-  assert.deepEqual(titles, ['完赛信息与参赛组别', '成绩与时间', '越野赛专属数据', '名次', '备注与操作'])
+  assert.deepEqual(titles, ['完赛信息与参赛组别', '成绩与时间', '越野数据', '名次'])
   assert.equal((formSection.match(/<section className="personal-result-section/g) || []).length, 5)
+  assert.match(formSection, /<section className="personal-result-section personal-result-section-actions" aria-label="备注与操作">/)
+  assert.doesNotMatch(formSection, /<h3[^>]*>备注与操作<\/h3>/)
   assert.match(css, /\.personal-result-section \{ display: grid; gap: var\(--space-3\); padding-top: var\(--space-3\); border-top: 1px dashed var\(--border\) \}/)
+  assert.match(css, /\.personal-result-section-actions \{ padding-top: 0; border-top: 0 \}/)
   assert.match(css, /\.personal-result-fields \{ display: grid; grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 210px\), 1fr\)\)/)
   assert.match(formSection, /<div className="field-block personal-result-track-status">/)
   assert.match(formSection, /\{form\.trackName \? `已上传：\$\{form\.trackName\}` : '未上传（保存后可在成绩卡片中上传 \/ 替换）'\}/)
