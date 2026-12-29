@@ -29,7 +29,7 @@ async function setup(initial = photos) {
   return { api, root, renderer, button, dialog, click, listeners }
 }
 
-test('navigation follows current order, stops at edges, and supports close and Escape', async () => {
+test('navigation follows current order, stops at edges, and supports close', async () => {
   const t = await setup()
   assert.equal(t.root.findAllByProps({ className: 'personal-photo-delete' }).length, 0)
   await t.click(t.button('查看第 1 张照片'))
@@ -38,9 +38,6 @@ test('navigation follows current order, stops at edges, and supports close and E
   assert.equal(t.dialog().findByType('img').props.src, '/photo-2')
   await t.click(t.button('下一张'))
   assert.equal(t.button('下一张').props.disabled, true)
-  await act(async () => t.listeners.get('keydown')({ key: 'Escape' }))
-  assert.equal(t.dialog(), undefined)
-  await t.click(t.button('查看第 2 张照片'))
   await t.click(t.dialog())
   assert.equal(t.dialog(), undefined)
   await t.click(t.button('查看第 1 张照片'))

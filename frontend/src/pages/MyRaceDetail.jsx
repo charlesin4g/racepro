@@ -656,8 +656,12 @@ function RacePhotos({ raceId }) {
   const [dragging, setDragging] = useState(false)
   const busy = useRef(false)
   const dragDepth = useRef(0)
+  const panelRef = useRef(null)
+  const dialogRef = useRef(null)
+  const triggerRef = useRef(null)
   const [actionError, setActionError] = useState('')
   const [preview, setPreview] = useState(null)
+  const previewOpen = !session.loading && isLoggedIn && state.photos.some((photo) => photo.id === preview)
   const inputId = 'race-photo-input'
 
   function load() {
@@ -680,11 +684,34 @@ function RacePhotos({ raceId }) {
   }, [raceId, isLoggedIn])
 
   useEffect(() => {
-    if (preview === null) return
-    const onKey = (event) => { if (event.key === 'Escape') setPreview(null) }
+    const dialog = dialogRef.current
+    if (!previewOpen || !dialog) return
+    dialog.querySelector('button:not(:disabled)')?.focus()
+    const onKey = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setPreview(null)
+      } else if (event.key === 'Tab') {
+        const buttons = Array.from(dialog.querySelectorAll('button:not(:disabled)'))
+        if (!buttons.length) return
+        const index = buttons.indexOf(document.activeElement)
+        if (index === -1 || (event.shiftKey && index === 0) || (!event.shiftKey && index === buttons.length - 1)) {
+          event.preventDefault()
+          buttons[event.shiftKey ? buttons.length - 1 : 0].focus()
+        }
+      }
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [preview])
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      const active = document.activeElement
+      if (active === document.body || dialog.contains(active)) {
+        const trigger = triggerRef.current
+        if (trigger?.isConnected && !trigger.disabled) trigger.focus()
+        else panelRef.current?.focus()
+      }
+    }
+  }, [previewOpen])
 
   useEffect(() => {
     if (!state.loading && preview !== null && !state.photos.some((photo) => photo.id === preview)) setPreview(null)
@@ -778,7 +805,7 @@ function RacePhotos({ raceId }) {
   }
 
   return (
-    <section className={`panel personal-panel${dragging ? ' personal-photo-dragging' : ''}`} onDragEnter={handleDrag} onDragOver={handleDrag} onDragLeave={handleDrag} onDrop={handleDrag}>
+    <section ref={panelRef} tabIndex={-1} className={`panel personal-panel${dragging ? ' personal-photo-dragging' : ''}`} onDragEnter={handleDrag} onDragOver={handleDrag} onDragLeave={handleDrag} onDrop={handleDrag}>
       <div className="panel-h personal-result-head">
         <div>
           <h2><IconImage size={16} /> 赛事照片</h2>
@@ -821,7 +848,7 @@ function RacePhotos({ raceId }) {
                   <button
                     type="button"
                     className="personal-photo-thumb"
-                    onClick={() => { if (!busy.current) { setActionError(''); setPreview(photo.id) } }}
+                    onClick={(event) => { if (!busy.current) { triggerRef.current = event.currentTarget; setActionError(''); setPreview(photo.id) } }}
                     disabled={uploading || deleting}
                     aria-label={`查看第 ${photos.indexOf(photo) + 1} 张照片`}
                   >
@@ -833,8 +860,8 @@ function RacePhotos({ raceId }) {
           )}
         </>
       )}
-      {!session.loading && isLoggedIn && previewPhoto && (
-        <div className="personal-photo-lightbox" role="dialog" aria-modal="true" aria-label="查看照片" onClick={() => setPreview(null)}>
+      {previewOpen && previewPhoto && (
+        <div ref={dialogRef} className="personal-photo-lightbox" role="dialog" aria-modal="true" aria-label="查看照片" onClick={() => setPreview(null)}>
           <button type="button" className="personal-photo-lightbox-close" aria-label="关闭大图">
             <IconX size={20} />
           </button>
