@@ -543,6 +543,15 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 .field-block .result-time-units label { min-width: 0; margin: 0; font-weight: 600 }
 .result-time-units label span { display: block; margin-bottom: 4px }
 .personal-result-form .result-time-units input { padding-inline: 6px; font-family: var(--font-mono); text-align: center }
+/* Keep each label beside its input, including on narrow screens. */
+.personal-result-form .personal-result-fields { grid-template-columns: minmax(0, 1fr) }
+.personal-result-form .field-block:not(.personal-result-track-status) { display: grid; grid-template-columns: minmax(0, 4.5rem) minmax(0, 1fr); align-items: center; column-gap: var(--space-3) }
+.personal-result-form .field-block > label, .personal-result-form .result-time-label { min-width: 0; margin: 0; overflow-wrap: anywhere }
+.personal-result-form .personal-result-label-icon { white-space: normal }
+.personal-result-form .field-block > .personal-result-official-hint { grid-column: 2 }
+.personal-result-form .result-time-units { grid-column: 2 }
+.personal-result-form .personal-result-notes { align-items: start }
+.personal-result-form .personal-result-notes > label { padding-top: 10px }
 .personal-result-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-xs); color: var(--muted) }
 .personal-result-list { list-style: none; display: grid; gap: var(--space-4); margin-top: var(--space-5) }
 .personal-result-card {
