@@ -676,11 +676,19 @@ function RacePhotos({ raceId }) {
   }, [session.loading, isLoggedIn, raceId])
 
   useEffect(() => {
-    if (!preview) return
+    setPreview(null)
+  }, [raceId, isLoggedIn])
+
+  useEffect(() => {
+    if (preview === null) return
     const onKey = (event) => { if (event.key === 'Escape') setPreview(null) }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [preview])
+
+  useEffect(() => {
+    if (!state.loading && preview !== null && !state.photos.some((photo) => photo.id === preview)) setPreview(null)
+  }, [state.loading, state.photos, preview])
 
   async function uploadBatch(files) {
     if (!files.length || busy.current || session.loading || !isLoggedIn || state.loading || state.error) return
@@ -740,13 +748,12 @@ function RacePhotos({ raceId }) {
     setActionError('')
     try {
       await deletePhoto(photo.id)
-      setPreview((prev) => (prev?.id === photo.id ? null : prev))
+      setPreview(null)
       try {
         const photos = await fetchPhotos(raceId)
         setState({ loading: false, photos, error: '' })
-      } catch (error) {
+      } catch {
         setState((prev) => ({ ...prev, error: '照片列表刷新失败，请刷新页面后重试。' }))
-        throw error
       }
     } catch (error) {
       setActionError(error.message || '删除照片失败，请稍后重试。')
@@ -758,6 +765,17 @@ function RacePhotos({ raceId }) {
 
   const { loading, photos, error } = state
   const full = photos.length >= MAX_PHOTOS_PER_RACE
+  const previewIndex = photos.findIndex((photo) => photo.id === preview)
+  const previewPhoto = previewIndex >= 0 ? photos[previewIndex] : null
+
+  function navigatePhoto(offset) {
+    if (busy.current) return
+    const next = photos[previewIndex + offset]
+    if (previewIndex >= 0 && next) {
+      setActionError('')
+      setPreview(next.id)
+    }
+  }
 
   return (
     <section className={`panel personal-panel${dragging ? ' personal-photo-dragging' : ''}`} onDragEnter={handleDrag} onDragOver={handleDrag} onDragLeave={handleDrag} onDrop={handleDrag}>
@@ -803,19 +821,11 @@ function RacePhotos({ raceId }) {
                   <button
                     type="button"
                     className="personal-photo-thumb"
-                    onClick={() => setPreview(photo)}
+                    onClick={() => { if (!busy.current) { setActionError(''); setPreview(photo.id) } }}
+                    disabled={uploading || deleting}
                     aria-label={`查看第 ${photos.indexOf(photo) + 1} 张照片`}
                   >
                     <img src={photo.fileUrl} alt="赛事照片" loading="lazy" />
-                  </button>
-                  <button
-                    type="button"
-                    className="personal-photo-delete"
-                    onClick={() => remove(photo)}
-                    aria-label="删除这张照片"
-                    disabled={uploading || deleting}
-                  >
-                    <IconTrash size={14} />
                   </button>
                 </li>
               ))}
@@ -823,16 +833,22 @@ function RacePhotos({ raceId }) {
           )}
         </>
       )}
-      {preview && (
+      {!session.loading && isLoggedIn && previewPhoto && (
         <div className="personal-photo-lightbox" role="dialog" aria-modal="true" aria-label="查看照片" onClick={() => setPreview(null)}>
           <button type="button" className="personal-photo-lightbox-close" aria-label="关闭大图">
             <IconX size={20} />
           </button>
-          <img src={preview.fileUrl} alt="赛事照片大图" onClick={(event) => event.stopPropagation()} />
+          <img src={previewPhoto.fileUrl} alt="赛事照片大图" onClick={(event) => event.stopPropagation()} />
           <div className="personal-photo-lightbox-actions" onClick={(event) => event.stopPropagation()}>
-            <button type="button" className="btn danger" disabled={uploading || deleting} onClick={() => remove(preview)}>
+            <div className="personal-photo-lightbox-navigation">
+              <button type="button" className="btn" disabled={uploading || deleting || previewIndex <= 0} onClick={() => navigatePhoto(-1)}>上一张</button>
+              <span aria-live="polite">{previewIndex + 1} / {photos.length}</span>
+              <button type="button" className="btn" disabled={uploading || deleting || previewIndex >= photos.length - 1} onClick={() => navigatePhoto(1)}>下一张</button>
+            </div>
+            <button type="button" className="btn danger" disabled={uploading || deleting} onClick={() => remove(previewPhoto)}>
               <IconTrash size={16} /> 删除这张照片
             </button>
+            {actionError && <p className="personal-photo-lightbox-error" role="alert">{actionError}</p>}
           </div>
         </div>
       )}
