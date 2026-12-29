@@ -484,6 +484,8 @@ function RaceResults({ item, liveRace, groups }) {
                 }
                 const status = resultStatusMeta(record.status)
                 const isTrailRecord = isTrail || record.raceType === 'trail'
+                const hasGroupName = hasResultValue(record.groupName)
+                const hasBibNo = hasResultValue(record.bibNo)
                 const hasGunTime = hasResultValue(record.gunTime)
                 const hasNetTime = hasResultValue(record.netTime || record.finishTime)
                 const ranks = rankMetrics(record, isTrailRecord)
@@ -502,21 +504,25 @@ function RaceResults({ item, liveRace, groups }) {
                       <span className={`pill ${status.tone}`}>{status.label}</span>
                     </div>
 
-                    <section className="personal-result-section" aria-label="完赛信息与参赛组别">
-                      <h4 className="personal-result-section-title">完赛信息与参赛组别</h4>
-                      <div className="personal-result-fields">
-                        <div className="personal-result-group">
-                          <span className="personal-result-group-label">参赛组别</span>
-                          <span className="personal-result-group-name">{record.groupName || '未填写'}</span>
+                    {(hasGroupName || hasBibNo) && (
+                      <section className="personal-result-section" aria-label="完赛信息与参赛组别">
+                        <h4 className="personal-result-section-title">完赛信息与参赛组别</h4>
+                        <div className="personal-result-fields">
+                          {hasGroupName && (
+                            <div className="personal-result-group">
+                              <span className="personal-result-group-label">参赛组别</span>
+                              <span className="personal-result-group-name">{record.groupName}</span>
+                            </div>
+                          )}
+                          {hasBibNo && (
+                            <div className="personal-result-metric">
+                              <span className="personal-result-metric-label">参赛号码</span>
+                              <strong className="personal-result-metric-value">{record.bibNo}</strong>
+                            </div>
+                          )}
                         </div>
-                        {hasResultValue(record.bibNo) && (
-                          <div className="personal-result-metric">
-                            <span className="personal-result-metric-label">参赛号码</span>
-                            <strong className="personal-result-metric-value">{record.bibNo}</strong>
-                          </div>
-                        )}
-                      </div>
-                    </section>
+                      </section>
+                    )}
 
                     {(hasGunTime || hasNetTime) && (
                       <section className="personal-result-section" aria-label="成绩与时间">
@@ -569,9 +575,9 @@ function RaceResults({ item, liveRace, groups }) {
                             )}
                           </div>
                         )}
-                        <div className="personal-result-track-status">
-                          <span className="personal-result-metric-label"><IconRoute size={14} /> GPX 轨迹</span>
-                          {trackUrl ? (
+                        {trackUrl && (
+                          <div className="personal-result-track-status">
+                            <span className="personal-result-metric-label"><IconRoute size={14} /> GPX 轨迹</span>
                             <div className="personal-result-track-actions">
                               <a className="btn" href={trackUrl} download={record.trackName || 'track.gpx'}>
                                 <IconRoute size={14} /> {record.trackName || '下载轨迹'}
@@ -586,10 +592,8 @@ function RaceResults({ item, liveRace, groups }) {
                                 <IconTrash size={14} />
                               </button>
                             </div>
-                          ) : (
-                            <strong className="personal-result-metric-value">未上传</strong>
-                          )}
-                        </div>
+                          </div>
+                        )}
                         <div className="personal-result-track-upload">
                           <label className="btn personal-result-upload-btn">
                             <IconCamera size={14} /> {uploadingTrackId === record.id ? '上传中…' : '上传 / 替换 GPX 轨迹'}
