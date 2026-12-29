@@ -135,3 +135,28 @@ test('ITRA 文案区分个人历史最高与单场越野成绩，越野成绩表
   assert.match(myRaceDetail, /ITRA 表现分应为非负整数/)
   assert.equal((myRaceDetail.match(/ITRA 表现分/g) || []).length, 3)
 })
+
+
+test('路跑仅提交新名次并能清空旧净名次，越野保留旧字段', async () => {
+  const { buildResultInput } = await import('../../backend/results.mjs')
+  const old = { raceName: '路跑', raceType: 'marathon', rankOverall: 4, rankGender: 5 }
+  const form = resultFormFromRecord(old)
+  assert.equal(form.rankOverallNet, 4)
+  assert.equal(form.rankGenderNet, 5)
+  assert.equal(form.rankOverallGun, '')
+  const fields = ['rankOverallGun', 'rankOverallNet', 'rankGenderGun', 'rankGenderNet', 'totalOverall', 'totalGender', 'totalGroup']
+  fields.forEach((field, i) => { form[field] = String(i + 1) })
+  const payload = payloadFromForm(form, false)
+  fields.forEach((field, i) => assert.equal(payload[field], i + 1))
+  assert.equal('rankOverall' in payload, false)
+  assert.equal('rankGender' in payload, false)
+  const clear = payloadFromForm({ ...form, rankOverallNet: '', rankGenderNet: '', rankOverallGun: '', rankGenderGun: '', totalOverall: '', totalGender: '', totalGroup: '' }, false)
+  const result = buildResultInput(clear, old)
+  assert.equal(result.rankOverall, null)
+  assert.equal(result.rankGender, null)
+  const trail = payloadFromForm({ ...form, rankOverall: '3', rankGender: '4', rankGroup: '5' }, true)
+  assert.equal(trail.rankOverall, 3)
+  assert.equal(trail.rankGender, 4)
+  assert.equal(trail.rankGroup, 5)
+  fields.forEach(field => assert.equal(field in trail, false))
+})

@@ -43,7 +43,7 @@ test('反馈 1-3：编辑表单移除赛事名称/比赛日期/完赛状态，�
   assert.doesNotMatch(formSection, /RESULT_STATUSES|完赛状态|赛事名称|比赛日期/)
   assert.doesNotMatch(formSection, /\{finished &&/)
   assert.match(formSection, /<section className="personal-result-section" aria-labelledby="result-section-time">/)
-  assert.match(formSection, /<section className="personal-result-section" aria-labelledby="result-section-rank">/)
+  assert.match(formSection, /<section className="personal-result-section" aria-labelledby="result-section-rank"/)
   assert.match(formSection, /id="result-itra-score"/)
   assert.match(resultsSection, /raceId: item\.raceId/)
   assert.match(resultsSection, /raceName: liveRace\?\.name \|\| item\.name \|\| form\.raceName \|\| ''/)

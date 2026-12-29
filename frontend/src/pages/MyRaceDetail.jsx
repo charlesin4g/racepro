@@ -12,7 +12,6 @@ import {
   deleteResultTrack,
   emptyResultForm,
   fetchResults,
-  formatRank,
   resultStatusMeta,
   resultFormFromRecord,
   trackFileUrl,
@@ -21,7 +20,7 @@ import {
   TRACK_ACCEPT,
 } from '../data/results'
 import { trackMapUrl } from '../data/gpx'
-import { hasResultValue } from '../data/resultPresentation'
+import { hasResultValue, rankMetrics, ROAD_RANK_GROUPS, TRAIL_RANK_GROUPS, validateRanks } from '../data/resultPresentation'
 import { officialStatsForGroup } from '../data/raceOfficialStats'
 import {
   MAX_PHOTOS_PER_RACE,
@@ -88,6 +87,8 @@ function ResultForm({
   officialStats,
   saving,
   formError,
+  rankError,
+  onRankInvalid,
   trackUrl,
   onTimeIncompleteChange,
   onFieldChange,
@@ -227,40 +228,24 @@ function ResultForm({
         </section>
       )}
 
-      <section className="personal-result-section" aria-labelledby="result-section-rank">
+      <section className="personal-result-section" aria-labelledby="result-section-rank" onInvalid={(event) => { event.preventDefault(); onRankInvalid() }}>
         <h3 id="result-section-rank" className="personal-result-section-title">名次</h3>
-        <div className="personal-result-fields">
-          <div className="field-block">
-            <label htmlFor="result-rank-overall">总名次</label>
-            <input
-              id="result-rank-overall"
-              type="number"
-              min={1}
-              value={form.rankOverall}
-              onChange={(event) => onFieldChange('rankOverall', event.target.value)}
-            />
+        {(isTrail ? TRAIL_RANK_GROUPS : ROAD_RANK_GROUPS).map((group) => (
+          <div className="personal-result-rank-group" key={group.label}>
+            {!isTrail && <h4 className="personal-result-rank-heading">{group.label}</h4>}
+            <div className="personal-result-fields">
+              {group.fields.map(([field, label]) => (
+                <div className="field-block" key={field}>
+                  <label htmlFor={`result-${field}`}>{label}</label>
+                  <input id={`result-${field}`} type="number" min={1} step={1} inputMode="numeric"
+                    value={form[field]} onChange={(event) => onFieldChange(field, event.target.value)}
+                    placeholder={field.startsWith('total') ? '请输入总人数（可空）' : '请输入名次（可空）'} />
+                </div>
+              ))}
+            </div>
           </div>
-          <div className="field-block">
-            <label htmlFor="result-rank-gender">性别名次</label>
-            <input
-              id="result-rank-gender"
-              type="number"
-              min={1}
-              value={form.rankGender}
-              onChange={(event) => onFieldChange('rankGender', event.target.value)}
-            />
-          </div>
-          <div className="field-block">
-            <label htmlFor="result-rank-group">组别名次</label>
-            <input
-              id="result-rank-group"
-              type="number"
-              min={1}
-              value={form.rankGroup}
-              onChange={(event) => onFieldChange('rankGroup', event.target.value)}
-            />
-          </div>
-        </div>
+        ))}
+        {rankError && <p className="field-error" role="alert">{rankError}</p>}
       </section>
 
       <section className="personal-result-section personal-result-section-actions" aria-label="备注与操作">
@@ -293,6 +278,7 @@ function RaceResults({ item, liveRace, groups }) {
   const [editingId, setEditingId] = useState(null)
   const [form, setForm] = useState(emptyResultForm)
   const [formError, setFormError] = useState('')
+  const [rankError, setRankError] = useState('')
   const [incompleteTimes, setIncompleteTimes] = useState({})
   const [saving, setSaving] = useState(false)
   const [actionError, setActionError] = useState('')
@@ -327,6 +313,7 @@ function RaceResults({ item, liveRace, groups }) {
       groupName: groups[0] || '',
     })
     setFormError('')
+    setRankError('')
     setFormOpen(true)
   }
 
@@ -337,6 +324,7 @@ function RaceResults({ item, liveRace, groups }) {
     // 历史成绩可能没有 raceType / raceId，用当前赛事详情补齐，避免编辑越野成绩时被误判为路跑。
     setForm(resultFormFromRecord(record, { raceId: item.raceId, raceType: raceTypeFallback }))
     setFormError('')
+    setRankError('')
   }
 
   function closeForm() {
@@ -348,6 +336,7 @@ function RaceResults({ item, liveRace, groups }) {
 
   function setField(field, value) {
     setForm((prev) => ({ ...prev, [field]: value }))
+    setRankError('')
   }
 
   async function submit(event) {
@@ -357,6 +346,9 @@ function RaceResults({ item, liveRace, groups }) {
       setFormError(`请完整填写${incompleteTimes.gunTime ? '枪声成绩' : '净成绩'}的小时、分钟和秒。`)
       return
     }
+    const rankValidation = validateRanks(form, isTrail)
+    setRankError(rankValidation)
+    if (rankValidation) return
     const itraScoreText = String(form.itraScore ?? '').trim()
     if (itraScoreText && !/^\d+$/.test(itraScoreText)) {
       setFormError('ITRA 表现分应为非负整数。')
@@ -437,6 +429,8 @@ function RaceResults({ item, liveRace, groups }) {
     officialStats: officialStatsForGroup(liveRace, form.groupName),
     saving,
     formError,
+    rankError,
+    onRankInvalid: () => setRankError('名次和人数请输入正整数。'),
     trackUrl: trackMapUrl(editingRecord),
     onTimeIncompleteChange: (field, incomplete) => setIncompleteTimes((prev) => ({ ...prev, [field]: incomplete })),
     onFieldChange: setField,
@@ -492,7 +486,7 @@ function RaceResults({ item, liveRace, groups }) {
                 const isTrailRecord = isTrail || record.raceType === 'trail'
                 const hasGunTime = hasResultValue(record.gunTime)
                 const hasNetTime = hasResultValue(record.netTime || record.finishTime)
-                const hasRank = hasResultValue(record.rankOverall) || hasResultValue(record.rankGender) || hasResultValue(record.rankGroup)
+                const ranks = rankMetrics(record, isTrailRecord)
                 const hasTrailData = hasResultValue(record.netDistanceKm) || hasResultValue(record.elevationGainM)
                   || hasResultValue(record.elevationLossM) || hasResultValue(record.itraScore)
                 const trackUrl = trackFileUrl(record)
@@ -612,28 +606,16 @@ function RaceResults({ item, liveRace, groups }) {
                       </section>
                     )}
 
-                    {hasRank && (
+                    {ranks.length > 0 && (
                       <section className="personal-result-section" aria-label="名次">
                         <h4 className="personal-result-section-title">名次</h4>
                         <div className="personal-result-metrics">
-                          {hasResultValue(record.rankOverall) && (
-                            <div className="personal-result-metric">
-                              <span className="personal-result-metric-label">总名次</span>
-                              <strong className="personal-result-metric-value">{formatRank(record.rankOverall)}</strong>
+                          {ranks.map(({ label, value }) => (
+                            <div className="personal-result-metric" key={label}>
+                              <span className="personal-result-metric-label">{label}</span>
+                              <strong className="personal-result-metric-value">{value}</strong>
                             </div>
-                          )}
-                          {hasResultValue(record.rankGender) && (
-                            <div className="personal-result-metric">
-                              <span className="personal-result-metric-label">性别名次</span>
-                              <strong className="personal-result-metric-value">{formatRank(record.rankGender)}</strong>
-                            </div>
-                          )}
-                          {hasResultValue(record.rankGroup) && (
-                            <div className="personal-result-metric">
-                              <span className="personal-result-metric-label">组别名次</span>
-                              <strong className="personal-result-metric-value">{formatRank(record.rankGroup)}</strong>
-                            </div>
-                          )}
+                          ))}
                         </div>
                       </section>
                     )}

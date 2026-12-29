@@ -67,11 +67,9 @@ test('越野数据分组保留净距离/净爬升/净下降/ITRA/GPX 状态、�
 })
 
 test('名次独立分组，备注与编辑/删除操作保留', () => {
-  assert.match(viewCard, /\{hasRank && \(\s*<section className="personal-result-section" aria-label="名次">/)
+  assert.match(viewCard, /\{ranks\.length > 0 && \(\s*<section className="personal-result-section" aria-label="名次">/)
   const rankSection = viewCard.match(/<section className="personal-result-section" aria-label="名次">([\s\S]*?)<\/section>/)?.[1] || ''
-  assert.match(rankSection, /总名次[\s\S]*?\{formatRank\(record\.rankOverall\)\}/)
-  assert.match(rankSection, /性别名次[\s\S]*?\{formatRank\(record\.rankGender\)\}/)
-  assert.match(rankSection, /组别名次[\s\S]*?\{formatRank\(record\.rankGroup\)\}/)
+  assert.match(rankSection, /ranks\.map/)
   assert.match(viewCard, /\{record\.notes && <p className="personal-result-notes-text">备注：\{record\.notes\}<\/p>\}/)
   assert.match(viewCard, /<button type="button" className="btn" onClick=\{\(\) => openEdit\(record\)\}>/)
   assert.match(viewCard, /<button type="button" className="btn danger" onClick=\{\(\) => remove\(record\)\}>/)
@@ -85,7 +83,7 @@ test('空值判定避免空字段渲染「—」占位，语义与数值 0 保�
   assert.equal(hasResultValue(0), true)
   assert.equal(hasResultValue('0'), true)
   assert.equal(hasResultValue('B0325'), true)
-  assert.match(resultsSection, /const hasRank = hasResultValue\(record\.rankOverall\) \|\| hasResultValue\(record\.rankGender\) \|\| hasResultValue\(record\.rankGroup\)/)
+  assert.match(resultsSection, /const ranks = rankMetrics\(record, isTrailRecord\)/)
   assert.match(resultsSection, /const hasTrailData = hasResultValue\(record\.netDistanceKm\)/)
 })
 

@@ -34,8 +34,8 @@ const huangshanRace = {
   ],
 }
 
-test('反馈 1：编辑表单错误提示整行显示，宽屏不无谓换行，窄屏仍可折行', () => {
-  assert.match(css, /\.personal-result-form \.field-error \{ grid-column: 1 \/ -1; white-space: nowrap;/)
+test('反馈 1：编辑表单错误提示整行显示，宽窄屏均可折行', () => {
+  assert.match(css, /\.personal-result-form \.field-error \{ grid-column: 1 \/ -1; white-space: normal;/)
   assert.match(css, /@media \(max-width: 480px\) \{\s*\.personal-result-form \.field-error \{ white-space: normal; line-height: 1\.5 \}/)
   assert.match(formSection, /\{formError && <p className="field-error" role="alert">\{formError\}<\/p>\}/)
 })
@@ -163,4 +163,12 @@ test('反馈 5：编辑卡片按区块分组，并保留保存/取消/删除行�
   assert.match(formSection, /<button type="submit" className="btn primary" disabled=\{saving\}>/)
   assert.match(formSection, /<button type="button" className="btn" onClick=\{onCancel\} disabled=\{saving\}>取消<\/button>/)
   assert.match(resultsSection, /<button type="button" className="btn danger" onClick=\{\(\) => remove\(record\)\}>/)
+})
+
+
+test('名次输入分组并在区块内显示校验错误', () => {
+  assert.match(formSection, /isTrail \? TRAIL_RANK_GROUPS : ROAD_RANK_GROUPS/)
+  assert.match(formSection, /type="number" min=\{1\} step=\{1\}/)
+  assert.match(formSection, /\{rankError && <p className="field-error" role="alert">\{rankError\}<\/p>\}/)
+  assert.match(resultsSection, /validateRanks\(form, isTrail\)/)
 })

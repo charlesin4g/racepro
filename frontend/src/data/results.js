@@ -32,6 +32,8 @@ export function emptyResultForm() {
     rankOverall: '',
     rankGender: '',
     rankGroup: '',
+    rankOverallGun: '', rankOverallNet: '', rankGenderGun: '', rankGenderNet: '',
+    totalOverall: '', totalGender: '', totalGroup: '',
     status: 'finished',
     notes: '',
   }
@@ -56,6 +58,11 @@ export function resultFormFromRecord(record, fallback = {}) {
     rankOverall: record.rankOverall ?? '',
     rankGender: record.rankGender ?? '',
     rankGroup: record.rankGroup ?? '',
+    rankOverallGun: record.rankOverallGun ?? '',
+    rankOverallNet: record.rankOverallNet ?? record.rankOverall ?? '',
+    rankGenderGun: record.rankGenderGun ?? '',
+    rankGenderNet: record.rankGenderNet ?? record.rankGender ?? '',
+    totalOverall: record.totalOverall ?? '', totalGender: record.totalGender ?? '', totalGroup: record.totalGroup ?? '',
     status: record.status || 'finished',
     notes: record.notes || '',
   }
@@ -86,8 +93,6 @@ export function payloadFromForm(form, isTrail = false, fallbackRaceType = '') {
     bibNo: form.bibNo?.trim() || '',
     gunTime: form.gunTime?.trim() ? form.gunTime.trim() : null,
     netTime: form.netTime?.trim() ? form.netTime.trim() : null,
-    rankOverall: numeric(form.rankOverall),
-    rankGender: numeric(form.rankGender),
     rankGroup: numeric(form.rankGroup),
     status: form.status || 'finished',
     notes: form.notes?.trim() || '',
@@ -97,6 +102,8 @@ export function payloadFromForm(form, isTrail = false, fallbackRaceType = '') {
   const raceType = resolveRaceType(form, isTrail, fallbackRaceType)
   if (raceType) payload.raceType = raceType
   if (isTrail) {
+    payload.rankOverall = numeric(form.rankOverall)
+    payload.rankGender = numeric(form.rankGender)
     payload.netDistanceKm = numeric(form.netDistanceKm)
     payload.elevationGainM = numeric(form.elevationGainM)
     payload.elevationLossM = numeric(form.elevationLossM)
@@ -106,6 +113,9 @@ export function payloadFromForm(form, isTrail = false, fallbackRaceType = '') {
       payload.trackKey = null
       payload.trackName = ''
     }
+  }
+  if (!isTrail) {
+    for (const field of ['rankOverallGun', 'rankOverallNet', 'rankGenderGun', 'rankGenderNet', 'totalOverall', 'totalGender', 'totalGroup']) payload[field] = numeric(form[field])
   }
   return payload
 }
