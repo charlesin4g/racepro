@@ -35,7 +35,7 @@ test('成绩字段校验：必填项、格式错误与合并更新', () => {
     status: 'finished',
     notes: '旧备注',
   }
-  assert.deepEqual(buildResultInput({ raceName: '新赛事' }, current), { ...current, raceName: '新赛事' })
+  assert.deepEqual(buildResultInput({ raceName: '新赛事' }, current), { ...current, raceName: '新赛事', rankOverallGun: null, rankOverallNet: 10, rankGenderGun: null, rankGenderNet: 5, totalOverall: null, totalGender: null, totalGroup: null })
   assert.throws(() => buildResultInput({ raceName: '' }, current), /赛事名称/)
   assert.throws(() => buildResultInput({ raceName: 'x', eventDate: '2026-13-01' }), /日期/)
   assert.throws(() => buildResultInput({ raceName: 'x', eventDate: '2026-02-30' }), /日期/)
@@ -101,6 +101,8 @@ test('成绩字段校验：必填项、格式错误与合并更新', () => {
     rankOverall: 8,
     rankGender: 3,
     rankGroup: 1,
+    rankOverallGun: null, rankOverallNet: null, rankGenderGun: null, rankGenderNet: null,
+    totalOverall: null, totalGender: null, totalGroup: null,
     status: 'dnf',
     notes: '备注',
   })
@@ -245,6 +247,20 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   assert.equal(marathon.value.netDistanceKm, null)
   assert.equal(marathon.value.itraScore, null)
   assert.equal(marathon.value.trackFileUrl, '')
+  assert.equal(marathon.value.rankOverallNet, 12)
+  const ranks = await call('/results/' + marathon.value.id, 'PATCH', { rankOverallGun: 11, totalOverall: 12 }, cookie)
+  assert.equal(ranks.status, 200)
+  assert.equal(ranks.value.rankOverallGun, 11)
+  assert.equal(ranks.value.totalOverall, 12)
+  const tooSmall = await call('/results/' + marathon.value.id, 'PATCH', { totalOverall: 10 }, cookie)
+  assert.equal(tooSmall.status, 422)
+  assert.match(tooSmall.value.error, /不能大于/)
+  const conflicting = await call('/results/' + marathon.value.id, 'PATCH', { rankOverall: 1, rankOverallNet: 2 }, cookie)
+  assert.equal(conflicting.status, 422)
+  const clearRank = await call('/results/' + marathon.value.id, 'PATCH', { rankOverallNet: null }, cookie)
+  assert.equal(clearRank.status, 200)
+  assert.equal(clearRank.value.rankOverall, null)
+  assert.equal((await call('/results', 'GET', undefined, cookie)).value[0].rankOverallNet, null)
   assert.equal((await upload(`results/${marathon.value.id}/track`, cookie)).status, 422)
   const marathonItra = await call('/results/' + marathon.value.id, 'PATCH', { itraScore: 500 }, cookie)
   assert.equal(marathonItra.status, 422)

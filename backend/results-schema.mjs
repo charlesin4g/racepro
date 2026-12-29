@@ -20,6 +20,13 @@ const REQUIRED_COLUMNS = [
   'rank_overall',
   'rank_gender',
   'rank_group',
+  'rank_overall_gun',
+  'rank_overall_net',
+  'rank_gender_gun',
+  'rank_gender_net',
+  'total_overall',
+  'total_gender',
+  'total_group',
   'status',
   'notes',
   'source',
@@ -39,10 +46,11 @@ export async function assertResultsSchema(pool) {
     throw Error('Missing public.race_results table. Apply backend/results-up.sql to the target database.')
   }
   const missing = REQUIRED_COLUMNS.filter((column) => !Object.hasOwn(types, column))
-  if (missing.length || types.id !== 'bigint') {
+  const invalidRankTypes = ['rank_overall_gun', 'rank_overall_net', 'rank_gender_gun', 'rank_gender_net', 'total_overall', 'total_gender', 'total_group'].filter((column) => types[column] && types[column] !== 'integer')
+  if (missing.length || invalidRankTypes.length || types.id !== 'bigint') {
     throw Error(
       'Incompatible public.race_results schema (missing columns: ' +
-      (missing.length ? missing.join(', ') : 'none') + '; id type: ' + (types.id || 'missing') + '). ' +
+      (missing.length ? missing.join(', ') : 'none') + '; id type: ' + (types.id || 'missing') + '; invalid rank types: ' + (invalidRankTypes.join(', ') || 'none') + '). ' +
       'Apply backend/results-up.sql after resolving the legacy race_results table.',
     )
   }

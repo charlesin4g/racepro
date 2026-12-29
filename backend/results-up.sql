@@ -39,7 +39,14 @@ ALTER TABLE public.race_results
   ADD COLUMN IF NOT EXISTS elevation_loss_m numeric(8,1),
   ADD COLUMN IF NOT EXISTS track_key text,
   ADD COLUMN IF NOT EXISTS track_name text NOT NULL DEFAULT '',
-  ADD COLUMN IF NOT EXISTS itra_score integer;
+  ADD COLUMN IF NOT EXISTS itra_score integer,
+  ADD COLUMN IF NOT EXISTS rank_overall_gun integer,
+  ADD COLUMN IF NOT EXISTS rank_overall_net integer,
+  ADD COLUMN IF NOT EXISTS rank_gender_gun integer,
+  ADD COLUMN IF NOT EXISTS rank_gender_net integer,
+  ADD COLUMN IF NOT EXISTS total_overall integer,
+  ADD COLUMN IF NOT EXISTS total_gender integer,
+  ADD COLUMN IF NOT EXISTS total_group integer;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_race_type_check') THEN
@@ -70,7 +77,33 @@ BEGIN
     ALTER TABLE public.race_results ADD CONSTRAINT race_results_itra_score_check
       CHECK (itra_score IS NULL OR itra_score >= 0);
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_rank_overall_gun_check') THEN
+    ALTER TABLE public.race_results ADD CONSTRAINT race_results_rank_overall_gun_check CHECK (rank_overall_gun IS NULL OR rank_overall_gun > 0);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_rank_overall_net_check') THEN
+    ALTER TABLE public.race_results ADD CONSTRAINT race_results_rank_overall_net_check CHECK (rank_overall_net IS NULL OR rank_overall_net > 0);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_rank_gender_gun_check') THEN
+    ALTER TABLE public.race_results ADD CONSTRAINT race_results_rank_gender_gun_check CHECK (rank_gender_gun IS NULL OR rank_gender_gun > 0);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_rank_gender_net_check') THEN
+    ALTER TABLE public.race_results ADD CONSTRAINT race_results_rank_gender_net_check CHECK (rank_gender_net IS NULL OR rank_gender_net > 0);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_total_overall_check') THEN
+    ALTER TABLE public.race_results ADD CONSTRAINT race_results_total_overall_check CHECK (total_overall IS NULL OR total_overall > 0);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_total_gender_check') THEN
+    ALTER TABLE public.race_results ADD CONSTRAINT race_results_total_gender_check CHECK (total_gender IS NULL OR total_gender > 0);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_total_group_check') THEN
+    ALTER TABLE public.race_results ADD CONSTRAINT race_results_total_group_check CHECK (total_group IS NULL OR total_group > 0);
+  END IF;
 END $$;
+-- 旧名次代表净名次，越野赛仍使用原有字段。
+UPDATE public.race_results SET rank_overall_net = rank_overall
+  WHERE race_type IS DISTINCT FROM 'trail' AND rank_overall_net IS NULL AND rank_overall IS NOT NULL;
+UPDATE public.race_results SET rank_gender_net = rank_gender
+  WHERE race_type IS DISTINCT FROM 'trail' AND rank_gender_net IS NULL AND rank_gender IS NOT NULL;
 -- 历史 finish_time 归到净成绩 net_time；gun_time 保持空，不凭空编造枪声成绩。
 UPDATE public.race_results SET net_time = finish_time
   WHERE net_time IS NULL AND finish_time IS NOT NULL;

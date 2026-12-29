@@ -349,6 +349,14 @@ export function isolatedStore(pool, reads, allowSetup) {
           elevation_gain_m::text AS "elevationGainM",
           elevation_loss_m::text AS "elevationLossM",
           track_key AS "trackKey",track_name AS "trackName",itra_score AS "itraScore",
+
+          rank_overall_gun AS "rankOverallGun",
+          CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_overall_net, rank_overall) ELSE rank_overall_net END AS "rankOverallNet",
+          rank_gender_gun AS "rankGenderGun",
+          CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_gender_net, rank_gender) ELSE rank_gender_net END AS "rankGenderNet",
+          total_overall AS "totalOverall",
+          total_gender AS "totalGender",
+          total_group AS "totalGroup",
           rank_overall AS "rankOverall",
           rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
           source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"
@@ -360,9 +368,9 @@ export function isolatedStore(pool, reads, allowSetup) {
       const { rows } = await pool.query(`INSERT INTO public.race_results(user_id,race_id,race_name,race_type,event_date,
           group_name,bib_no,finish_time,gun_time,net_time,
           net_distance_km,elevation_gain_m,elevation_loss_m,track_key,track_name,
-          rank_overall,rank_gender,rank_group,status,notes,source,source_note,itra_score)
+          rank_overall,rank_gender,rank_group,status,notes,source,source_note,itra_score,rank_overall_gun,rank_overall_net,rank_gender_gun,rank_gender_net,total_overall,total_gender,total_group)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8::interval,$9::interval,$10::interval,
-          $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'manual','',$21)
+          $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'manual','',$21,$22,$23,$24,$25,$26,$27,$28)
         RETURNING id::text AS id,race_id AS "raceId",race_name AS "raceName",
           race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
           group_name AS "groupName",bib_no AS "bibNo",
@@ -373,13 +381,22 @@ export function isolatedStore(pool, reads, allowSetup) {
           elevation_gain_m::text AS "elevationGainM",
           elevation_loss_m::text AS "elevationLossM",
           track_key AS "trackKey",track_name AS "trackName",itra_score AS "itraScore",
+
+          rank_overall_gun AS "rankOverallGun",
+          CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_overall_net, rank_overall) ELSE rank_overall_net END AS "rankOverallNet",
+          rank_gender_gun AS "rankGenderGun",
+          CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_gender_net, rank_gender) ELSE rank_gender_net END AS "rankGenderNet",
+          total_overall AS "totalOverall",
+          total_gender AS "totalGender",
+          total_group AS "totalGroup",
           rank_overall AS "rankOverall",
           rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
           source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"`,
         [userId, input.raceId, input.raceName, input.raceType, input.eventDate, input.groupName, input.bibNo,
           input.finishTime, input.gunTime, input.netTime,
           input.netDistanceKm, input.elevationGainM, input.elevationLossM, input.trackKey, input.trackName,
-          input.rankOverall, input.rankGender, input.rankGroup, input.status, input.notes, input.itraScore])
+          input.rankOverall, input.rankGender, input.rankGroup, input.status, input.notes, input.itraScore,
+          input.rankOverallGun ?? null, input.rankOverallNet ?? null, input.rankGenderGun ?? null, input.rankGenderNet ?? null, input.totalOverall ?? null, input.totalGender ?? null, input.totalGroup ?? null])
       return { ...rows[0], trackFileUrl: rows[0].trackKey ? `/api/v1/results/${rows[0].id}/track/file` : '' }
     },
     async findResult(userId, id) {
@@ -394,6 +411,14 @@ export function isolatedStore(pool, reads, allowSetup) {
           elevation_gain_m::text AS "elevationGainM",
           elevation_loss_m::text AS "elevationLossM",
           track_key AS "trackKey",track_name AS "trackName",itra_score AS "itraScore",
+
+          rank_overall_gun AS "rankOverallGun",
+          CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_overall_net, rank_overall) ELSE rank_overall_net END AS "rankOverallNet",
+          rank_gender_gun AS "rankGenderGun",
+          CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_gender_net, rank_gender) ELSE rank_gender_net END AS "rankGenderNet",
+          total_overall AS "totalOverall",
+          total_gender AS "totalGender",
+          total_group AS "totalGroup",
           rank_overall AS "rankOverall",
           rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
           source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"
@@ -408,7 +433,7 @@ export function isolatedStore(pool, reads, allowSetup) {
           net_distance_km=$12,elevation_gain_m=$13,elevation_loss_m=$14,
           track_key=$15,track_name=$16,
           rank_overall=$17,rank_gender=$18,rank_group=$19,status=$20,notes=$21,updated_at=now(),
-          itra_score=$22
+          itra_score=$22,rank_overall_gun=$23,rank_overall_net=$24,rank_gender_gun=$25,rank_gender_net=$26,total_overall=$27,total_gender=$28,total_group=$29
         WHERE id=$1 AND user_id=$2
         RETURNING id::text AS id,race_id AS "raceId",race_name AS "raceName",
           race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
@@ -420,13 +445,22 @@ export function isolatedStore(pool, reads, allowSetup) {
           elevation_gain_m::text AS "elevationGainM",
           elevation_loss_m::text AS "elevationLossM",
           track_key AS "trackKey",track_name AS "trackName",itra_score AS "itraScore",
+
+          rank_overall_gun AS "rankOverallGun",
+          CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_overall_net, rank_overall) ELSE rank_overall_net END AS "rankOverallNet",
+          rank_gender_gun AS "rankGenderGun",
+          CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_gender_net, rank_gender) ELSE rank_gender_net END AS "rankGenderNet",
+          total_overall AS "totalOverall",
+          total_gender AS "totalGender",
+          total_group AS "totalGroup",
           rank_overall AS "rankOverall",
           rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
           source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"`,
         [id, userId, input.raceId, input.raceName, input.raceType, input.eventDate, input.groupName, input.bibNo,
           input.finishTime, input.gunTime, input.netTime,
           input.netDistanceKm, input.elevationGainM, input.elevationLossM, input.trackKey, input.trackName,
-          input.rankOverall, input.rankGender, input.rankGroup, input.status, input.notes, input.itraScore])
+          input.rankOverall, input.rankGender, input.rankGroup, input.status, input.notes, input.itraScore,
+          input.rankOverallGun ?? null, input.rankOverallNet ?? null, input.rankGenderGun ?? null, input.rankGenderNet ?? null, input.totalOverall ?? null, input.totalGender ?? null, input.totalGroup ?? null])
       return rows[0] ? { ...rows[0], trackFileUrl: rows[0].trackKey ? `/api/v1/results/${rows[0].id}/track/file` : '' } : null
     },
     async setResultTrack(userId, id, trackKey, trackName) {
@@ -444,6 +478,14 @@ export function isolatedStore(pool, reads, allowSetup) {
           elevation_gain_m::text AS "elevationGainM",
           elevation_loss_m::text AS "elevationLossM",
           track_key AS "trackKey",track_name AS "trackName",itra_score AS "itraScore",
+
+          rank_overall_gun AS "rankOverallGun",
+          CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_overall_net, rank_overall) ELSE rank_overall_net END AS "rankOverallNet",
+          rank_gender_gun AS "rankGenderGun",
+          CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_gender_net, rank_gender) ELSE rank_gender_net END AS "rankGenderNet",
+          total_overall AS "totalOverall",
+          total_gender AS "totalGender",
+          total_group AS "totalGroup",
           rank_overall AS "rankOverall",
           rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
           source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"`,

@@ -87,8 +87,9 @@ export function buildResultInput(data, current = {}, options = {}) {
     if (raw === null || raw === undefined || (typeof raw === 'string' && !raw.trim())) return null
     if (typeof raw === 'boolean' || (typeof raw !== 'number' && typeof raw !== 'string'))
       throw invalid(`${label}格式错误。`)
+    if (typeof raw === 'string' && !/^\d+$/.test(raw.trim())) throw invalid(`${label}应为正整数。`)
     const value = typeof raw === 'number' ? raw : Number(raw.trim())
-    if (!Number.isInteger(value) || value <= 0) throw invalid(`${label}应为正整数。`)
+    if (!Number.isInteger(value) || value <= 0 || value > 2147483647) throw invalid(`${label}应为正整数。`)
     return value
   }
 
@@ -175,9 +176,46 @@ export function buildResultInput(data, current = {}, options = {}) {
     throw invalid('仅越野赛支持维护 ITRA 表现分。')
   }
 
-  const rankOverall = rank('rankOverall', '总名次')
-  const rankGender = rank('rankGender', '性别名次')
+  let rankOverall = rank('rankOverall', '总名次')
+  let rankGender = rank('rankGender', '性别名次')
   const rankGroup = rank('rankGroup', '组别名次')
+  const rankFields = {
+    rankOverallGun: rank('rankOverallGun', '总枪声名次'),
+    rankOverallNet: rank('rankOverallNet', '总净名次'),
+    rankGenderGun: rank('rankGenderGun', '性别枪声名次'),
+    rankGenderNet: rank('rankGenderNet', '性别净名次'),
+    totalOverall: rank('totalOverall', '总人数'),
+    totalGender: rank('totalGender', '性别人数'),
+    totalGroup: rank('totalGroup', '组别人数'),
+  }
+  if (raceType === 'trail') {
+    if (Object.values(rankFields).some(value => value !== null))
+      throw invalid('越野赛不支持枪声、净名次和人数。')
+  } else {
+    for (const [legacy, modern, label] of [
+      ['rankOverall', 'rankOverallNet', '总净名次'],
+      ['rankGender', 'rankGenderNet', '性别净名次'],
+    ]) {
+      const oldValue = legacy === 'rankOverall' ? rankOverall : rankGender
+      if (has(legacy) && has(modern) && oldValue !== rankFields[modern])
+        throw invalid(`${label}与旧名次不一致。`)
+      if (has(legacy) && !has(modern)) rankFields[modern] = oldValue
+      else if (!has(modern) && rankFields[modern] === null) rankFields[modern] = oldValue
+      if (legacy === 'rankOverall') rankOverall = rankFields[modern]
+      else rankGender = rankFields[modern]
+    }
+    for (const [key, total, label] of [
+      ['rankOverallGun', 'totalOverall', '总枪声名次'],
+      ['rankOverallNet', 'totalOverall', '总净名次'],
+      ['rankGenderGun', 'totalGender', '性别枪声名次'],
+      ['rankGenderNet', 'totalGender', '性别净名次'],
+      ['rankGroup', 'totalGroup', '组别名次'],
+    ]) {
+      const value = key === 'rankGroup' ? rankGroup : rankFields[key]
+      if (value !== null && rankFields[total] !== null && value > rankFields[total])
+        throw invalid(`${label}不能大于对应人数。`)
+    }
+  }
 
   let status = typeof current?.status === 'string' && STATUSES.includes(current.status) ? current.status : 'finished'
   if (has('status')) {
@@ -199,6 +237,7 @@ export function buildResultInput(data, current = {}, options = {}) {
     rankOverall,
     rankGender,
     rankGroup,
+    ...rankFields,
     status,
     notes,
   }
