@@ -41,7 +41,7 @@ test('反馈 3：编辑时参赛组别为整行大组件下拉选择，选项来
   assert.match(formSection, /options=\{\[\{ value: '', label: '请选择组别' \}, \.\.\.groupOptions\]\}/)
   assert.match(formSection, /\) : \(\s*<input\s+id="result-group"/)
   assert.match(resultsSection, /typeof name === 'string' \? name\.trim\(\) : ''\)\)\.filter\(Boolean\)/)
-  assert.match(resultsSection, /<div className="personal-result-group">\s*<span className="personal-result-group-label">参赛组别<\/span>\s*<span className="personal-result-group-name">\{record\.groupName \|\| '未填写'\}<\/span>/)
+  assert.match(resultsSection, /\{hasGroupName && \(\s*<div className="personal-result-group">\s*<span className="personal-result-group-label">参赛组别<\/span>\s*<span className="personal-result-group-name">\{record\.groupName\}<\/span>/)
 })
 
 test('参赛组别下拉保留键盘、外部关闭、选中标记、响应式玻璃样式和 trail 主题', () => {

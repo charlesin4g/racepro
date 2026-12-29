@@ -27,9 +27,18 @@ test('查看卡片保留赛事标题、日期、状态、组别与号码', () =>
   assert.match(viewCard, /<span><IconCalendar size=\{14\} \/> \{record\.eventDate\}<\/span>/)
   assert.match(viewCard, /<span className=\{`pill \$\{status\.tone\}`\}>\{status\.label\}<\/span>/)
   const basicSection = viewCard.match(/<section className="personal-result-section" aria-label="完赛信息与参赛组别">([\s\S]*?)<\/section>/)?.[1] || ''
-  assert.match(basicSection, /<div className="personal-result-group">\s*<span className="personal-result-group-label">参赛组别<\/span>\s*<span className="personal-result-group-name">\{record\.groupName \|\| '未填写'\}<\/span>/)
-  assert.match(basicSection, /<span className="personal-result-metric-label">参赛号码<\/span>\s*<strong className="personal-result-metric-value">\{record\.bibNo\}<\/strong>/)
+  assert.match(viewCard, /\{\(hasGroupName \|\| hasBibNo\) && \(\s*<section className="personal-result-section" aria-label="完赛信息与参赛组别">/)
+  assert.match(basicSection, /\{hasGroupName && \(\s*<div className="personal-result-group">\s*<span className="personal-result-group-label">参赛组别<\/span>\s*<span className="personal-result-group-name">\{record\.groupName\}<\/span>/)
+  assert.match(basicSection, /\{hasBibNo && \(\s*<div className="personal-result-metric">\s*<span className="personal-result-metric-label">参赛号码<\/span>\s*<strong className="personal-result-metric-value">\{record\.bibNo\}<\/strong>/)
+  assert.doesNotMatch(viewCard, /未填写/)
   assert.doesNotMatch(viewCard, /号码 \{record\.bibNo\}/)
+})
+
+test('参赛组别与号码均为空时隐藏整个完赛信息分组，单项有值时仍展示该项', () => {
+  const basicSection = viewCard.match(/<section className="personal-result-section" aria-label="完赛信息与参赛组别">([\s\S]*?)<\/section>/)?.[1] || ''
+  assert.match(resultsSection, /const hasGroupName = hasResultValue\(record\.groupName\)/)
+  assert.match(resultsSection, /const hasBibNo = hasResultValue\(record\.bibNo\)/)
+  assert.doesNotMatch(basicSection, /'未填写'/)
 })
 
 test('成绩与时间独立分组，仅在有值时展示，不出现「—」占位', () => {
@@ -56,14 +65,23 @@ test('越野数据分组保留净距离/净爬升/净下降/ITRA/GPX 状态、�
   assert.match(trailSection, /\{Number\(record\.elevationLossM\)\} m/)
   assert.match(trailSection, /ITRA 表现分/)
   assert.match(trailSection, /\{Number\(record\.itraScore\)\}/)
-  assert.match(trailSection, /<div className="personal-result-track-status">[\s\S]*?<IconRoute size=\{14\} \/> GPX 轨迹/)
+  assert.match(trailSection, /\{trackUrl && \(\s*<div className="personal-result-track-status">[\s\S]*?<IconRoute size=\{14\} \/> GPX 轨迹/)
   assert.match(trailSection, /<a className="btn" href=\{trackUrl\} download=\{record\.trackName \|\| 'track\.gpx'\}>/)
   assert.match(trailSection, /aria-label="删除轨迹文件"/)
-  assert.match(trailSection, /<strong className="personal-result-metric-value">未上传<\/strong>/)
+  assert.doesNotMatch(trailSection, /未上传/)
   assert.match(trailSection, /上传 \/ 替换 GPX 轨迹/)
   assert.match(trailSection, /onChange=\{\(event\) => pickTrack\(record\.id, event\)\}/)
   assert.match(trailSection, /<TrackMap trackUrl=\{trackMapUrl\(record\)\} trackName=\{record\.trackName\} defaultOpen \/>/)
   assert.equal((source.match(/ITRA 表现分/g) || []).length, 3)
+  assert.match(trailSection, /\)\}\s*<div className="personal-result-track-upload">/)
+})
+
+test('GPX 未上传时隐藏状态行与地图，仍保留可用的上传按钮', () => {
+  const trailSection = viewCard.match(/<section className="personal-result-section" aria-label="越野数据">([\s\S]*?)<\/section>/)?.[1] || ''
+  assert.match(trailSection, /\{trackUrl && \(/)
+  assert.doesNotMatch(trailSection, /未上传/)
+  assert.match(trailSection, /<div className="personal-result-track-upload">/)
+  assert.doesNotMatch(trailSection, /\{trackUrl \? \(/)
 })
 
 test('名次独立分组，备注与编辑/删除操作保留', () => {
