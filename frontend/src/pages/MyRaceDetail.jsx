@@ -442,7 +442,8 @@ function RaceResults({ item, liveRace, groups }) {
   return (
     <section className="panel personal-panel">
       <div className="panel-h personal-result-head">
-        <div>
+        <div className="personal-panel-heading">
+          <span className="personal-panel-eyebrow"><span className="personal-panel-eyebrow-idx">01</span> PERSONAL RESULT</span>
           <h2>我的成绩</h2>
         </div>
         {!session.loading && isLoggedIn && !loading && (
@@ -815,7 +816,8 @@ function RacePhotos({ raceId }) {
   return (
     <section ref={panelRef} tabIndex={-1} className={`panel personal-panel${dragging ? ' personal-photo-dragging' : ''}`} onDragEnter={handleDrag} onDragOver={handleDrag} onDragLeave={handleDrag} onDrop={handleDrag}>
       <div className="panel-h personal-result-head">
-        <div>
+        <div className="personal-panel-heading">
+          <span className="personal-panel-eyebrow"><span className="personal-panel-eyebrow-idx">02</span> RACE ALBUM</span>
           <h2><IconImage size={16} /> 赛事照片</h2>
         </div>
         {!session.loading && isLoggedIn && (

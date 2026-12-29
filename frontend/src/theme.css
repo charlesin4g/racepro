@@ -16,6 +16,9 @@
   --trail-on-hero: #FBF8F1; --trail-hero-muted: #F3E1CB;
   --trail-status-red: #991B1B; --trail-status-red-bg: #FEE2E2;
   --trail-card-gap: 16px; --trail-section-gap: 42px;
+  --focus-ring: var(--trail-focus-ring); --accent-ring: rgba(42,107,80,.12);
+  --panel-shadow: 0 10px 28px rgba(20,32,26,.07), 0 1px 3px rgba(20,32,26,.04);
+  --metric-shadow: 0 1px 2px rgba(20,32,26,.04);
 }
 /* Theme is independent from a future color-mode attribute; mode-specific token
    overrides can be added after these palette rules without changing selection. */
@@ -98,4 +101,7 @@
 [data-theme="trail"] .ov-pill--soon { background: var(--amber-bg); color: var(--amber) }
 [data-theme="trail"] .ov-pill--ended { background: var(--slate-bg); color: var(--dim) }
 [data-theme="trail"] .ov-prow-track { background: var(--slate-bg) }
+[data-theme="trail"] .personal-result-form .personal-result-group-dropdown .dropdown-trigger { color: var(--primary); background: var(--surface); border-color: var(--border) }
+[data-theme="trail"] .personal-result-card .personal-result-upload-btn { color: var(--primary); background: var(--surface); border-color: var(--primary-border) }
+[data-theme="trail"] .personal-result-card .personal-result-upload-btn:hover { color: var(--primary); background: var(--primary-light); border-color: var(--primary) }
 @media (prefers-reduced-motion:reduce) { [data-theme="trail"] *, [data-theme="trail"] *::before, [data-theme="trail"] *::after { animation:none!important; transition:none!important; scroll-behavior:auto!important } }

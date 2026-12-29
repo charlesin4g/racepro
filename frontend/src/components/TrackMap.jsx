@@ -58,10 +58,11 @@ export default function TrackMap({ trackUrl, trackName, defaultOpen = true }) {
   return (
     <div className="personal-result-track-map">
       <div className="track-map-head">
+        <span className="track-map-title"><IconRoute size={14} /> GPX 轨迹地图</span>
+        {open && <span className={`track-map-provider${provider === 'amap' ? ' is-amap' : ' is-preview'}`}>{provider === 'amap' ? '高德地图' : '轨迹预览'}</span>}
         <button type="button" className="btn sm" onClick={() => setOpen((prev) => !prev)} aria-expanded={open}>
           <IconRoute size={14} /> {open ? '收起轨迹地图' : '查看轨迹地图'}
         </button>
-        {open && <span className="track-map-provider">{provider === 'amap' ? '高德地图' : '轨迹预览'}</span>}
       </div>
       {open && (
         <div className="track-map-body">

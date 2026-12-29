@@ -61,6 +61,11 @@
   --motion-fast: 150ms;
   --motion-base: 180ms;
   --motion-slow: 200ms;
+  /* 个人中心语义令牌：焦点环、编辑态光晕与面板层级 */
+  --focus-ring: rgba(37, 99, 235, .16);
+  --accent-ring: rgba(37, 99, 235, .10);
+  --panel-shadow: 0 10px 30px rgba(15, 23, 42, .06), 0 1px 3px rgba(15, 23, 42, .04);
+  --metric-shadow: 0 1px 2px rgba(15, 23, 42, .03);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0 }
@@ -1457,3 +1462,312 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
 @media (max-width: 680px) { .ov-chip, .ov-link-main, .ov-btn-more { min-height: 44px; display: inline-flex; align-items: center; } .ov-kpi-sub, .ov-sec-head p, .ov-rcard-dl, .ov-note, .ov-hint { font-size: 14px; } }
 .ov-month-chart { overflow-x: auto }
 .ov-month-bars, .ov-month-labels { min-width: max(100%, 500px) }
+
+/* ============================================================
+   个人中心「我的成绩 / 赛事照片」桌面端视觉精修
+   复用现有主题令牌、8px 间距节奏与 --motion-* 动效令牌
+   ============================================================ */
+.personal-panel {
+  position: relative; padding: var(--space-6); border-radius: var(--radius-lg);
+  box-shadow: var(--panel-shadow); counter-reset: personal-section;
+}
+.personal-panel::before {
+  content: ''; position: absolute; top: 0; left: var(--space-6); right: var(--space-6); height: 2px;
+  border-radius: 0 0 2px 2px; pointer-events: none;
+  background: linear-gradient(90deg, var(--primary), var(--primary-border), transparent);
+}
+.personal-panel-heading { display: grid; gap: var(--space-2); min-width: 0 }
+.personal-panel-eyebrow {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 700;
+  letter-spacing: .08em; color: var(--dim); line-height: 1.3;
+}
+.personal-panel-eyebrow::before {
+  content: ''; width: 20px; height: 2px; border-radius: 99px; background: var(--primary);
+}
+.personal-panel-eyebrow-idx {
+  display: inline-grid; place-items: center; min-width: 26px; height: 22px; padding: 0 6px;
+  border-radius: 999px; border: 1px solid var(--primary-border); background: var(--primary-light);
+  color: var(--primary); font-size: var(--text-xs); letter-spacing: 0; font-variant-numeric: tabular-nums;
+}
+.personal-result-head {
+  align-items: center; gap: var(--space-4);
+  padding-bottom: var(--space-4); margin-bottom: var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+.personal-result-head h2 { margin: 0; font-size: var(--text-xl); line-height: 1.3; color: var(--text) }
+.personal-result-head h2 svg { color: var(--primary) }
+.personal-panel .btn {
+  min-height: 44px; border-radius: var(--radius-sm); font-size: var(--text-sm);
+  transition: border-color var(--motion-fast), background-color var(--motion-fast),
+              color var(--motion-fast), box-shadow var(--motion-fast), transform var(--motion-fast);
+}
+.personal-panel .btn:active:not(:disabled) { transform: translateY(1px) }
+.personal-panel .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px }
+.personal-result-empty {
+  justify-content: flex-start; padding: var(--space-5); border: 1px dashed var(--border);
+  border-radius: var(--radius-md); background: var(--bg); font-size: var(--text-sm); color: var(--dim);
+}
+.personal-result-empty svg { color: var(--primary) }
+.personal-result-empty span { min-width: 0 }
+
+/* 分组标题：序号徽章 + 细分隔线，编辑态与查看态共用同一套节奏 */
+.personal-result-form { counter-reset: personal-section; gap: var(--space-5); margin-top: var(--space-4) }
+.personal-panel > .personal-result-form {
+  margin-top: 0; padding: var(--space-5); border: 1px solid var(--border);
+  border-radius: var(--radius-md); background: var(--bg);
+}
+.personal-result-section { counter-increment: personal-section; gap: var(--space-4) }
+.personal-result-section + .personal-result-section:not(.personal-result-section-actions) {
+  padding-top: var(--space-5); border-top: 1px solid var(--border);
+}
+.personal-result-section-title {
+  display: flex; align-items: center; gap: var(--space-2);
+  font-size: var(--text-sm); font-weight: 700; color: var(--dim); letter-spacing: .03em; line-height: 1.4;
+}
+.personal-result-section-title::before {
+  content: counter(personal-section, decimal-leading-zero);
+  display: inline-grid; place-items: center; min-width: 28px; height: 22px; padding: 0 6px;
+  border-radius: 999px; border: 1px solid var(--primary-border); background: var(--primary-light);
+  color: var(--primary); font-family: var(--font-mono); font-size: var(--text-xs);
+  font-weight: 700; letter-spacing: 0; font-variant-numeric: tabular-nums;
+}
+.personal-result-section-title::after {
+  content: ''; flex: 1 1 auto; min-width: var(--space-3); height: 1px;
+  background: linear-gradient(90deg, var(--border), transparent);
+}
+
+/* 表单：统一 44px 控件、组别整行组件、官方值轻量 chip 与清晰焦点 */
+.personal-result-form .field-block > label,
+.personal-result-form .result-time-label,
+.personal-result-form .personal-result-group-label {
+  font-size: var(--text-sm); font-weight: 700; color: var(--dim);
+}
+.personal-result-form .field-block :is(input, textarea, select) {
+  font-size: var(--text-sm); font-variant-numeric: tabular-nums;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text);
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background-color var(--motion-fast);
+}
+.personal-result-form .field-block :is(input, select) { height: 44px; min-height: 44px; padding: 0 var(--space-3) }
+.personal-result-form .field-block textarea { min-height: 104px; padding: var(--space-3); line-height: 1.6 }
+.personal-result-form .field-block :is(input, textarea, select):focus {
+  outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.personal-result-form .field-block :is(input, textarea, select):focus-visible {
+  outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.personal-result-group-field {
+  min-height: 64px; padding: var(--space-2) var(--space-4); gap: var(--space-3);
+  border: 1px solid var(--primary-border); border-left: 3px solid var(--primary);
+  border-radius: var(--radius-md); background: linear-gradient(90deg, var(--primary-light), var(--surface));
+}
+.personal-result-form .personal-result-group-dropdown {
+  flex: 1 1 auto; width: auto; min-width: 0; padding: 0; border: 0;
+  background: transparent; color: var(--primary); font-size: var(--text-base); font-weight: 700;
+}
+.personal-result-form .personal-result-group-dropdown .dropdown-trigger {
+  width: 100%; height: 44px; min-height: 44px; padding: 0 var(--space-3);
+  justify-content: space-between; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--primary); font-size: var(--text-base); font-weight: 700;
+  box-shadow: none;
+}
+.personal-result-form .personal-result-group-dropdown .dropdown-trigger:hover,
+.personal-result-form .personal-result-group-dropdown .dropdown-trigger:focus-visible {
+  border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.personal-result-form input.personal-result-group-dropdown {
+  height: 44px; min-height: 44px; padding: 0 var(--space-3);
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface);
+}
+.personal-result-form .dropdown-trigger:focus-visible {
+  outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.result-time-field .result-time-label { margin-bottom: 0 }
+.personal-result-form .result-time-units { gap: var(--space-2); align-items: stretch }
+.personal-result-form .field-block .result-time-units label { gap: var(--space-1); font-weight: 600 }
+.result-time-units label span {
+  margin-bottom: 0; font-size: var(--text-xs); font-weight: 600; color: var(--dim); letter-spacing: .02em;
+}
+.personal-result-form .field-block .result-time-units input {
+  height: 44px; min-height: 44px; padding: 0 var(--space-2);
+  font-family: var(--font-mono); font-size: var(--text-lg); font-weight: 700;
+  text-align: center; font-variant-numeric: tabular-nums;
+}
+.personal-result-official-hint {
+  display: inline-flex; align-items: center; width: fit-content; max-width: 100%;
+  margin-top: 0; padding: 3px var(--space-2); border: 1px solid var(--border); border-radius: 999px;
+  background: var(--surface); color: var(--dim); font-size: var(--text-xs); line-height: 1.45;
+  white-space: normal; overflow-wrap: anywhere;
+}
+.field-block.personal-result-track-status {
+  display: grid; align-content: start; gap: var(--space-2);
+  padding: var(--space-3) var(--space-4); border: 1px solid var(--border);
+  border-radius: var(--radius-md); background: var(--surface);
+}
+.personal-result-rank-group { gap: var(--space-3) }
+.personal-result-rank-heading {
+  display: flex; align-items: center; gap: var(--space-2);
+  font-size: var(--text-xs); font-weight: 700; color: var(--dim); letter-spacing: .04em;
+}
+.personal-result-rank-heading::before {
+  content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--primary);
+}
+.personal-result-form .field-error {
+  padding: var(--space-2) var(--space-3); border: 1px solid var(--primary-border);
+  border-left: 3px solid var(--red); border-radius: var(--radius-sm);
+  color: var(--red); font-size: var(--text-sm); line-height: 1.5;
+}
+.personal-result-form .personal-result-actions {
+  justify-content: flex-end; gap: var(--space-3);
+  padding-top: var(--space-4); border-top: 1px solid var(--border);
+}
+.personal-result-form .personal-result-actions .btn {
+  min-height: 44px; padding: 0 var(--space-5); border-radius: var(--radius-sm); font-size: var(--text-sm);
+}
+
+/* 查看态：有秩序的指标网格、等宽表格数字与克制的悬停反馈 */
+.personal-result-list { gap: var(--space-5); margin-top: var(--space-5) }
+.personal-result-card {
+  gap: var(--space-4); padding: var(--space-5) var(--space-6); border-radius: var(--radius-md);
+  background: var(--surface);
+  transition: border-color var(--motion-base), box-shadow var(--motion-base), background-color var(--motion-base);
+}
+.personal-result-card:hover { border-color: var(--primary-border); box-shadow: var(--shadow-hover) }
+.personal-result-card-editing {
+  border-color: var(--primary); background: var(--bg);
+  box-shadow: 0 0 0 3px var(--accent-ring), var(--shadow);
+}
+.personal-result-card-editing .personal-result-form { margin-top: 0 }
+.personal-result-card-head { align-items: center; gap: var(--space-4) }
+.personal-result-title h3 { font-size: var(--text-xl); line-height: 1.35 }
+.personal-result-card-head .pill {
+  padding: 4px var(--space-3); border: 1px solid currentColor;
+  border-radius: 999px; line-height: 1.3;
+}
+.personal-result-card-head .pill::before {
+  content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
+}
+.personal-result-meta { gap: var(--space-2); margin-top: var(--space-2) }
+.personal-result-meta span {
+  padding: 2px var(--space-2); border: 1px solid var(--border);
+  border-radius: 999px; background: var(--bg); color: var(--dim); font-size: var(--text-xs);
+}
+.personal-result-card .personal-result-group {
+  min-height: 56px; padding: var(--space-3) var(--space-4); gap: var(--space-3);
+  border: 1px solid var(--primary-border); border-left: 3px solid var(--primary);
+  border-radius: var(--radius-sm); background: linear-gradient(90deg, var(--primary-light), var(--surface));
+}
+.personal-result-card .personal-result-group-label { font-size: var(--text-sm); font-weight: 700; color: var(--dim) }
+.personal-result-card .personal-result-group-name { font-size: var(--text-base) }
+.personal-result-card .personal-result-metrics { gap: var(--space-3) }
+.personal-result-metric {
+  min-height: 78px; padding: var(--space-3) var(--space-4); gap: 6px;
+  border-radius: var(--radius-sm); background: var(--bg); box-shadow: var(--metric-shadow);
+}
+.personal-result-metric-time { background: var(--surface); border-color: var(--primary-border) }
+.personal-result-metric-label {
+  font-size: var(--text-xs); font-weight: 600; color: var(--dim); letter-spacing: .02em;
+}
+.personal-result-metric-value {
+  font-size: var(--text-xl); line-height: 1.25; font-variant-numeric: tabular-nums; letter-spacing: -.01em;
+}
+.personal-result-metric-time .personal-result-metric-value { color: var(--primary) }
+.personal-result-notes-text {
+  padding: var(--space-3) var(--space-4); border-left: 3px solid var(--primary-border);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: var(--bg);
+  color: var(--dim); font-size: var(--text-sm); line-height: 1.7; white-space: pre-wrap;
+}
+.personal-result-item-actions {
+  gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border);
+}
+.personal-result-item-actions .btn {
+  min-height: 44px; padding: 0 var(--space-4); border-radius: var(--radius-sm);
+  font-size: var(--text-sm); box-shadow: none;
+}
+
+/* GPX 轨迹：状态行、上传区与带标题栏的地图容器 */
+.personal-result-card .personal-result-track-status {
+  min-height: 56px; padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg);
+}
+.personal-result-card .personal-result-track-status .personal-result-metric-label {
+  font-size: var(--text-sm); font-weight: 700; color: var(--dim);
+}
+.personal-result-card .personal-result-track-status .personal-result-metric-label::before {
+  content: ''; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--green); box-shadow: 0 0 0 3px var(--green-bg);
+}
+.personal-result-track-actions { gap: var(--space-2) }
+.personal-result-track-actions .btn {
+  min-height: 44px; padding: 0 var(--space-3); border-radius: var(--radius-sm); font-size: var(--text-xs);
+}
+.personal-result-track-actions .btn.danger { background: var(--surface) }
+.personal-result-track-upload { justify-content: stretch }
+.personal-result-card .personal-result-upload-btn {
+  flex: 1 1 auto; justify-content: center; min-height: 48px;
+  border: 1px dashed var(--primary-border); border-radius: var(--radius-sm);
+  background: var(--bg); color: var(--primary); font-size: var(--text-sm);
+  font-weight: 600; box-shadow: none;
+}
+.personal-result-card .personal-result-upload-btn:hover {
+  border-color: var(--primary); background: var(--primary-light); color: var(--primary);
+}
+.personal-result-track-map {
+  gap: 0; padding: 0; overflow: hidden; border: 1px solid var(--border);
+  border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--metric-shadow);
+}
+.track-map-head {
+  display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap;
+  padding: var(--space-2) var(--space-3); background: var(--bg); border-bottom: 1px solid var(--border);
+}
+.track-map-title {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  font-size: var(--text-sm); font-weight: 700; color: var(--dim);
+}
+.track-map-title svg { color: var(--primary) }
+.track-map-provider {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px var(--space-2);
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
+  color: var(--dim); font-size: var(--text-xs); font-weight: 600;
+}
+.track-map-provider::before {
+  content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--green);
+}
+.track-map-provider.is-preview::before { background: var(--amber) }
+.personal-result-track-map .track-map-head .btn {
+  margin-left: auto; background: var(--surface); border-color: var(--border); box-shadow: none;
+}
+.personal-result-track-map .track-map-head .btn:hover { border-color: var(--primary); color: var(--primary) }
+.track-map-body { padding: var(--space-3); gap: var(--space-2) }
+.track-map-canvas, .track-map-svg { min-height: 220px; height: 260px; border-radius: var(--radius-sm) }
+.track-map-note, .track-map-meta { font-size: var(--text-xs); color: var(--dim) }
+
+/* 赛事照片面板与成绩面板共用头部、卡片与交互语言 */
+.personal-photo-grid { gap: var(--space-3); margin-top: var(--space-5) }
+.personal-photo-cell {
+  border-radius: var(--radius-md); box-shadow: var(--metric-shadow);
+  transition: border-color var(--motion-base), box-shadow var(--motion-base);
+}
+.personal-photo-cell:hover { border-color: var(--primary-border); box-shadow: var(--shadow) }
+.personal-photo-thumb img { transition: transform var(--motion-base) }
+
+@media (min-width: 1024px) {
+  .personal-result-form .personal-result-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-4);
+  }
+  .personal-result-form .personal-result-rank-group .personal-result-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .personal-result-form .field-block:not(.personal-result-track-status) {
+    grid-template-columns: minmax(0, 5.5rem) minmax(0, 1fr); column-gap: var(--space-4);
+  }
+  .personal-result-form .field-block.personal-result-official-field:not(.personal-result-track-status) {
+    grid-template-columns: minmax(0, 5.5rem) minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .personal-panel .btn:active:not(:disabled), .personal-photo-thumb:hover img { transform: none }
+  .personal-result-card, .personal-panel .btn, .personal-photo-cell,
+  .personal-photo-thumb img, .personal-result-form .field-block :is(input, textarea, select) { transition: none }
+}
