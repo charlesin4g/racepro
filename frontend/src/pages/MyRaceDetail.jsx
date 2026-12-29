@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { request } from '../api.jsx'
 import { useApp } from '../context/AppContext'
@@ -22,6 +22,7 @@ import {
 import { trackMapUrl } from '../data/gpx'
 import { hasResultValue, rankMetrics, ROAD_RANK_GROUPS, TRAIL_RANK_GROUPS, validateRanks } from '../data/resultPresentation'
 import { officialStatsForGroup } from '../data/raceOfficialStats'
+import { runPhotoBatch } from '../data/photoBatch'
 import {
   MAX_PHOTOS_PER_RACE,
   deletePhoto,
@@ -650,6 +651,11 @@ function RacePhotos({ raceId }) {
   const { openLogin, isLoggedIn, session } = useApp()
   const [state, setState] = useState({ loading: true, photos: [], error: '' })
   const [uploading, setUploading] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [progress, setProgress] = useState(null)
+  const [dragging, setDragging] = useState(false)
+  const busy = useRef(false)
+  const dragDepth = useRef(0)
   const [actionError, setActionError] = useState('')
   const [preview, setPreview] = useState(null)
   const inputId = 'race-photo-input'
@@ -676,31 +682,77 @@ function RacePhotos({ raceId }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [preview])
 
-  async function pickAndUpload(event) {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
+  async function uploadBatch(files) {
+    if (!files.length || busy.current || session.loading || !isLoggedIn || state.loading || state.error) return
+    busy.current = true
     setUploading(true)
     setActionError('')
     try {
-      await uploadPhotoFile(raceId, file)
-      load()
+      const { succeeded, failures } = await runPhotoBatch(files, state.photos.length, {
+        upload: (file) => uploadPhotoFile(raceId, file),
+        onProgress: setProgress,
+      })
+      if (succeeded) {
+        try {
+          const photos = await fetchPhotos(raceId)
+          setState({ loading: false, photos, error: '' })
+        } catch (error) {
+          setState((prev) => ({ ...prev, error: '照片列表刷新失败，请刷新页面后重试。' }))
+          failures.push({ name: '刷新照片列表', reason: error.message || '加载失败，请刷新页面。' })
+        }
+      }
+      if (failures.length) setActionError(`${failures.length} 项失败：${failures.map(({ name, reason }) => `${name}：${reason}`).join('；')}`)
     } catch (error) {
       setActionError(error.message || '照片上传失败，请稍后重试。')
     } finally {
+      busy.current = false
       setUploading(false)
+      setProgress(null)
+    }
+  }
+
+  function pickAndUpload(event) {
+    const files = Array.from(event.target.files || [])
+    event.target.value = ''
+    uploadBatch(files)
+  }
+
+  function handleDrag(event) {
+    event.preventDefault()
+    if (event.type === 'drop') {
+      dragDepth.current = 0
+      setDragging(false)
+      if (!busy.current && !full) uploadBatch(Array.from(event.dataTransfer.files || []))
+    } else if (event.type === 'dragenter') {
+      dragDepth.current += 1
+      if (!busy.current && !full && isLoggedIn && !loading && !error) setDragging(true)
+    } else if (event.type === 'dragleave') {
+      dragDepth.current = Math.max(0, dragDepth.current - 1)
+      if (!dragDepth.current) setDragging(false)
     }
   }
 
   async function remove(photo) {
+    if (busy.current) return
     if (!window.confirm('确定删除这张照片吗？删除后不可恢复。')) return
+    busy.current = true
+    setDeleting(true)
     setActionError('')
     try {
       await deletePhoto(photo.id)
       setPreview((prev) => (prev?.id === photo.id ? null : prev))
-      load()
+      try {
+        const photos = await fetchPhotos(raceId)
+        setState({ loading: false, photos, error: '' })
+      } catch (error) {
+        setState((prev) => ({ ...prev, error: '照片列表刷新失败，请刷新页面后重试。' }))
+        throw error
+      }
     } catch (error) {
       setActionError(error.message || '删除照片失败，请稍后重试。')
+    } finally {
+      busy.current = false
+      setDeleting(false)
     }
   }
 
@@ -708,20 +760,21 @@ function RacePhotos({ raceId }) {
   const full = photos.length >= MAX_PHOTOS_PER_RACE
 
   return (
-    <section className="panel personal-panel">
+    <section className={`panel personal-panel${dragging ? ' personal-photo-dragging' : ''}`} onDragEnter={handleDrag} onDragOver={handleDrag} onDragLeave={handleDrag} onDrop={handleDrag}>
       <div className="panel-h personal-result-head">
         <div>
           <h2><IconImage size={16} /> 赛事照片</h2>
         </div>
         {!session.loading && isLoggedIn && (
           <span className="btn primary personal-photo-upload-btn">
-            <IconCamera size={16} /> {uploading ? '上传中…' : full ? '照片已满' : '上传照片'}
+            <IconCamera size={16} /> {uploading ? `${progress?.phase || '处理'}第 ${progress?.current || 1} / ${progress?.total || 1} 张…` : full ? '照片已满' : '上传照片'}
             <input
               id={inputId}
               type="file"
+              multiple
               accept="image/png,image/jpeg,image/webp,image/gif"
               className="visually-hidden-input"
-              disabled={uploading || full}
+              disabled={uploading || deleting || full || loading || !!error}
               onChange={pickAndUpload}
             />
           </span>
@@ -735,6 +788,8 @@ function RacePhotos({ raceId }) {
         </div>
       ) : (
         <>
+          {uploading && progress && <p role="status">正在{progress.phase}第 {progress.current} / {progress.total} 张照片…</p>}
+          {dragging && <p>松开以上传照片</p>}
           {actionError && <p className="field-error" role="alert">{actionError}</p>}
           {loading && <p>正在加载赛事照片…</p>}
           {!loading && error && <p role="alert">{error}</p>}
@@ -758,7 +813,7 @@ function RacePhotos({ raceId }) {
                     className="personal-photo-delete"
                     onClick={() => remove(photo)}
                     aria-label="删除这张照片"
-                    disabled={uploading}
+                    disabled={uploading || deleting}
                   >
                     <IconTrash size={14} />
                   </button>
@@ -775,7 +830,7 @@ function RacePhotos({ raceId }) {
           </button>
           <img src={preview.fileUrl} alt="赛事照片大图" onClick={(event) => event.stopPropagation()} />
           <div className="personal-photo-lightbox-actions" onClick={(event) => event.stopPropagation()}>
-            <button type="button" className="btn danger" onClick={() => remove(preview)}>
+            <button type="button" className="btn danger" disabled={uploading || deleting} onClick={() => remove(preview)}>
               <IconTrash size={16} /> 删除这张照片
             </button>
           </div>
