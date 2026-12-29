@@ -552,6 +552,10 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 .personal-result-form .result-time-units { grid-column: 2 }
 .personal-result-form .personal-result-notes { align-items: start }
 .personal-result-form .personal-result-notes > label { padding-top: 10px }
+@media (min-width: 681px) {
+  .personal-result-form .field-block.personal-result-official-field:not(.personal-result-track-status) { grid-template-columns: minmax(0, 4.5rem) minmax(0, 1fr) minmax(0, 1fr) }
+  .personal-result-form .personal-result-official-field > .personal-result-official-hint { grid-column: 3; margin-top: 0 }
+}
 .personal-result-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-xs); color: var(--muted) }
 .personal-result-list { list-style: none; display: grid; gap: var(--space-4); margin-top: var(--space-5) }
 .personal-result-card {

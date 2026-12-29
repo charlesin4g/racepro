@@ -160,7 +160,7 @@ function ResultForm({
         <section className="personal-result-section" aria-labelledby="result-section-trail">
           <h3 id="result-section-trail" className="personal-result-section-title">越野数据</h3>
           <div className="personal-result-fields">
-            <div className="field-block">
+            <div className="field-block personal-result-official-field">
               <label htmlFor="result-net-distance"><span className="personal-result-label-icon"><IconRoute size={13} /> 净距离 km</span></label>
               <input
                 id="result-net-distance"
@@ -175,7 +175,7 @@ function ResultForm({
               />
               <OfficialHint id="result-net-distance-official" value={stats.distanceKm} unit="km" groupName={stats.groupName} />
             </div>
-            <div className="field-block">
+            <div className="field-block personal-result-official-field">
               <label htmlFor="result-elevation-gain"><span className="personal-result-label-icon"><IconMountain size={13} /> 净爬升 m</span></label>
               <input
                 id="result-elevation-gain"
@@ -190,7 +190,7 @@ function ResultForm({
               />
               <OfficialHint id="result-elevation-gain-official" value={stats.elevationGainM} unit="m" groupName={stats.groupName} />
             </div>
-            <div className="field-block">
+            <div className="field-block personal-result-official-field">
               <label htmlFor="result-elevation-loss"><span className="personal-result-label-icon"><IconMountain size={13} /> 净下降 m</span></label>
               <input
                 id="result-elevation-loss"
