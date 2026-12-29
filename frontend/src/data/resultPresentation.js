@@ -31,7 +31,8 @@ export function validateRanks(form, isTrail) {
   for (const group of isTrail ? TRAIL_RANK_GROUPS : ROAD_RANK_GROUPS) {
     for (const [field, label] of group.fields) {
       const text = String(form[field] ?? '').trim()
-      if (text && (!/^\d+$/.test(text) || !Number.isSafeInteger(Number(text)) || Number(text) < 1)) return `${label}请输入正整数。`
+      if (text && (!/^\d+$/.test(text) || Number(text) < 1)) return `${label}请输入正整数。`
+      if (text && Number(text) > 2147483647) return `${label}不能超过 2147483647。`
     }
   }
   if (!isTrail) {
@@ -45,13 +46,16 @@ export function validateRanks(form, isTrail) {
 export function rankMetrics(record, isTrail) {
   if (isTrail) return [['总名次', record.rankOverall], ['性别名次', record.rankGender], ['组别名次', record.rankGroup]]
     .filter(([, rank]) => hasResultValue(rank)).map(([label, rank]) => ({ label, value: formatRank(rank) }))
-  const rows = [
-    ['总名次（枪声）', record.rankOverallGun, record.totalOverall],
-    ['总名次（净计时）', record.rankOverallNet ?? record.rankOverall, record.totalOverall],
-    ['性别名次（枪声）', record.rankGenderGun, record.totalGender],
-    ['性别名次（净计时）', record.rankGenderNet ?? record.rankGender, record.totalGender],
-    ['组别名次', record.rankGroup, record.totalGroup],
-  ]
+  const rows = []
+  for (const [label, gun, net, total] of [
+    ['总名次', record.rankOverallGun, record.rankOverallNet ?? record.rankOverall, record.totalOverall],
+    ['性别名次', record.rankGenderGun, record.rankGenderNet ?? record.rankGender, record.totalGender],
+  ]) {
+    if (hasResultValue(gun)) rows.push([`${label}（枪声）`, gun, total])
+    if (hasResultValue(net)) rows.push([`${label}（净计时）`, net, total])
+    if (!hasResultValue(gun) && !hasResultValue(net) && hasResultValue(total)) rows.push([label, null, total])
+  }
+  rows.push(['组别名次', record.rankGroup, record.totalGroup])
   return rows.filter(([, rank, total]) => hasResultValue(rank) || hasResultValue(total)).map(([label, rank, total]) => ({
     label, value: [hasResultValue(rank) ? formatRank(rank) : '', hasResultValue(total) ? `共 ${total} 人` : ''].filter(Boolean).join(' / '),
   }))
