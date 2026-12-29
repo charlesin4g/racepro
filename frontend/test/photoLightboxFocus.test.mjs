@@ -63,10 +63,15 @@ test('close button, backdrop and Escape restore the triggering thumbnail', async
     trigger.focus()
     await ui.click(trigger)
     if (method === 'button') await ui.click(ui.dialog().querySelector('[aria-label="关闭大图"]'))
-    else if (method === 'backdrop') await ui.click(ui.dialog())
+    else if (method === 'backdrop') {
+      ui.dialog().dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true }))
+      // Chromium may focus the nearest focusable ancestor before the click.
+      document.querySelector('section.personal-panel').focus()
+      await ui.click(ui.dialog())
+    }
     else await ui.key('Escape')
     assert.equal(ui.dialog(), null, method)
-    assert.equal(document.activeElement, trigger, method)
+    assert.equal(document.activeElement === trigger, true, method)
   }
 })
 
@@ -117,7 +122,9 @@ test('closing during deletion falls back safely; delete failure keeps focus insi
   assert.equal(ui.button('删除这张照片').disabled, true)
   await ui.key('Escape')
   assert.equal(document.activeElement, document.querySelector('section.personal-panel'))
+  document.getElementById('outside').focus()
   await act(async () => { deletion.resolve(); await deletion.promise })
+  assert.equal(document.activeElement.id, 'outside')
   ui.api.remove = async () => { throw Error('失败') }
   await ui.click(ui.trigger())
   const close = ui.dialog().querySelector('[aria-label="关闭大图"]')

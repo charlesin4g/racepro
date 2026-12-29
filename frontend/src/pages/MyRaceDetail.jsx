@@ -659,6 +659,7 @@ function RacePhotos({ raceId }) {
   const panelRef = useRef(null)
   const dialogRef = useRef(null)
   const triggerRef = useRef(null)
+  const restoreOnClose = useRef(false)
   const [actionError, setActionError] = useState('')
   const [preview, setPreview] = useState(null)
   const previewOpen = !session.loading && isLoggedIn && state.photos.some((photo) => photo.id === preview)
@@ -683,14 +684,20 @@ function RacePhotos({ raceId }) {
     setPreview(null)
   }, [raceId, isLoggedIn])
 
+  function closePreview() {
+    restoreOnClose.current = true
+    setPreview(null)
+  }
+
   useEffect(() => {
     const dialog = dialogRef.current
     if (!previewOpen || !dialog) return
+    restoreOnClose.current = false
     dialog.querySelector('button:not(:disabled)')?.focus()
     const onKey = (event) => {
       if (event.key === 'Escape') {
         event.preventDefault()
-        setPreview(null)
+        closePreview()
       } else if (event.key === 'Tab') {
         const buttons = Array.from(dialog.querySelectorAll('button:not(:disabled)'))
         if (!buttons.length) return
@@ -705,11 +712,12 @@ function RacePhotos({ raceId }) {
     return () => {
       window.removeEventListener('keydown', onKey)
       const active = document.activeElement
-      if (active === document.body || dialog.contains(active)) {
+      if (restoreOnClose.current || active === document.body || dialog.contains(active)) {
         const trigger = triggerRef.current
         if (trigger?.isConnected && !trigger.disabled) trigger.focus()
         else panelRef.current?.focus()
       }
+      restoreOnClose.current = false
     }
   }, [previewOpen])
 
@@ -861,7 +869,7 @@ function RacePhotos({ raceId }) {
         </>
       )}
       {previewOpen && previewPhoto && (
-        <div ref={dialogRef} className="personal-photo-lightbox" role="dialog" aria-modal="true" aria-label="查看照片" onClick={() => setPreview(null)}>
+        <div ref={dialogRef} className="personal-photo-lightbox" role="dialog" aria-modal="true" aria-label="查看照片" onClick={closePreview}>
           <button type="button" className="personal-photo-lightbox-close" aria-label="关闭大图">
             <IconX size={20} />
           </button>
