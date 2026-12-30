@@ -62,7 +62,9 @@ export function renderAmapTrack(container, points, AMap) {
     })
   }
   if (typeof map.setFitView === 'function') map.setFitView([polyline], false, [32, 32, 32, 32])
-  return () => { try { map.destroy?.() } catch { /* ignore */ } }
+  const cleanup = () => { try { map.destroy?.() } catch { /* ignore */ } }
+  cleanup.resize = () => { try { map.resize?.() } catch { /* ignore */ } }
+  return cleanup
 }
 
 export const TRACK_MAP_ADAPTERS = {

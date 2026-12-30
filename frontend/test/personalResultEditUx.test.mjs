@@ -81,7 +81,7 @@ async function setup(t, initial = [base]) {
     'TRACK_CONTENT_TYPES', 'trackMapUrl', 'hasResultValue', 'rankMetrics', 'ROAD_RANK_GROUPS', 'TRAIL_RANK_GROUPS', 'validateRankFields',
     'officialStatsForGroup', 'TRACK_FIELDS', 'backfillMessage', 'creationPayload', 'dirtyPayload', 'mergeConflict',
     'Dropdown', 'ResultTimePicker', 'TrackMap', 'TrackSplits', 'ConfirmDialog',
-    'IconAlert', 'IconCalendar', 'IconClock', 'IconEdit', 'IconInfo', 'IconMountain', 'IconPlus', 'IconRoute', 'IconTrash',
+    'IconAlert', 'IconCalendar', 'IconClock', 'IconDownload', 'IconEdit', 'IconExpand', 'IconInfo', 'IconMountain', 'IconPlus', 'IconRoute', 'IconTrash',
   ]
   const vals = [
     React, React.useEffect, React.useRef, React.useState, () => ({ openLogin() {}, isLoggedIn: api.logged, session: { loading: false } }),
@@ -92,7 +92,7 @@ async function setup(t, initial = [base]) {
     presentation.TRAIL_RANK_GROUPS, presentation.validateRankFields, () => ({}),
     draft.TRACK_FIELDS, draft.backfillMessage, draft.creationPayload, draft.dirtyPayload, draft.mergeConflict,
     () => null, ResultTimePicker, () => null, () => null, ConfirmDialog,
-    ...Array(9).fill(Icon),
+    ...Array(11).fill(Icon),
   ]
   const RaceResults = new Function(...names, `${code}; return RaceResults`)(...vals)
   const root = createRoot(document.getElementById('root'))
@@ -142,28 +142,38 @@ test('吸底操作栏结构：fieldset 为纵向 flex，操作栏为 fieldset �
   assert.doesNotMatch(css, /flex-direction: row-reverse; flex-wrap: nowrap/)
   assert.match(css, /flex-wrap: nowrap; padding-inline: var\(--space-3\)/)
   assert.match(css, /\.personal-result-form \.personal-result-actions \.btn \{\s*flex: 1 1 0; min-width: 0; min-height: 44px;/)
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*\.personal-result-form \.personal-result-actions, \.personal-result-form \.personal-result-upload-btn,/)
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*\.personal-result-form \.personal-result-actions, \.personal-result-form \.track-card-upload-trigger,/)
 })
 
-test('表单头：编辑/新建标题、胶囊与赛事信息；挂载聚焦标题且不聚焦输入框', () => {
-  assert.match(formSection, /<div className="personal-result-form-head">/)
-  assert.match(formSection, /<h3 ref=\{headRef\} tabIndex=\{-1\} className="personal-result-form-title">\{editing \? '编辑成绩' : '记录成绩'\}<\/h3>/)
-  assert.match(formSection, /<span className="pill personal-result-form-pill">\{editing \? '编辑中' : '新建'\}<\/span>/)
-  assert.match(formSection, /\{metaParts\.length > 0 && <p className="personal-result-form-meta">\{metaParts\.join\(' · '\)\}<\/p>\}/)
+test('表单头：移除编辑/新建标题与胶囊，仅保留赛事信息；表单容器可聚焦且有可访问名称', () => {
+  assert.doesNotMatch(formSection, /personal-result-form-title|personal-result-form-pill|personal-result-form-head-row|personal-result-form-head-icon/)
+  assert.doesNotMatch(formSection, /\{editing \? '编辑成绩' : '记录成绩'\}<\/h3>/)
+  assert.match(formSection, /<div className="personal-result-form-head">\s*<p className="personal-result-form-meta">\{metaParts\.join\(' · '\)\}<\/p>\s*<\/div>/)
+  assert.match(formSection, /\{metaParts\.length > 0 && \(/)
+  assert.match(formSection, /<form\s+ref=\{headRef\}\s+tabIndex=\{-1\}\s+role="form"\s+aria-label=\{editing \? '编辑成绩' : '记录成绩'\}/)
   assert.match(formSection, /function ResultForm\(\{[\s\S]*?editing = false/)
   assert.match(resultsSection, /editing: Boolean\(editingId\)/)
+  assert.doesNotMatch(css, /\.personal-result-form-title|\.personal-result-form-head-row|\.personal-result-form-head-icon|\.personal-result-form-pill/)
+  assert.match(css, /\.personal-result-form:focus-visible \{ outline: 2px solid var\(--focus-color\)/)
+  assert.match(css, /\.personal-result-form-head \{ display: flex; align-items: center; min-width: 0 \}/)
 })
 
-test('表单头与焦点：编辑与新建呈现正确上下文，取消后焦点归还触发按钮', async (t) => {
+test('表单焦点：编辑与新建聚焦表单容器且不聚焦输入框，取消后焦点归还触发按钮', async (t) => {
   const ui = await setup(t)
   const editTrigger = document.querySelector('[data-result-edit-id="1"]')
   assert.ok(editTrigger)
   editTrigger.focus()
   await ui.click(editTrigger)
-  const title = document.querySelector('h3.personal-result-form-title')
-  assert.equal(title.textContent, '编辑成绩')
-  assert.equal(document.activeElement, title)
-  assert.match(document.querySelector('.personal-result-form-head').textContent, /编辑中/)
+  const form = document.querySelector('form.personal-result-form')
+  assert.ok(form)
+  assert.equal(form.getAttribute('tabindex'), '-1')
+  assert.equal(form.getAttribute('role'), 'form')
+  assert.equal(form.getAttribute('aria-label'), '编辑成绩')
+  assert.equal(document.activeElement, form)
+  assert.notEqual(document.activeElement.tagName, 'INPUT')
+  assert.equal(document.querySelector('h3.personal-result-form-title'), null)
+  assert.equal(document.querySelector('.personal-result-form-pill'), null)
+  assert.doesNotMatch(document.querySelector('.personal-result-form-head').textContent, /编辑中|编辑成绩/)
   assert.match(document.querySelector('.personal-result-form-meta').textContent, /赛事 · 2026-01-01/)
   await ui.click(ui.button('取消'))
   await ui.flush()
@@ -171,15 +181,22 @@ test('表单头与焦点：编辑与新建呈现正确上下文，取消后焦�
   assert.equal(document.activeElement, document.querySelector('[data-result-edit-id="1"]'))
 })
 
-test('新建表单头：显示记录成绩与新建，取消后聚焦顶部记录成绩按钮', async (t) => {
+test('新建表单：无标题与胶囊，初始焦点落在表单容器且不聚焦输入框，取消后聚焦顶部记录成绩按钮', async (t) => {
   const ui = await setup(t, [])
   const createTrigger = document.querySelector('[data-result-create-trigger]')
   assert.ok(createTrigger)
   createTrigger.focus()
   await ui.click(createTrigger)
-  assert.equal(document.querySelector('h3.personal-result-form-title').textContent, '记录成绩')
-  assert.match(document.querySelector('.personal-result-form-head').textContent, /新建/)
-  assert.equal(document.activeElement, document.querySelector('h3.personal-result-form-title'))
+  const form = document.querySelector('form.personal-result-form')
+  assert.ok(form)
+  assert.equal(form.getAttribute('aria-label'), '记录成绩')
+  assert.equal(form.getAttribute('tabindex'), '-1')
+  assert.equal(document.activeElement, form)
+  assert.notEqual(document.activeElement.tagName, 'INPUT')
+  assert.equal(document.querySelector('h3.personal-result-form-title'), null)
+  assert.equal(document.querySelector('.personal-result-form-pill'), null)
+  assert.doesNotMatch(document.querySelector('.personal-result-form-head').textContent, /新建|记录成绩/)
+  assert.match(document.querySelector('.personal-result-form-meta').textContent, /赛事 · 2026-01-01/)
   await ui.click(ui.button('取消'))
   await ui.flush()
   assert.equal(document.activeElement, document.querySelector('[data-result-create-trigger]'))
@@ -330,7 +347,7 @@ test('GPX 拖放区：拖入高亮 data-dragging，离开清除，拖放仍调�
   const dragLeave = new window.Event('dragleave', { bubbles: true, cancelable: true })
   await act(async () => { zone.dispatchEvent(dragLeave) })
   assert.equal(zone.getAttribute('data-dragging'), null)
-  assert.match(zone.textContent, /或将 \.gpx 文件拖到此区域/)
+  assert.match(zone.textContent, /点击或拖拽 GPX 文件上传/)
 
   const drop = new window.Event('drop', { bubbles: true, cancelable: true })
   Object.defineProperty(drop, 'dataTransfer', { value: { files: [{ name: 'run.gpx', size: 100, type: 'application/gpx+xml' }] } })
@@ -346,14 +363,19 @@ test('输入体验与主题：inputMode、隐藏步进箭头、上传按钮文�
   assert.match(formSection, /id="result-elevation-gain"[\s\S]*?inputMode="numeric"/)
   assert.match(formSection, /id="result-elevation-loss"[\s\S]*?inputMode="numeric"/)
   assert.match(formSection, /id="result-itra-score"[\s\S]*?inputMode="numeric"/)
-  assert.match(formSection, /'替换 GPX 文件' : '选择 GPX 文件'/)
-  assert.match(formSection, /<IconPlus size=\{16\} aria-hidden="true" \/>/)
+  assert.match(formSection, /hasTrack \? '点击或拖拽 GPX 文件替换' : '点击或拖拽 GPX 文件上传'/)
+  assert.match(formSection, /className="track-card-upload-trigger"/)
+  assert.match(formSection, /type="file"\s+accept=\{TRACK_ACCEPT\}/)
+  assert.match(formSection, /function openFilePicker\(\) \{\s*if \(saving\) return\s*fileInputRef\.current\?\.click\(\)\s*\}/)
   assert.doesNotMatch(formSection, /上传立即生效，取消不会撤销轨迹和回填/)
   assert.doesNotMatch(formSection, /personal-result-track-note/)
   assert.match(formSection, /data-dragging=\{!saving && dragging \? 'true' : undefined\}/)
   assert.match(formSection, /\{trackMessage && <p role="status" className="personal-result-track-message">\{trackMessage\}<\/p>\}/)
   assert.match(css, /\[data-dragging="true"\] \{\s*border-style: solid; border-color: var\(--primary\); background: var\(--primary-light\);/)
-  assert.match(css, /\.personal-result-upload-btn:has\(\.visually-hidden-input:focus-visible\) \{\s*outline: 2px solid var\(--primary\);/)
+  assert.match(css, /\.track-card-upload-trigger:focus-visible \{\s*outline: 2px solid var\(--focus-color\); outline-offset: 2px; box-shadow: 0 0 0 3px var\(--focus-ring\);/)
+  assert.match(css, /\.track-card-actions :is\(a, button\):focus-visible \{\s*outline: 2px solid var\(--focus-color\); outline-offset: 2px; box-shadow: 0 0 0 3px var\(--focus-ring\);/)
+  assert.match(theme, /\[data-theme="trail"\] \.track-card-upload-trigger \{ color: var\(--text\); background: var\(--surface\); border-color: var\(--primary-border\) \}/)
+  assert.match(theme, /\[data-theme="trail"\] \.track-card-actions \.track-card-delete:hover:not\(:disabled\) \{[^}]*var\(--trail-status-red\)/)
   assert.match(css, /\.personal-result-form \.field-block input\[type="number"\] \{ appearance: textfield; -moz-appearance: textfield \}/)
   assert.match(css, /::-webkit-inner-spin-button \{\s*-webkit-appearance: none; margin: 0/)
   assert.match(css, /\.personal-result-form \.personal-result-actions \{[\s\S]*?color-mix\(in srgb, var\(--text\) 24%, transparent\)/)

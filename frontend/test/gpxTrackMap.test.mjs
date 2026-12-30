@@ -17,7 +17,7 @@ import {
   resolveMapConfig,
   selectMapProvider,
 } from '../src/data/mapAdapter.js'
-import { TRACK_MAP_ADAPTERS, getTrackMapAdapter } from '../src/data/trackMapAdapters.js'
+import { TRACK_MAP_ADAPTERS, getTrackMapAdapter, renderAmapTrack } from '../src/data/trackMapAdapters.js'
 import { buildResultInput } from '../../backend/results.mjs'
 
 const root = new URL('../', import.meta.url)
@@ -184,9 +184,31 @@ test('反馈 5：地图适配层支持高德配置与免 Key 降级，不硬编�
   assert.match(trackMapSource, /getTrackMapAdapter\(config\)/)
   assert.match(trackMapSource, /parseGpxAsync\(xml\)/)
   assert.match(trackMapSource, /setState\(\(prev\) => \(\{ \.\.\.prev, provider: 'svg' \}\)\)/)
-  assert.match(detailSource, /<TrackMap trackUrl=\{trackMapUrl\(record\)\} trackName=\{record\.trackName\} \/>/)
-  assert.match(formSection, /<TrackMap trackUrl=\{trackUrl\} trackName=\{form\.trackName\} \/>/)
-  assert.doesNotMatch(trackMapSource, /收起轨迹地图|查看轨迹地图|defaultOpen|aria-expanded/)
+  assert.match(detailSource, /<TrackMap\s+trackUrl=\{trackUrl\}\s+trackName=\{trackName\}/)
   assert.match(detailSource, /trackUrl: trackMapUrl\(editingRecord\)/)
+  assert.match(detailSource, /<TrackCard\s+mode="view"\s+trackUrl=\{trackMapUrl\(record\)\}/)
+  assert.match(formSection, /<TrackCard\s+mode="edit"/)
+  assert.doesNotMatch(trackMapSource, /收起轨迹地图|查看轨迹地图|defaultOpen|aria-expanded/)
   assert.match(css, /\.track-map-canvas, \.track-map-svg/)
+})
+
+test('高德地图渲染返回 cleanup.resize，供弹窗打开或容器尺寸变化时同步地图尺寸', () => {
+  const created = []
+  class FakeMap {
+    constructor(el, opts) { this.el = el; this.opts = opts; this.resizeCalls = 0; this.destroyed = false; created.push(this) }
+    add() {}
+    setFitView() {}
+    resize() { this.resizeCalls += 1 }
+    destroy() { this.destroyed = true }
+  }
+  const AMap = { Map: FakeMap, Polyline: class {}, CircleMarker: class {} }
+  const cleanup = renderAmapTrack({}, [{ lat: 30, lon: 120 }, { lat: 30.2, lon: 120.2 }], AMap)
+  assert.equal(typeof cleanup.resize, 'function')
+  cleanup.resize()
+  cleanup.resize()
+  assert.equal(created[0].resizeCalls, 2)
+  cleanup()
+  assert.equal(created[0].destroyed, true)
+  assert.match(trackMapSource, /ResizeObserver/)
+  assert.match(trackMapSource, /cleanup\.resize\(\)/)
 })

@@ -44,12 +44,12 @@ function makeTrackMap(overrides = {}) {
     ...overrides,
   }
   return new Function(
-    'React', 'useEffect', 'useMemo', 'useRef', 'useState',
-    'fetchGpxTrack', 'parseGpxAsync', 'projectTrackToSvg', 'readBrowserMapConfig', 'getTrackMapAdapter', 'IconRoute',
+    'React', 'useEffect', 'useMemo', 'useRef', 'useState', 'createPortal',
+    'fetchGpxTrack', 'parseGpxAsync', 'projectTrackToSvg', 'readBrowserMapConfig', 'getTrackMapAdapter', 'IconRoute', 'IconX',
     `${trackMapCode}; return TrackMap`,
   )(
-    React, React.useEffect, React.useMemo, React.useRef, React.useState,
-    deps.fetchGpxTrack, deps.parseGpxAsync, deps.projectTrackToSvg, deps.readBrowserMapConfig, deps.getTrackMapAdapter, deps.IconRoute,
+    React, React.useEffect, React.useMemo, React.useRef, React.useState, (node) => node,
+    deps.fetchGpxTrack, deps.parseGpxAsync, deps.projectTrackToSvg, deps.readBrowserMapConfig, deps.getTrackMapAdapter, deps.IconRoute, deps.IconX || (() => null),
   )
 }
 

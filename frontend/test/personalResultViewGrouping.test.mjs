@@ -9,6 +9,7 @@ const source = readFileSync(new URL('../src/pages/MyRaceDetail.jsx', import.meta
 const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
 const resultsSection = source.slice(source.indexOf('function RaceResults'), source.indexOf('function RacePhotos'))
 const formSection = source.slice(source.indexOf('function ResultForm'), source.indexOf('function RaceResults'))
+const trackCardSection = source.slice(source.indexOf('function TrackCard'), source.indexOf('function RaceResults'))
 const viewCard = resultsSection.slice(resultsSection.indexOf('<li key={record.id} className="personal-result-card">'))
 const viewSections = [...viewCard.matchAll(/<section className="personal-result-section[^"]*" aria-label="([^"]+)">\s*<h4 className="personal-result-section-title">([^<]+)<\/h4>/g)]
   .map((match) => ({ ariaLabel: match[1], title: match[2] }))
@@ -53,7 +54,7 @@ test('成绩与时间独立分组，仅在有值时展示，不出现「—」�
   assert.match(resultsSection, /const hasNetTime = hasResultValue\(record\.netTime \|\| record\.finishTime\)/)
 })
 
-test('越野数据分组保留净距离/净爬升/净下降/ITRA/GPX 状态、上传与地图', () => {
+test('越野数据分组保留净距离/净爬升/净下降/ITRA，并以合并轨迹卡片承载 GPX 状态、地图与分段', () => {
   const trailSection = viewCard.match(/<section className="personal-result-section" aria-label="越野数据">([\s\S]*?)<\/section>/)?.[1] || ''
   assert.match(resultsSection, /const isTrailRecord = isTrail \|\| record\.raceType === 'trail'/)
   assert.match(viewCard, /\{isTrailRecord && \(\s*<section className="personal-result-section" aria-label="越野数据">/)
@@ -65,20 +66,29 @@ test('越野数据分组保留净距离/净爬升/净下降/ITRA/GPX 状态、�
   assert.match(trailSection, /\{Number\(record\.elevationLossM\)\} m/)
   assert.match(trailSection, /ITRA 表现分/)
   assert.match(trailSection, /\{Number\(record\.itraScore\)\}/)
-  assert.match(trailSection, /\{trackUrl && \(\s*<div className="personal-result-track-status">[\s\S]*?<IconRoute size=\{14\} \/> GPX 轨迹/)
-  assert.match(trailSection, /<a className="btn" href=\{trackUrl\} download=\{record\.trackName \|\| 'track\.gpx'\}>/)
-  assert.match(trailSection, /aria-label="删除轨迹文件"/)
-  assert.doesNotMatch(trailSection, /未上传/)
-  assert.doesNotMatch(trailSection, /type="file"/)
-  assert.match(trailSection, /<TrackMap trackUrl=\{trackMapUrl\(record\)\} trackName=\{record\.trackName\} \/>/)
-  assert.match(trailSection, /<TrackSplits state=\{splitsByResult\[record\.id\]\}/)
+  assert.match(trailSection, /\{trackUrl && \(\s*<TrackCard\s+mode="view"\s+trackUrl=\{trackMapUrl\(record\)\}/)
+  assert.match(trailSection, /downloadUrl=\{trackUrl\}/)
+  assert.match(trailSection, /downloadName=\{record\.trackName \|\| 'track\.gpx'\}/)
+  assert.match(trailSection, /splits=\{splitsByResult\[record\.id\]\}/)
+  // 查看态不提供删除或上传入口
+  assert.doesNotMatch(trailSection, /aria-label="删除轨迹文件"|onDeleteTrack|onTrackFile|type="file"/)
+  assert.doesNotMatch(trailSection, /<TrackMap|<TrackSplits/)
+  // 合并轨迹卡片只保留一个标题、一个边框容器，包含文件名、provider 徽标、下载与展开入口
+  assert.equal((trackCardSection.match(/GPX 轨迹<\/span>/g) || []).length, 1)
+  assert.doesNotMatch(trackCardSection, /GPX 轨迹地图/)
+  assert.match(trackCardSection, /<span className="track-card-title"><IconRoute size=\{15\} aria-hidden="true" \/> GPX 轨迹<\/span>/)
+  assert.match(trackCardSection, /<a\s+className="track-card-download"\s+href=\{downloadUrl\}\s+download=\{downloadName \|\| 'track\.gpx'\}/)
+  assert.match(trackCardSection, /\{edit && hasTrack && onDeleteTrack && \(/)
+  assert.match(trackCardSection, /\{!edit && downloadUrl && \(/)
+  assert.match(trackCardSection, /aria-label="展开地图"/)
+  assert.match(trackCardSection, /<TrackMap\s+trackUrl=\{trackUrl\}\s+trackName=\{trackName\}/)
+  assert.match(trackCardSection, /<TrackSplits state=\{splits\} onRetry=\{onSplitsRetry\} \/>/)
   assert.equal((source.match(/ITRA 表现分/g) || []).length, 3)
-
 })
 
-test('GPX 未上传时隐藏状态行与地图，仍保留可用的上传按钮', () => {
+test('GPX 未上传时查看卡片隐藏轨迹卡片，不提供上传入口', () => {
   const trailSection = viewCard.match(/<section className="personal-result-section" aria-label="越野数据">([\s\S]*?)<\/section>/)?.[1] || ''
-  assert.match(trailSection, /\{trackUrl && \(/)
+  assert.match(trailSection, /\{trackUrl && \(\s*<TrackCard/)
   assert.doesNotMatch(trailSection, /未上传/)
   assert.doesNotMatch(trailSection, /type="file"/)
   assert.doesNotMatch(trailSection, /\{trackUrl \? \(/)

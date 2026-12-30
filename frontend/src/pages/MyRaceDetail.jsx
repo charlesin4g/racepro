@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { request } from '../api.jsx'
 import { useApp } from '../context/AppContext'
-import { IconAlert, IconCamera, IconCalendar, IconClock, IconEdit, IconImage, IconMountain, IconPlus, IconRoute, IconTrash, IconX } from '../components/Icons'
+import { IconAlert, IconCamera, IconCalendar, IconClock, IconDownload, IconEdit, IconExpand, IconImage, IconMountain, IconPlus, IconRoute, IconTrash, IconX } from '../components/Icons'
 import ResultTimePicker from '../components/ResultTimePicker'
 import Dropdown from '../components/Dropdown'
 import TrackMap from '../components/TrackMap'
@@ -126,6 +126,7 @@ function ResultForm({
   onSubmit,
   onCancel,
   onTrackFile,
+  onDeleteTrack = null,
   trackMessage,
   splits = null,
   onSplitsRetry = null,
@@ -237,18 +238,20 @@ function ResultForm({
   }
 
   return (
-    <form className="personal-result-form" onSubmit={onSubmit}>
+    <form
+      ref={headRef}
+      tabIndex={-1}
+      role="form"
+      aria-label={editing ? '编辑成绩' : '记录成绩'}
+      className="personal-result-form"
+      onSubmit={onSubmit}
+    >
       <fieldset disabled={saving} className="personal-result-edit-fields">
-      <div className="personal-result-form-head">
-        <div className="personal-result-form-head-row">
-          <span className="personal-result-form-head-icon" aria-hidden="true">
-            {editing ? <IconEdit size={18} /> : <IconPlus size={18} />}
-          </span>
-          <h3 ref={headRef} tabIndex={-1} className="personal-result-form-title">{editing ? '编辑成绩' : '记录成绩'}</h3>
-          <span className="pill personal-result-form-pill">{editing ? '编辑中' : '新建'}</span>
+      {metaParts.length > 0 && (
+        <div className="personal-result-form-head">
+          <p className="personal-result-form-meta">{metaParts.join(' · ')}</p>
         </div>
-        {metaParts.length > 0 && <p className="personal-result-form-meta">{metaParts.join(' · ')}</p>}
-      </div>
+      )}
       {hasErrorSummary && (
         <div
           ref={summaryRef}
@@ -403,31 +406,25 @@ function ResultForm({
                 placeholder="非负整数"
               />
             </div>
-            <div
-              className="field-block personal-result-track-status"
-              data-dragging={!saving && dragging ? 'true' : undefined}
-              data-uploaded={hasTrack ? 'true' : undefined}
-              onDragEnter={handleTrackDragEnter}
-              onDragLeave={handleTrackDragLeave}
-              onDragOver={handleTrackDragOver}
-              onDrop={handleTrackDrop}
-            >
-              <span className="personal-result-metric-label personal-result-track-state"><IconRoute size={13} /> GPX 轨迹</span>
-              <span className="personal-result-official-hint personal-result-track-state-text">
-                {hasTrack ? `已上传：${form.trackName || 'GPX 轨迹'}` : '尚未上传轨迹'}
-              </span>
-              <div className="personal-result-track-upload">
-                <label className="btn personal-result-upload-btn">
-                  {!saving && <IconPlus size={16} aria-hidden="true" />}
-                  <span>{saving ? '处理中…' : hasTrack ? '替换 GPX 文件' : '选择 GPX 文件'}</span>
-                  <input type="file" accept={TRACK_ACCEPT} className="visually-hidden-input" disabled={saving} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; onTrackFile(file) }} />
-                </label>
-                <span className="personal-result-track-drop-hint">{dragging ? '松开以上传 GPX 文件' : '或将 .gpx 文件拖到此区域'}</span>
-              </div>
-              {trackMessage && <p role="status" className="personal-result-track-message">{trackMessage}</p>}
-              {trackUrl && <TrackMap trackUrl={trackUrl} trackName={form.trackName} />}
-              {trackUrl && <TrackSplits state={splits} onRetry={onSplitsRetry} />}
-            </div>
+            <TrackCard
+              mode="edit"
+              trackUrl={trackUrl}
+              trackName={form.trackName}
+              hasTrack={hasTrack}
+              saving={saving}
+              dragging={dragging}
+              dragProps={{
+                onDragEnter: handleTrackDragEnter,
+                onDragLeave: handleTrackDragLeave,
+                onDragOver: handleTrackDragOver,
+                onDrop: handleTrackDrop,
+              }}
+              onTrackFile={onTrackFile}
+              onDeleteTrack={onDeleteTrack}
+              trackMessage={trackMessage}
+              splits={splits}
+              onSplitsRetry={onSplitsRetry}
+            />
           </div>
         </section>
       )}
@@ -472,6 +469,146 @@ function ResultForm({
       </div>
       </fieldset>
     </form>
+  )
+}
+
+function TrackCard({
+  mode = 'view',
+  trackUrl = '',
+  trackName = '',
+  hasTrack = false,
+  saving = false,
+  dragging = false,
+  dragProps = null,
+  onTrackFile = null,
+  onDeleteTrack = null,
+  trackMessage = '',
+  splits = null,
+  onSplitsRetry = null,
+  downloadUrl = '',
+  downloadName = '',
+}) {
+  const edit = mode === 'edit'
+  const [expanded, setExpanded] = useState(false)
+  const [mapState, setMapState] = useState({ loading: Boolean(trackUrl), error: '', track: null, provider: '' })
+  const expandRef = useRef(null)
+  const fileInputRef = useRef(null)
+  const canExpand = Boolean(mapState.track) && !mapState.error
+  const provider = mapState.provider
+  const providerLabel = provider === 'amap' ? '高德地图' : '轨迹预览'
+
+  useEffect(() => {
+    setExpanded(false)
+    setMapState({ loading: Boolean(trackUrl), error: '', track: null, provider: '' })
+  }, [trackUrl])
+
+  useEffect(() => {
+    if (expanded && !canExpand) setExpanded(false)
+  }, [expanded, canExpand])
+
+  function openFilePicker() {
+    if (saving) return
+    fileInputRef.current?.click()
+  }
+
+  return (
+    <div
+      className={edit ? 'field-block personal-result-track-status' : 'personal-result-track-status'}
+      {...(edit && dragProps ? dragProps : {})}
+      data-dragging={!saving && dragging ? 'true' : undefined}
+      data-uploaded={hasTrack ? 'true' : undefined}
+    >
+      <div className="track-card-head">
+        <div className="track-card-heading">
+          <span className="track-card-title"><IconRoute size={15} aria-hidden="true" /> GPX 轨迹</span>
+          {provider && (
+            <span className={`track-map-provider${provider === 'amap' ? ' is-amap' : ' is-preview'}`}>{providerLabel}</span>
+          )}
+          {!edit && <span className="track-card-file">{trackName || '已上传轨迹'}</span>}
+        </div>
+        <div className="track-card-actions">
+          {edit && hasTrack && onDeleteTrack && (
+            <button
+              type="button"
+              className="track-card-delete"
+              onClick={(event) => { event.stopPropagation(); onDeleteTrack() }}
+              disabled={saving}
+              aria-label="删除轨迹文件"
+            >
+              <IconTrash size={14} aria-hidden="true" /> 删除轨迹
+            </button>
+          )}
+          {!edit && downloadUrl && (
+            <a
+              className="track-card-download"
+              href={downloadUrl}
+              download={downloadName || 'track.gpx'}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <IconDownload size={14} aria-hidden="true" /> 下载轨迹
+            </a>
+          )}
+          {canExpand && (
+            <button
+              ref={expandRef}
+              type="button"
+              className="track-card-expand"
+              onClick={() => setExpanded(true)}
+              aria-label="展开地图"
+            >
+              <IconExpand size={15} aria-hidden="true" /> <span>展开</span>
+            </button>
+          )}
+        </div>
+      </div>
+      {edit && (
+        <div className="track-card-upload-row">
+          <button
+            type="button"
+            className="track-card-upload-trigger"
+            onClick={openFilePicker}
+            disabled={saving}
+          >
+            <span className="track-card-file-state">
+              {hasTrack ? `已上传：${trackName || 'GPX 轨迹'}` : '尚未上传轨迹'}
+            </span>
+            <span className="track-card-drop-hint">
+              {saving ? '处理中…' : dragging ? '松开以上传 GPX 文件' : hasTrack ? '点击或拖拽 GPX 文件替换' : '点击或拖拽 GPX 文件上传'}
+            </span>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={TRACK_ACCEPT}
+            className="track-card-file-input visually-hidden"
+            tabIndex={-1}
+            disabled={saving}
+            aria-label="选择 GPX 轨迹文件"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              onTrackFile?.(file)
+            }}
+          />
+        </div>
+      )}
+      {trackMessage && <p role="status" className="personal-result-track-message">{trackMessage}</p>}
+      {trackUrl && (
+        <div className="track-card-body">
+          <div className="track-card-map-pane">
+            <TrackMap
+              trackUrl={trackUrl}
+              trackName={trackName}
+              expanded={expanded}
+              onClose={() => setExpanded(false)}
+              onStateChange={setMapState}
+              returnFocusRef={expandRef}
+            />
+          </div>
+          <TrackSplits state={splits} onRetry={onSplitsRetry} />
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -948,6 +1085,7 @@ function RaceResults({ item, liveRace, groups }) {
     onSubmit: submit,
     onCancel: closeForm,
     onTrackFile: pickTrack,
+    onDeleteTrack: () => { if (editingRecord) removeTrack(editingRecord) },
     trackMessage,
     splits: editingId ? splitsByResult[editingId] : null,
     onSplitsRetry: () => { if (editingRecord) loadSplits(editingRecord, { force: true }) },
@@ -1096,29 +1234,16 @@ function RaceResults({ item, liveRace, groups }) {
                           </div>
                         )}
                         {trackUrl && (
-                          <div className="personal-result-track-status">
-                            <span className="personal-result-metric-label"><IconRoute size={14} /> GPX 轨迹</span>
-                            <div className="personal-result-track-actions">
-                              <a className="btn" href={trackUrl} download={record.trackName || 'track.gpx'}>
-                                <IconRoute size={14} /> {record.trackName || '下载轨迹'}
-                              </a>
-                              <button
-                                type="button"
-                                className="btn danger"
-                                onClick={() => removeTrack(record)}
-                                disabled={saving}
-                                aria-label="删除轨迹文件"
-                              >
-                                <IconTrash size={14} />
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                        {trackUrl && (
-                          <>
-                            <TrackMap trackUrl={trackMapUrl(record)} trackName={record.trackName} />
-                            <TrackSplits state={splitsByResult[record.id]} onRetry={() => loadSplits(record, { force: true })} />
-                          </>
+                          <TrackCard
+                            mode="view"
+                            trackUrl={trackMapUrl(record)}
+                            trackName={record.trackName}
+                            hasTrack
+                            downloadUrl={trackUrl}
+                            downloadName={record.trackName || 'track.gpx'}
+                            splits={splitsByResult[record.id]}
+                            onSplitsRetry={() => loadSplits(record, { force: true })}
+                          />
                         )}
                       </section>
                     )}

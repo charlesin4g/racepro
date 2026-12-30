@@ -26,13 +26,15 @@ test('desktop official comparison fields place hints in a third column', () => {
   }
 })
 
-test('track field block keeps map and per-km splits in one full-width column', () => {
-  // The generic hint rule pushes hints to grid column 2; the track block has no
-  // explicit two-column template, so without an override it created an implicit
-  // second column that squeezed the map (mobile) and left the splits table beside
-  // the map instead of below it.
-  assert.match(css, /\.field-block\.personal-result-track-status \{\s*display: grid; grid-template-columns: minmax\(0, 1fr\);/)
+test('track card keeps map and per-km splits side by side on wide screens and stacked on narrow screens', () => {
+  // 轨迹卡片根节点是单列容器，内部 .track-card-body 在宽屏有分段表时左右并排，≤1024px 上下堆叠。
+  assert.match(css, /\.field-block\.personal-result-track-status \{\s*display: grid; grid-template-columns: minmax\(0, 1fr\); align-content: start;/)
   assert.match(css, /\.field-block\.personal-result-track-status > \* \{ min-width: 0 \}/)
-  assert.match(css, /\.personal-result-form \.field-block\.personal-result-track-status > \.personal-result-official-hint \{ grid-column: 1 \}/)
+  assert.match(css, /\.track-card-body \{\s*display: grid; grid-template-columns: minmax\(0, 1fr\); gap: var\(--space-4\);/)
+  assert.match(css, /\.track-card-body \{[^}]*align-items: start; min-width: 0;\s*\}/)
+  assert.match(css, /@media \(min-width: 1025px\) \{\s*\.track-card-body:has\(\.personal-result-splits-table\) \{\s*grid-template-columns: minmax\(0, 1\.15fr\) minmax\(0, 1fr\);/)
+  assert.match(css, /@media \(max-width: 1024px\) \{\s*\.track-card-body \{ grid-template-columns: minmax\(0, 1fr\); \}\s*\}/)
+  assert.match(css, /\.personal-result-track-status \.personal-result-splits \{\s*grid-column: auto; margin-top: 0; padding-top: 0; border-top: 0; min-width: 0;\s*\}/)
+  assert.match(css, /\.personal-result-splits-scroll \{\s*max-width: 100%;\s*overflow-x: auto;/)
   assert.match(css, /\.personal-result-splits \{\s*grid-column: 1 \/ -1;/)
 })

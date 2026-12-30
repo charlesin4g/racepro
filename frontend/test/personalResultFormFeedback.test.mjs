@@ -156,7 +156,7 @@ test('反馈 5：编辑卡片按区块分组，并保留保存/取消/删除行�
   assert.match(css, /\.personal-result-section \{ display: grid; gap: var\(--space-3\); padding-top: var\(--space-3\); border-top: 1px dashed var\(--border\) \}/)
   assert.match(css, /\.personal-result-section-actions \{ padding-top: 0; border-top: 0 \}/)
   assert.match(css, /\.personal-result-fields \{ display: grid; grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 210px\), 1fr\)\)/)
-  assert.match(formSection, /<div\s+className="field-block personal-result-track-status"/)
+  assert.match(formSection, /className=\{edit \? 'field-block personal-result-track-status' : 'personal-result-track-status'\}/)
   assert.match(formSection, /尚未上传轨迹/)
   assert.match(resultsSection, /<li key=\{record\.id\} className="personal-result-card personal-result-card-editing">\s*<ResultForm \{\.\.\.formProps\} \/>\s*<\/li>/)
   assert.match(formSection, /<button type="submit" className="btn primary" disabled=\{saving\}>/)

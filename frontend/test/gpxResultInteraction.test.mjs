@@ -45,7 +45,7 @@ const fullBackfill = { status: 'updated', fields: { netDistanceKm: { updated: tr
 async function setup(initial = [], overrides = {}) {
   globalThis.window = { confirm: () => true }
   const api = { logged: true, list: async () => initial, create: async () => ({ ...base, trackKey: '', trackName: '' }), upload: async () => response, update: async () => ({}), remove: async () => ({}), removeTrack: async () => ({ result: { ...base, trackKey: '', trackName: '', updatedAt: 'v2' } }), fetchSplits: async () => null, ...overrides }
-  const names = ['React','useEffect','useRef','useState','useApp','createResult','deleteResult','deleteResultTrack','emptyResultForm','fetchResultTrackSplits','fetchResults','resultStatusMeta','resultFormFromRecord','trackFileUrl','updateResult','uploadResultTrack','TRACK_ACCEPT','TRACK_CONTENT_TYPES','trackMapUrl','hasResultValue','rankMetrics','ROAD_RANK_GROUPS','TRAIL_RANK_GROUPS','validateRankFields','officialStatsForGroup','TRACK_FIELDS','backfillMessage','creationPayload','dirtyPayload','mergeConflict','Dropdown','ResultTimePicker','TrackMap','TrackSplits','ConfirmDialog','IconAlert','IconCalendar','IconClock','IconEdit','IconMountain','IconPlus','IconRoute','IconTrash','IconInfo']
+  const names = ['React','useEffect','useRef','useState','useApp','createResult','deleteResult','deleteResultTrack','emptyResultForm','fetchResultTrackSplits','fetchResults','resultStatusMeta','resultFormFromRecord','trackFileUrl','updateResult','uploadResultTrack','TRACK_ACCEPT','TRACK_CONTENT_TYPES','trackMapUrl','hasResultValue','rankMetrics','ROAD_RANK_GROUPS','TRAIL_RANK_GROUPS','validateRankFields','officialStatsForGroup','TRACK_FIELDS','backfillMessage','creationPayload','dirtyPayload','mergeConflict','Dropdown','ResultTimePicker','TrackMap','TrackSplits','ConfirmDialog','IconAlert','IconCalendar','IconClock','IconDownload','IconEdit','IconExpand','IconMountain','IconPlus','IconRoute','IconTrash','IconInfo']
   const Icon = () => null
   const ConfirmDialog = ({ open, confirmLabel = '确认', cancelLabel = '取消', onConfirm, onCancel }) => (
     open ? React.createElement(
@@ -56,7 +56,7 @@ async function setup(initial = [], overrides = {}) {
     ) : null
   )
   const TrackMapStub = (props) => React.createElement('div', { 'data-track-map': props.trackUrl || '', 'data-track-name': props.trackName || '' })
-  const vals = [React,useEffect,useRef,useState,() => ({ openLogin(){}, isLoggedIn:api.logged, session:{ loading:false } }), (...a)=>api.create(...a),(...a)=>api.remove(...a),(...a)=>api.removeTrack(...a),results.emptyResultForm,(...a)=>api.fetchSplits(...a),(...a)=>api.list(...a),results.resultStatusMeta,results.resultFormFromRecord,results.trackFileUrl,(...a)=>api.update(...a),(...a)=>api.upload(...a),results.TRACK_ACCEPT,results.TRACK_CONTENT_TYPES,gpx.trackMapUrl,presentation.hasResultValue,presentation.rankMetrics,presentation.ROAD_RANK_GROUPS,presentation.TRAIL_RANK_GROUPS,presentation.validateRankFields,()=>({}),draft.TRACK_FIELDS,draft.backfillMessage,draft.creationPayload,draft.dirtyPayload,draft.mergeConflict,()=>null,()=>null,TrackMapStub,TrackSplits,ConfirmDialog,...Array(9).fill(Icon)]
+  const vals = [React,useEffect,useRef,useState,() => ({ openLogin(){}, isLoggedIn:api.logged, session:{ loading:false } }), (...a)=>api.create(...a),(...a)=>api.remove(...a),(...a)=>api.removeTrack(...a),results.emptyResultForm,(...a)=>api.fetchSplits(...a),(...a)=>api.list(...a),results.resultStatusMeta,results.resultFormFromRecord,results.trackFileUrl,(...a)=>api.update(...a),(...a)=>api.upload(...a),results.TRACK_ACCEPT,results.TRACK_CONTENT_TYPES,gpx.trackMapUrl,presentation.hasResultValue,presentation.rankMetrics,presentation.ROAD_RANK_GROUPS,presentation.TRAIL_RANK_GROUPS,presentation.validateRankFields,()=>({}),draft.TRACK_FIELDS,draft.backfillMessage,draft.creationPayload,draft.dirtyPayload,draft.mergeConflict,()=>null,()=>null,TrackMapStub,TrackSplits,ConfirmDialog,...Array(11).fill(Icon)]
   const RaceResults = new Function(...names, `${code}; return RaceResults`)(...vals)
   let renderer
   await act(async () => { renderer = create(React.createElement(RaceResults, { item:{raceId:'race',name:'赛事',date:'2026-01-01',type:'trail'}, liveRace:null, groups:[] })) })
@@ -120,19 +120,29 @@ test('upload blocks save and duplicate uploads until settled', async () => {
 
 test('delete preserves values and blocks editing while request is pending', async () => {
   const t = await setup([base]); const gate=deferred(); let calls=0
+  await t.click(t.button('编辑'))
   t.api.removeTrack=async()=>{calls++;return gate.promise}
   const del=t.root.findByProps({'aria-label':'删除轨迹文件'})
-  await act(async()=>{del.props.onClick()})
+  await act(async()=>{del.props.onClick({ stopPropagation() {} })})
   assert.equal(calls,0)
   assert.equal(t.root.findAllByProps({ role: 'alertdialog' }).length,1)
   await act(async()=>{t.button('确认删除轨迹').props.onClick()})
   assert.equal(calls,1)
   const deleting=t.root.findByProps({'aria-label':'删除轨迹文件'})
   assert.equal(deleting.props.disabled,true)
-  await t.click(t.button('编辑')); assert.equal(t.choose(),undefined)
-  await act(async()=>{deleting.props.onClick()}); assert.equal(calls,1)
+  assert.equal(t.choose().props.disabled,true)
+  await act(async()=>{deleting.props.onClick({ stopPropagation() {} })}); assert.equal(calls,1)
   await act(async()=>{gate.resolve({result:{...base,trackKey:'',trackName:'',updatedAt:'v2'}});await gate.promise})
-  assert.match(t.text(), /200/); assert.match(t.text(), /180/); assert.equal(t.root.findAllByProps({'aria-label':'删除轨迹文件'}).length,0)
+  assert.equal(t.input('result-net-distance').props.value, 5)
+  assert.equal(t.input('result-elevation-gain').props.value, 200)
+  assert.equal(t.input('result-elevation-loss').props.value, 180)
+  assert.equal(t.root.findAllByProps({'aria-label':'删除轨迹文件'}).length,0)
+  assert.match(t.text(), /尚未上传轨迹/)
+  t.api.list = async () => [{ ...base, trackKey: '', trackName: '', updatedAt: 'v2' }]
+  await t.click(t.button('取消'))
+  assert.match(t.text(), /200/); assert.match(t.text(), /180/)
+  assert.equal(t.choose(), undefined)
+  assert.equal(t.root.findAllByProps({'aria-label':'删除轨迹文件'}).length,0)
 })
 
 test('late list response is discarded after logout', async () => {
@@ -214,10 +224,11 @@ test('stale upload response is discarded after navigating to a different race be
 
 test('stale delete-track response is discarded after navigating to a different race before it resolves', async () => {
   const t = await setup([base])
+  await t.click(t.button('编辑'))
   const gate = deferred()
   t.api.removeTrack = async () => gate.promise
   const del = t.root.findByProps({ 'aria-label': '删除轨迹文件' })
-  await act(async () => { del.props.onClick() })
+  await act(async () => { del.props.onClick({ stopPropagation() {} }) })
   await act(async () => { t.button('确认删除轨迹').props.onClick() })
   t.api.list = async () => []
   await act(async () => { t.renderer.update(React.createElement(t.renderer.root.type, { item: { raceId: 'other-race', name: '另一赛事', date: '2026-02-01', type: 'trail' }, liveRace: null, groups: [] })) })
@@ -309,9 +320,10 @@ test('deleting track clears splits immediately and ignores stale splits response
   const gate = new Promise((resolve) => { resolveFetch = resolve })
   const t = await setup([base], { fetchSplits: async () => gate })
   assert.match(t.text(), /正在加载每公里分段/)
+  await t.click(t.button('编辑'))
   const del = t.root.findByProps({ 'aria-label': '删除轨迹文件' })
   t.api.removeTrack = async () => ({ result: { ...base, trackKey: '', trackName: '', updatedAt: 'v2' } })
-  await act(async () => { del.props.onClick() })
+  await act(async () => { del.props.onClick({ stopPropagation() {} }) })
   await act(async () => { t.button('确认删除轨迹').props.onClick() })
   assert.doesNotMatch(t.text(), /正在加载每公里分段/)
   assert.doesNotMatch(t.text(), /第 1 公里/)
