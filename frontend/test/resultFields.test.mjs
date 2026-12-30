@@ -119,6 +119,55 @@ test('轨迹上传走 racepro 后端代理，校验文件类型与大小', async
   }
 })
 
+test('空 MIME 或 application/octet-stream 的 .gpx 允许提交，其他类型或扩展名仍拒绝', async () => {
+  const originalFetch = globalThis.fetch
+  const calls = []
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init })
+    return { ok: true, json: async () => ({ id: '8', trackKey: 'tracks/u/w.gpx', trackName: 'a.gpx' }) }
+  }
+  try {
+    await uploadResultTrack('8', new File(['<gpx/>'], 'octet.gpx', { type: 'application/octet-stream' }))
+    await uploadResultTrack('8', new File(['<gpx/>'], 'empty.GPX', { type: '' }))
+    await uploadResultTrack('8', new File(['<gpx/>'], 'upper.gpx', { type: 'Application/Octet-Stream; charset=binary' }))
+    assert.equal(calls.length, 3)
+    assert.equal(calls[0].url, '/api/v1/results/8/track')
+    assert.equal(calls[0].init.method, 'POST')
+    assert.equal(calls[0].init.body.get('track').name, 'octet.gpx')
+    await assert.rejects(() => uploadResultTrack('8', new File(['x'], 'bad.txt', { type: 'application/octet-stream' })), /仅支持 GPX/)
+    await assert.rejects(() => uploadResultTrack('8', new File(['x'], 'bad.gpx', { type: 'text/plain' })), /仅支持 GPX/)
+    assert.equal(calls.length, 3)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('后端 GPX 422 错误文案透传给调用方，非 JSON 响应使用兜底提示', async () => {
+  const originalFetch = globalThis.fetch
+  try {
+    globalThis.fetch = async () => ({
+      ok: false,
+      status: 422,
+      json: async () => ({ error: '轨迹文件内容不是有效的 GPX XML。' }),
+    })
+    await assert.rejects(
+      () => uploadResultTrack('8', new File(['<gpx/>'], 'run.gpx', { type: 'application/octet-stream' })),
+      /轨迹文件内容不是有效的 GPX XML。/,
+    )
+    globalThis.fetch = async () => ({
+      ok: false,
+      status: 502,
+      json: async () => { throw new SyntaxError('empty body') },
+    })
+    await assert.rejects(
+      () => uploadResultTrack('8', new File(['<gpx/>'], 'run.gpx', { type: 'application/gpx+xml' })),
+      /轨迹上传失败，请稍后重试。/,
+    )
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
 test('ITRA 文案区分个人历史最高与单场越野成绩，越野成绩表单与卡片仅在 trail 展示', () => {
   assert.match(profilePage, /<label htmlFor="profile-itra-score">ITRA 历史最高表现分<\/label>/)
   assert.doesNotMatch(profilePage, /单场比赛的表现分请在对应的越野赛事成绩中填写/)

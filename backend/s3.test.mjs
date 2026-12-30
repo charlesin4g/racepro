@@ -4,7 +4,7 @@ import { request as httpRequest } from 'node:http'
 import { fixture } from './fixture.mjs'
 import { createAdminProxy } from './admin-proxy.mjs'
 import { startFakeS3, TINY_PNG } from './s3-test-server.mjs'
-import { buildAvatarUrl, isRelativeKey, normalizeAvatarKey, resetBucketState, s3Config, uploadAvatar, AVATAR_DIMENSIONS, MAX_AVATAR_BYTES } from './s3.mjs'
+import { buildAvatarUrl, isRelativeKey, normalizeAvatarKey, resetBucketState, s3Config, uploadAvatar, AVATAR_DIMENSIONS, MAX_AVATAR_BYTES, isGpxContent, isTrackKey, uploadTrack } from './s3.mjs'
 import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import assert from 'node:assert/strict'
@@ -426,4 +426,24 @@ test('管理代理 Host=127.0.0.1:8080 + X-Forwarded-Host=www.racepro.run 通过
   })
   assert.equal(spoofed.status, 200, spoofed.body.toString())
   assert.equal(JSON.parse(spoofed.body).avatar, '/api/v1/avatars/' + uploaded.avatar.slice('avatars/'.length))
+})
+
+test('GPX 轨迹接受空 MIME/octet-stream 但按内容拒绝非 GPX 或不支持的类型', async (t) => {
+  resetBucketState()
+  const s3 = await startFakeS3()
+  t.after(async () => { resetBucketState(); await s3.close() })
+  const config = s3Config(s3.env)
+  const gpx = Buffer.from('<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1"><trk><trkseg><trkpt lat="0" lon="0"/></trkseg></trk></gpx>')
+  const bareGpx = Buffer.from('  <!-- exported --><gpx version="1.1"><trk/></gpx>')
+  assert.equal(isGpxContent(gpx), true)
+  assert.equal(isGpxContent(bareGpx), true)
+  assert.equal(isGpxContent(Buffer.from('<!DOCTYPE gpx><gpx/>')), false)
+  assert.equal(isGpxContent(Buffer.from('not gpx')), false)
+  for (const type of ['', 'application/octet-stream', 'APPLICATION/OCTET-STREAM; charset=binary']) {
+    const key = await uploadTrack(gpx, type, randomUUID(), config)
+    assert.equal(isTrackKey(key), true)
+  }
+  await assert.rejects(() => uploadTrack(Buffer.from('not gpx'), 'application/octet-stream', randomUUID(), config), /仅支持 GPX/)
+  await assert.rejects(() => uploadTrack(gpx, 'text/plain', randomUUID(), config), /仅支持 GPX/)
+  await assert.rejects(() => uploadTrack(Buffer.from('<!DOCTYPE gpx><gpx/>'), 'application/octet-stream', randomUUID(), config), /仅支持 GPX/)
 })

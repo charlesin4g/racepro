@@ -3,6 +3,9 @@
 export const RESULTS_API = '/api/v1/results'
 export const MAX_TRACK_BYTES = 8 * 1024 * 1024
 export const TRACK_ACCEPT = '.gpx,application/gpx+xml,application/xml,text/xml'
+// 部分浏览器/系统对 .gpx 不识别 MIME，会给空类型或 application/octet-stream；
+// 这些候选类型只允许上传由后端按 .gpx 扩展名与 GPX 内容校验的文件。
+export const TRACK_CONTENT_TYPES = ['application/gpx+xml', 'application/xml', 'text/xml', 'application/octet-stream']
 
 export const RESULT_STATUSES = [
   { value: 'finished', label: '完赛' },
@@ -190,7 +193,8 @@ export async function uploadResultTrack(resultId, file) {
   if (!file) throw new Error('请选择 GPX 轨迹文件。')
   if (file.size > MAX_TRACK_BYTES) throw new Error('轨迹文件不能超过 8 MB。')
   const name = String(file.name || '').toLowerCase()
-  const allowedType = !file.type || ['application/gpx+xml', 'application/xml', 'text/xml'].includes(file.type)
+  const type = String(file.type || '').split(';')[0].trim().toLowerCase()
+  const allowedType = !type || TRACK_CONTENT_TYPES.includes(type)
   if (!name.endsWith('.gpx') || !allowedType) throw new Error('仅支持 GPX 轨迹文件。')
   const form = new FormData()
   form.append('track', file)

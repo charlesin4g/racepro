@@ -295,22 +295,37 @@ export async function deletePhoto(key, config = s3Config()) {
 // 越野赛成绩 GPX 轨迹：独立 tracks/<userId>/<uuid>.gpx 键空间，与头像/照片隔离。
 export const MAX_TRACK_BYTES = 8 * 1024 * 1024
 export const TRACK_CONTENT_TYPES = new Set(['application/gpx+xml', 'application/xml', 'text/xml'])
+export const GENERIC_TRACK_CONTENT_TYPES = new Set(['', 'application/octet-stream'])
 
 export function isTrackKey(value) {
   return typeof value === 'string' && /^tracks\/[0-9a-f-]+\/[0-9a-f-]+\.gpx$/i.test(value)
 }
 
+export function normalizeTrackContentType(value) {
+  return String(value || '').split(';')[0].trim().toLowerCase()
+}
+
+// 浏览器对 .gpx 的空 MIME 在 multipart 中会变成 application/octet-stream；
+// 通用二进制类型只作为候选，必须再通过 GPX 内容嗅探才允许进入对象存储。
 export function isGpxContent(buffer) {
   if (!Buffer.isBuffer(buffer)) return false
-  const head = buffer.subarray(0, 512).toString('utf8').replace(/^﻿/, '').trimStart()
-  return /^<\?xml\b/i.test(head) && /<gpx\b[\s>]/i.test(head)
+  let head = buffer.subarray(0, 4096).toString('utf8').replace(/^\uFEFF/, '').trimStart()
+  while (head.startsWith('<?') || head.startsWith('<!--')) {
+    const closing = head.startsWith('<!--') ? '-->' : '?>'
+    const end = head.indexOf(closing)
+    if (end < 0) return false
+    head = head.slice(end + closing.length).trimStart()
+  }
+  return /^<(?:[A-Za-z_][\w.-]*:)?gpx(?=[\s/>])/i.test(head)
 }
 
 export async function uploadTrack(buffer, contentType, userId, config = s3Config()) {
   if (!Buffer.isBuffer(buffer) || !buffer.length) throw Object.assign(Error('轨迹文件不能为空。'), { status: 422 })
   if (buffer.length > MAX_TRACK_BYTES) throw Object.assign(Error('轨迹文件不能超过 8 MB。'), { status: 413 })
-  const type = String(contentType || '').split(';')[0].trim().toLowerCase()
-  if (!TRACK_CONTENT_TYPES.has(type)) throw Object.assign(Error('仅支持 GPX 轨迹文件。'), { status: 422 })
+  const type = normalizeTrackContentType(contentType)
+  if (!TRACK_CONTENT_TYPES.has(type) &&
+      !(GENERIC_TRACK_CONTENT_TYPES.has(type) && isGpxContent(buffer)))
+    throw Object.assign(Error('仅支持 GPX 轨迹文件。'), { status: 422 })
   const key = `tracks/${userId}/${randomUUID()}.gpx`
   const client = createS3Client(config)
   await ensureBucket(client, config)

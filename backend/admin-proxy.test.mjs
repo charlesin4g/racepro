@@ -396,3 +396,137 @@ test('results API reaches the authenticated backend through the gateway for all 
     assert.equal(missing.status, 404, `${method} ${path}`)
   }
 })
+
+test('results track routes allow only upload POST, file GET and delete, with strict paths and methods', async t => {
+  const upstreamCalls = []
+  const upstream = createServer((req, res) => {
+    const chunks = []
+    req.on('data', chunk => chunks.push(chunk))
+    req.on('end', () => {
+      const body = Buffer.concat(chunks).toString()
+      const path = req.url.split('?')[0]
+      upstreamCalls.push({ method: req.method, path: req.url, cookie: req.headers.cookie || '', body })
+      res.setHeader('Content-Type', 'application/json')
+      // Same authentication rule as backend/server.mjs:requireUser.
+      if (req.headers.cookie !== 'racepro_session=valid-runner-session') {
+        res.statusCode = 401
+        return res.end(JSON.stringify({ error: '请先登录' }))
+      }
+      if (req.method === 'POST' && path === '/api/v1/results/1/track')
+        return res.end(JSON.stringify({ ok: true, result: { id: '1', trackName: 'run.gpx' } }))
+      if (req.method === 'GET' && path === '/api/v1/results/1/track/file')
+        return res.end('gpx file')
+      if (req.method === 'DELETE' && path === '/api/v1/results/1/track/delete')
+        return res.end(JSON.stringify({ deleted: true, result: { id: '1', trackKey: null } }))
+      res.statusCode = 500
+      res.end(JSON.stringify({ error: 'unexpected route' }))
+    })
+  })
+  const publicPort = await listen(upstream)
+  t.after(() => close(upstream))
+  const proxy = createAdminProxy({
+    host: 'www.racepro.run',
+    origins: new Set(['https://www.racepro.run']),
+    publicPort,
+    privatePort: publicPort,
+    lanEnabled: false,
+    lanClients: [],
+  })
+  const port = await listen(proxy)
+  t.after(() => close(proxy))
+
+  const call = (path, method = 'GET', { cookie = '', origin = 'https://www.racepro.run', host = 'www.racepro.run', contentType = '', body = '' } = {}) =>
+    new Promise((resolve, reject) => {
+      const headers = {
+        host,
+        ...(origin ? { origin } : {}),
+        ...(contentType ? { 'content-type': contentType } : {}),
+        ...(cookie ? { cookie } : {}),
+      }
+      const req = httpRequest({ hostname: '127.0.0.1', port, path, method, headers }, res => {
+        const chunks = []
+        res.on('data', chunk => chunks.push(chunk))
+        res.on('end', () => resolve({
+          status: res.statusCode,
+          headers: res.headers,
+          body: Buffer.concat(chunks).toString(),
+        }))
+      })
+      req.on('error', reject)
+      req.end(body)
+    })
+
+  const uploadHeaders = { contentType: 'multipart/form-data; boundary=x', body: '--x--\r\n' }
+  // Unauthenticated track requests must reach the backend (401), not be denied as 404 by the gateway.
+  for (const [path, method] of [
+    ['/api/v1/results/1/track', 'POST'],
+    ['/api/v1/results/1/track/file', 'GET'],
+    ['/api/v1/results/1/track/delete', 'DELETE'],
+  ]) {
+    const result = await call(path, method, method === 'POST' ? uploadHeaders : {})
+    assert.equal(result.status, 401, `${method} ${path}: ${result.body}`)
+    assert.match(result.body, /请先登录/)
+  }
+
+  const auth = { cookie: 'racepro_session=valid-runner-session' }
+  const uploaded = await call('/api/v1/results/1/track', 'POST', { ...auth, ...uploadHeaders })
+  assert.equal(uploaded.status, 200, uploaded.body)
+  assert.deepEqual(JSON.parse(uploaded.body), { ok: true, result: { id: '1', trackName: 'run.gpx' } })
+  assert.deepEqual(upstreamCalls.at(-1), {
+    method: 'POST',
+    path: '/api/v1/results/1/track',
+    cookie: 'racepro_session=valid-runner-session',
+    body: '--x--\r\n',
+  })
+
+  const file = await call('/api/v1/results/1/track/file', 'GET', auth)
+  assert.equal(file.status, 200, file.body)
+  assert.equal(file.body, 'gpx file')
+  const download = await call('/api/v1/results/1/track/file?v=key', 'GET', auth)
+  assert.equal(download.status, 200, download.body)
+
+  const deleted = await call('/api/v1/results/1/track/delete', 'DELETE', auth)
+  assert.equal(deleted.status, 200, deleted.body)
+  assert.deepEqual(JSON.parse(deleted.body), { deleted: true, result: { id: '1', trackKey: null } })
+
+  // Host/Origin checks stay in force for track writes and reads.
+  for (const options of [
+    { ...auth, host: 'evil.example' },
+    { ...auth, origin: null },
+    { ...auth, origin: 'https://evil.example' },
+  ]) {
+    const denied = await call('/api/v1/results/1/track', 'POST', { ...options, ...uploadHeaders })
+    assert.equal(denied.status, 403, JSON.stringify(options))
+  }
+  assert.equal((await call('/api/v1/results/1/track/file', 'GET', { ...auth, origin: 'https://evil.example' })).status, 403)
+
+  for (const [path, method] of [
+    ['/api/v1/results/1/track', 'GET'],
+    ['/api/v1/results/1/track', 'PUT'],
+    ['/api/v1/results/1/track', 'DELETE'],
+    ['/api/v1/results/1/track/file', 'POST'],
+    ['/api/v1/results/1/track/file', 'DELETE'],
+    ['/api/v1/results/1/track/delete', 'GET'],
+    ['/api/v1/results/1/track/delete', 'POST'],
+  ]) {
+    const wrongMethod = await call(path, method, auth)
+    assert.equal(wrongMethod.status, 405, `${method} ${path}`)
+    assert.equal(wrongMethod.body, '')
+  }
+
+  for (const [path, method] of [
+    ['/api/v1/results/abc/track', 'POST'],
+    ['/api/v1/results/1/track/', 'POST'],
+    ['/api/v1/results/1/track/extra', 'GET'],
+    ['/api/v1/results/1/track/file/extra', 'GET'],
+    ['/api/v1/results/1/track/delete/extra', 'DELETE'],
+    ['/api/v1/results/1/trackfile', 'GET'],
+    ['/api/v1/results//track', 'POST'],
+  ]) {
+    const missing = await call(path, method, auth)
+    assert.equal(missing.status, 404, `${method} ${path}`)
+    assert.equal(missing.body, '')
+  }
+  // Only the three unauthenticated probes and four authenticated calls reached the backend.
+  assert.equal(upstreamCalls.length, 7)
+})

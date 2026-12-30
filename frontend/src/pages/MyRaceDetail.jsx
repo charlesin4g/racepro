@@ -18,6 +18,7 @@ import {
   updateResult,
   uploadResultTrack,
   TRACK_ACCEPT,
+  TRACK_CONTENT_TYPES,
 } from '../data/results'
 import { trackMapUrl } from '../data/gpx'
 import { hasResultValue, rankMetrics, ROAD_RANK_GROUPS, TRAIL_RANK_GROUPS, validateRanks } from '../data/resultPresentation'
@@ -456,7 +457,9 @@ function RaceResults({ item, liveRace, groups }) {
   async function pickTrack(file) {
     if (!file || busy.current || (!activeId.current && creationBlocked.current)) return
     // Validate before creating a record, so an invalid selection has no side effects.
-    if (file.size > 8 * 1024 * 1024 || !String(file.name || '').toLowerCase().endsWith('.gpx') || (file.type && !['application/gpx+xml', 'application/xml', 'text/xml'].includes(file.type))) {
+    // 空 MIME / application/octet-stream 的 .gpx 也允许进入后端校验，避免部分浏览器被本地拦截。
+    const trackType = String(file.type || '').split(';')[0].trim().toLowerCase()
+    if (file.size > 8 * 1024 * 1024 || !String(file.name || '').toLowerCase().endsWith('.gpx') || (trackType && !TRACK_CONTENT_TYPES.includes(trackType))) {
       setFormError('请选择不超过 8 MB 的 GPX 轨迹文件。')
       return
     }

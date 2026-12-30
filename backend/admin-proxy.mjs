@@ -13,6 +13,9 @@ export function createAdminProxy({ host, lanHost, origins, publicPort, privatePo
   const photosCollection = /^\/api\/v1\/race-photos$/
   const photoFile = /^\/api\/v1\/race-photos\/[0-9a-f-]{36}\/file$/
   const photoDelete = /^\/api\/v1\/race-photos\/[0-9a-f-]{36}$/
+  const trackUpload = /^\/api\/v1\/results\/\d+\/track$/
+  const trackFile = /^\/api\/v1\/results\/\d+\/track\/file$/
+  const trackDelete = /^\/api\/v1\/results\/\d+\/track\/delete$/
 
   return createServer((req, res) => {
     const deny = code => res.writeHead(code).end()
@@ -22,12 +25,16 @@ export function createAdminProxy({ host, lanHost, origins, publicPort, privatePo
     const photoMethodAllowed = photosCollection.test(path)
       ? req.method === 'GET' || req.method === 'POST'
       : photoFile.test(path) ? req.method === 'GET' : photoDelete.test(path) && req.method === 'DELETE'
+    const trackRoute = trackUpload.test(path) || trackFile.test(path) || trackDelete.test(path)
+    const trackMethodAllowed = trackUpload.test(path)
+      ? req.method === 'POST'
+      : trackFile.test(path) ? req.method === 'GET' : trackDelete.test(path) && req.method === 'DELETE'
     const health = req.headers.host === '127.0.0.1:8080' && read && path === '/api/v1/races'
     if (!health && !allowedHosts.has(req.headers.host)) return deny(403)
     if ((!read || req.headers.origin !== undefined) && !allowedOrigins.has(req.headers.origin))
       return deny(403)
-    if (photoRoute && !photoMethodAllowed) return deny(405)
-    if (!photoRoute && !api.test(path) && !(read && pages.test(path))) return deny(404)
+    if ((photoRoute && !photoMethodAllowed) || (trackRoute && !trackMethodAllowed)) return deny(405)
+    if (!photoRoute && !trackRoute && !api.test(path) && !(read && pages.test(path))) return deny(404)
     if (!['GET','POST','PUT','PATCH','DELETE'].includes(req.method)) return deny(405)
 
     const privateImport = lanEnabled && req.headers.host === lanHost &&
@@ -60,7 +67,7 @@ export function createAdminProxy({ host, lanHost, origins, publicPort, privatePo
       reply.pipe(res)
     })
     upstream.on('error', () => res.headersSent ? res.destroy() : deny(502))
-    upstream.setTimeout(photoRoute && req.method === 'POST' ? 60000 : 15000, () => upstream.destroy())
+    upstream.setTimeout((photoRoute || trackRoute) && req.method === 'POST' ? 60000 : 15000, () => upstream.destroy())
     req.on('aborted', () => upstream.destroy())
     if (read) upstream.end()
     else req.pipe(upstream)

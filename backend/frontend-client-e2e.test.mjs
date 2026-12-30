@@ -175,6 +175,11 @@ test('前端 results.js 数据层对真实后端的端到端桥接验证', async
   await assert.rejects(() => results.uploadResultTrack(id, { name: 'big.gpx', size: 8 * 1024 * 1024 + 1, type: 'application/gpx+xml' }), /8 MB/)
   await assert.rejects(() => results.uploadResultTrack(id, { name: 'bad.txt', size: 10, type: 'text/plain' }), /GPX/)
 
+  // 13b) 空 MIME 的 .gpx 在 multipart 中为 application/octet-stream，仍能经真实前后端上传成功。
+  const octetUpload = await results.uploadResultTrack(id, new File([COMPLETE_GPX], 'octet.gpx', { type: '' }))
+  assert.equal(octetUpload.result.trackName, 'octet.gpx')
+  assert.equal(octetUpload.backfill.status, 'updated')
+
   // 14) 权限隔离：第二个账号看不到、也不能操作第一个账号的成绩。
   const registerRes = await realFetch(origin + '/api/v1/auth/register', {
     method: 'POST',

@@ -165,9 +165,9 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
     })
     return { status: res.status, value: await res.json(), headers: res.headers }
   }
-  const upload = async (path, cookie, content = TINY_GPX, type = 'application/gpx+xml') => {
+  const upload = async (path, cookie, content = TINY_GPX, type = 'application/gpx+xml', name = 'my-race.gpx') => {
     const form = new FormData()
-    form.append('track', new Blob([content], { type }), 'my-race.gpx')
+    form.append('track', new Blob([content], { type }), name)
     const res = await fetch(origin + '/api/v1/' + path, {
       method: 'POST',
       headers: { origin, cookie },
@@ -466,6 +466,20 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   concurrentResult = (await call('/results', 'GET', undefined, cookie)).value.find(r => r.id === resultId)
   assert.deepEqual([...s3.objects.keys()].filter(key => key.startsWith('tracks/')), concurrentResult.trackKey ? [concurrentResult.trackKey] : [])
   await upload(`results/${resultId}/track`, cookie)
+
+  // 浏览器对 .gpx 空 MIME 会以 application/octet-stream 上传：按 .gpx 扩展名与 GPX 内容放行。
+  const octetGpx = await upload(`results/${resultId}/track`, cookie, completeGpx, 'application/octet-stream')
+  assert.equal(octetGpx.status, 200, JSON.stringify(octetGpx.value))
+  assert.equal(octetGpx.value.backfill.status, 'updated')
+  const emptyMimeGpx = await upload(`results/${resultId}/track`, cookie, completeGpx, '')
+  assert.equal(emptyMimeGpx.status, 200, JSON.stringify(emptyMimeGpx.value))
+  assert.match(emptyMimeGpx.value.result.trackKey, /^tracks\/[0-9a-f-]+\/[0-9a-f-]+\.gpx$/)
+  const genericWrongExtension = await upload(`results/${resultId}/track`, cookie, completeGpx, 'application/octet-stream', 'track.xml')
+  assert.equal(genericWrongExtension.status, 422)
+  assert.match(genericWrongExtension.value.error || '', /仅支持 GPX/)
+  const nonGpxOctet = await upload(`results/${resultId}/track`, cookie, Buffer.from('not gpx'), 'application/octet-stream')
+  assert.equal(nonGpxOctet.status, 422)
+  assert.match(nonGpxOctet.value.error || '', /GPX/)
 
   // 编辑不存在的记录应 404。
   assert.equal((await call('/results/999999', 'PUT', { notes: 'x' }, cookie)).status, 404)

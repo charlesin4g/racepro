@@ -19,9 +19,9 @@ const response = { result: uploaded, backfill: { status: 'partial', fields: { ne
 async function setup(initial = []) {
   globalThis.window = { confirm: () => true }
   const api = { logged: true, list: async () => initial, create: async () => ({ ...base, trackKey: '', trackName: '' }), upload: async () => response, update: async () => ({}), remove: async () => ({}), removeTrack: async () => ({ result: { ...base, trackKey: '', trackName: '', updatedAt: 'v2' } }) }
-  const names = ['React','useEffect','useRef','useState','useApp','createResult','deleteResult','deleteResultTrack','emptyResultForm','fetchResults','resultStatusMeta','resultFormFromRecord','trackFileUrl','updateResult','uploadResultTrack','TRACK_ACCEPT','trackMapUrl','hasResultValue','rankMetrics','ROAD_RANK_GROUPS','TRAIL_RANK_GROUPS','validateRanks','officialStatsForGroup','TRACK_FIELDS','backfillMessage','creationPayload','dirtyPayload','mergeConflict','Dropdown','ResultTimePicker','TrackMap', 'IconAlert','IconCalendar','IconClock','IconEdit','IconMountain','IconPlus','IconRoute','IconTrash']
+  const names = ['React','useEffect','useRef','useState','useApp','createResult','deleteResult','deleteResultTrack','emptyResultForm','fetchResults','resultStatusMeta','resultFormFromRecord','trackFileUrl','updateResult','uploadResultTrack','TRACK_ACCEPT','TRACK_CONTENT_TYPES','trackMapUrl','hasResultValue','rankMetrics','ROAD_RANK_GROUPS','TRAIL_RANK_GROUPS','validateRanks','officialStatsForGroup','TRACK_FIELDS','backfillMessage','creationPayload','dirtyPayload','mergeConflict','Dropdown','ResultTimePicker','TrackMap', 'IconAlert','IconCalendar','IconClock','IconEdit','IconMountain','IconPlus','IconRoute','IconTrash']
   const Icon = () => null
-  const vals = [React,useEffect,useRef,useState,() => ({ openLogin(){}, isLoggedIn:api.logged, session:{ loading:false } }), (...a)=>api.create(...a),(...a)=>api.remove(...a),(...a)=>api.removeTrack(...a),results.emptyResultForm,(...a)=>api.list(...a),results.resultStatusMeta,results.resultFormFromRecord,results.trackFileUrl,(...a)=>api.update(...a),(...a)=>api.upload(...a),results.TRACK_ACCEPT,()=>'',presentation.hasResultValue,presentation.rankMetrics,presentation.ROAD_RANK_GROUPS,presentation.TRAIL_RANK_GROUPS,presentation.validateRanks,()=>({}),draft.TRACK_FIELDS,draft.backfillMessage,draft.creationPayload,draft.dirtyPayload,draft.mergeConflict,()=>null,()=>null,()=>null,...Array(8).fill(Icon)]
+  const vals = [React,useEffect,useRef,useState,() => ({ openLogin(){}, isLoggedIn:api.logged, session:{ loading:false } }), (...a)=>api.create(...a),(...a)=>api.remove(...a),(...a)=>api.removeTrack(...a),results.emptyResultForm,(...a)=>api.list(...a),results.resultStatusMeta,results.resultFormFromRecord,results.trackFileUrl,(...a)=>api.update(...a),(...a)=>api.upload(...a),results.TRACK_ACCEPT,results.TRACK_CONTENT_TYPES,()=>'',presentation.hasResultValue,presentation.rankMetrics,presentation.ROAD_RANK_GROUPS,presentation.TRAIL_RANK_GROUPS,presentation.validateRanks,()=>({}),draft.TRACK_FIELDS,draft.backfillMessage,draft.creationPayload,draft.dirtyPayload,draft.mergeConflict,()=>null,()=>null,()=>null,...Array(8).fill(Icon)]
   const RaceResults = new Function(...names, `${code}; return RaceResults`)(...vals)
   let renderer
   await act(async () => { renderer = create(React.createElement(RaceResults, { item:{raceId:'race',name:'赛事',date:'2026-01-01',type:'trail'}, liveRace:null, groups:[] })) })
@@ -143,6 +143,20 @@ test('oversized or wrong-type file is rejected locally for both selection and dr
   const drop = t.root.findAll((n) => typeof n.props.onDrop === 'function')[0]
   await act(async () => { drop.props.onDrop({ preventDefault(){}, dataTransfer: { files: [big] } }) })
   assert.match(t.text(), /不超过 8 MB/); assert.equal(uploads, 0); assert.equal(creations, 0)
+})
+
+test('gpx with empty or octet-stream MIME is accepted for selection and drop upload', async () => {
+  const t = await setup([base]); await t.click(t.button('编辑'))
+  let uploads = 0
+  t.api.upload = async () => { uploads++; return response }
+  for (const [name, type] of [['run.gpx', ''], ['run.gpx', 'application/octet-stream']]) {
+    const file = { name, size: 100, type }
+    await act(async () => { t.choose().props.onChange({ target: { files: [file], value: '' } }) })
+  }
+  const drop = t.root.findAll((n) => typeof n.props.onDrop === 'function')[0]
+  await act(async () => { drop.props.onDrop({ preventDefault(){}, dataTransfer: { files: [{ name: 'drop.gpx', size: 100, type: 'application/octet-stream' }] } }) })
+  assert.equal(uploads, 3)
+  assert.doesNotMatch(t.text(), /不超过 8 MB/)
 })
 
 test('stale upload response is discarded after navigating to a different race before it resolves', async () => {

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createAuth } from './auth.mjs'
-import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES, uploadPhoto, readPhoto, deletePhoto, isPhotoKey, MAX_PHOTO_BYTES, uploadTrack, readTrack, deleteTrack, isTrackKey, MAX_TRACK_BYTES } from './s3.mjs'
+import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES, uploadPhoto, readPhoto, deletePhoto, isPhotoKey, MAX_PHOTO_BYTES, uploadTrack, readTrack, deleteTrack, isTrackKey, MAX_TRACK_BYTES, GENERIC_TRACK_CONTENT_TYPES, normalizeTrackContentType } from './s3.mjs'
 import { buildProfileUpdate, maskIdCard } from './profile.mjs'
 import { buildResultInput } from './results.mjs'
 import { parseGpx, calculateGpxStats } from './gpx-stats.mjs'
@@ -466,6 +466,11 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     if (!action && req.method === 'POST') {
       const file = await multipartTrack(req)
       if (file.content.length > MAX_TRACK_BYTES) fail(413, '轨迹文件不能超过 8 MB。')
+      // 空 MIME 经 multipart 会变成 application/octet-stream；该类型必须同时具备
+      // .gpx 扩展名与有效 GPX 内容（下方 parseGpx 完整校验），不信任浏览器声明的 MIME。
+      if (GENERIC_TRACK_CONTENT_TYPES.has(normalizeTrackContentType(file.type)) &&
+          !/\.gpx$/i.test(pathBasename(file.name)))
+        fail(422, '仅支持 GPX 轨迹文件。')
       const segments = parseGpx(file.content)
       return withResultLock(id, async () => {
         const current = await db.findResult(user.id, id)
