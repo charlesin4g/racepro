@@ -12,10 +12,12 @@ async function loadReactLib() {
   if (!ReactLib) {
     const React = await import('react')
     const { createRoot } = await import('react-dom/client')
+    const { createPortal } = await import('react-dom')
     ReactLib = {
       React,
       act: React.act,
       createRoot,
+      createPortal,
       useEffect: React.useEffect,
       useId: React.useId,
       useRef: React.useRef,
@@ -32,6 +34,7 @@ const newRaceSource = read('../admin/NewRace.jsx')
 const passwordSource = read('../admin/Password.jsx')
 const adminAppSource = read('../src/admin/AdminApp.jsx')
 const adminCss = read('../admin/admin.css')
+const confirmDialogSource = read('../src/components/ConfirmDialog.jsx')
 
 // ---------- 源码级约定 ----------
 
@@ -92,6 +95,21 @@ test('P1-17/P2-16：账号菜单完整键盘模型与返回赛事列表导航', 
   assert.match(adminAppSource, /function closeMenu\(returnFocus = true\)/)
   assert.match(adminAppSource, /← 返回赛事列表/)
   assert.match(adminAppSource, /aria-current="page"/)
+})
+
+test('P1-19：NewRace 编辑器有未保存修改时拦截浏览器后退/前进', () => {
+  assert.match(newRaceSource, /import ConfirmDialog from '\.\.\/src\/components\/ConfirmDialog'/)
+  assert.match(newRaceSource, /function pushHistoryGuard\(\)/)
+  assert.match(newRaceSource, /__newRaceGuard/)
+  assert.match(newRaceSource, /function onPopState\(\)/)
+  assert.match(newRaceSource, /addEventListener\('popstate', onPopState\)/)
+  assert.match(newRaceSource, /if \(allowHistoryLeaveRef\.current\)/)
+  assert.match(newRaceSource, /allowHistoryLeaveRef\.current = true[\s\S]{0,80}window\.history\.back\(\)/)
+  assert.match(newRaceSource, /function cancelHistoryLeave\(\)[\s\S]{0,200}pushHistoryGuard\(\)/)
+  assert.match(newRaceSource, /if \(!dirty \|\| typeof window === 'undefined'\) return undefined/)
+  assert.match(newRaceSource, /onCancel=\{cancelHistoryLeave\}/)
+  assert.match(newRaceSource, /onConfirm=\{confirmHistoryLeave\}/)
+  assert.match(newRaceSource, /title="离开当前页面？"[\s\S]{0,120}confirmLabel="放弃修改并离开"[\s\S]{0,80}cancelLabel="继续编辑"/)
 })
 
 test('P1-19/P1-20：admin 焦点实色与 trail 主题覆盖', () => {
@@ -424,12 +442,25 @@ test('P2-15：创建密钥默认掩码、可显示/复制、再次生成需确�
   assert.equal(document.querySelector('.ai-key-list-error'), null)
 })
 
-function loadNewRaceEditor(lib) {
+function loadConfirmDialog(lib) {
+  const source = confirmDialogSource
+    .replace(/^import\b[\s\S]*?from ['"][^'"]+['"]\s*;?\s*$/gm, '')
+    .replace('export default function ConfirmDialog', 'function ConfirmDialog')
+  const code = transformSync(source, { loader: 'jsx' }).code
+  return new Function('React', 'useEffect', 'useRef', 'createPortal', 'IconAlert', `${code}; return ConfirmDialog`)(
+    lib.React, lib.useEffect, lib.useRef, lib.createPortal, () => null,
+  )
+}
+
+function loadNewRaceEditor(lib, options = {}) {
   const source = newRaceSource
     .replace(/^import\b[\s\S]*?from ['"][^'"]+['"]\s*;?\s*$/gm, '')
     .replace('export default function NewRace', 'function NewRace')
   const code = transformSync(source, { loader: 'jsx' }).code
   const { React } = lib
+  const useLocation = options.useLocation || (() => ({ pathname: '/admin/races/new', search: '', hash: '' }))
+  const confirmDialog = options.ConfirmDialog || loadConfirmDialog(lib)
+  const navigate = options.navigate || (() => {})
   const Dropdown = ({ ariaLabel, value, options = [], onChange, disabled, 'aria-invalid': ariaInvalid, 'aria-describedby': describedBy }) =>
     React.createElement(
       'select',
@@ -458,14 +489,14 @@ function loadNewRaceEditor(lib) {
   ]
   const names = [
     'React', 'cloneElement', 'isValidElement', 'useEffect', 'useId', 'useMemo', 'useRef', 'useState',
-    'Link', 'Dropdown', 'useNavigate', 'useSearchParams', 'Resource', 'request', 'offline',
+    'Link', 'Dropdown', 'useLocation', 'ConfirmDialog', 'useNavigate', 'useSearchParams', 'Resource', 'request', 'offline',
     'statusMap', 'reviewStatusOptions', 'groupCode', 'storedGroupCode',
     'IconAlert', 'IconArrowRight', 'IconCalendar', 'IconCheck', 'IconEye', 'IconInfo', 'IconMountain',
     'IconPlus', 'IconSave', 'IconShield', 'IconStar', 'IconTrash', 'IconUsers',
   ]
   const values = [
     React, React.cloneElement, React.isValidElement, lib.useEffect, lib.useId, React.useMemo, lib.useRef, lib.useState,
-    Link, Dropdown, () => () => {}, () => [new URLSearchParams(), () => {}], () => null, request, false,
+    Link, Dropdown, useLocation, confirmDialog, () => navigate, () => [new URLSearchParams(), () => {}], () => null, request, false,
     statusMap, reviewStatusOptions, (group) => group.code, (code) => code,
     Icon, Icon, Icon, Icon, Icon, Icon, Icon, Icon, Icon, Icon, Icon, Icon, Icon,
   ]
@@ -552,6 +583,109 @@ test('P0-3/P1-12/P1-21：组别删除确认、最后一组保护、必填与错�
   const invalidName = document.querySelector('[name="name"]')
   assert.equal(invalidName.getAttribute('aria-invalid'), 'true')
   assert.equal(document.activeElement, invalidName)
+})
+
+test('P1-19：NewRace 未保存修改拦截浏览器后退/前进，取消恢复守卫，确认离开', async (t) => {
+  const { lib, dom, flush, setInput } = await makeDom()
+  dom.window.history.replaceState({ usr: null, key: 'list', idx: 0 }, '', '/admin')
+  dom.window.history.pushState({ usr: null, key: 'edit', idx: 1 }, '', '/admin/races/new?edit=race-1')
+  const calls = { navigate: [], back: 0 }
+  try {
+    dom.window.history.back = () => { calls.back += 1 }
+  } catch {
+    Object.defineProperty(dom.window.history, 'back', { value: () => { calls.back += 1 }, configurable: true })
+  }
+  const location = { pathname: '/admin/races/new', search: '?edit=race-1', hash: '' }
+  const { Editor } = loadNewRaceEditor(lib, {
+    useLocation: () => location,
+    navigate: (to, options) => calls.navigate.push([to, options]),
+  })
+  const root = lib.createRoot(document.getElementById('root'))
+  t.after(async () => { await lib.act(async () => root.unmount()) })
+  const race = {
+    id: 'race-1',
+    form: { name: '初始赛事', type: 'trail', date: '2027-05-01', groups: [{ name: '100K' }] },
+  }
+  await lib.act(async () => { root.render(lib.React.createElement(Editor, { race })) })
+  await flush()
+
+  // dirty=false：不推入守卫，也不拦截 popstate
+  assert.equal(dom.window.history.state.__newRaceGuard, undefined)
+  await lib.act(async () => {
+    dom.window.history.replaceState({ usr: null, key: 'edit', idx: 1 }, '', '/admin/races/new?edit=race-1')
+    dom.window.dispatchEvent(new dom.window.PopStateEvent('popstate'))
+  })
+  assert.equal(document.querySelector('[role="alertdialog"]'), null)
+  assert.equal(dom.window.history.state.__newRaceGuard, undefined)
+
+  const nameInput = document.querySelector('form.newrace-cols [name="name"]')
+  assert.ok(nameInput)
+  await setInput(nameInput, '修改后的赛事')
+  await flush()
+  assert.equal(dom.window.history.state.__newRaceGuard, true)
+  assert.equal(dom.window.location.pathname, '/admin/races/new')
+  assert.equal(dom.window.location.search, '?edit=race-1')
+
+  const goBackToSameUrl = async () => {
+    await lib.act(async () => {
+      dom.window.history.replaceState({ usr: null, key: 'edit', idx: 1 }, '', '/admin/races/new?edit=race-1')
+      dom.window.dispatchEvent(new dom.window.PopStateEvent('popstate'))
+    })
+  }
+  const dialogButton = (dialog, text) => [...dialog.querySelectorAll('button')]
+    .find((button) => button.textContent.trim() === text)
+
+  await goBackToSameUrl()
+  let dialog = document.querySelector('[role="alertdialog"]')
+  assert.ok(dialog)
+  assert.match(dialog.textContent, /未保存的修改/)
+  await lib.act(async () => { dialogButton(dialog, '继续编辑').click() })
+  assert.equal(document.querySelector('[role="alertdialog"]'), null)
+  assert.equal(dom.window.history.state.__newRaceGuard, true)
+  assert.equal(document.querySelector('form.newrace-cols [name="name"]').value, '修改后的赛事')
+  assert.equal(calls.back, 0)
+
+  await goBackToSameUrl()
+  dialog = document.querySelector('[role="alertdialog"]')
+  assert.ok(dialog)
+  await lib.act(async () => { dialogButton(dialog, '放弃修改并离开').click() })
+  assert.equal(document.querySelector('[role="alertdialog"]'), null)
+  assert.equal(calls.back, 1)
+  // 确认离开后允许本次 popstate 真正返回上一页，不再弹窗
+  await lib.act(async () => {
+    dom.window.history.replaceState({ usr: null, key: 'list', idx: 0 }, '', '/admin')
+    dom.window.dispatchEvent(new dom.window.PopStateEvent('popstate'))
+  })
+  assert.equal(document.querySelector('[role="alertdialog"]'), null)
+})
+
+test('P1-19：NewRace 保存草稿后 dirty=false 不再拦截浏览器历史', async (t) => {
+  const { lib, dom, flush, setInput } = await makeDom()
+  dom.window.history.replaceState({ usr: null, key: 'list', idx: 0 }, '', '/admin')
+  dom.window.history.pushState({ usr: null, key: 'new', idx: 1 }, '', '/admin/races/new')
+  const { Editor } = loadNewRaceEditor(lib, {
+    useLocation: () => ({ pathname: '/admin/races/new', search: '', hash: '' }),
+  })
+  const root = lib.createRoot(document.getElementById('root'))
+  t.after(async () => { await lib.act(async () => root.unmount()) })
+  await lib.act(async () => { root.render(lib.React.createElement(Editor)) })
+  await flush()
+
+  await setInput(document.querySelector('form.newrace-cols [name="name"]'), '草稿赛事')
+  await flush()
+  assert.equal(dom.window.history.state.__newRaceGuard, true)
+
+  const saveDraft = [...document.querySelectorAll('button')]
+    .find((button) => button.textContent.trim() === '保存草稿')
+  assert.ok(saveDraft)
+  await lib.act(async () => { saveDraft.click() })
+  await flush()
+
+  await lib.act(async () => {
+    dom.window.history.replaceState({ usr: null, key: 'new', idx: 1 }, '', '/admin/races/new')
+    dom.window.dispatchEvent(new dom.window.PopStateEvent('popstate'))
+  })
+  assert.equal(document.querySelector('[role="alertdialog"]'), null)
 })
 
 function loadPassword(lib, request) {

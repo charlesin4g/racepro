@@ -1,6 +1,7 @@
 import { cloneElement, isValidElement, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import Dropdown from '../src/components/Dropdown'
+import ConfirmDialog from '../src/components/ConfirmDialog'
 import {
   IconAlert,
   IconArrowRight,
@@ -352,6 +353,7 @@ export default function NewRace() {
 }
 function Editor({ race }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const [saving, setSaving] = useState(false)
   const [values, setForm] = useState(() => {
     if (race) return prefillFromRace(race)
@@ -367,9 +369,11 @@ function Editor({ race }) {
   const [dirty, setDirty] = useState(false)
   const [feedback, setFeedback] = useState(null)
   const [pendingRemoveKey, setPendingRemoveKey] = useState(null)
+  const [historyLeaveOpen, setHistoryLeaveOpen] = useState(false)
   const [savedGroupKeys] = useState(() => new Set(race ? values.groups.map((g) => g.key) : []))
   const removeCancelRef = useRef(null)
   const lastRemoveKeyRef = useRef(null)
+  const allowHistoryLeaveRef = useRef(false)
 
   useEffect(() => {
     if (pendingRemoveKey) {
@@ -510,6 +514,56 @@ function Editor({ race }) {
     window.addEventListener('beforeunload', beforeUnload)
     return () => window.removeEventListener('beforeunload', beforeUnload)
   }, [dirty])
+
+  function pushHistoryGuard() {
+    if (typeof window === 'undefined' || !window.history?.pushState) return
+    const state = window.history.state && typeof window.history.state === 'object' ? window.history.state : {}
+    window.history.pushState(
+      {
+        usr: state.usr ?? null,
+        key: `newrace-guard-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        idx: typeof state.idx === 'number' ? state.idx + 1 : 0,
+        __newRaceGuard: true,
+      },
+      '',
+      window.location.href,
+    )
+  }
+
+  // 浏览器后退/前进同样确认，避免非数据路由直接丢弃草稿。
+  useEffect(() => {
+    if (!dirty || typeof window === 'undefined') return undefined
+    if (!window.history.state?.__newRaceGuard) pushHistoryGuard()
+    function onPopState() {
+      if (allowHistoryLeaveRef.current) {
+        allowHistoryLeaveRef.current = false
+        return
+      }
+      if (window.history.state?.__newRaceGuard) return
+      if (
+        window.location.pathname !== location.pathname ||
+        window.location.search !== location.search ||
+        window.location.hash !== location.hash
+      ) return
+      setHistoryLeaveOpen(true)
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [dirty, location.pathname, location.search, location.hash])
+
+  function cancelHistoryLeave() {
+    setHistoryLeaveOpen(false)
+    if (typeof window !== 'undefined' && !window.history.state?.__newRaceGuard) {
+      pushHistoryGuard()
+    }
+  }
+
+  function confirmHistoryLeave() {
+    setHistoryLeaveOpen(false)
+    if (typeof window === 'undefined') return
+    allowHistoryLeaveRef.current = true
+    window.history.back()
+  }
 
   useEffect(() => {
     if (!dirty) return undefined
@@ -1259,6 +1313,17 @@ function Editor({ race }) {
           </div>
         </aside>
       </form>
+      <ConfirmDialog
+        open={historyLeaveOpen}
+        id="newrace-leave-confirm"
+        title="离开当前页面？"
+        description="当前有未保存的修改，离开后这些修改将丢失。"
+        confirmLabel="放弃修改并离开"
+        cancelLabel="继续编辑"
+        danger
+        onCancel={cancelHistoryLeave}
+        onConfirm={confirmHistoryLeave}
+      />
     </>
   )
 }
