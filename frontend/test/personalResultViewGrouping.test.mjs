@@ -18,7 +18,7 @@ test('查看卡片与编辑表单使用一致的分组标题和顺序', () => {
   assert.deepEqual(formTitles, ['完赛信息与参赛组别', '成绩与时间', '越野数据', '名次'])
   assert.deepEqual(viewSections.map((section) => section.title), ['完赛信息与参赛组别', '成绩与时间', '越野数据', '名次'])
   assert.deepEqual(viewSections.map((section) => section.ariaLabel), ['完赛信息与参赛组别', '成绩与时间', '越野数据', '名次'])
-  assert.match(viewCard, /<section className="personal-result-section personal-result-section-actions" aria-label="备注与操作">/)
+  assert.match(viewCard, /<section className="personal-result-section personal-result-section-actions" aria-label="操作">/)
   assert.equal((viewCard.match(/<section className="personal-result-section/g) || []).length, 5)
 })
 
@@ -70,7 +70,8 @@ test('越野数据分组保留净距离/净爬升/净下降/ITRA/GPX 状态、�
   assert.match(trailSection, /aria-label="删除轨迹文件"/)
   assert.doesNotMatch(trailSection, /未上传/)
   assert.doesNotMatch(trailSection, /type="file"/)
-  assert.match(trailSection, /<TrackMap trackUrl=\{trackMapUrl\(record\)\} trackName=\{record\.trackName\} defaultOpen \/>/)
+  assert.match(trailSection, /<TrackMap trackUrl=\{trackMapUrl\(record\)\} trackName=\{record\.trackName\} \/>/)
+  assert.match(trailSection, /<TrackSplits state=\{splitsByResult\[record\.id\]\}/)
   assert.equal((source.match(/ITRA 表现分/g) || []).length, 3)
 
 })
@@ -83,11 +84,11 @@ test('GPX 未上传时隐藏状态行与地图，仍保留可用的上传按钮'
   assert.doesNotMatch(trailSection, /\{trackUrl \? \(/)
 })
 
-test('名次独立分组，备注与编辑/删除操作保留', () => {
+test('名次独立分组，备注不展示并保留编辑/删除操作', () => {
   assert.match(viewCard, /\{ranks\.length > 0 && \(\s*<section className="personal-result-section" aria-label="名次">/)
   const rankSection = viewCard.match(/<section className="personal-result-section" aria-label="名次">([\s\S]*?)<\/section>/)?.[1] || ''
   assert.match(rankSection, /ranks\.map/)
-  assert.match(viewCard, /\{record\.notes && <p className="personal-result-notes-text">备注：\{record\.notes\}<\/p>\}/)
+  assert.doesNotMatch(viewCard, /record\.notes|personal-result-notes-text|备注/)
   assert.match(viewCard, /<button type="button" className="btn" onClick=\{\(\) => openEdit\(record\)\}[^>]*>/)
   assert.match(viewCard, /<button type="button" className="btn danger" onClick=\{\(\) => remove\(record\)\}>/)
 })

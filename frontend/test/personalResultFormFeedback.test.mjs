@@ -151,9 +151,8 @@ test('反馈 4：官方距离/爬升/下降解析与对比展示，缺数据时�
 test('反馈 5：编辑卡片按区块分组，并保留保存/取消/删除行为', () => {
   const titles = [...formSection.matchAll(/className="personal-result-section-title">([^<]+)</g)].map((m) => m[1])
   assert.deepEqual(titles, ['完赛信息与参赛组别', '成绩与时间', '越野数据', '名次'])
-  assert.equal((formSection.match(/<section className="personal-result-section/g) || []).length, 5)
-  assert.match(formSection, /<section className="personal-result-section personal-result-section-actions" aria-label="备注与操作">/)
-  assert.doesNotMatch(formSection, /<h3[^>]*>备注与操作<\/h3>/)
+  assert.equal((formSection.match(/<section className="personal-result-section/g) || []).length, 4)
+  assert.doesNotMatch(formSection, /personal-result-section-actions|result-notes|备注/)
   assert.match(css, /\.personal-result-section \{ display: grid; gap: var\(--space-3\); padding-top: var\(--space-3\); border-top: 1px dashed var\(--border\) \}/)
   assert.match(css, /\.personal-result-section-actions \{ padding-top: 0; border-top: 0 \}/)
   assert.match(css, /\.personal-result-fields \{ display: grid; grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 210px\), 1fr\)\)/)

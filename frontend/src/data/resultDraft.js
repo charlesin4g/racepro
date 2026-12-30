@@ -34,8 +34,9 @@ export function mergeConflict(form, current, dirty, fallback) {
   return Object.fromEntries(Object.keys(server).map((key) => [key, dirty.has(key) ? form[key] : server[key]]))
 }
 
+// 正常成功（含全部回填成功）不再提示；仅保留异常说明与未回填原因。
 export function backfillMessage(backfill) {
-  if (!backfill) return '轨迹已上传。'
+  if (!backfill) return ''
   const warnings = Array.isArray(backfill.warnings) ? backfill.warnings : []
   const details = []
   for (const field of TRACK_FIELDS) {
@@ -51,6 +52,10 @@ export function backfillMessage(backfill) {
       details.push(`${labels[warning.field] ? `${labels[warning.field]}：` : ''}${warning.message || warning.reason || '计算警告'}`)
     }
   }
-  const prefix = backfill.status === 'error' ? '轨迹已上传，但数值计算失败，原值保留。' : backfill.status === 'updated' ? '轨迹已上传，数值已回填。' : '轨迹已上传，部分或全部数值未更新。'
-  return [prefix, ...details].join(' ')
+  if (backfill.status === 'error') return ['轨迹已上传，但数值计算失败，原值保留。', ...details].join(' ')
+  if (backfill.status === 'partial' || backfill.status === 'none') {
+    if (!details.length) return ''
+    return ['轨迹已上传，部分或全部数值未更新。', ...details].join(' ')
+  }
+  return details.join(' ')
 }

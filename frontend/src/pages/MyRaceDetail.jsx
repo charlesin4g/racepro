@@ -2,15 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { request } from '../api.jsx'
 import { useApp } from '../context/AppContext'
-import { IconAlert, IconCamera, IconCalendar, IconClock, IconEdit, IconImage, IconInfo, IconMountain, IconPlus, IconRoute, IconTrash, IconX } from '../components/Icons'
+import { IconAlert, IconCamera, IconCalendar, IconClock, IconEdit, IconImage, IconMountain, IconPlus, IconRoute, IconTrash, IconX } from '../components/Icons'
 import ResultTimePicker from '../components/ResultTimePicker'
 import Dropdown from '../components/Dropdown'
 import TrackMap from '../components/TrackMap'
+import TrackSplits from '../components/TrackSplits'
 import {
   createResult,
   deleteResult,
   deleteResultTrack,
   emptyResultForm,
+  fetchResultTrackSplits,
   fetchResults,
   resultStatusMeta,
   resultFormFromRecord,
@@ -99,6 +101,8 @@ function ResultForm({
   onCancel,
   onTrackFile,
   trackMessage,
+  splits = null,
+  onSplitsRetry = null,
   editing = false,
   timeErrorField = '',
   errorFocusKey = 0,
@@ -138,6 +142,7 @@ function ResultForm({
   const hasErrorSummary = summaryErrors.length > 0
   const itraError = formError.startsWith('ITRA')
   const metaParts = [form.raceName, form.eventDate].filter(Boolean)
+  const hasTrack = Boolean(form.trackName || trackUrl)
 
   function focusResultTarget(targetId) {
     if (typeof document === 'undefined') return
@@ -356,7 +361,7 @@ function ResultForm({
             <div
               className="field-block personal-result-track-status"
               data-dragging={!saving && dragging ? 'true' : undefined}
-              data-uploaded={form.trackName ? 'true' : undefined}
+              data-uploaded={hasTrack ? 'true' : undefined}
               onDragEnter={handleTrackDragEnter}
               onDragLeave={handleTrackDragLeave}
               onDragOver={handleTrackDragOver}
@@ -364,19 +369,19 @@ function ResultForm({
             >
               <span className="personal-result-metric-label personal-result-track-state"><IconRoute size={13} /> GPX 轨迹</span>
               <span className="personal-result-official-hint personal-result-track-state-text">
-                {form.trackName ? `已上传：${form.trackName}` : '尚未上传轨迹'}
+                {hasTrack ? `已上传：${form.trackName || 'GPX 轨迹'}` : '尚未上传轨迹'}
               </span>
               <div className="personal-result-track-upload">
                 <label className="btn personal-result-upload-btn">
                   {!saving && <IconPlus size={16} aria-hidden="true" />}
-                  <span>{saving ? '处理中…' : form.trackName ? '替换 GPX 文件' : '选择 GPX 文件'}</span>
+                  <span>{saving ? '处理中…' : hasTrack ? '替换 GPX 文件' : '选择 GPX 文件'}</span>
                   <input type="file" accept={TRACK_ACCEPT} className="visually-hidden-input" disabled={saving} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; onTrackFile(file) }} />
                 </label>
                 <span className="personal-result-track-drop-hint">{dragging ? '松开以上传 GPX 文件' : '或将 .gpx 文件拖到此区域'}</span>
               </div>
-              <p className="personal-result-track-note"><IconInfo size={14} aria-hidden="true" />上传立即生效，取消不会撤销轨迹和回填。新成绩会自动创建，取消后仍保留。</p>
               {trackMessage && <p role="status" className="personal-result-track-message">{trackMessage}</p>}
-              {form.trackName && trackUrl && <TrackMap trackUrl={trackUrl} trackName={form.trackName} defaultOpen={false} />}
+              {trackUrl && <TrackMap trackUrl={trackUrl} trackName={form.trackName} />}
+              {trackUrl && <TrackSplits state={splits} onRetry={onSplitsRetry} />}
             </div>
           </div>
         </section>
@@ -404,21 +409,7 @@ function ResultForm({
         {rankError && <p id="result-rank-error" className="field-error" role="alert">{rankError}</p>}
       </section>
 
-      <section className="personal-result-section personal-result-section-actions" aria-label="备注与操作">
-        <div className="personal-result-fields">
-          <div className="field-block personal-result-notes">
-            <label htmlFor="result-notes">备注</label>
-            <textarea
-              id="result-notes"
-              value={form.notes}
-              onChange={(event) => onFieldChange('notes', event.target.value)}
-              rows={3}
-              maxLength={1000}
-            />
-          </div>
-          {formError && <p id="result-form-error" tabIndex={-1} className="field-error" role="alert">{formError}</p>}
-        </div>
-      </section>
+      {formError && <p id="result-form-error" tabIndex={-1} className="field-error" role="alert">{formError}</p>}
       <div className="personal-result-actions">
         <button type="submit" className="btn primary" disabled={saving}>{saving ? '保存中…' : '保存成绩'}</button>
         <button type="button" className="btn" onClick={onCancel} disabled={saving}>取消</button>
@@ -443,6 +434,7 @@ function RaceResults({ item, liveRace, groups }) {
   const [creationUncertain, setCreationUncertain] = useState(false)
   const [submittedTimeError, setSubmittedTimeError] = useState('')
   const [errorFocusNonce, setErrorFocusNonce] = useState(0)
+  const [splitsByResult, setSplitsByResult] = useState({})
   const creationBlocked = useRef(false)
   const createdHere = useRef(false)
   const baseline = useRef(null)
@@ -452,7 +444,66 @@ function RaceResults({ item, liveRace, groups }) {
   const activeId = useRef(null)
   const pendingFocus = useRef(null)
   const returnFocus = useRef(null)
+  const splitsByResultRef = useRef({})
+  const splitsTokens = useRef(new Map())
+  const splitsEpoch = useRef(0)
+  const splitsLoadedRace = useRef('')
   useEffect(() => () => { generation.current += 1 }, [])
+
+  function setSplitsEntry(id, entry) {
+    const next = { ...splitsByResultRef.current }
+    if (entry) next[id] = entry
+    else delete next[id]
+    splitsByResultRef.current = next
+    setSplitsByResult(next)
+  }
+
+  function bumpSplitsToken(id) {
+    const next = (splitsTokens.current.get(id) || 0) + 1
+    splitsTokens.current.set(id, next)
+    return next
+  }
+
+  function trackSplitVersion(record) {
+    return String(record?.trackKey || record?.trackName || record?.trackFileUrl || '')
+  }
+
+  function clearSplits(id) {
+    if (id === null || id === undefined) return
+    bumpSplitsToken(id)
+    if (Object.hasOwn(splitsByResultRef.current, id)) setSplitsEntry(id, null)
+  }
+
+  async function loadSplits(record, { force = false } = {}) {
+    if (!record?.id || !trackFileUrl(record)) return
+    const version = trackSplitVersion(record)
+    const existing = splitsByResultRef.current[record.id]
+    if (!force && existing && existing.trackVersion === version) return
+    const token = bumpSplitsToken(record.id)
+    const epoch = splitsEpoch.current
+    setSplitsEntry(record.id, { status: 'loading', trackVersion: version })
+    try {
+      const data = await fetchResultTrackSplits(record.id)
+      if (epoch !== splitsEpoch.current || splitsTokens.current.get(record.id) !== token) return
+      if (data === null || data === undefined) setSplitsEntry(record.id, { status: 'none', trackVersion: version })
+      else setSplitsEntry(record.id, { status: 'ready', data, trackVersion: version })
+    } catch (error) {
+      if (epoch !== splitsEpoch.current || splitsTokens.current.get(record.id) !== token) return
+      if (error?.status === 404 || error?.notFound) setSplitsEntry(record.id, { status: 'none', trackVersion: version })
+      else setSplitsEntry(record.id, { status: 'error', message: error?.message || '加载每公里分段失败。', trackVersion: version })
+    }
+  }
+
+  function applyUploadSplits(record, splits) {
+    if (!record?.id) return
+    const version = trackSplitVersion(record)
+    bumpSplitsToken(record.id)
+    if (splits === undefined) {
+      setSplitsEntry(record.id, null)
+      return
+    }
+    setSplitsEntry(record.id, { status: 'ready', data: splits, trackVersion: version })
+  }
 
   useEffect(() => {
     const pending = pendingFocus.current
@@ -475,7 +526,11 @@ function RaceResults({ item, liveRace, groups }) {
     const seq = ++generation.current
     setState((prev) => ({ ...prev, loading: true, error: '' }))
     fetchResults(item.raceId).then(
-      (results) => { if (seq === generation.current) setState({ loading: false, results, error: '' }) },
+      (results) => {
+        if (seq !== generation.current) return
+        splitsLoadedRace.current = item.raceId
+        setState({ loading: false, results, error: '' })
+      },
       (error) => { if (seq === generation.current) setState((prev) => ({ ...prev, loading: false, error: error.message || '加载成绩记录失败。' })) },
     )
   }
@@ -487,6 +542,36 @@ function RaceResults({ item, liveRace, groups }) {
     return () => { generation.current += 1 }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.loading, isLoggedIn, item.raceId])
+
+  // 切换赛事或登录态变化时清空分段并作废所有在途请求。
+  useEffect(() => {
+    splitsEpoch.current += 1
+    splitsTokens.current = new Map()
+    splitsByResultRef.current = {}
+    splitsLoadedRace.current = ''
+    setSplitsByResult({})
+    return () => { splitsEpoch.current += 1 }
+  }, [item.raceId, isLoggedIn])
+
+  // 已保存轨迹：有轨迹时拉取分段；无轨迹或记录移除时清空，不阻塞主表单。
+  useEffect(() => {
+    if (session.loading || !isLoggedIn || state.loading) return
+    if (splitsLoadedRace.current !== item.raceId) return
+    const currentIds = new Set()
+    for (const record of state.results) {
+      currentIds.add(record.id)
+      if (record.raceId && record.raceId !== item.raceId) continue
+      if (!trackFileUrl(record)) {
+        clearSplits(record.id)
+        continue
+      }
+      loadSplits(record)
+    }
+    for (const id of Object.keys(splitsByResultRef.current)) {
+      if (!currentIds.has(id)) clearSplits(id)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.results, state.loading, session.loading, isLoggedIn, item.raceId])
 
   function editTriggerDescriptor(recordId) {
     if (typeof document !== 'undefined') {
@@ -647,6 +732,7 @@ function RaceResults({ item, liveRace, groups }) {
     try {
       await deleteResult(record.id)
       if (seq !== generation.current) return
+      clearSplits(record.id)
       if (activeId.current === record.id) closeForm(false)
       load()
     } catch (error) {
@@ -671,7 +757,6 @@ function RaceResults({ item, liveRace, groups }) {
     setSaving(true)
     setFormError('')
     setTrackMessage('正在上传轨迹…')
-    let created = false
     try {
       let id = activeId.current
       if (!id) {
@@ -681,7 +766,6 @@ function RaceResults({ item, liveRace, groups }) {
         if (seq !== generation.current) return
         id = record.id
         if (!id) throw new Error('创建成绩后未返回记录 ID，请刷新后检查。')
-        created = true
         createdHere.current = true
         activeId.current = id
         baseline.current = record
@@ -714,7 +798,8 @@ function RaceResults({ item, liveRace, groups }) {
         return next
       })
       setState((prev) => ({ ...prev, results: prev.results.map((entry) => entry.id === id ? record : entry) }))
-      setTrackMessage(`${created ? '成绩已自动创建，取消后仍保留。' : ''}${backfillMessage(data.backfill)}`)
+      applyUploadSplits(record, data.splits !== undefined ? data.splits : data.result?.splits)
+      setTrackMessage(backfillMessage(data.backfill))
     } catch (error) {
       if (seq === generation.current) {
         if (error.uncertain && !activeId.current) { creationBlocked.current = true; setCreationUncertain(true) }
@@ -737,6 +822,8 @@ function RaceResults({ item, liveRace, groups }) {
       const data = await deleteResultTrack(record.id)
       if (seq !== generation.current) return
       const updated = data.result || (data.id ? data : null)
+      clearSplits(record.id)
+      if (activeId.current === record.id) setForm((prev) => ({ ...prev, trackKey: '', trackName: '' }))
       if (updated) setState((prev) => ({ ...prev, results: prev.results.map((entry) => entry.id === record.id ? updated : entry) }))
       else load()
     } catch (error) {
@@ -773,6 +860,8 @@ function RaceResults({ item, liveRace, groups }) {
     onCancel: closeForm,
     onTrackFile: pickTrack,
     trackMessage,
+    splits: editingId ? splitsByResult[editingId] : null,
+    onSplitsRetry: () => { if (editingRecord) loadSplits(editingRecord, { force: true }) },
     editing: Boolean(editingId),
     timeErrorField: submittedTimeError,
     errorFocusKey: errorFocusNonce,
@@ -936,7 +1025,12 @@ function RaceResults({ item, liveRace, groups }) {
                             </div>
                           </div>
                         )}
-                        {trackUrl && <TrackMap trackUrl={trackMapUrl(record)} trackName={record.trackName} defaultOpen />}
+                        {trackUrl && (
+                          <>
+                            <TrackMap trackUrl={trackMapUrl(record)} trackName={record.trackName} />
+                            <TrackSplits state={splitsByResult[record.id]} onRetry={() => loadSplits(record, { force: true })} />
+                          </>
+                        )}
                       </section>
                     )}
 
@@ -954,8 +1048,7 @@ function RaceResults({ item, liveRace, groups }) {
                       </section>
                     )}
 
-                    <section className="personal-result-section personal-result-section-actions" aria-label="备注与操作">
-                      {record.notes && <p className="personal-result-notes-text">备注：{record.notes}</p>}
+                    <section className="personal-result-section personal-result-section-actions" aria-label="操作">
                       <div className="personal-result-item-actions">
                         <button type="button" className="btn" onClick={() => openEdit(record)} data-result-edit-id={record.id}>
                           <IconEdit size={16} /> 编辑

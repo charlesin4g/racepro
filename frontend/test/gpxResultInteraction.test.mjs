@@ -7,24 +7,52 @@ import { act, create } from 'react-test-renderer'
 import * as results from '../src/data/results.js'
 import * as draft from '../src/data/resultDraft.js'
 import * as presentation from '../src/data/resultPresentation.js'
+import * as splitUtils from '../src/data/resultSplits.js'
+import * as gpx from '../src/data/gpx.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const source = readFileSync(new URL('../src/pages/MyRaceDetail.jsx', import.meta.url), 'utf8')
 const code = transformSync(source.slice(source.indexOf('function OfficialHint'), source.indexOf('function RacePhotos')), { loader: 'jsx' }).code
+const trackSplitsCode = transformSync(
+  readFileSync(new URL('../src/components/TrackSplits.jsx', import.meta.url), 'utf8')
+    .replace(/import\s+[\s\S]*?\sfrom\s+['"][^'"]+['"]\s*;?/g, '')
+    .replace('export default function TrackSplits', 'function TrackSplits'),
+  { loader: 'jsx' },
+).code
+const TrackSplits = new Function(
+  'React',
+  'formatSplitDuration', 'formatSplitElevation', 'formatSplitLabel', 'formatSplitMeters', 'formatSplitPace', 'normalizeSplits', 'splitsUnavailableMessage',
+  `${trackSplitsCode}; return TrackSplits`,
+)(
+  React,
+  splitUtils.formatSplitDuration, splitUtils.formatSplitElevation, splitUtils.formatSplitLabel,
+  splitUtils.formatSplitMeters, splitUtils.formatSplitPace, splitUtils.normalizeSplits, splitUtils.splitsUnavailableMessage,
+)
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b }); return { promise, resolve, reject } }
 const file = { name: 'run.gpx', size: 100, type: 'application/gpx+xml' }
 const base = { id: '1', raceId: 'race', raceName: '赛事', raceType: 'trail', eventDate: '2026-01-01', status: 'finished', updatedAt: 'v1', notes: '', netDistanceKm: 5, elevationGainM: 200, elevationLossM: 180, trackKey: 'old', trackName: 'old.gpx' }
 const uploaded = { ...base, updatedAt: 'v2', trackKey: 'new', trackName: 'run.gpx', netDistanceKm: 12 }
 const response = { result: uploaded, backfill: { status: 'partial', fields: { netDistanceKm: { updated: true }, elevationGainM: { updated: false, message: '海拔不足' }, elevationLossM: { updated: false, message: '海拔不足' } }, warnings: [] } }
-async function setup(initial = []) {
+const splitPayload = (items) => ({
+  available: true,
+  reason: null,
+  items: items || [
+    { index: 1, isTail: false, distanceM: 1000, durationSec: 298, paceSecPerKm: 298, cumulativeElevationGainM: 12, elevationM: 105.4 },
+    { index: 2, isTail: true, distanceM: 650, durationSec: 210, paceSecPerKm: 323, cumulativeElevationGainM: 20, elevationM: null },
+  ],
+})
+const fullBackfill = { status: 'updated', fields: { netDistanceKm: { updated: true }, elevationGainM: { updated: true }, elevationLossM: { updated: true } }, warnings: [] }
+async function setup(initial = [], overrides = {}) {
   globalThis.window = { confirm: () => true }
-  const api = { logged: true, list: async () => initial, create: async () => ({ ...base, trackKey: '', trackName: '' }), upload: async () => response, update: async () => ({}), remove: async () => ({}), removeTrack: async () => ({ result: { ...base, trackKey: '', trackName: '', updatedAt: 'v2' } }) }
-  const names = ['React','useEffect','useRef','useState','useApp','createResult','deleteResult','deleteResultTrack','emptyResultForm','fetchResults','resultStatusMeta','resultFormFromRecord','trackFileUrl','updateResult','uploadResultTrack','TRACK_ACCEPT','TRACK_CONTENT_TYPES','trackMapUrl','hasResultValue','rankMetrics','ROAD_RANK_GROUPS','TRAIL_RANK_GROUPS','validateRanks','officialStatsForGroup','TRACK_FIELDS','backfillMessage','creationPayload','dirtyPayload','mergeConflict','Dropdown','ResultTimePicker','TrackMap', 'IconAlert','IconCalendar','IconClock','IconEdit','IconMountain','IconPlus','IconRoute','IconTrash','IconInfo']
+  const api = { logged: true, list: async () => initial, create: async () => ({ ...base, trackKey: '', trackName: '' }), upload: async () => response, update: async () => ({}), remove: async () => ({}), removeTrack: async () => ({ result: { ...base, trackKey: '', trackName: '', updatedAt: 'v2' } }), fetchSplits: async () => null, ...overrides }
+  const names = ['React','useEffect','useRef','useState','useApp','createResult','deleteResult','deleteResultTrack','emptyResultForm','fetchResultTrackSplits','fetchResults','resultStatusMeta','resultFormFromRecord','trackFileUrl','updateResult','uploadResultTrack','TRACK_ACCEPT','TRACK_CONTENT_TYPES','trackMapUrl','hasResultValue','rankMetrics','ROAD_RANK_GROUPS','TRAIL_RANK_GROUPS','validateRanks','officialStatsForGroup','TRACK_FIELDS','backfillMessage','creationPayload','dirtyPayload','mergeConflict','Dropdown','ResultTimePicker','TrackMap','TrackSplits','IconAlert','IconCalendar','IconClock','IconEdit','IconMountain','IconPlus','IconRoute','IconTrash','IconInfo']
   const Icon = () => null
-  const vals = [React,useEffect,useRef,useState,() => ({ openLogin(){}, isLoggedIn:api.logged, session:{ loading:false } }), (...a)=>api.create(...a),(...a)=>api.remove(...a),(...a)=>api.removeTrack(...a),results.emptyResultForm,(...a)=>api.list(...a),results.resultStatusMeta,results.resultFormFromRecord,results.trackFileUrl,(...a)=>api.update(...a),(...a)=>api.upload(...a),results.TRACK_ACCEPT,results.TRACK_CONTENT_TYPES,()=>'',presentation.hasResultValue,presentation.rankMetrics,presentation.ROAD_RANK_GROUPS,presentation.TRAIL_RANK_GROUPS,presentation.validateRanks,()=>({}),draft.TRACK_FIELDS,draft.backfillMessage,draft.creationPayload,draft.dirtyPayload,draft.mergeConflict,()=>null,()=>null,()=>null,...Array(9).fill(Icon)]
+  const TrackMapStub = (props) => React.createElement('div', { 'data-track-map': props.trackUrl || '', 'data-track-name': props.trackName || '' })
+  const vals = [React,useEffect,useRef,useState,() => ({ openLogin(){}, isLoggedIn:api.logged, session:{ loading:false } }), (...a)=>api.create(...a),(...a)=>api.remove(...a),(...a)=>api.removeTrack(...a),results.emptyResultForm,(...a)=>api.fetchSplits(...a),(...a)=>api.list(...a),results.resultStatusMeta,results.resultFormFromRecord,results.trackFileUrl,(...a)=>api.update(...a),(...a)=>api.upload(...a),results.TRACK_ACCEPT,results.TRACK_CONTENT_TYPES,gpx.trackMapUrl,presentation.hasResultValue,presentation.rankMetrics,presentation.ROAD_RANK_GROUPS,presentation.TRAIL_RANK_GROUPS,presentation.validateRanks,()=>({}),draft.TRACK_FIELDS,draft.backfillMessage,draft.creationPayload,draft.dirtyPayload,draft.mergeConflict,()=>null,()=>null,TrackMapStub,TrackSplits,...Array(9).fill(Icon)]
   const RaceResults = new Function(...names, `${code}; return RaceResults`)(...vals)
   let renderer
   await act(async () => { renderer = create(React.createElement(RaceResults, { item:{raceId:'race',name:'赛事',date:'2026-01-01',type:'trail'}, liveRace:null, groups:[] })) })
+  await act(async () => { await Promise.resolve() })
   const root = renderer.root
   const button = (text) => root.findAllByType('button').find((n) => n.children.some((c) => typeof c === 'string' && c.includes(text)))
   const choose = () => root.findAllByType('input').find((n) => n.props.type === 'file')
@@ -52,22 +80,23 @@ test('new upload creates once, failed retries reuse record and cancellation refr
 
 test('edit upload preserves unrelated draft, overwrites backfill and saves only dirty fields', async () => {
   const t = await setup([base]); await t.click(t.button('编辑'))
-  await act(async () => { t.root.findByType('textarea').props.onChange({target:{value:'草稿'}}); t.input('result-net-distance').props.onChange({target:{value:'8'}}) })
+  await act(async () => { t.input('result-bib').props.onChange({target:{value:'A123'}}); t.input('result-net-distance').props.onChange({target:{value:'8'}}) })
   await act(async () => { t.choose().props.onChange({target:{files:[file],value:''}}) })
-  assert.equal(t.input('result-net-distance').props.value, 12); assert.equal(t.root.findByType('textarea').props.value, '草稿'); assert.match(t.text(), /海拔不足/)
+  assert.equal(t.input('result-net-distance').props.value, 12); assert.equal(t.input('result-bib').props.value, 'A123'); assert.match(t.text(), /海拔不足/)
   let payload; t.api.update = async (...args) => { payload = args[4] }
   await act(async () => { t.root.findByType('form').props.onSubmit({preventDefault(){}}) })
-  assert.deepEqual(payload, { notes:'草稿', expectedUpdatedAt:'v2' })
+  assert.deepEqual(payload, { bibNo: 'A123', expectedUpdatedAt: 'v2' })
+  assert.equal('notes' in payload, false)
 })
 
 test('conflict retains dirty draft and updates clean fields before retry', async () => {
   const t = await setup([base]); await t.click(t.button('编辑'))
-  await act(async () => { t.root.findByType('textarea').props.onChange({target:{value:'草稿'}}) })
+  await act(async () => { t.input('result-bib').props.onChange({target:{value:'A123'}}) })
   let calls = 0, sent
-  t.api.update = async (...args) => { calls++; sent=args[4]; if(calls===1) throw Object.assign(Error('冲突'),{code:'conflict',current:{...base,updatedAt:'v3',netDistanceKm:33,notes:'远端'}}) }
+  t.api.update = async (...args) => { calls++; sent=args[4]; if(calls===1) throw Object.assign(Error('冲突'),{code:'conflict',current:{...base,updatedAt:'v3',netDistanceKm:33,bibNo:'B999',notes:'远端备注'}}) }
   await act(async () => { t.root.findByType('form').props.onSubmit({preventDefault(){}}) })
-  assert.equal(t.root.findByType('textarea').props.value, '草稿'); assert.equal(t.input('result-net-distance').props.value, 33); assert.match(t.text(), /再次保存/)
-  await act(async () => { t.root.findByType('form').props.onSubmit({preventDefault(){}}) }); assert.deepEqual(sent,{notes:'草稿',expectedUpdatedAt:'v3'})
+  assert.equal(t.input('result-bib').props.value, 'A123'); assert.equal(t.input('result-net-distance').props.value, 33); assert.match(t.text(), /再次保存/); assert.doesNotMatch(t.text(), /远端备注/)
+  await act(async () => { t.root.findByType('form').props.onSubmit({preventDefault(){}}) }); assert.deepEqual(sent,{bibNo:'A123',expectedUpdatedAt:'v3'})
 })
 
 test('upload blocks save and duplicate uploads until settled', async () => {
@@ -180,4 +209,138 @@ test('stale delete-track response is discarded after navigating to a different r
   await act(async () => { t.renderer.update(React.createElement(t.renderer.root.type, { item: { raceId: 'other-race', name: '另一赛事', date: '2026-02-01', type: 'trail' }, liveRace: null, groups: [] })) })
   await act(async () => { gate.resolve({ result: { ...base, trackKey: '', trackName: '', updatedAt: 'stale' } }); await gate.promise })
   assert.doesNotMatch(t.text(), /old\.gpx/); assert.doesNotMatch(JSON.stringify(t.renderer.toJSON()), /"old"/)
+})
+
+test('saved track fetches splits once and renders them under the map in view and edit; no track does not request', async () => {
+  const calls = []
+  const withoutTrack = { ...base, id: '2', trackKey: '', trackName: '' }
+  const t = await setup([base, withoutTrack], {
+    fetchSplits: async (id) => { calls.push(id); return splitPayload() },
+  })
+  assert.deepEqual(calls, ['1'])
+  let text = t.text()
+  assert.match(text, /每公里分段/)
+  assert.match(text, /第 1 公里/)
+  assert.match(text, /04:58/)
+  assert.match(text, /4'58\\?"\/km/)
+  assert.match(text, /尾段 0\.65 公里/)
+  assert.match(text, /5'23\\?"\/km/)
+  assert.match(text, /105 m/)
+  assert.match(text, /—/)
+  assert.match(text, /data-track-name":"old\.gpx/)
+  await t.click(t.button('编辑'))
+  text = t.text()
+  assert.equal(calls.length, 1)
+  assert.match(text, /第 1 公里/)
+  assert.match(text, /data-track-name":"old\.gpx/)
+  assert.equal(t.root.findAllByType('table').length, 1)
+})
+
+test('upload response splits replace saved splits immediately and stale splits response is ignored', async () => {
+  let resolveOld
+  const oldGate = new Promise((resolve) => { resolveOld = resolve })
+  const calls = []
+  const t = await setup([base], { fetchSplits: async (id) => { calls.push(id); return oldGate } })
+  await t.click(t.button('编辑'))
+  const freshSplits = splitPayload([{ index: 1, isTail: false, distanceM: 1000, durationSec: 300, paceSecPerKm: 300, cumulativeElevationGainM: 5, elevationM: 99 }])
+  t.api.upload = async () => ({ result: uploaded, backfill: fullBackfill, splits: freshSplits })
+  await act(async () => { t.choose().props.onChange({ target: { files: [file], value: '' } }) })
+  assert.match(t.text(), /05:00/)
+  assert.match(t.text(), /5'00\\?"\/km/)
+  assert.doesNotMatch(t.text(), /04:58/)
+  assert.match(t.text(), /data-track-name":"run\.gpx/)
+  assert.equal(calls.length, 1)
+  await act(async () => { resolveOld(splitPayload()); await oldGate })
+  assert.match(t.text(), /05:00/)
+  assert.doesNotMatch(t.text(), /04:58/)
+  assert.doesNotMatch(t.text(), /轨迹已上传/)
+})
+
+test('new record upload shows splits from upload response without success chatter', async () => {
+  const t = await setup([], { fetchSplits: async () => null })
+  await t.click(t.button('记录成绩'))
+  t.api.create = async () => ({ ...base, id: '9', trackKey: '', trackName: '' })
+  t.api.upload = async (id) => {
+    assert.equal(id, '9')
+    return { result: { ...base, id: '9', trackKey: 'new', trackName: 'run.gpx', updatedAt: 'v2' }, backfill: fullBackfill, splits: splitPayload() }
+  }
+  await act(async () => { t.choose().props.onChange({ target: { files: [file], value: '' } }) })
+  assert.match(t.text(), /第 1 公里/)
+  assert.match(t.text(), /04:58/)
+  assert.doesNotMatch(t.text(), /轨迹已上传/)
+})
+
+test('upload with unavailable splits explains why and keeps legacy notes and static note hidden', async () => {
+  const legacy = { ...base, notes: '历史备注' }
+  const t = await setup([legacy], { fetchSplits: async () => null })
+  assert.doesNotMatch(t.text(), /历史备注/)
+  await t.click(t.button('编辑'))
+  assert.equal(t.root.findAllByType('textarea').length, 0)
+  assert.doesNotMatch(t.text(), /历史备注/)
+  assert.doesNotMatch(t.text(), /上传立即生效/)
+  t.api.upload = async () => ({
+    result: uploaded,
+    backfill: fullBackfill,
+    splits: { available: false, reason: 'no_time', items: [] },
+  })
+  await act(async () => { t.choose().props.onChange({ target: { files: [file], value: '' } }) })
+  assert.match(t.text(), /该轨迹缺少有效时间信息，暂无分段数据/)
+  assert.doesNotMatch(t.text(), /第 1 公里/)
+  assert.doesNotMatch(t.text(), /轨迹已上传/)
+  assert.doesNotMatch(t.text(), /历史备注/)
+})
+
+test('deleting track clears splits immediately and ignores stale splits response', async () => {
+  let resolveFetch
+  const gate = new Promise((resolve) => { resolveFetch = resolve })
+  const t = await setup([base], { fetchSplits: async () => gate })
+  assert.match(t.text(), /正在加载每公里分段/)
+  const del = t.root.findByProps({ 'aria-label': '删除轨迹文件' })
+  t.api.removeTrack = async () => ({ result: { ...base, trackKey: '', trackName: '', updatedAt: 'v2' } })
+  await act(async () => { del.props.onClick() })
+  assert.doesNotMatch(t.text(), /正在加载每公里分段/)
+  assert.doesNotMatch(t.text(), /第 1 公里/)
+  assert.doesNotMatch(t.text(), /data-track-map/)
+  await act(async () => { resolveFetch(splitPayload()); await gate })
+  assert.doesNotMatch(t.text(), /第 1 公里/)
+  assert.doesNotMatch(t.text(), /04:58/)
+})
+
+test('saved splits network error shows lightweight retry and recovers', async () => {
+  let calls = 0
+  const t = await setup([base], {
+    fetchSplits: async () => {
+      calls += 1
+      if (calls === 1) throw Object.assign(new Error('分段服务暂不可用'), { status: 503 })
+      return splitPayload()
+    },
+  })
+  assert.equal(calls, 1)
+  assert.match(t.text(), /分段服务暂不可用/)
+  await act(async () => { t.button('重试').props.onClick() })
+  assert.equal(calls, 2)
+  assert.match(t.text(), /第 1 公里/)
+  assert.doesNotMatch(t.text(), /分段服务暂不可用/)
+})
+
+test('saved splits 404 is treated as no splits without error', async () => {
+  const t = await setup([base], { fetchSplits: async () => { throw Object.assign(new Error('未找到'), { status: 404 }) } })
+  assert.doesNotMatch(t.text(), /每公里分段/)
+  assert.doesNotMatch(t.text(), /重试/)
+  assert.doesNotMatch(t.text(), /未找到/)
+})
+
+test('stale splits response is discarded after switching race', async () => {
+  let resolveFetch
+  const gate = new Promise((resolve) => { resolveFetch = resolve })
+  const t = await setup([base], { fetchSplits: async () => gate })
+  t.api.list = async () => []
+  await act(async () => {
+    t.renderer.update(React.createElement(t.renderer.root.type, {
+      item: { raceId: 'other-race', name: '另一赛事', date: '2026-02-01', type: 'trail' }, liveRace: null, groups: [],
+    }))
+  })
+  await act(async () => { resolveFetch(splitPayload()); await gate })
+  assert.doesNotMatch(t.text(), /第 1 公里/)
+  assert.doesNotMatch(t.text(), /04:58/)
 })

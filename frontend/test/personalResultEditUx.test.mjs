@@ -63,26 +63,27 @@ async function setup(t, initial = [base]) {
     update: async () => ({}),
     remove: async () => ({}),
     removeTrack: async () => ({ result: { ...base, trackKey: '', trackName: '', updatedAt: 'v2' } }),
+    fetchSplits: async () => null,
   }
   const Icon = () => null
   const names = [
     'React', 'useEffect', 'useRef', 'useState', 'useApp',
-    'createResult', 'deleteResult', 'deleteResultTrack', 'emptyResultForm', 'fetchResults',
+    'createResult', 'deleteResult', 'deleteResultTrack', 'emptyResultForm', 'fetchResultTrackSplits', 'fetchResults',
     'resultStatusMeta', 'resultFormFromRecord', 'trackFileUrl', 'updateResult', 'uploadResultTrack', 'TRACK_ACCEPT',
     'TRACK_CONTENT_TYPES', 'trackMapUrl', 'hasResultValue', 'rankMetrics', 'ROAD_RANK_GROUPS', 'TRAIL_RANK_GROUPS', 'validateRanks',
     'officialStatsForGroup', 'TRACK_FIELDS', 'backfillMessage', 'creationPayload', 'dirtyPayload', 'mergeConflict',
-    'Dropdown', 'ResultTimePicker', 'TrackMap',
+    'Dropdown', 'ResultTimePicker', 'TrackMap', 'TrackSplits',
     'IconAlert', 'IconCalendar', 'IconClock', 'IconEdit', 'IconInfo', 'IconMountain', 'IconPlus', 'IconRoute', 'IconTrash',
   ]
   const vals = [
     React, React.useEffect, React.useRef, React.useState, () => ({ openLogin() {}, isLoggedIn: api.logged, session: { loading: false } }),
     (...args) => api.create(...args), (...args) => api.remove(...args), (...args) => api.removeTrack(...args),
-    results.emptyResultForm, (...args) => api.list(...args), results.resultStatusMeta, results.resultFormFromRecord,
+    results.emptyResultForm, (...args) => api.fetchSplits(...args), (...args) => api.list(...args), results.resultStatusMeta, results.resultFormFromRecord,
     results.trackFileUrl, (...args) => api.update(...args), (...args) => api.upload(...args), results.TRACK_ACCEPT,
     results.TRACK_CONTENT_TYPES, () => '', presentation.hasResultValue, presentation.rankMetrics, presentation.ROAD_RANK_GROUPS,
     presentation.TRAIL_RANK_GROUPS, presentation.validateRanks, () => ({}),
     draft.TRACK_FIELDS, draft.backfillMessage, draft.creationPayload, draft.dirtyPayload, draft.mergeConflict,
-    () => null, ResultTimePicker, () => null,
+    () => null, ResultTimePicker, () => null, () => null,
     ...Array(9).fill(Icon),
   ]
   const RaceResults = new Function(...names, `${code}; return RaceResults`)(...vals)
@@ -120,9 +121,10 @@ async function submitForm() {
   })
 }
 
-test('吸底操作栏结构：fieldset 为纵向 flex，操作栏为 fieldset 最后一个直接子元素', () => {
+test('吸底操作栏结构：fieldset 为纵向 flex，操作栏为 fieldset 最后一个直接子元素，备注界面已移除', () => {
   assert.match(formSection, /<fieldset disabled=\{saving\} className="personal-result-edit-fields">/)
-  assert.match(formSection, /<section className="personal-result-section personal-result-section-actions" aria-label="备注与操作">[\s\S]*?<\/section>\s*<div className="personal-result-actions">/)
+  assert.doesNotMatch(formSection, /result-notes|personal-result-notes|备注/)
+  assert.match(formSection, /\{formError && <p id="result-form-error" tabIndex=\{-1\} className="field-error" role="alert">\{formError\}<\/p>\}\s*<div className="personal-result-actions">/)
   assert.match(formSection, /<div className="personal-result-actions">\s*<button type="submit" className="btn primary" disabled=\{saving\}>[\s\S]*?<button type="button" className="btn" onClick=\{onCancel\} disabled=\{saving\}>取消<\/button>\s*<\/div>\s*<\/fieldset>/)
   assert.match(css, /\.personal-result-edit-fields \{[^}]*display: flex; flex-direction: column; gap: var\(--space-5\)/)
   assert.match(css, /\.personal-result-form \.personal-result-actions \{\s*position: sticky; bottom: 0; z-index: var\(--z-sticky\);/)
@@ -266,9 +268,10 @@ test('输入体验与主题：inputMode、隐藏步进箭头、上传按钮文�
   assert.match(formSection, /id="result-itra-score"[\s\S]*?inputMode="numeric"/)
   assert.match(formSection, /'替换 GPX 文件' : '选择 GPX 文件'/)
   assert.match(formSection, /<IconPlus size=\{16\} aria-hidden="true" \/>/)
-  assert.match(formSection, /<IconInfo size=\{14\} aria-hidden="true" \/>上传立即生效，取消不会撤销轨迹和回填。新成绩会自动创建，取消后仍保留。/)
+  assert.doesNotMatch(formSection, /上传立即生效，取消不会撤销轨迹和回填/)
+  assert.doesNotMatch(formSection, /personal-result-track-note/)
   assert.match(formSection, /data-dragging=\{!saving && dragging \? 'true' : undefined\}/)
-  assert.match(formSection, /<p role="status" className="personal-result-track-message">\{trackMessage\}<\/p>/)
+  assert.match(formSection, /\{trackMessage && <p role="status" className="personal-result-track-message">\{trackMessage\}<\/p>\}/)
   assert.match(css, /\[data-dragging="true"\] \{\s*border-style: solid; border-color: var\(--primary\); background: var\(--primary-light\);/)
   assert.match(css, /\.personal-result-upload-btn:has\(\.visually-hidden-input:focus-visible\) \{\s*outline: 2px solid var\(--primary\);/)
   assert.match(css, /\.personal-result-form \.field-block input\[type="number"\] \{ appearance: textfield; -moz-appearance: textfield \}/)

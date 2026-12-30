@@ -70,6 +70,7 @@ test('路跑提交枪声/净成绩，不携带越野专属字段；越野赛携�
   assert.equal('elevationGainM' in roadPayload, false)
   assert.equal('itraScore' in roadPayload, false)
   assert.equal('trackKey' in roadPayload, false)
+  assert.equal('notes' in roadPayload, false)
 
   const trailPayload = payloadFromForm({ ...form, raceType: 'trail', netDistanceKm: '102.50', elevationGainM: '5200', elevationLossM: '5180', itraScore: ' 588 ', trackKey: 'tracks/a/b.gpx' }, true)
   assert.equal(trailPayload.raceType, 'trail')
@@ -80,6 +81,7 @@ test('路跑提交枪声/净成绩，不携带越野专属字段；越野赛携�
   assert.equal(payloadFromForm({ ...form, itraScore: '' }, true).itraScore, null)
   assert.equal(payloadFromForm({ ...form, itraScore: 0 }, true).itraScore, 0)
   assert.equal('trackKey' in trailPayload, false)
+  assert.equal('notes' in trailPayload, false)
 })
 
 test('轨迹上传走 racepro 后端代理，校验文件类型与大小', async () => {

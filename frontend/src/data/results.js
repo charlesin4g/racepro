@@ -38,6 +38,7 @@ export function emptyResultForm() {
     rankOverallGun: '', rankOverallNet: '', rankGenderGun: '', rankGenderNet: '',
     totalOverall: '', totalGender: '', totalGroup: '',
     status: 'finished',
+    // 备注界面已移除；保留字段仅用于兼容读取历史数据，不会提交到后端。
     notes: '',
   }
 }
@@ -67,6 +68,7 @@ export function resultFormFromRecord(record, fallback = {}) {
     rankGenderNet: record.rankGenderNet ?? record.rankGender ?? '',
     totalOverall: record.totalOverall ?? '', totalGender: record.totalGender ?? '', totalGroup: record.totalGroup ?? '',
     status: record.status || 'finished',
+    // 兼容读取历史备注，界面不展示、保存不提交。
     notes: record.notes || '',
   }
 }
@@ -98,7 +100,6 @@ export function payloadFromForm(form, isTrail = false, fallbackRaceType = '') {
     netTime: form.netTime?.trim() ? form.netTime.trim() : null,
     rankGroup: numeric(form.rankGroup),
     status: form.status || 'finished',
-    notes: form.notes?.trim() || '',
   }
   // 仅在能确定赛事类型时提交 raceType；为空时省略字段，让后端按 raceId 查询 races.race_type。
   // 若提交 raceType: null，后端 resolveResultRaceType 会跳过 races 表推断，导致越野赛被误判。
@@ -220,5 +221,20 @@ export async function deleteResultTrack(resultId) {
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.error || '删除轨迹失败。')
+  return data
+}
+
+// 已保存轨迹的每公里分段：404 视为无轨迹/无分段（不显示错误），其它非 2xx 抛出带 status 的错误。
+export async function fetchResultTrackSplits(resultId) {
+  const res = await fetch(`${RESULTS_API}/${encodeURIComponent(resultId)}/track/splits`, {
+    credentials: 'same-origin',
+  })
+  if (res.status === 404) return null
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    const error = new Error(data.error || '加载每公里分段失败。')
+    error.status = res.status
+    throw error
+  }
   return data
 }

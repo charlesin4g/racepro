@@ -1913,3 +1913,100 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
 }
 
 .personal-result-edit-fields { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-5) }
+
+/* 每公里分段（轨迹地图下方；classic + trail 主题均使用语义令牌保证 ≥4.5:1 对比度） */
+.personal-result-splits {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  width: 100%;
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--border);
+}
+.personal-result-splits-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--dim);
+  letter-spacing: .02em;
+}
+.personal-result-splits-status,
+.personal-result-splits-unavailable {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--dim);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.personal-result-splits-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--red);
+  line-height: 1.6;
+}
+.personal-result-splits-error .btn {
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-xs);
+}
+.personal-result-splits-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.personal-result-splits-scroll:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.personal-result-splits-table {
+  width: 100%;
+  min-width: 460px;
+  border-collapse: collapse;
+  font-size: var(--text-xs);
+  color: var(--text);
+}
+.personal-result-splits-table th,
+.personal-result-splits-table td {
+  padding: 8px var(--space-3);
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.personal-result-splits-table thead th {
+  background: var(--bg);
+  color: var(--dim);
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.personal-result-splits-table tbody th {
+  font-weight: 600;
+  color: var(--text);
+  text-align: left;
+}
+.personal-result-splits-table th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  text-align: left;
+  background: var(--surface);
+}
+.personal-result-splits-table thead th:first-child { background: var(--bg); }
+.personal-result-splits-table tbody tr:last-child th,
+.personal-result-splits-table tbody tr:last-child td { border-bottom: 0; }
+.personal-result-splits-table tbody tr:hover th,
+.personal-result-splits-table tbody tr:hover td { background: var(--primary-light); }
+.personal-result-card .personal-result-splits { margin-top: 0; }
+@media (max-width: 680px) {
+  .personal-result-splits-table { min-width: 420px; }
+  .personal-result-splits-table th,
+  .personal-result-splits-table td { padding: 8px 10px; }
+}
