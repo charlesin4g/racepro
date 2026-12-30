@@ -5,10 +5,12 @@ import MobileRaceCard from '../components/MobileRaceCard'
 import MobileBottomBar from '../components/MobileBottomBar'
 import { IconBookmark } from '../components/Icons'
 import { useSavedRaces } from '../savedRaces'
+import { useDocumentTitle } from '../useDocumentTitle'
 
 export default function MobileMyRaces() {
   const saved = useSavedRaces()
   const navigate = useNavigate()
+  useDocumentTitle('我的赛事')
   const [expandedId, setExpandedId] = useState(null)
 
   useLayoutEffect(() => {

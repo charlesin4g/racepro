@@ -92,10 +92,16 @@ export default function MobileRaceDateFilter({ dateFrom, dateTo, onApply }) {
           <div className="mobile-date-fields">
             <label>
               开始日期
-              <input type="date" value={draftFrom} onChange={(event) => {
-                setDraftShortcut('')
-                setDraftFrom(event.target.value)
-              }} />
+              <input
+                type="date"
+                value={draftFrom}
+                aria-invalid={reversed}
+                aria-describedby={reversed ? 'mobile-date-error' : undefined}
+                onChange={(event) => {
+                  setDraftShortcut('')
+                  setDraftFrom(event.target.value)
+                }}
+              />
             </label>
             <label>
               结束日期
@@ -111,7 +117,7 @@ export default function MobileRaceDateFilter({ dateFrom, dateTo, onApply }) {
               />
             </label>
           </div>
-          {reversed && <p id="mobile-date-error" role="status">结束日期不能早于开始日期</p>}
+          {reversed && <p id="mobile-date-error" role="alert">结束日期不能早于开始日期</p>}
           <div className="mobile-date-actions">
             <Button onClick={() => apply('', '')}>清除日期</Button>
             <Button type="submit" variant="filled" disabled={reversed}>应用筛选</Button>

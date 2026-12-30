@@ -142,6 +142,16 @@ export function IconArrowLeft({ size = 16, strokeWidth = 2.2 }) {
   )
 }
 
+export function IconChevronDown({ size = 13, strokeWidth = 2.2 }) {
+  return base(
+    size,
+    strokeWidth,
+    <>
+      <path d="m6 9 6 6 6-6" />
+    </>,
+  )
+}
+
 export function IconExternalLink({ size = 14, strokeWidth = 2 }) {
   return base(
     size,

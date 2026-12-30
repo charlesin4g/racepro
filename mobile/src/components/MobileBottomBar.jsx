@@ -26,6 +26,8 @@ export default function MobileBottomBar({
   const coreGlassRef = useRef(null)
   const rimGlassRef = useRef(null)
   const inputRef = useRef(null)
+  const triggerRef = useRef(null)
+  const composingRef = useRef(false)
 
   const [searchOpen, setSearchOpen] = useState(false)
   const [draftQuery, setDraftQuery] = useState(query)
@@ -48,17 +50,25 @@ export default function MobileBottomBar({
     setSearchOpen(false)
     setDraftQuery('')
     onQueryChange?.('')
+    window.requestAnimationFrame(() => triggerRef.current?.focus())
   }
 
   function changeQuery(next) {
     setDraftQuery(next)
+    if (composingRef.current) return
     onQueryChange?.(next)
   }
 
-  function submitSearch(event) {
+  function handleSearchKeyDown(event) {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      closeSearch()
+      return
+    }
     if (event.key !== 'Enter') return
+    if (composingRef.current || event.nativeEvent.isComposing) return
     event.preventDefault()
-    onSearchSubmit?.(draftQuery)
+    onSearchSubmit?.(event.currentTarget.value)
   }
 
   const selectedIndex = Math.max(
@@ -219,6 +229,13 @@ export default function MobileBottomBar({
     })
   }, [])
 
+  useEffect(() => {
+    tabRef.current?.querySelectorAll('.lg-tab').forEach((button, index) => {
+      if (index === selectedIndex) button.setAttribute('aria-current', 'page')
+      else button.removeAttribute('aria-current')
+    })
+  }, [selectedIndex])
+
   useEffect(
     () => () => {
       cancelAnimationFrame(motion.current.frame)
@@ -316,16 +333,18 @@ export default function MobileBottomBar({
         className={`mobile-bottom-dock${searchOpen ? ' is-searching' : ''}${showSearch ? '' : ' no-search'}`}
         ref={dockRef}
       >
-        <TabBar
-          ref={tabRef}
-          className="mobile-tab-pill"
-          aria-label="底部导航"
-          aria-hidden={searchOpen}
-          inert={searchOpen}
-          value={value}
-          onValueChange={onValueChange}
-          items={ITEMS}
-        />
+        <nav className="mobile-bottom-nav" aria-label="底部导航">
+          <TabBar
+            ref={tabRef}
+            className="mobile-tab-pill"
+            aria-label="页面切换"
+            aria-hidden={searchOpen}
+            inert={searchOpen}
+            value={value}
+            onValueChange={onValueChange}
+            items={ITEMS}
+          />
+        </nav>
 
         <div className="mobile-lens-stage" aria-hidden="true">
           <div className="mobile-lens-slot" ref={rimSlotRef}>
@@ -355,8 +374,9 @@ export default function MobileBottomBar({
         />
 
         {/* 独立的搜索按钮：固定在右侧，不与「我的赛事」tab 共用命中区域 */}
-        {showSearch && <div className="mobile-search-slot" role="search">
+        {showSearch && <div className="mobile-search-slot" role="search" aria-label="搜索赛事">
           <button
+            ref={triggerRef}
             type="button"
             className="mobile-search-trigger"
             onClick={openSearch}
@@ -372,9 +392,18 @@ export default function MobileBottomBar({
             className="mobile-search-input"
             value={draftQuery}
             onChange={(event) => changeQuery(event.target.value)}
-            onKeyDown={submitSearch}
+            onKeyDown={handleSearchKeyDown}
+            onCompositionStart={() => { composingRef.current = true }}
+            onCompositionEnd={(event) => {
+              composingRef.current = false
+              onQueryChange?.(event.currentTarget.value)
+            }}
             placeholder="搜索赛事名称、城市或组别…"
             aria-label="搜索赛事关键词"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="search"
             tabIndex={searchOpen ? 0 : -1}
           />
 

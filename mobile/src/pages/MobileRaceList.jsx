@@ -5,8 +5,10 @@ import MobileRaceCard from '../components/MobileRaceCard'
 import MobileBottomBar from '../components/MobileBottomBar'
 import MobileRaceDateFilter from '../components/MobileRaceDateFilter'
 import { request } from '../api'
+import { useDocumentTitle } from '../useDocumentTitle'
 
 const PAGE_SIZE = 20
+const SEARCH_DEBOUNCE_MS = 280
 
 const STATUS_LABELS = {
   all: '全部状态',
@@ -21,6 +23,7 @@ const STATUS_OPTIONS = Object.entries(STATUS_LABELS).map(([value, label]) => ({ 
 export default function MobileRaceList({ snapshotRef }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
+  useDocumentTitle('赛事广场')
   const query = searchParams.get('q') || ''
   const activeType = searchParams.get('type') === 'marathon' ? 'marathon' : 'trail'
   const status = searchParams.get('status')
@@ -28,20 +31,80 @@ export default function MobileRaceList({ snapshotRef }) {
   const dateFrom = searchParams.get('dateFrom') || ''
   const dateTo = searchParams.get('dateTo') || ''
 
-  function setFilter(key, value, defaultValue) {
-    const next = new URLSearchParams(searchParams)
-    if (value && value !== defaultValue) next.set(key, value)
-    else next.delete(key)
+  const [draftQuery, setDraftQuery] = useState(query)
+  const searchParamsRef = useRef(searchParams)
+  searchParamsRef.current = searchParams
+  const debounceRef = useRef(0)
+  const composingRef = useRef(false)
+
+  useEffect(() => {
+    setDraftQuery(query)
+    window.clearTimeout(debounceRef.current)
+  }, [query])
+
+  useEffect(() => () => window.clearTimeout(debounceRef.current), [])
+
+  function applySearchParams(mutate) {
+    const next = new URLSearchParams(searchParamsRef.current)
+    mutate(next)
+    searchParamsRef.current = next
     setSearchParams(next, { replace: true })
   }
 
-  function setDateRange(from, to) {
-    const next = new URLSearchParams(searchParams)
-    for (const [key, value] of [['dateFrom', from], ['dateTo', to]]) {
-      if (value) next.set(key, value)
+  function setFilter(key, value, defaultValue) {
+    applySearchParams((next) => {
+      if (value && value !== defaultValue) next.set(key, value)
       else next.delete(key)
+    })
+  }
+
+  function setDateRange(from, to) {
+    applySearchParams((next) => {
+      for (const [key, value] of [['dateFrom', from], ['dateTo', to]]) {
+        if (value) next.set(key, value)
+        else next.delete(key)
+      }
+    })
+  }
+
+  function commitSearch(value) {
+    const next = value.trim()
+    setFilter('q', next)
+  }
+
+  function scheduleSearchCommit(value) {
+    window.clearTimeout(debounceRef.current)
+    debounceRef.current = window.setTimeout(() => {
+      debounceRef.current = 0
+      commitSearch(value)
+    }, SEARCH_DEBOUNCE_MS)
+  }
+
+  function handleSearchChange(value) {
+    setDraftQuery(value)
+    if (composingRef.current) return
+    if (!value) {
+      window.clearTimeout(debounceRef.current)
+      commitSearch('')
+      return
     }
-    setSearchParams(next, { replace: true })
+    scheduleSearchCommit(value)
+  }
+
+  function handleCompositionStart() {
+    composingRef.current = true
+    window.clearTimeout(debounceRef.current)
+  }
+
+  function handleCompositionEnd(event) {
+    composingRef.current = false
+    const value = event.currentTarget.value
+    setDraftQuery(value)
+    if (!value) {
+      commitSearch('')
+      return
+    }
+    scheduleSearchCommit(value)
   }
 
   const filters = new URLSearchParams({ type: activeType, limit: PAGE_SIZE })
@@ -61,7 +124,7 @@ export default function MobileRaceList({ snapshotRef }) {
   const switching = requested.filterQuery !== visible.filterQuery
 
   function showRequested() {
-    if (requested.type !== visible.type) {
+    if (requested.filterQuery !== visible.filterQuery) {
       window.scrollTo({ top: 0, behavior: 'instant' })
     }
     setVisible(requested)
@@ -74,13 +137,20 @@ export default function MobileRaceList({ snapshotRef }) {
 
   return (
     <div className="mobile-list-page">
+      <h1 className="mobile-sr-only">赛事广场</h1>
       <div className="mobile-search-row">
         <SearchField
           className="mobile-top-search"
           aria-label="搜索赛事关键词"
           placeholder="搜索赛事名称、城市或组别…"
-          value={query}
-          onValueChange={(value) => setFilter('q', value)}
+          value={draftQuery}
+          onValueChange={handleSearchChange}
+          onCompositionStart={handleCompositionStart}
+          onCompositionEnd={handleCompositionEnd}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="search"
         />
       </div>
 
@@ -238,7 +308,7 @@ function RaceFeed({ snapshotRef, filter, visible, onReady, onClearSearch }) {
           </button>
         </div>
       ) : races.length === 0 ? (
-        <div className="mobile-empty-state">
+        <div className="mobile-empty-state" role="status">
           <p>
             {hasDateRange && '所选日期内'}
             {query

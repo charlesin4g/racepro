@@ -1,13 +1,17 @@
+import { Link } from 'react-router-dom'
 import { Glass } from 'glisse'
 import MobileAccountMenu from './MobileAccountMenu'
 import { IconLogo } from './Icons'
+import { useMobileAuth } from '../auth'
 
 export default function MobileHeader() {
+  const { theme } = useMobileAuth()
+  const tint = theme === 'trail' ? '#F3EFE5' : '#e8faff'
   return (
     <header className="mobile-header">
-      <Glass variant="regular" tint="#e8faff" className="mobile-header-glass">
+      <Glass variant="regular" tint={tint} className="mobile-header-glass">
         <div className="mobile-header-main">
-          <a href="/m/" className="mobile-brand" aria-label="RacePro 首页">
+          <Link to="/" className="mobile-brand" aria-label="RacePro 首页">
             <span className="mobile-brand-badge">
               <IconLogo size={17} />
             </span>
@@ -17,7 +21,7 @@ export default function MobileHeader() {
               </span>
               <span className="mobile-brand-sub">越野 · 马拉松赛事</span>
             </span>
-          </a>
+          </Link>
           <MobileAccountMenu />
         </div>
       </Glass>

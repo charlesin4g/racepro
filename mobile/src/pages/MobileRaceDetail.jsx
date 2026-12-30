@@ -12,9 +12,11 @@ import {
 import MobileGroupRow from '../components/MobileGroupRow'
 import MobileRaceStatus from '../components/MobileRaceStatus'
 import { toggleSavedRace, useIsRaceSaved } from '../savedRaces'
+import { useDocumentTitle } from '../useDocumentTitle'
 
 export default function MobileRaceDetail() {
   const { id } = useParams()
+  useDocumentTitle('赛事详情')
   useLayoutEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' })
   }, [id])
@@ -30,6 +32,7 @@ function DetailView({ race }) {
   const navigate = useNavigate()
   const { state } = useLocation()
   const saved = useIsRaceSaved(race.id)
+  useDocumentTitle(race.name || '赛事详情')
   const groups = race.groups || []
   const officialUrl = race.form?.officialUrl
   const hasOfficialUrl = Boolean(officialUrl && /^https?:\/\//i.test(officialUrl))

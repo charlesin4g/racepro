@@ -1,5 +1,5 @@
 import { Button } from 'glisse'
-import { IconBookmark, IconCalendar, IconPin } from './Icons'
+import { IconBookmark, IconCalendar, IconChevronDown, IconPin } from './Icons'
 import MobileGroupRow from './MobileGroupRow'
 import MobileRaceStatus from './MobileRaceStatus'
 import { toggleSavedRace, useIsRaceSaved } from '../savedRaces'
@@ -23,7 +23,7 @@ export default function MobileRaceCard({
   return (
     <article className={`mobile-race-card${expanded ? ' is-expanded' : ''}`}>
       <div className="mobile-card-top">
-        <h3 className="mobile-card-title">{race.name}</h3>
+        <h2 className="mobile-card-title">{race.name}</h2>
         <div className="mobile-card-tags">
           {showType && (
             <span
@@ -47,8 +47,16 @@ export default function MobileRaceCard({
         </span>
       </div>
 
-      <button type="button" className="mobile-card-expand mobile-expand-hint" aria-expanded={expanded} onClick={() => onToggle(race.id)}>
-        {expanded ? '▲ 收起组别' : `▼ 查看 ${groups.length} 个组别`}
+      <button
+        type="button"
+        className={`mobile-card-expand${expanded ? ' is-expanded' : ''}`}
+        aria-expanded={expanded}
+        onClick={() => onToggle(race.id)}
+      >
+        <span className="mobile-expand-hint">
+          {expanded ? '收起组别' : `查看 ${groups.length} 个组别`}
+        </span>
+        <IconChevronDown size={12} />
       </button>
       {expanded && (
         <div className="mobile-card-groups">

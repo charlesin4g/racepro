@@ -61,19 +61,27 @@ export function Resource({ path, children }) {
   }, [path])
 
   if (state.path !== path)
-    return <section className="mobile-empty-state">正在加载赛事…</section>
+    return (
+      <>
+        <h1 className="mobile-sr-only">赛事详情</h1>
+        <section className="mobile-empty-state" role="status">正在加载赛事…</section>
+      </>
+    )
   if (state.error || !state.value)
     return (
-      <section className="mobile-empty-state" role="alert">
-        <p>{state.error?.message || '赛事不存在'}</p>
-        <button
-          type="button"
-          className="mobile-retry-btn"
-          onClick={() => location.reload()}
-        >
-          重新加载
-        </button>
-      </section>
+      <>
+        <h1 className="mobile-sr-only">赛事详情</h1>
+        <section className="mobile-empty-state" role="alert">
+          <p>{state.error?.message || '赛事不存在'}</p>
+          <button
+            type="button"
+            className="mobile-retry-btn"
+            onClick={() => location.reload()}
+          >
+            重新加载
+          </button>
+        </section>
+      </>
     )
   return children(state.value)
 }

@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { Glass } from 'glisse'
-import { IconLogo } from './Icons'
+import { Capacitor } from '@capacitor/core'
 import { useMobileAuth } from '../auth'
 
 const MENU_ITEMS = [
@@ -10,37 +9,71 @@ const MENU_ITEMS = [
   { key: 'trail', label: '山野日历', theme: 'trail' },
 ]
 
+const ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"]'
+
 function MobileAccountMenu() {
   const { isLoggedIn, role, theme, setTheme, logout } = useMobileAuth()
   const navigate = useNavigate()
+  const isNative = Capacitor.isNativePlatform()
+  const menuId = useId()
   const [open, setOpen] = useState(false)
   const triggerRef = useRef(null)
   const panelRef = useRef(null)
 
   useEffect(() => {
     if (!open) return undefined
+    const panel = panelRef.current
+    const items = () => Array.from(panel?.querySelectorAll(ITEM_SELECTOR) || [])
+    items()[0]?.focus()
+
     function onOutside(event) {
       if (!panelRef.current?.contains(event.target) && !triggerRef.current?.contains(event.target))
         setOpen(false)
     }
-    function onEscape(event) {
+    function onKeyDown(event) {
       if (event.key === 'Escape') {
         event.preventDefault()
         setOpen(false)
         triggerRef.current?.focus()
+        return
+      }
+      const list = items()
+      if (!list.length) return
+      const current = list.indexOf(document.activeElement)
+      if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        list[(current + 1) % list.length]?.focus()
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        list[(current - 1 + list.length) % list.length]?.focus()
+      } else if (event.key === 'Home') {
+        event.preventDefault()
+        list[0]?.focus()
+      } else if (event.key === 'End') {
+        event.preventDefault()
+        list[list.length - 1]?.focus()
+      } else if (event.key === 'Tab') {
+        event.preventDefault()
+        const step = event.shiftKey ? -1 : 1
+        list[(current + step + list.length) % list.length]?.focus()
       }
     }
     document.addEventListener('mousedown', onOutside)
-    document.addEventListener('keydown', onEscape)
+    document.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('mousedown', onOutside)
-      document.removeEventListener('keydown', onEscape)
+      document.removeEventListener('keydown', onKeyDown)
     }
   }, [open])
 
   async function choose(action, close = true) {
     if (close) setOpen(false)
     try { await action() } catch { /* keep current view */ }
+    if (close) {
+      window.setTimeout(() => {
+        if (document.activeElement === document.body) triggerRef.current?.focus()
+      }, 0)
+    }
   }
 
   return (
@@ -51,6 +84,7 @@ function MobileAccountMenu() {
         className="mobile-account-trigger"
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
         aria-label="账号与主题菜单"
         onClick={() => setOpen((v) => !v)}
       >
@@ -61,12 +95,19 @@ function MobileAccountMenu() {
         <div className="mobile-account-scrim" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setOpen(false)
         }}>
-          <div ref={panelRef} className="mobile-account-panel" role="menu" aria-label="账号与主题菜单">
+          <div ref={panelRef} id={menuId} className="mobile-account-panel" role="menu" aria-label="账号与主题菜单">
             <div className="mobile-account-panel-head">账号与主题</div>
             {isLoggedIn ? (
               <>
-                {role === 'admin' && (
-                  <a role="menuitem" className="mobile-account-item" href="/admin/" onClick={() => setOpen(false)}>
+                {role === 'admin' && !isNative && (
+                  <a
+                    role="menuitem"
+                    className="mobile-account-item"
+                    href="/admin/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setOpen(false)}
+                  >
                     赛事管理
                   </a>
                 )}
@@ -108,6 +149,5 @@ function MobileAccountMenu() {
     </div>
   )
 }
-
 
 export default MobileAccountMenu
