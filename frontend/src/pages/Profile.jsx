@@ -1035,7 +1035,7 @@ export default function Profile() {
             </button>
             <div className="login-head avatar-edit-head">
               <h2 id="avatar-edit-title">更换头像</h2>
-              <p>{crop ? '拖动图片或用方向键调整位置（按住 Shift 加快），滚轮或滑块缩放旋转，确认后裁剪为圆形并上传。' : '支持 PNG、JPG、WebP、GIF，最大 1024 KB。'}</p>
+              <p>{crop ? '拖动或用方向键调整位置，滚轮或滑块缩放旋转。确认后裁剪并上传。' : '支持 PNG、JPG、WebP、GIF，最大 1024 KB。'}</p>
             </div>
 
             {!crop && (

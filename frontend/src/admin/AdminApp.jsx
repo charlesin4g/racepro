@@ -102,7 +102,7 @@ function Login({ setup, onSuccess, notice, embedded }) {
         <p>
           {setup
             ? '首次使用，请设置本机唯一的管理员账号。'
-            : '登录后可录入、编辑和上下架赛事。'}
+            : '登录后可录入和编辑赛事。'}
         </p>
         {notice && <p role="status">{notice}</p>}
         <label>
@@ -398,7 +398,7 @@ export default function AdminApp({ embedded = false }) {
     return (
       <Shell className="empty-state admin-shell">
         <h1>赛事管理暂不可用</h1>
-        <p>当前为只读模式，管理员登录和写入已关闭。</p>
+        <p>当前为只读模式，管理员暂时无法登录和修改赛事。</p>
         {embedded ? <Link to="/races">返回赛事广场</Link> : <a href="/races">返回赛事广场</a>}
       </Shell>
     )

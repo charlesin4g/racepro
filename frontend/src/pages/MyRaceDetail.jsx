@@ -767,7 +767,7 @@ function RaceResults({ item, liveRace, groups }) {
         setForm((prev) => mergeConflict(prev, error.current, dirty.current, { raceId: item.raceId, raceType: raceTypeFallback }))
         baseline.current = error.current
         setState((prev) => ({ ...prev, results: prev.results.map((entry) => entry.id === error.current.id ? error.current : entry) }))
-        setFormError('成绩已在其他地方更新，已保留您的修改，请检查后再次保存。')
+        setFormError('这条成绩已在其他窗口被修改。已保留你的内容，核对后请再次保存。')
         setErrorFocusNonce((value) => value + 1)
       } else {
         if (error.uncertain && !activeId.current) { creationBlocked.current = true; setCreationUncertain(true) }
@@ -849,7 +849,7 @@ function RaceResults({ item, liveRace, groups }) {
       const data = await uploadResultTrack(id, file)
       if (seq !== generation.current) return
       if (!data.result) {
-        setTrackMessage('上传请求已成功，但服务器未返回成绩；请取消并刷新，确认轨迹和数值。')
+        setTrackMessage('上传成功，但服务器没有返回这条成绩。请取消并刷新确认。')
         return
       }
       const record = data.result
@@ -871,7 +871,7 @@ function RaceResults({ item, liveRace, groups }) {
     } catch (error) {
       if (seq === generation.current) {
         if (error.uncertain && !activeId.current) { creationBlocked.current = true; setCreationUncertain(true) }
-        setTrackMessage(createdHere.current ? (error.uncertain ? '成绩已创建，轨迹上传结果未知；取消并刷新确认，不会重复创建成绩。' : '成绩已创建，但轨迹未上传；可选择或拖入文件重试，不会重复创建成绩。') : '')
+        setTrackMessage(createdHere.current ? (error.uncertain ? '成绩已创建，轨迹上传结果未知。请取消并刷新确认。' : '成绩已创建，但轨迹未上传；可选择或拖入文件重试，不会重复创建成绩。') : '')
         setFormError(error.message || '轨迹上传失败，请稍后重试。')
       }
     } finally {
@@ -985,7 +985,7 @@ function RaceResults({ item, liveRace, groups }) {
         <>
           {formOpen && !editingId && <ResultForm {...formProps} />}
 
-          {creationUncertain && <p className="field-error" role="alert">创建结果未知，请刷新并检查成绩列表，确认后再操作。</p>}
+          {creationUncertain && <p className="field-error" role="alert">成绩是否已保存还不确定，请刷新成绩列表确认后再操作。</p>}
           {actionError && <p className="field-error" role="alert">{actionError}</p>}
           {loading && <p role="status" aria-live="polite">正在加载成绩记录…</p>}
           {!loading && error && <p role="alert">{error}</p>}

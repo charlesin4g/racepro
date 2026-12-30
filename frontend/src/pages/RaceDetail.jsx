@@ -46,7 +46,7 @@ const displayedFee = (group) => {
 }
 const pendingValue = (value) => value ? '' : '待公布'
 const safeRequirementText = (group) =>
-  requirementText(group).split(' · ').map((value) => String(value).includes('\uFFFD') ? '部分组别信息编码损坏，请联系数据维护人员' : value).join(' · ')
+  requirementText(group).split(' · ').map((value) => String(value).includes('\uFFFD') ? '部分组别信息有误，我们正在修复' : value).join(' · ')
 
 
 // 组别状态是中文短句，映射到卡片标签的配色
@@ -130,7 +130,7 @@ function Detail({ race }) {
           ))}
           <RecommendationRating value={race.recommendationStars} stamp />
           <span className="src">
-            更新于 {race.sourceTime}
+            数据更新于 {race.sourceTime}
           </span>
           <button
             type="button"
@@ -255,7 +255,7 @@ function Detail({ race }) {
           <div className="panel">
             <h2>赛事概况</h2>
             {descriptionDamaged ? (
-              <p role="alert">赛事简介存在编码损坏，暂无法可靠显示，请联系数据维护人员重新采集原始资料。</p>
+              <p role="alert">赛事简介暂时无法显示，我们正在修复。</p>
             ) : overview.length ? (
               <>
                 <p className="overview-intro">{overview[0]}</p>
@@ -293,7 +293,7 @@ function Detail({ race }) {
                   <div className="race-head">
                     <h3>{g.name}</h3>
                     <div className="race-badges">
-                      {Number(badgeItraPoints(g)) > 0 && <span className="pill itra">ITRA {badgeItraPoints(g)} 分</span>}
+                      {Number(badgeItraPoints(g)) > 0 && <span className="pill itra">ITRA 表现分 {badgeItraPoints(g)}</span>}
                       {g.status && <span className={`status ${groupStatusCls(g.status)}`}>{g.status}</span>}
                     </div>
                   </div>

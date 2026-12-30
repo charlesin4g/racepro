@@ -4,7 +4,7 @@ import { readBrowserMapConfig } from '../data/mapAdapter.js'
 import { getTrackMapAdapter } from '../data/trackMapAdapters.js'
 import { IconRoute } from './Icons'
 
-// 已有/上传后的 GPX 轨迹地图：只要存在轨迹就直接展开，优先高德地图，缺 Key 或加载失败自动降级为免 Key SVG 预览。
+// 已有/上传后的 轨迹地图：只要存在轨迹就直接展开，优先高德地图，缺 Key 或加载失败自动降级为免 Key SVG 预览。
 export default function TrackMap({ trackUrl, trackName }) {
   const [config] = useState(() => readBrowserMapConfig())
   const adapter = useMemo(() => getTrackMapAdapter(config), [config])
@@ -54,8 +54,8 @@ export default function TrackMap({ trackUrl, trackName }) {
 
   const projected = state.track?.points?.length ? projectTrackToSvg(state.track.points) : null
   const fallbackNote = !config.amapKey
-    ? '未配置高德地图 Key，当前显示免 Key 轨迹预览'
-    : '高德地图暂不可用，已切换为免 Key 轨迹预览'
+    ? '地图服务未配置，已显示轨迹预览'
+    : '高德地图暂不可用，已切换为轨迹预览'
 
   return (
     <div className="personal-result-track-map">
@@ -95,7 +95,7 @@ export default function TrackMap({ trackUrl, trackName }) {
         )}
         {!state.loading && !state.error && state.track && (
           <p className="track-map-meta">
-            {state.track.totalPoints} 个轨迹点{state.track.truncated ? '（已抽稀显示）' : ''}
+            {state.track.totalPoints} 个轨迹点{state.track.truncated ? '（已简化显示）' : ''}
             {provider !== 'amap' ? ` · ${fallbackNote}` : ''}
           </p>
         )}

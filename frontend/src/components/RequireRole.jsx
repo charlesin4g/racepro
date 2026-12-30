@@ -23,7 +23,7 @@ export default function RequireRole({ role, children }) {
         <h1>{isLoggedIn ? '角色不符' : '请先登录'}</h1>
         <p>
           {isAdmin && onlyRunner
-            ? '当前账号为管理员，个人赛事、成绩与训练仅跑者可用。'
+            ? '当前账号为管理员，我的赛事与成绩仅跑者可用。'
             : onlyRunner || onlyAdmin
               ? `此页面仅${onlyRunner ? '跑者' : '管理员'}角色可用。`
               : '此页面需要登录后查看。'}
