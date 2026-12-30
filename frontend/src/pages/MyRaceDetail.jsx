@@ -22,6 +22,7 @@ import {
 import { trackMapUrl } from '../data/gpx'
 import { hasResultValue, rankMetrics, ROAD_RANK_GROUPS, TRAIL_RANK_GROUPS, validateRanks } from '../data/resultPresentation'
 import { officialStatsForGroup } from '../data/raceOfficialStats'
+import { TRACK_FIELDS, backfillMessage, creationPayload, dirtyPayload, mergeConflict } from '../data/resultDraft'
 import { runPhotoBatch } from '../data/photoBatch'
 import {
   MAX_PHOTOS_PER_RACE,
@@ -95,10 +96,13 @@ function ResultForm({
   onFieldChange,
   onSubmit,
   onCancel,
+  onTrackFile,
+  trackMessage,
 }) {
   const stats = officialStats || {}
   return (
     <form className="personal-result-form" onSubmit={onSubmit}>
+      <fieldset disabled={saving} className="personal-result-edit-fields">
       <section className="personal-result-section" aria-labelledby="result-section-basic">
         <h3 id="result-section-basic" className="personal-result-section-title">完赛信息与参赛组别</h3>
         <div className="personal-result-fields">
@@ -221,8 +225,16 @@ function ResultForm({
             <div className="field-block personal-result-track-status">
               <span className="personal-result-metric-label"><IconRoute size={13} /> GPX 轨迹</span>
               <span className="personal-result-official-hint">
-                {form.trackName ? `已上传：${form.trackName}` : '未上传（保存后可在成绩卡片中上传 / 替换）'}
+                {form.trackName ? `已上传：${form.trackName}` : '尚未上传轨迹'}
               </span>
+              <div className="personal-result-track-upload" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); if (!saving) onTrackFile(event.dataTransfer.files?.[0]) }}>
+                <label className="btn personal-result-upload-btn">
+                  {saving ? '处理中…' : '选择或拖入 GPX 文件上传 / 替换'}
+                  <input type="file" accept={TRACK_ACCEPT} className="visually-hidden-input" disabled={saving} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; onTrackFile(file) }} />
+                </label>
+              </div>
+              <p>上传立即生效，取消不会撤销轨迹和回填。新成绩会自动创建，取消后仍保留。</p>
+              {trackMessage && <p role="status">{trackMessage}</p>}
               {form.trackName && trackUrl && <TrackMap trackUrl={trackUrl} trackName={form.trackName} defaultOpen={false} />}
             </div>
           </div>
@@ -268,6 +280,7 @@ function ResultForm({
           </div>
         </div>
       </section>
+      </fieldset>
     </form>
   )
 }
@@ -283,26 +296,43 @@ function RaceResults({ item, liveRace, groups }) {
   const [incompleteTimes, setIncompleteTimes] = useState({})
   const [saving, setSaving] = useState(false)
   const [actionError, setActionError] = useState('')
-  const [uploadingTrackId, setUploadingTrackId] = useState('')
+  const [trackMessage, setTrackMessage] = useState('')
+  const [creationUncertain, setCreationUncertain] = useState(false)
+  const creationBlocked = useRef(false)
+  const createdHere = useRef(false)
+  const baseline = useRef(null)
+  const dirty = useRef(new Set())
+  const busy = useRef(false)
+  const generation = useRef(0)
+  const activeId = useRef(null)
+  useEffect(() => () => { generation.current += 1 }, [])
   const raceTypeFallback = liveRace?.type || item.type || ''
   const isTrail = raceTypeFallback === 'trail'
 
   function load() {
+    const seq = ++generation.current
     setState((prev) => ({ ...prev, loading: true, error: '' }))
     fetchResults(item.raceId).then(
-      (results) => setState({ loading: false, results, error: '' }),
-      (error) => setState({ loading: false, results: [], error: error.message || '加载成绩记录失败。' }),
+      (results) => { if (seq === generation.current) setState({ loading: false, results, error: '' }) },
+      (error) => { if (seq === generation.current) setState((prev) => ({ ...prev, loading: false, error: error.message || '加载成绩记录失败。' })) },
     )
   }
 
   useEffect(() => {
     if (session.loading) return
     if (isLoggedIn) load()
-    else setState({ loading: false, results: [], error: '' })
+    else { generation.current += 1; setState({ loading: false, results: [], error: '' }) }
+    return () => { generation.current += 1 }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.loading, isLoggedIn, item.raceId])
 
   function openCreate() {
+    if (busy.current || creationBlocked.current) return
+    createdHere.current = false
+    activeId.current = null
+    baseline.current = null
+    dirty.current = new Set(groups[0] ? ['groupName'] : [])
+    setTrackMessage('')
     setIncompleteTimes({})
     setEditingId(null)
     setForm({
@@ -319,6 +349,12 @@ function RaceResults({ item, liveRace, groups }) {
   }
 
   function openEdit(record) {
+    if (busy.current) return
+    createdHere.current = false
+    activeId.current = record.id
+    baseline.current = record
+    dirty.current = new Set()
+    setTrackMessage('')
     setFormOpen(false)
     setEditingId(record.id)
     setIncompleteTimes({})
@@ -328,21 +364,27 @@ function RaceResults({ item, liveRace, groups }) {
     setRankError('')
   }
 
-  function closeForm() {
+  function closeForm(refresh = true) {
+    if (busy.current && refresh) return
+    activeId.current = null
     setFormOpen(false)
     setEditingId(null)
     setIncompleteTimes({})
     setFormError('')
+    if (refresh) load()
   }
 
   function setField(field, value) {
+    const old = baseline.current ? resultFormFromRecord(baseline.current, { raceId: item.raceId, raceType: raceTypeFallback })[field] : ''
+    if (String(value ?? '') === String(old ?? '')) dirty.current.delete(field)
+    else dirty.current.add(field)
     setForm((prev) => ({ ...prev, [field]: value }))
     setRankError('')
   }
 
   async function submit(event) {
     event.preventDefault()
-    if (saving) return
+    if (busy.current || (!activeId.current && creationBlocked.current)) return
     if (incompleteTimes.gunTime || incompleteTimes.netTime) {
       setFormError(`请完整填写${incompleteTimes.gunTime ? '枪声成绩' : '净成绩'}的小时、分钟和秒。`)
       return
@@ -363,56 +405,138 @@ function RaceResults({ item, liveRace, groups }) {
       eventDate: liveRace?.date || item.date || form.eventDate || '',
       status: 'finished',
     }
+    busy.current = true
+    const seq = ++generation.current
     setSaving(true)
     setFormError('')
     try {
-      if (editingId) await updateResult(editingId, submittedForm, isTrail, raceTypeFallback)
-      else await createResult(submittedForm, isTrail, raceTypeFallback)
-      closeForm()
+      if (activeId.current) {
+        const payload = dirtyPayload(submittedForm, dirty.current, isTrail, raceTypeFallback, baseline.current?.updatedAt)
+        await updateResult(activeId.current, submittedForm, isTrail, raceTypeFallback, payload)
+      } else await createResult(submittedForm, isTrail, raceTypeFallback)
+      if (seq !== generation.current) return
+      closeForm(false)
       load()
     } catch (error) {
-      setFormError(error.message || '保存成绩失败，请稍后重试。')
+      if (seq !== generation.current) return
+      if (error.code === 'conflict' && error.current) {
+        setForm((prev) => mergeConflict(prev, error.current, dirty.current, { raceId: item.raceId, raceType: raceTypeFallback }))
+        baseline.current = error.current
+        setState((prev) => ({ ...prev, results: prev.results.map((entry) => entry.id === error.current.id ? error.current : entry) }))
+        setFormError('成绩已在其他地方更新，已保留您的修改，请检查后再次保存。')
+      } else {
+        if (error.uncertain && !activeId.current) { creationBlocked.current = true; setCreationUncertain(true) }
+        setFormError(error.message || '保存成绩失败，请稍后重试。')
+      }
     } finally {
+      busy.current = false
       setSaving(false)
     }
   }
 
   async function remove(record) {
-    if (!window.confirm(`确定删除「${record.raceName}」的这条成绩记录吗？`)) return
+    if (busy.current || !window.confirm(`确定删除「${record.raceName}」的这条成绩记录吗？`)) return
+    busy.current = true
+    const seq = ++generation.current
+    setSaving(true)
     setActionError('')
     try {
       await deleteResult(record.id)
-      if (editingId === record.id) closeForm()
+      if (seq !== generation.current) return
+      if (activeId.current === record.id) closeForm(false)
       load()
     } catch (error) {
-      setActionError(error.message || '删除成绩失败，请稍后重试。')
+      if (seq === generation.current) setActionError(error.message || '删除成绩失败，请稍后重试。')
+    } finally {
+      busy.current = false
+      setSaving(false)
     }
   }
 
-  async function pickTrack(resultId, event) {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-    setUploadingTrackId(resultId)
-    setActionError('')
+  async function pickTrack(file) {
+    if (!file || busy.current || (!activeId.current && creationBlocked.current)) return
+    // Validate before creating a record, so an invalid selection has no side effects.
+    if (file.size > 8 * 1024 * 1024 || !String(file.name || '').toLowerCase().endsWith('.gpx') || (file.type && !['application/gpx+xml', 'application/xml', 'text/xml'].includes(file.type))) {
+      setFormError('请选择不超过 8 MB 的 GPX 轨迹文件。')
+      return
+    }
+    busy.current = true
+    const seq = ++generation.current
+    setSaving(true)
+    setFormError('')
+    setTrackMessage('正在上传轨迹…')
+    let created = false
     try {
-      await uploadResultTrack(resultId, file)
-      load()
+      let id = activeId.current
+      if (!id) {
+        const submittedForm = { ...form, raceId: item.raceId, raceName: liveRace?.name || item.name || form.raceName || '', eventDate: liveRace?.date || item.date || form.eventDate || '', status: 'finished' }
+        const payload = creationPayload(submittedForm, raceTypeFallback, incompleteTimes)
+        const record = await createResult(submittedForm, true, raceTypeFallback, payload)
+        if (seq !== generation.current) return
+        id = record.id
+        if (!id) throw new Error('创建成绩后未返回记录 ID，请刷新后检查。')
+        created = true
+        createdHere.current = true
+        activeId.current = id
+        baseline.current = record
+        const savedForm = resultFormFromRecord(record, { raceId: item.raceId, raceType: raceTypeFallback })
+        for (const key of dirty.current) {
+          if (String(form[key] ?? '') === String(savedForm[key] ?? '')) dirty.current.delete(key)
+        }
+        setState((prev) => ({ ...prev, loading: false, results: [...prev.results, record] }))
+        setFormOpen(false)
+        setEditingId(id)
+      }
+      const data = await uploadResultTrack(id, file)
+      if (seq !== generation.current) return
+      if (!data.result) {
+        setTrackMessage('上传请求已成功，但服务器未返回成绩；请取消并刷新，确认轨迹和数值。')
+        return
+      }
+      const record = data.result
+      baseline.current = { ...baseline.current, trackKey: record.trackKey, trackName: record.trackName, trackFileUrl: record.trackFileUrl, updatedAt: record.updatedAt }
+      for (const field of TRACK_FIELDS) {
+        if (data.backfill?.fields?.[field]?.updated) {
+          baseline.current[field] = record[field]
+          dirty.current.delete(field)
+        }
+      }
+      setForm((prev) => {
+        const next = { ...prev, trackKey: record.trackKey || '', trackName: record.trackName || '' }
+        for (const field of TRACK_FIELDS) if (data.backfill?.fields?.[field]?.updated) next[field] = record[field] ?? ''
+        return next
+      })
+      setState((prev) => ({ ...prev, results: prev.results.map((entry) => entry.id === id ? record : entry) }))
+      setTrackMessage(`${created ? '成绩已自动创建，取消后仍保留。' : ''}${backfillMessage(data.backfill)}`)
     } catch (error) {
-      setActionError(error.message || '轨迹上传失败，请稍后重试。')
+      if (seq === generation.current) {
+        if (error.uncertain && !activeId.current) { creationBlocked.current = true; setCreationUncertain(true) }
+        setTrackMessage(createdHere.current ? (error.uncertain ? '成绩已创建，轨迹上传结果未知；取消并刷新确认，不会重复创建成绩。' : '成绩已创建，但轨迹未上传；可选择或拖入文件重试，不会重复创建成绩。') : '')
+        setFormError(error.message || '轨迹上传失败，请稍后重试。')
+      }
     } finally {
-      setUploadingTrackId('')
+      busy.current = false
+      setSaving(false)
     }
   }
 
   async function removeTrack(record) {
-    if (!window.confirm('确定删除这条成绩已上传的 GPX 轨迹吗？')) return
+    if (busy.current || !window.confirm('确定删除这条成绩已上传的 GPX 轨迹吗？数值将保留。')) return
+    busy.current = true
+    const seq = ++generation.current
+    setSaving(true)
     setActionError('')
     try {
-      await deleteResultTrack(record.id)
-      load()
+      const data = await deleteResultTrack(record.id)
+      if (seq !== generation.current) return
+      const updated = data.result || (data.id ? data : null)
+      if (updated) setState((prev) => ({ ...prev, results: prev.results.map((entry) => entry.id === record.id ? updated : entry) }))
+      else load()
     } catch (error) {
-      setActionError(error.message || '删除轨迹失败，请稍后重试。')
+      if (seq === generation.current) setActionError(error.message || '删除轨迹失败，请稍后重试。')
+    } finally {
+      busy.current = false
+      setSaving(false)
     }
   }
 
@@ -437,6 +561,8 @@ function RaceResults({ item, liveRace, groups }) {
     onFieldChange: setField,
     onSubmit: submit,
     onCancel: closeForm,
+    onTrackFile: pickTrack,
+    trackMessage,
   }
 
   return (
@@ -448,11 +574,11 @@ function RaceResults({ item, liveRace, groups }) {
         </div>
         {!session.loading && isLoggedIn && !loading && (
           results.length > 0 ? (
-            <button type="button" className="btn primary" onClick={() => openEdit(results[0])}>
+            <button type="button" className="btn primary" disabled={saving} onClick={() => openEdit(results[0])}>
               <IconEdit size={16} /> 修正成绩
             </button>
           ) : (
-            <button type="button" className="btn primary" onClick={openCreate}>
+            <button type="button" className="btn primary" disabled={saving || creationUncertain} onClick={openCreate}>
               <IconPlus size={16} /> 记录成绩
             </button>
           )
@@ -468,6 +594,7 @@ function RaceResults({ item, liveRace, groups }) {
         <>
           {formOpen && !editingId && <ResultForm {...formProps} />}
 
+          {creationUncertain && <p className="field-error" role="alert">创建结果未知，请刷新并检查成绩列表，确认后再操作。</p>}
           {actionError && <p className="field-error" role="alert">{actionError}</p>}
           {loading && <p>正在加载成绩记录…</p>}
           {!loading && error && <p role="alert">{error}</p>}
@@ -588,7 +715,7 @@ function RaceResults({ item, liveRace, groups }) {
                                 type="button"
                                 className="btn danger"
                                 onClick={() => removeTrack(record)}
-                                disabled={uploadingTrackId === record.id}
+                                disabled={saving}
                                 aria-label="删除轨迹文件"
                               >
                                 <IconTrash size={14} />
@@ -596,18 +723,6 @@ function RaceResults({ item, liveRace, groups }) {
                             </div>
                           </div>
                         )}
-                        <div className="personal-result-track-upload">
-                          <label className="btn personal-result-upload-btn">
-                            <IconCamera size={14} /> {uploadingTrackId === record.id ? '上传中…' : '上传 / 替换 GPX 轨迹'}
-                            <input
-                              type="file"
-                              accept={TRACK_ACCEPT}
-                              className="visually-hidden-input"
-                              disabled={uploadingTrackId === record.id}
-                              onChange={(event) => pickTrack(record.id, event)}
-                            />
-                          </label>
-                        </div>
                         {trackUrl && <TrackMap trackUrl={trackMapUrl(record)} trackName={record.trackName} defaultOpen />}
                       </section>
                     )}

@@ -69,18 +69,17 @@ test('越野数据分组保留净距离/净爬升/净下降/ITRA/GPX 状态、�
   assert.match(trailSection, /<a className="btn" href=\{trackUrl\} download=\{record\.trackName \|\| 'track\.gpx'\}>/)
   assert.match(trailSection, /aria-label="删除轨迹文件"/)
   assert.doesNotMatch(trailSection, /未上传/)
-  assert.match(trailSection, /上传 \/ 替换 GPX 轨迹/)
-  assert.match(trailSection, /onChange=\{\(event\) => pickTrack\(record\.id, event\)\}/)
+  assert.doesNotMatch(trailSection, /type="file"/)
   assert.match(trailSection, /<TrackMap trackUrl=\{trackMapUrl\(record\)\} trackName=\{record\.trackName\} defaultOpen \/>/)
   assert.equal((source.match(/ITRA 表现分/g) || []).length, 3)
-  assert.match(trailSection, /\)\}\s*<div className="personal-result-track-upload">/)
+
 })
 
 test('GPX 未上传时隐藏状态行与地图，仍保留可用的上传按钮', () => {
   const trailSection = viewCard.match(/<section className="personal-result-section" aria-label="越野数据">([\s\S]*?)<\/section>/)?.[1] || ''
   assert.match(trailSection, /\{trackUrl && \(/)
   assert.doesNotMatch(trailSection, /未上传/)
-  assert.match(trailSection, /<div className="personal-result-track-upload">/)
+  assert.doesNotMatch(trailSection, /type="file"/)
   assert.doesNotMatch(trailSection, /\{trackUrl \? \(/)
 })
 

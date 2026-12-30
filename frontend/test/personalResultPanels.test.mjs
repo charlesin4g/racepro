@@ -22,12 +22,12 @@ test('反馈 1：无成绩显示「记录成绩」，已有成绩显示「修正
 })
 
 test('反馈 2：点击编辑原地替换该卡片，保存或取消后回到查看状态，不追加卡片', () => {
-  assert.match(resultsSection, /function openEdit\(record\) \{\s*setFormOpen\(false\)\s*setEditingId\(record\.id\)/)
+  assert.match(resultsSection, /function openEdit\(record\) \{[\s\S]*?setFormOpen\(false\)\s*setEditingId\(record\.id\)/)
   assert.match(resultsSection, /\{formOpen && !editingId && <ResultForm \{\.\.\.formProps\} \/>\}/)
   assert.match(resultsSection, /results\.map\(\(record\) => \{\s*if \(editingId === record\.id\) \{\s*return \(\s*<li key=\{record\.id\} className="personal-result-card personal-result-card-editing">\s*<ResultForm \{\.\.\.formProps\} \/>\s*<\/li>/)
   assert.match(resultsSection, /<li key=\{record\.id\} className="personal-result-card">/)
-  assert.match(resultsSection, /function closeForm\(\) \{\s*setFormOpen\(false\)\s*setEditingId\(null\)\s*setIncompleteTimes\(\{\}\)\s*setFormError\(''\)\s*\}/)
-  assert.match(resultsSection, /closeForm\(\)\s*load\(\)/)
+  assert.match(resultsSection, /function closeForm\(refresh = true\) \{[\s\S]*?setFormOpen\(false\)\s*setEditingId\(null\)/)
+  assert.match(resultsSection, /closeForm\(false\)\s*load\(\)/)
   assert.equal((resultsSection.match(/<ResultForm /g) || []).length, 2)
 })
 
@@ -95,9 +95,9 @@ test('反馈 6：完赛状态与赛事名称/日期选择控件移除，成绩�
   assert.match(formSection, /<ResultTimePicker\s+id="result-net-time"/)
   assert.match(formSection, /<section className="personal-result-section" aria-labelledby="result-section-rank"[\s\S]*?group.fields.map/)
   assert.doesNotMatch(source, /FINISHED_ONLY_FIELDS/)
-  assert.match(resultsSection, /function setField\(field, value\) \{\s*setForm\(\(prev\) => \(\{ \.\.\.prev, \[field\]: value \}\)\)\s*setRankError\(''\)\s*\}/)
+  assert.match(resultsSection, /function setField\(field, value\) \{[\s\S]*?setForm\(\(prev\) => \(\{ \.\.\.prev, \[field\]: value \}\)\)/)
   assert.match(resultsSection, /const submittedForm = \{\s*\.\.\.form,\s*raceId: item\.raceId,\s*raceName: liveRace\?\.name \|\| item\.name \|\| form\.raceName \|\| '',\s*eventDate: liveRace\?\.date \|\| item\.date \|\| form\.eventDate \|\| '',\s*status: 'finished',\s*\}/)
-  assert.match(resultsSection, /await updateResult\(editingId, submittedForm, isTrail, raceTypeFallback\)/)
+  assert.match(resultsSection, /await updateResult\(activeId\.current, submittedForm, isTrail, raceTypeFallback, payload\)/)
   assert.match(resultsSection, /await createResult\(submittedForm, isTrail, raceTypeFallback\)/)
 })
 

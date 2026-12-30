@@ -108,11 +108,6 @@ export function payloadFromForm(form, isTrail = false, fallbackRaceType = '') {
     payload.elevationGainM = numeric(form.elevationGainM)
     payload.elevationLossM = numeric(form.elevationLossM)
     payload.itraScore = numeric(form.itraScore)
-    // trackKey/trackName 由轨迹上传接口维护，表单提交时仅允许清空轨迹。
-    if (form.trackKey === '' && form.trackName === '') {
-      payload.trackKey = null
-      payload.trackName = ''
-    }
   }
   if (!isTrail) {
     for (const field of ['rankOverallGun', 'rankOverallNet', 'rankGenderGun', 'rankGenderNet', 'totalOverall', 'totalGender', 'totalGroup']) payload[field] = numeric(form[field])
@@ -136,27 +131,48 @@ export async function fetchResults(raceId) {
   return Array.isArray(data) ? data : []
 }
 
-export async function createResult(form, isTrail = false, fallbackRaceType = '') {
-  const res = await fetch(RESULTS_API, {
+export async function createResult(form, isTrail = false, fallbackRaceType = '', payloadOverride) {
+  let res
+  try {
+    res = await fetch(RESULTS_API, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payloadFromForm(form, isTrail, fallbackRaceType)),
-  })
+    body: JSON.stringify(payloadOverride || payloadFromForm(form, isTrail, fallbackRaceType)),
+    })
+  } catch (cause) {
+    const error = new Error('创建结果未知，请刷新并检查成绩列表，确认后再操作。', { cause })
+    error.uncertain = true
+    throw error
+  }
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || '保存成绩失败。')
+  if (!res.ok) {
+    const error = new Error(res.status >= 500 ? '创建结果未知，请刷新并检查成绩列表，确认后再操作。' : data.error || '保存成绩失败。')
+    if (res.status >= 500) error.uncertain = true
+    throw error
+  }
+  if (!data.id) {
+    const error = new Error('创建结果未知，请刷新并检查成绩列表，确认后再操作。')
+    error.uncertain = true
+    throw error
+  }
   return data
 }
 
-export async function updateResult(id, form, isTrail = false, fallbackRaceType = '') {
+export async function updateResult(id, form, isTrail = false, fallbackRaceType = '', payloadOverride) {
   const res = await fetch(`${RESULTS_API}/${encodeURIComponent(id)}`, {
     method: 'PUT',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payloadFromForm(form, isTrail, fallbackRaceType)),
+    body: JSON.stringify(payloadOverride || payloadFromForm(form, isTrail, fallbackRaceType)),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || '更新成绩失败。')
+  if (!res.ok) {
+    const error = new Error(data.error || '更新成绩失败。')
+    error.code = data.code
+    error.current = data.current
+    throw error
+  }
   return data
 }
 
@@ -178,11 +194,16 @@ export async function uploadResultTrack(resultId, file) {
   if (!name.endsWith('.gpx') || !allowedType) throw new Error('仅支持 GPX 轨迹文件。')
   const form = new FormData()
   form.append('track', file)
-  const res = await fetch(`${RESULTS_API}/${encodeURIComponent(resultId)}/track`, {
-    method: 'POST',
-    credentials: 'same-origin',
-    body: form,
-  })
+  let res
+  try {
+    res = await fetch(`${RESULTS_API}/${encodeURIComponent(resultId)}/track`, {
+      method: 'POST', credentials: 'same-origin', body: form,
+    })
+  } catch (cause) {
+    const error = new Error('上传结果未知，请取消并刷新确认轨迹。', { cause })
+    error.uncertain = true
+    throw error
+  }
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.error || '轨迹上传失败，请稍后重试。')
   return data

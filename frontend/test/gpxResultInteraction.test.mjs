@@ -1,0 +1,130 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { transformSync } from 'esbuild'
+import React, { useEffect, useRef, useState } from 'react'
+import { act, create } from 'react-test-renderer'
+import * as results from '../src/data/results.js'
+import * as draft from '../src/data/resultDraft.js'
+import * as presentation from '../src/data/resultPresentation.js'
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+const source = readFileSync(new URL('../src/pages/MyRaceDetail.jsx', import.meta.url), 'utf8')
+const code = transformSync(source.slice(source.indexOf('function OfficialHint'), source.indexOf('function RacePhotos')), { loader: 'jsx' }).code
+const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b }); return { promise, resolve, reject } }
+const file = { name: 'run.gpx', size: 100, type: 'application/gpx+xml' }
+const base = { id: '1', raceId: 'race', raceName: '赛事', raceType: 'trail', eventDate: '2026-01-01', status: 'finished', updatedAt: 'v1', notes: '', netDistanceKm: 5, elevationGainM: 200, elevationLossM: 180, trackKey: 'old', trackName: 'old.gpx' }
+const uploaded = { ...base, updatedAt: 'v2', trackKey: 'new', trackName: 'run.gpx', netDistanceKm: 12 }
+const response = { result: uploaded, backfill: { status: 'partial', fields: { netDistanceKm: { updated: true }, elevationGainM: { updated: false, message: '海拔不足' }, elevationLossM: { updated: false, message: '海拔不足' } }, warnings: [] } }
+async function setup(initial = []) {
+  globalThis.window = { confirm: () => true }
+  const api = { logged: true, list: async () => initial, create: async () => ({ ...base, trackKey: '', trackName: '' }), upload: async () => response, update: async () => ({}), remove: async () => ({}), removeTrack: async () => ({ result: { ...base, trackKey: '', trackName: '', updatedAt: 'v2' } }) }
+  const names = ['React','useEffect','useRef','useState','useApp','createResult','deleteResult','deleteResultTrack','emptyResultForm','fetchResults','resultStatusMeta','resultFormFromRecord','trackFileUrl','updateResult','uploadResultTrack','TRACK_ACCEPT','trackMapUrl','hasResultValue','rankMetrics','ROAD_RANK_GROUPS','TRAIL_RANK_GROUPS','validateRanks','officialStatsForGroup','TRACK_FIELDS','backfillMessage','creationPayload','dirtyPayload','mergeConflict','Dropdown','ResultTimePicker','TrackMap', 'IconAlert','IconCalendar','IconClock','IconEdit','IconMountain','IconPlus','IconRoute','IconTrash']
+  const Icon = () => null
+  const vals = [React,useEffect,useRef,useState,() => ({ openLogin(){}, isLoggedIn:api.logged, session:{ loading:false } }), (...a)=>api.create(...a),(...a)=>api.remove(...a),(...a)=>api.removeTrack(...a),results.emptyResultForm,(...a)=>api.list(...a),results.resultStatusMeta,results.resultFormFromRecord,results.trackFileUrl,(...a)=>api.update(...a),(...a)=>api.upload(...a),results.TRACK_ACCEPT,()=>'',presentation.hasResultValue,presentation.rankMetrics,presentation.ROAD_RANK_GROUPS,presentation.TRAIL_RANK_GROUPS,presentation.validateRanks,()=>({}),draft.TRACK_FIELDS,draft.backfillMessage,draft.creationPayload,draft.dirtyPayload,draft.mergeConflict,()=>null,()=>null,()=>null,...Array(8).fill(Icon)]
+  const RaceResults = new Function(...names, `${code}; return RaceResults`)(...vals)
+  let renderer
+  await act(async () => { renderer = create(React.createElement(RaceResults, { item:{raceId:'race',name:'赛事',date:'2026-01-01',type:'trail'}, liveRace:null, groups:[] })) })
+  const root = renderer.root
+  const button = (text) => root.findAllByType('button').find((n) => n.children.some((c) => typeof c === 'string' && c.includes(text)))
+  const choose = () => root.findAllByType('input').find((n) => n.props.type === 'file')
+  const input = (id) => root.findAllByType('input').find((n) => n.props.id === id)
+  const text = () => JSON.stringify(renderer.toJSON())
+  const click = async (node) => act(async () => { node.props.onClick() })
+  return { api, root, renderer, button, choose, input, text, click }
+}
+
+test('new upload creates once, failed retries reuse record and cancellation refreshes', async () => {
+  const t = await setup(); await t.click(t.button('记录成绩'))
+  const gate = deferred(); let creations = 0, uploads = 0
+  t.api.create = async () => { creations++; return gate.promise }
+  t.api.upload = async (id) => { assert.equal(id, '1'); uploads++; throw Error('网络错误') }
+  await act(async () => { t.choose().props.onChange({target:{files:[file],value:''}}); t.choose().props.onChange({target:{files:[file],value:''}}) })
+  assert.equal(creations, 1)
+  await act(async () => { gate.resolve({ ...base, trackKey:'',trackName:'' }); await gate.promise })
+  assert.equal(uploads, 1); assert.match(t.text(), /成绩已创建，但轨迹未上传/)
+  const drop = t.root.findAll((n) => typeof n.props.onDrop === 'function')[0]
+  await act(async () => { drop.props.onDrop({preventDefault(){},dataTransfer:{files:[file]}}) })
+  assert.equal(creations, 1); assert.equal(uploads, 2); assert.match(t.text(), /不会重复创建成绩/)
+  t.api.list = async () => [{...base,trackKey:'',trackName:''}]
+  await t.click(t.button('取消')); assert.equal(t.choose(), undefined); assert.match(t.text(), /赛事/)
+})
+
+test('edit upload preserves unrelated draft, overwrites backfill and saves only dirty fields', async () => {
+  const t = await setup([base]); await t.click(t.button('编辑'))
+  await act(async () => { t.root.findByType('textarea').props.onChange({target:{value:'草稿'}}); t.input('result-net-distance').props.onChange({target:{value:'8'}}) })
+  await act(async () => { t.choose().props.onChange({target:{files:[file],value:''}}) })
+  assert.equal(t.input('result-net-distance').props.value, 12); assert.equal(t.root.findByType('textarea').props.value, '草稿'); assert.match(t.text(), /海拔不足/)
+  let payload; t.api.update = async (...args) => { payload = args[4] }
+  await act(async () => { t.root.findByType('form').props.onSubmit({preventDefault(){}}) })
+  assert.deepEqual(payload, { notes:'草稿', expectedUpdatedAt:'v2' })
+})
+
+test('conflict retains dirty draft and updates clean fields before retry', async () => {
+  const t = await setup([base]); await t.click(t.button('编辑'))
+  await act(async () => { t.root.findByType('textarea').props.onChange({target:{value:'草稿'}}) })
+  let calls = 0, sent
+  t.api.update = async (...args) => { calls++; sent=args[4]; if(calls===1) throw Object.assign(Error('冲突'),{code:'conflict',current:{...base,updatedAt:'v3',netDistanceKm:33,notes:'远端'}}) }
+  await act(async () => { t.root.findByType('form').props.onSubmit({preventDefault(){}}) })
+  assert.equal(t.root.findByType('textarea').props.value, '草稿'); assert.equal(t.input('result-net-distance').props.value, 33); assert.match(t.text(), /再次保存/)
+  await act(async () => { t.root.findByType('form').props.onSubmit({preventDefault(){}}) }); assert.deepEqual(sent,{notes:'草稿',expectedUpdatedAt:'v3'})
+})
+
+test('upload blocks save and duplicate uploads until settled', async () => {
+  const t = await setup([base]); await t.click(t.button('编辑'))
+  const gate=deferred(); let uploads=0, updates=0; t.api.upload=async()=>{uploads++;return gate.promise}; t.api.update=async()=>{updates++}
+  await act(async()=>{ t.choose().props.onChange({target:{files:[file],value:''}}) })
+  assert.equal(t.choose().props.disabled,true)
+  await act(async()=>{ t.choose().props.onChange({target:{files:[file],value:''}}); t.root.findByType('form').props.onSubmit({preventDefault(){}}) })
+  assert.equal(uploads,1); assert.equal(updates,0)
+  await act(async()=>{gate.resolve(response); await gate.promise})
+})
+
+
+test('delete preserves values and blocks editing while request is pending', async () => {
+  const t = await setup([base]); const gate=deferred(); let calls=0
+  t.api.removeTrack=async()=>{calls++;return gate.promise}
+  const del=t.root.findByProps({'aria-label':'删除轨迹文件'})
+  await act(async()=>{del.props.onClick()})
+  assert.equal(del.props.disabled,true)
+  await t.click(t.button('编辑')); assert.equal(t.choose(),undefined)
+  await act(async()=>{del.props.onClick()}); assert.equal(calls,1)
+  await act(async()=>{gate.resolve({result:{...base,trackKey:'',trackName:'',updatedAt:'v2'}});await gate.promise})
+  assert.match(t.text(), /200/); assert.match(t.text(), /180/); assert.equal(t.root.findAllByProps({'aria-label':'删除轨迹文件'}).length,0)
+})
+
+test('late list response is discarded after logout', async () => {
+  const t=await setup([base]); await t.click(t.button('编辑'))
+  const gate=deferred(); t.api.list=async()=>gate.promise
+  await t.click(t.button('取消'))
+  t.api.logged=false
+  await act(async()=>{t.renderer.update(React.createElement(t.renderer.root.type,{item:{raceId:'race',name:'赛事',date:'2026-01-01',type:'trail'},liveRace:null,groups:[]}))})
+  await act(async()=>{gate.resolve([{...base,raceName:'过期记录'}]);await gate.promise})
+  assert.doesNotMatch(t.text(),/过期记录/); assert.match(t.text(),/登录后才能查看/)
+})
+
+test('successful upload with backfill error preserves values and says track succeeded', async () => {
+  const t=await setup([base]); await t.click(t.button('编辑'))
+  t.api.upload=async()=>({result:{...base,trackName:'new.gpx',trackKey:'new',updatedAt:'v2'},backfill:{status:'error',fields:{},warnings:[{field:'elevationGainM',message:'计算失败'}]}})
+  await act(async()=>{t.choose().props.onChange({target:{files:[file],value:''}})})
+  assert.equal(t.input('result-net-distance').props.value,5); assert.equal(t.input('result-elevation-gain').props.value,200)
+  assert.match(t.text(),/轨迹已上传，但数值计算失败/); assert.match(t.text(),/净爬升：计算失败/)
+})
+
+test('zero distance and excessive elevation warnings leave old values intact', async () => {
+  for (const reason of ['距离为零','距离四舍五入为零','距离超限','爬升超限','无轨迹点']) {
+    const t=await setup([base]); await t.click(t.button('编辑'))
+    t.api.upload=async()=>({result:{...base,trackName:'new.gpx',trackKey:'new',updatedAt:'v2'},backfill:{status:'none',fields:Object.fromEntries(draft.TRACK_FIELDS.map((field)=>[field,{updated:false,message:reason}])),warnings:[]}})
+    await act(async()=>{t.choose().props.onChange({target:{files:[file],value:''}})})
+    assert.equal(t.input('result-net-distance').props.value,5); assert.equal(t.input('result-elevation-gain').props.value,200); assert.match(t.text(),new RegExp(reason))
+    await act(async()=>t.renderer.unmount())
+  }
+})
+
+test('unknown create outcome prevents new automatic creation', async () => {
+  const t=await setup(); await t.click(t.button('记录成绩')); let count=0
+  t.api.create=async()=>{count++;throw Object.assign(Error('创建结果未知'),{uncertain:true})}
+  await act(async()=>{t.choose().props.onChange({target:{files:[file],value:''}})})
+  await act(async()=>{t.choose().props.onChange({target:{files:[file],value:''}});t.root.findByType('form').props.onSubmit({preventDefault(){}})})
+  assert.equal(count,1); assert.match(t.text(),/创建结果未知/)
+})

@@ -1771,3 +1771,5 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   .personal-result-card, .personal-panel .btn, .personal-photo-cell,
   .personal-photo-thumb img, .personal-result-form .field-block :is(input, textarea, select) { transition: none }
 }
+
+.personal-result-edit-fields { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: var(--space-3) }

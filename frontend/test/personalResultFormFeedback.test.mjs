@@ -84,7 +84,7 @@ test('反馈 2：历史成绩缺少 raceType 时按当前赛事判定为越野�
 
   assert.match(resultsSection, /const raceTypeFallback = liveRace\?\.type \|\| item\.type \|\| ''/)
   assert.match(resultsSection, /resultFormFromRecord\(record, \{ raceId: item\.raceId, raceType: raceTypeFallback \}\)/)
-  assert.match(resultsSection, /updateResult\(editingId, submittedForm, isTrail, raceTypeFallback\)/)
+  assert.match(resultsSection, /updateResult\(activeId\.current, submittedForm, isTrail, raceTypeFallback, payload\)/)
   assert.match(resultsSection, /createResult\(submittedForm, isTrail, raceTypeFallback\)/)
 })
 
@@ -158,7 +158,7 @@ test('反馈 5：编辑卡片按区块分组，并保留保存/取消/删除行�
   assert.match(css, /\.personal-result-section-actions \{ padding-top: 0; border-top: 0 \}/)
   assert.match(css, /\.personal-result-fields \{ display: grid; grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 210px\), 1fr\)\)/)
   assert.match(formSection, /<div className="field-block personal-result-track-status">/)
-  assert.match(formSection, /\{form\.trackName \? `已上传：\$\{form\.trackName\}` : '未上传（保存后可在成绩卡片中上传 \/ 替换）'\}/)
+  assert.match(formSection, /尚未上传轨迹/)
   assert.match(resultsSection, /<li key=\{record\.id\} className="personal-result-card personal-result-card-editing">\s*<ResultForm \{\.\.\.formProps\} \/>\s*<\/li>/)
   assert.match(formSection, /<button type="submit" className="btn primary" disabled=\{saving\}>/)
   assert.match(formSection, /<button type="button" className="btn" onClick=\{onCancel\} disabled=\{saving\}>取消<\/button>/)
