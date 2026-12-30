@@ -3,7 +3,7 @@ import { useApp } from '../context/AppContext'
 
 const THEME_OPTIONS = [
   { key: 'classic', label: '经典主题', desc: '默认的 RacePro 界面风格。' },
-  { key: 'trail', label: '山野日历', desc: '越野赛数据看板风格的新主题。' },
+  { key: 'trail', label: '山野日历', desc: '越野赛数据看板风格。' },
 ]
 
 /** 独立的「设置」页面：目前只收纳外观主题切换，后续设置项在此扩展。 */
@@ -35,15 +35,15 @@ export default function Settings() {
 
       <section className="hero profile-hero">
         <div>
-          <span className="eyebrow"><IconSettings size={12} /> 账户中心 · 设置</span>
+          <span className="eyebrow"><IconSettings size={12} /> 个人中心 · 设置</span>
           <h1>设置</h1>
-          <p>管理账号的外观与使用偏好，切换后立即生效并自动保存。</p>
+          <p>切换外观主题，立即生效并保存在当前浏览器。</p>
         </div>
       </section>
 
       <section className="panel form-panel profile-section">
         <h2><IconSettings size={16} /> 外观主题</h2>
-        <p className="form-section-desc">除了账号菜单，也可以在这里切换 RacePro 的界面主题。</p>
+        <p className="form-section-desc">主题保存在当前浏览器，下次打开自动沿用。</p>
         <div className="settings-theme-options">
           {THEME_OPTIONS.map((option) => (
             <button

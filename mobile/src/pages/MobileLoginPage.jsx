@@ -40,7 +40,7 @@ export default function MobileLoginPage() {
     return (
       <section className="mobile-auth-card mobile-empty-state" role="status">
         <h1>已登录</h1>
-        <p>{role === 'admin' ? '当前为管理员账号。' : '当前已登录跑者账号。'}</p>
+        <p>{role === 'admin' ? '当前登录的是管理员账号。' : '当前登录的是跑者账号。'}</p>
         <button type="button" className="mobile-retry-btn" onClick={() => navigate('/')}>返回赛事广场</button>
       </section>
     )
@@ -49,7 +49,7 @@ export default function MobileLoginPage() {
   return (
     <section className="mobile-auth-card">
       <h1 className="mobile-auth-title">登录赛事助手</h1>
-      <p className="mobile-auth-sub">使用跑者或管理员账号登录。</p>
+      <p className="mobile-auth-sub">登录后可收藏赛事并记录成绩；管理员账号可进入赛事管理。</p>
       <form onSubmit={submit}>
         <div className="mobile-field">
           <label htmlFor="m-login-username">账号</label>

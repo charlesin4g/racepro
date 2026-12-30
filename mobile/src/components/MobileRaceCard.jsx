@@ -70,7 +70,7 @@ export default function MobileRaceCard({
               />
             ))
           ) : (
-            <div className="mobile-group-empty">暂无组别详情</div>
+            <div className="mobile-group-empty">暂无组别信息</div>
           )}
         </div>
       )}

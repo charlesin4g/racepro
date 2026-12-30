@@ -43,7 +43,7 @@ export function backfillMessage(backfill) {
     const item = backfill.fields?.[field]
     if (item && !item.updated) {
       const warning = warnings.find((entry) => entry.field === field)
-      details.push(`${labels[field]}未更新：${item.message || warning?.message || item.reason || warning?.reason || '服务端未提供原因'}`)
+      details.push(`${labels[field]}未更新：${item.message || warning?.message || item.reason || warning?.reason || '未提供原因'}`)
     }
   }
   for (const warning of warnings) {

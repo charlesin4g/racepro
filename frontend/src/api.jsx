@@ -24,7 +24,7 @@ export function Resource({ path, children }) {
   if (state.path !== path)
     return <section className="empty-state" role="status" aria-live="polite">正在加载赛事…</section>
   if (state.error || !state.value) {
-    const message = state.error?.message || '赛事不存在'
+    const message = state.error?.message || '赛事不存在或已下架'
     const notFound = state.error?.status === 404 || state.error?.status === 410 || /不存在|未找到/.test(message)
     if (notFound)
       return (

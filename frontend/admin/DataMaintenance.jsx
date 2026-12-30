@@ -242,7 +242,7 @@ function Records({ limit, panelRef }) {
           {saved && <p role="status">已保存「{saved}」</p>}
           <p>
             {offline
-              ? '离线预览仅供查看。请启动本地服务后维护赛事。'
+              ? '离线预览仅供查看，无法保存修改。'
               : '保存立即生效。下架赛事将从赛事广场隐藏，可随时恢复。'}
           </p>
         </div>

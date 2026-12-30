@@ -23,9 +23,9 @@ export default function RequireRole({ role, children }) {
         <h1>{isLoggedIn ? '角色不符' : '请先登录'}</h1>
         <p>
           {isAdmin && onlyRunner
-            ? '当前账号为管理员，我的赛事与成绩仅跑者可用。'
+            ? '管理员账号不能使用我的赛事与成绩，请用跑者账号登录。'
             : onlyRunner || onlyAdmin
-              ? `此页面仅${onlyRunner ? '跑者' : '管理员'}角色可用。`
+              ? `此页面仅${onlyRunner ? '跑者' : '管理员'}可用。`
               : '此页面需要登录后查看。'}
         </p>
         <div className="profile-state-actions">
@@ -56,7 +56,7 @@ export function GuestOnly({ children }) {
         <h1>已登录，无需注册</h1>
         <p>
           {isAdmin
-            ? '当前为管理员账号，注册仅面向跑者。'
+            ? '管理员账号无需注册跑者账号。'
             : '当前已登录跑者账号，可直接前往我的赛事。'}
         </p>
         <div className="profile-state-actions">

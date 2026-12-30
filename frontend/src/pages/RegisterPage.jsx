@@ -212,7 +212,7 @@ export default function RegisterPage() {
         <div className="login-head">
           <span className="login-icon"><IconShield size={20} /></span>
           <h2 id="register-title">注册跑者账号</h2>
-          <p>用于记录我的赛事与成绩；不会获得赛事管理权限。</p>
+          <p>用于添加我的赛事与记录成绩；不会获得赛事管理权限。</p>
         </div>
 
         {success && (

@@ -47,7 +47,7 @@ export default function MyRaces() {
         if (!race || typeof race !== 'object') {
           setLive((prev) => ({
             ...prev,
-            [raceId]: { ...(prev[raceId] || {}), status: 'error', error: '赛事详情数据异常。' },
+            [raceId]: { ...(prev[raceId] || {}), status: 'error', error: '赛事详情暂时无法显示。' },
           }))
           return
         }
@@ -131,12 +131,12 @@ export default function MyRaces() {
             <IconStar size={12} /> RacePro · 我的赛事
           </span>
           <h1>我的赛事</h1>
-          <p>记录你参与过的每一场越野与马拉松，随时回看赛程与组别。</p>
+          <p>把想参加的越野与马拉松加入这里，随时回看赛程与组别。</p>
         </div>
         <div className="stats">
           <div className="stat">
             <div className="n">{joinedCount}</div>
-            <div className="l">已记录赛事</div>
+            <div className="l">已加入赛事</div>
           </div>
         </div>
       </section>
@@ -150,7 +150,7 @@ export default function MyRaces() {
         )}
         {errorCount > 0 && (
           <p className="my-races-sync error" role="status" aria-live="polite">
-            有 {errorCount} 场赛事的详情加载失败，已显示已保存的快照，可重试加载。
+            有 {errorCount} 场赛事的详情加载失败，显示的是已保存的信息，可重试加载。
           </p>
         )}
         {removeNotice && (
@@ -176,8 +176,8 @@ export default function MyRaces() {
                       )}
                       {item.type === 'trail' ? '越野' : '马拉松'}
                     </span>
-                    <span className="my-race-joined" title={`记录于 ${item.addedAt}`}>
-                      <IconCheck size={11} /> 已参加
+                    <span className="my-race-joined" title={`加入于 ${item.addedAt}`}>
+                      <IconCheck size={11} /> 已加入
                     </span>
                   </div>
                   <h3>
@@ -185,7 +185,7 @@ export default function MyRaces() {
                   </h3>
                   <div className="card-subline">
                     <span className="card-tags">
-                      {!item.groups.length && <span>请选择实际参加的组别</span>}
+                      {!item.groups.length && <span>还没选择参赛组别</span>}
                       {visibleGroups.map((code, index) => (
                         <span
                           className={item.type === 'trail' ? 'pill a' : 'pill b'}
@@ -260,7 +260,7 @@ export default function MyRaces() {
             <p>
               {joinedCount
                 ? '没有符合搜索条件的赛事。'
-                : '还没有记录任何赛事。在赛事广场或赛事详情页点击「加入我的赛事」即可添加。'}
+                : '还没有加入任何赛事。在赛事广场或赛事详情页点击「加入我的赛事」即可添加。'}
             </p>
             {joinedCount ? (
               <button className="btn primary" onClick={() => setQuery('')}>

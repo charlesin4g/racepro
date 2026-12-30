@@ -18,7 +18,7 @@ export async function request(path, { method = 'GET', data, signal } = {}) {
       ([key]) => key.toLowerCase() === 'content-type'
     )?.[1]
     if (!String(contentType || '').includes('application/json'))
-      throw Error('无法连接赛事服务，请检查后端。')
+      throw Error('无法连接赛事服务，请稍后重试。')
     let value = response.data
     if (typeof value === 'string') {
       try { value = JSON.parse(value) } catch { /* keep as-is */ }
@@ -26,7 +26,7 @@ export async function request(path, { method = 'GET', data, signal } = {}) {
     // 旧版后端忽略 limit 参数、直接返回赛事数组；兼容成统一的分页结构。
     if (Array.isArray(value)) value = { races: value, hasMore: false }
     if (response.status < 200 || response.status >= 300)
-      throw Error(value?.error || '请求失败')
+      throw Error(value?.error || '加载失败，请重试。')
     return value
   }
 
@@ -37,9 +37,9 @@ export async function request(path, { method = 'GET', data, signal } = {}) {
     body: data ? JSON.stringify(data) : undefined,
   })
   if (!response.headers.get('content-type')?.includes('application/json'))
-    throw Error('无法连接赛事服务，请检查后端。')
+    throw Error('无法连接赛事服务，请稍后重试。')
   const value = await response.json()
-  if (!response.ok) throw Error(value.error || '请求失败')
+  if (!response.ok) throw Error(value.error || '加载失败，请重试。')
   return value
 }
 
@@ -72,7 +72,7 @@ export function Resource({ path, children }) {
       <>
         <h1 className="mobile-sr-only">赛事详情</h1>
         <section className="mobile-empty-state" role="alert">
-          <p>{state.error?.message || '赛事不存在'}</p>
+          <p>{state.error?.message || '赛事不存在或已下架'}</p>
           <button
             type="button"
             className="mobile-retry-btn"

@@ -46,7 +46,7 @@ const displayedFee = (group) => {
 }
 const pendingValue = (value) => value ? '' : '待公布'
 const safeRequirementText = (group) =>
-  requirementText(group).split(' · ').map((value) => String(value).includes('\uFFFD') ? '部分组别信息有误，我们正在修复' : value).join(' · ')
+  requirementText(group).split(' · ').map((value) => String(value).includes('\uFFFD') ? '部分组别信息暂时无法显示' : value).join(' · ')
 
 
 // 组别状态是中文短句，映射到卡片标签的配色
@@ -218,7 +218,7 @@ function Detail({ race }) {
             aria-pressed={joined}
             onClick={() => isLoggedIn ? toggleMyRace(race) : openLogin()}
           >
-            {joined ? <><IconCheck size={13} /> 已参加 · 移出我的赛事</> : <><IconPlus size={13} /> 加入我的赛事</>}
+            {joined ? <><IconCheck size={13} /> 已加入 · 移出我的赛事</> : <><IconPlus size={13} /> 加入我的赛事</>}
           </button>
           <Official race={race} />
         </div>
@@ -227,7 +227,7 @@ function Detail({ race }) {
       {joined && isLoggedIn && (
         <section className="panel" id="participation-groups">
           <h2>我参加的组别</h2>
-          <p>请选择实际参加的组别，选择会自动保存。</p>
+          <p>请选择你实际参加的组别，勾选后自动保存。</p>
           {groupNames.length ? (
             <div className="participation-groups">
               {[...new Set([...groupNames, ...selectedGroups])].map((name) => (
@@ -255,7 +255,7 @@ function Detail({ race }) {
           <div className="panel">
             <h2>赛事概况</h2>
             {descriptionDamaged ? (
-              <p role="alert">赛事简介暂时无法显示，我们正在修复。</p>
+              <p role="alert">赛事简介暂时无法显示，请稍后再看。</p>
             ) : overview.length ? (
               <>
                 <p className="overview-intro">{overview[0]}</p>
@@ -293,7 +293,7 @@ function Detail({ race }) {
                   <div className="race-head">
                     <h3>{g.name}</h3>
                     <div className="race-badges">
-                      {Number(badgeItraPoints(g)) > 0 && <span className="pill itra">ITRA 表现分 {badgeItraPoints(g)}</span>}
+                      {Number(badgeItraPoints(g)) > 0 && <span className="pill itra">ITRA 积分 {badgeItraPoints(g)} 分</span>}
                       {g.status && <span className={`status ${groupStatusCls(g.status)}`}>{g.status}</span>}
                     </div>
                   </div>

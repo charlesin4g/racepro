@@ -143,7 +143,7 @@ test('MyRaces 区分加载、成功与失败，展示错误并可重试恢复', 
 
 test('MyRaces 空列表提示去赛事广场', async (t) => {
   await setup(t, { races: [] })
-  assert.match(document.querySelector('.empty-list').textContent, /还没有记录任何赛事/)
+  assert.match(document.querySelector('.empty-list').textContent, /还没有加入任何赛事/)
   assert.equal(document.querySelector('.empty-list a').getAttribute('href'), '/races')
 })
 

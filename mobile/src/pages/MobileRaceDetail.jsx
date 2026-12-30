@@ -121,7 +121,7 @@ function DetailView({ race }) {
             race.description ? '' : ' is-empty'
           }`}
         >
-          {race.description || '赛事说明待公布，敬请关注赛事组委会公告。'}
+          {race.description || '赛事说明待公布。'}
         </div>
       </section>
 

@@ -617,7 +617,7 @@ export default function Profile() {
 
       <section className="hero profile-hero">
         <div>
-          <span className="eyebrow"><IconEdit size={12} /> 账户中心 · 个人信息</span>
+          <span className="eyebrow"><IconEdit size={12} /> 个人中心 · 个人信息</span>
           <h1>个人信息维护</h1>
         </div>
       </section>
@@ -1001,8 +1001,8 @@ export default function Profile() {
           <section className="panel profile-privacy">
             <h3><IconShield size={14} /> 隐私与安全</h3>
             <ul>
-              <li>身份证号等敏感信息仅保存在服务端，接口只返回脱敏号码。</li>
-              <li>本地浏览器仅缓存昵称与头像，不会缓存身份证号、联系方式或地址。</li>
+              <li>身份证号等敏感信息只保存在服务器，页面只显示脱敏号码。</li>
+              <li>浏览器本地只保存昵称和头像，不保存身份证号、手机号和地址。</li>
               <li>紧急联系人信息仅用于赛事安全联络，请提前告知联系人。</li>
             </ul>
           </section>
@@ -1035,7 +1035,7 @@ export default function Profile() {
             </button>
             <div className="login-head avatar-edit-head">
               <h2 id="avatar-edit-title">更换头像</h2>
-              <p>{crop ? '拖动或用方向键调整位置，滚轮或滑块缩放旋转。确认后裁剪并上传。' : '支持 PNG、JPG、WebP、GIF，最大 1024 KB。'}</p>
+              <p>{crop ? '拖动或用方向键调整位置，滚轮或滑块缩放旋转。' : '支持 PNG、JPG、WebP、GIF，最大 1024 KB。'}</p>
             </div>
 
             {!crop && (

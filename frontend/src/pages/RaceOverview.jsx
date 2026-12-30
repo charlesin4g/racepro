@@ -100,7 +100,7 @@ export default function RaceOverview() {
       num: summary ? summary.open : feed.loading ? '—' : '—',
       sub: summary?.upcoming?.length
         ? `最近截止：${summary.upcoming[0].title}`
-        : '全局报名中赛事数',
+        : '全部收录赛事中正在报名',
       tone: 'rust',
     },
     {
@@ -114,10 +114,10 @@ export default function RaceOverview() {
 
   const openVisible = openRaces.slice(0, openLimit)
   const insights = [
-    <>已加载赛事 <b>{races.length} 场</b>{summary && <> / 全局收录 <b>{summary.total} 场</b></>}</>,
+    <>已加载赛事 <b>{races.length} 场</b>{summary && <> / 全部收录 <b>{summary.total} 场</b></>}</>,
     <>未来 30 天开赛 <b>{future30.length} 场</b></>,
     <>本周末开赛 <b>{thisWeekend.length} 场</b></>,
-    regions.length ? <>最热地区 <b>{regions[0][0]} · {regions[0][1]} 场</b></> : null,
+    regions.length ? <>赛事最多地区 <b>{regions[0][0]} · {regions[0][1]} 场</b></> : null,
   ].filter(Boolean)
 
   const calendarRanges = [
@@ -181,14 +181,14 @@ export default function RaceOverview() {
               <p className="ov-eyebrow">RACEPRO · RACE OVERVIEW</p>
               <h1 id="ov-hero-title">山野赛历<br /><span className="ov-hero-accent">一屏总览</span></h1>
               <p className="ov-lead">
-                基于 RacePro 实时赛事数据，快速把握未来 30 天开赛节奏、报名窗口与地区分布。
+                汇总未来 30 天开赛节奏、报名窗口与地区分布。
                 {summary ? ` 当前共收录 ${summary.total} 场赛事，其中 ${summary.open} 场报名中。` : feed.error ? ' 赛事数据暂不可用。' : <span role="status" aria-live="polite"> 正在同步赛事数据…</span>}
               </p>
             </div>
             <div className="ov-stamp">
               <span>数据日期</span>
               <strong>{today.replaceAll('-', '.')}</strong>
-              <span>来源 · RacePro 真实数据</span>
+              <span>数据来源 · RacePro</span>
             </div>
           </div>
           <div className="ov-hero-actions">
@@ -363,7 +363,7 @@ export default function RaceOverview() {
               if (openLimit + 6 > openRaces.length) openFeed.loadMore()
             }}
           >
-            {openFeed.loading ? '正在加载更多报名中赛事…' : `显示更多报名中赛事（剩余 ${openFeed.total != null
+            {openFeed.loading ? '正在加载更多报名中赛事…' : `加载更多报名中赛事（剩余 ${openFeed.total != null
               ? Math.max(0, openFeed.total - openVisible.length)
               : Math.max(0, openRaces.length - openLimit)} 场）`}
           </button>

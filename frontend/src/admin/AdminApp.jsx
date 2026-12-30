@@ -406,7 +406,7 @@ export default function AdminApp({ embedded = false }) {
     return (
       <Shell className="empty-state admin-shell">
         <IconShield size={28} />
-        <h1>403 · 仅管理员角色可访问赛事管理</h1>
+        <h1>仅管理员可访问赛事管理</h1>
         <p>当前账号为跑者，注册跑者账号不会获得赛事管理权限。</p>
         {embedded
           ? <Link to="/races" className="btn primary">返回赛事广场</Link>

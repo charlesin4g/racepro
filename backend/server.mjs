@@ -858,7 +858,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ version, sha }))
         return
       } catch (error) {
-        if (error.code === 'ENOENT') fail(404, '未生成发布信息')
+        if (error.code === 'ENOENT') fail(404, '暂无发布信息')
         throw error
       }
     }
@@ -892,7 +892,7 @@ const server = createServer(async (req, res) => {
     res.end(
       JSON.stringify({
         ...(err.code === 'conflict' ? { ok: false, code: 'conflict', current: err.current } : {}),
-        error: err.status ? err.message : '服务异常，请检查后端日志',
+        error: err.status ? err.message : '服务异常，请稍后重试。',
       }),
     )
   }

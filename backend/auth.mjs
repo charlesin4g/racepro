@@ -148,7 +148,7 @@ export function createAuth(db, fail, body) {
       const currentValid = valid(req, currentSession) ? currentSession : null
       if (changing && !currentValid) fail(401, '登录已失效，请重新登录。')
       if (!changing && !['setup', 'login'].includes(path))
-        fail(404, '接口不存在')
+        fail(404, '请求的接口不存在')
       if (path === 'setup' && hasAdmin) fail(409, '管理员已创建，请登录。')
       if (path === 'login' && !hasAdmin) fail(403, '请联系本机管理员配置登录凭据。')
       const username = changing

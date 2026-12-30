@@ -25,7 +25,7 @@ function RunnerOnly({ children }) {
     return (
       <section className="mobile-empty-state" role="alert">
         <h1>{isLoggedIn ? '角色不符' : '请先登录'}</h1>
-        <p>{isLoggedIn ? '当前账号为管理员，个人赛事仅跑者可用。' : '登录后才能查看「我的赛事」。'}</p>
+        <p>{isLoggedIn ? '管理员账号不能使用我的赛事，请用跑者账号登录。' : '登录后才能查看「我的赛事」。'}</p>
         <div className="mobile-auth-foot">
           {!isLoggedIn && <button type="button" className="mobile-retry-btn" onClick={() => navigate('/login')}>登录</button>}
           <button type="button" className="mobile-retry-btn" onClick={() => navigate('/register')}>注册跑者账号</button>

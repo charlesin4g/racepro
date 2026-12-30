@@ -145,18 +145,18 @@ export async function createResult(form, isTrail = false, fallbackRaceType = '',
     body: JSON.stringify(payloadOverride || payloadFromForm(form, isTrail, fallbackRaceType)),
     })
   } catch (cause) {
-    const error = new Error('创建结果未知，请刷新并检查成绩列表，确认后再操作。', { cause })
+    const error = new Error('成绩是否已保存还不确定，请刷新成绩列表确认后再操作。', { cause })
     error.uncertain = true
     throw error
   }
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
-    const error = new Error(res.status >= 500 ? '创建结果未知，请刷新并检查成绩列表，确认后再操作。' : data.error || '保存成绩失败。')
+    const error = new Error(res.status >= 500 ? '成绩是否已保存还不确定，请刷新成绩列表确认后再操作。' : data.error || '保存成绩失败。')
     if (res.status >= 500) error.uncertain = true
     throw error
   }
   if (!data.id) {
-    const error = new Error('创建结果未知，请刷新并检查成绩列表，确认后再操作。')
+    const error = new Error('成绩是否已保存还不确定，请刷新成绩列表确认后再操作。')
     error.uncertain = true
     throw error
   }
@@ -205,7 +205,7 @@ export async function uploadResultTrack(resultId, file) {
       method: 'POST', credentials: 'same-origin', body: form,
     })
   } catch (cause) {
-    const error = new Error('上传结果未知，请取消并刷新确认轨迹。', { cause })
+    const error = new Error('不确定轨迹是否已上传。请取消并刷新确认。', { cause })
     error.uncertain = true
     throw error
   }

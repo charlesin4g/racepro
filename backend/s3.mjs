@@ -108,11 +108,11 @@ export function buildAvatarUrl(key, origin, config = s3Config()) {
 }
 
 export function createS3Client(config = s3Config()) {
-  if (!config.apiUrl) throw Object.assign(Error('未配置 RUSTFS_API_URL，无法使用对象存储。'), { status: 503 })
+  if (!config.apiUrl) throw Object.assign(Error('图片存储服务未配置，暂时无法上传。'), { status: 503 })
   if (!config.accessKey || !config.secretKey)
-    throw Object.assign(Error('未配置 RUSTFS_ACCESS_KEY 或 RUSTFS_SECRET_KEY，无法使用对象存储。'), { status: 503 })
+    throw Object.assign(Error('图片存储服务未配置，暂时无法上传。'), { status: 503 })
   if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(config.bucket))
-    throw Object.assign(Error('RUSTFS_BUCKET 名称无效。'), { status: 503 })
+    throw Object.assign(Error('图片存储服务配置有误，暂时无法上传。'), { status: 503 })
   return new S3Client({
     region: config.region,
     endpoint: config.apiUrl,
@@ -138,7 +138,7 @@ export async function ensureBucket(client, config = s3Config()) {
   } catch (error) {
     const status = error?.$metadata?.httpStatusCode
     if (![400, 403, 404].includes(status)) {
-      throw Object.assign(Error('对象存储不可用，请检查 RUSTFS_API_URL 或凭据。'), { status: 502, cause: error })
+      throw Object.assign(Error('图片存储服务暂时不可用，请稍后重试。'), { status: 502, cause: error })
     }
     try {
       await client.send(new CreateBucketCommand({ Bucket: bucket }))
@@ -153,7 +153,7 @@ export async function ensureBucket(client, config = s3Config()) {
         bucketReady = bucket
         return
       }
-      throw Object.assign(Error('无法创建或访问对象存储桶，请检查 RUSTFS_BUCKET 与权限。'), { status: 502, cause: createError })
+      throw Object.assign(Error('图片存储服务暂时不可用，请稍后重试。'), { status: 502, cause: createError })
     }
   }
 }

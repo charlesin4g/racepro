@@ -40,8 +40,8 @@ export default function MyRaceDetail({ raceId }) {
   const item = myRaces.find((race) => race.raceId === raceId)
   if (!item) return (
     <section className="empty-state">
-      <h1>未找到这场个人赛事</h1>
-      <p>这场赛事不在当前浏览器的「我的赛事」中。</p>
+      <h1>未找到这场赛事</h1>
+      <p>这场赛事还没有加入「我的赛事」。请先在赛事详情页点击「加入我的赛事」。</p>
       <Link className="btn primary" to="/#my-races">返回我的赛事</Link>{' '}
       <Link className="btn" to={`/races/${encodeURIComponent(raceId)}`}>查看公共赛事详情</Link>
     </section>
@@ -66,7 +66,7 @@ function PersonalRace({ item }) {
           setLiveStatus({ loading: false, error: '' })
         } else {
           setLiveRace(null)
-          setLiveStatus({ loading: false, error: '赛事详情数据异常，请稍后重试。' })
+          setLiveStatus({ loading: false, error: '赛事详情暂时无法显示，请稍后重试。' })
         }
       },
       (error) => {
@@ -80,7 +80,7 @@ function PersonalRace({ item }) {
 
   return (
     <>
-      <div className="crumb"><Link to="/#my-races">我的赛事</Link><span>/</span><span className="now" aria-current="page">个人赛事详情</span></div>
+      <div className="crumb"><Link to="/#my-races">我的赛事</Link><span>/</span><span className="now" aria-current="page">我的赛事详情</span></div>
       <section className="hero-card personal-race-hero">
         <span className="eyebrow">我的赛事 · 个人记录</span>
         <h1>{liveRace?.name || item.name || '赛事详情暂不可用'}</h1>
@@ -90,7 +90,7 @@ function PersonalRace({ item }) {
         )}
         {!liveStatus.loading && liveStatus.error && (
           <div className="personal-race-sync error" role="alert">
-            <span>赛事详情加载失败，当前显示已保存的快照：{liveStatus.error}</span>
+            <span>赛事详情加载失败，显示的是已保存的信息：{liveStatus.error}</span>
             <button type="button" className="btn sm" onClick={() => setLiveRetry((value) => value + 1)}>重试</button>
           </div>
         )}
@@ -833,7 +833,7 @@ function RaceResults({ item, liveRace, groups }) {
         const record = await createResult(submittedForm, true, raceTypeFallback, payload)
         if (seq !== generation.current) return
         id = record.id
-        if (!id) throw new Error('创建成绩后未返回记录 ID，请刷新后检查。')
+        if (!id) throw new Error('成绩已保存，但页面没有拿到这条记录。请刷新后查看。')
         createdHere.current = true
         activeId.current = id
         baseline.current = record
@@ -849,7 +849,7 @@ function RaceResults({ item, liveRace, groups }) {
       const data = await uploadResultTrack(id, file)
       if (seq !== generation.current) return
       if (!data.result) {
-        setTrackMessage('上传成功，但服务器没有返回这条成绩。请取消并刷新确认。')
+        setTrackMessage('轨迹已上传，但这页没有拿到这条成绩。请取消并刷新查看。')
         return
       }
       const record = data.result
@@ -1372,7 +1372,7 @@ function RacePhotos({ raceId }) {
         </div>
         {!session.loading && isLoggedIn && (
           <label htmlFor={inputId} className="btn primary personal-photo-upload-btn">
-            <IconCamera size={16} aria-hidden="true" /> {uploading ? `${progress?.phase || '处理'}第 ${progress?.current || 1} / ${progress?.total || 1} 张…` : full ? '照片已满' : '上传照片'}
+            <IconCamera size={16} aria-hidden="true" /> {uploading ? '上传中…' : full ? '已达 20 张上限' : '上传照片'}
             <input
               id={inputId}
               type="file"

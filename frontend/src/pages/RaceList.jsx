@@ -310,9 +310,9 @@ export default function RaceList() {
           ariaLabel="选择距离"
           options={[
             { value: 'all', label: '全部距离' },
-            { value: 'short', label: '50 km 以下' },
-            { value: 'mid', label: '50 - 100 km' },
-            { value: 'long', label: '100 km 以上' },
+            { value: 'short', label: '不超过 50 km' },
+            { value: 'mid', label: '超过 50、不超过 100 km' },
+            { value: 'long', label: '超过 100 km' },
           ]}
         />
         <div className="fdiv" />
@@ -376,7 +376,7 @@ export default function RaceList() {
                     ? '正在查找更多赛事…'
                     : races.length
                       ? '没有符合条件的赛事，试试调整筛选条件。'
-                      : '暂无已核实的赛事'}</p>
+                      : '暂无已收录的赛事'}</p>
               {feed.error ? (
                 <button className="btn primary" onClick={feed.retry}>重新加载</button>
               ) : !feed.loading && !feed.hasMore && (

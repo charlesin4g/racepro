@@ -694,9 +694,9 @@ function Editor({ race }) {
           <span className="eyebrow">
             <IconShield size={12} /> 管理后台 · 人工维护
           </span>
-          <h1>{race ? '编辑赛事' : '新增赛事数据'}</h1>
+          <h1>{race ? '编辑赛事' : '新增赛事'}</h1>
           <p>
-            录入赛事基础信息、报名方式与数据来源，右侧卡片会随填写实时更新。
+            录入赛事基础信息、报名方式与数据来源。
           </p>
         </div>
         <div className="stats">
@@ -714,7 +714,7 @@ function Editor({ race }) {
       <div className="crumb">
         <Link to="/admin">数据维护</Link>
         <span>/</span>
-        <span className="now">{race ? '编辑赛事' : '新增赛事数据'}</span>
+        <span className="now">{race ? '编辑赛事' : '新增赛事'}</span>
       </div>
 
       {feedback && (
@@ -1302,7 +1302,7 @@ function Editor({ race }) {
             </div>
           </div>
           <p className="preview-note">
-            预览内容仅来自当前表单，不会自动保存；保存后写入赛事记录。
+            预览仅来自当前表单，不会自动保存。
           </p>
           <div className="tip">
             <div className="row">

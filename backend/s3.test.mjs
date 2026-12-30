@@ -324,7 +324,7 @@ test('桶不存在时自动创建，无法创建时给出明确错误', async (t
   resetBucketState()
   s3.setBuckets([])
   s3.setFailCreate(true)
-  await assert.rejects(() => uploadAvatar(TINY_PNG, 'image/png', randomUUID(), config), /无法创建或访问对象存储桶/)
+  await assert.rejects(() => uploadAvatar(TINY_PNG, 'image/png', randomUUID(), config), /图片存储服务暂时不可用/)
 })
 
 test('管理代理 Host=127.0.0.1:8080 + X-Forwarded-Host=www.racepro.run 通过站点代理路径提供头像', async (t) => {

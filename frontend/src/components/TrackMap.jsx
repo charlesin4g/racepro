@@ -60,7 +60,7 @@ export default function TrackMap({ trackUrl, trackName }) {
   return (
     <div className="personal-result-track-map">
       <div className="track-map-head">
-        <span className="track-map-title"><IconRoute size={14} /> GPX 轨迹地图</span>
+        <span className="track-map-title"><IconRoute size={14} /> 轨迹地图</span>
         <span className={`track-map-provider${provider === 'amap' ? ' is-amap' : ' is-preview'}`}>{provider === 'amap' ? '高德地图' : '轨迹预览'}</span>
       </div>
       <div className="track-map-body">
