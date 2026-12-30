@@ -25,7 +25,7 @@ async function fixtureServer(t, overrides = {}) {
     if (url === '/api/v1/races') { res.writeHead(overrides.racesStatus ?? 200, { 'Content-Type': 'application/json' }).end(JSON.stringify([])); return }
     if (url === '/status.json') {
       res.writeHead(200, { 'Content-Type': 'application/json' })
-        .end(JSON.stringify(overrides.statusBody ?? { version: '1.2.3', sha: SHA }))
+        .end(JSON.stringify(overrides.statusBody ?? { version: 'v0.1.17-20261229-abcd', sha: SHA }))
       return
     }
     if (url === '/' || url === '/admin/' || url === '/m/') {
@@ -47,7 +47,7 @@ test('acceptance checks pass on a healthy host and send Origin on unauth write p
   const server = await fixtureServer(t)
   const result = await runAcceptanceChecks({
     baseUrl: server.baseUrl,
-    expectedVersion: '1.2.3',
+    expectedVersion: 'v0.1.17-20261229-abcd',
     expectedSha: SHA,
     logsText: 'RacePro http://127.0.0.1:8787\n',
   })
@@ -68,7 +68,7 @@ test('acceptance checks pass on a healthy host and send Origin on unauth write p
   assert.match(lines, /^home=200$/m)
   assert.match(lines, /^m=200$/m)
   assert.match(lines, /^api=200$/m)
-  assert.match(lines, /^status=200 version=1\.2\.3 sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa$/m)
+  assert.match(lines, /^status=200 version=v0\.1\.17-20261229-abcd sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa$/m)
   assert.match(lines, /^write_unauth=401$/m)
   assert.match(lines, /^logs=ok$/m)
 })
@@ -77,7 +77,7 @@ test('acceptance checks fail on version mismatch, non-401 write endpoint and err
   const server = await fixtureServer(t, { writeStatus: 200 })
   const result = await runAcceptanceChecks({
     baseUrl: server.baseUrl,
-    expectedVersion: '9.9.9',
+    expectedVersion: 'v0.1.18-20261229-ef01',
     expectedSha: SHA,
     logsText: 'PostgreSQL connection lost\n',
   })
@@ -86,7 +86,7 @@ test('acceptance checks fail on version mismatch, non-401 write endpoint and err
   assert.deepEqual(failed.map((check) => check.name).sort(), ['logs', 'status_json', 'write_unauth'])
   assert.equal(result.logs.ok, false)
   assert.equal(result.logs.matches[0].pattern, 'db_connection_lost')
-  assert.match(formatAcceptanceLines(result), /status=FAIL\(version 1\.2\.3 does not match expected 9\.9\.9\)/)
+  assert.match(formatAcceptanceLines(result), /status=FAIL\(version v0\.1\.17-20261229-abcd does not match expected v0\.1\.18-20261229-ef01\)/)
 })
 
 test('status.json validation rejects malformed release metadata and HTTP errors fail', async (t) => {

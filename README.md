@@ -227,8 +227,8 @@ npm test
 
 ## 相关文档
 
-- [快速部署（重新构建并替换 racepro-web-1）](docs/staging-deploy.md)
-- [部署指南（目标服务器定版发布）](DEPLOY.md)
+- [部署与快速发布（统一入口 `scripts/deploy.sh`）](DEPLOY.md)
+- [快速部署说明](docs/staging-deploy.md)
 - [AI 抓取赛事导入 API](docs/ai-import-api.md)
 - [每日赛事检索来源](docs/daily-race-import-sources.md)
 - [每日赛事检索任务](docs/daily-race-import-task.md)

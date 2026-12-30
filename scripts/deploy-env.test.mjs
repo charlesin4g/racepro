@@ -36,7 +36,6 @@ import {
 const repo = resolve(import.meta.dirname, '..')
 const cli = join(repo, 'scripts', 'deploy-env.mjs')
 const deploySh = join(repo, 'scripts', 'deploy.sh')
-const deployMjs = join(repo, 'scripts', 'deploy.mjs')
 const stageMjs = join(repo, 'stage.mjs')
 const frontendDir = join(repo, 'frontend')
 const viteBin = join(frontendDir, 'node_modules', 'vite', 'bin', 'vite.js')
@@ -338,17 +337,17 @@ test('verifyFrontendMapBuild handles missing injection and unconfigured builds',
   assert.equal(verifyFrontendMapBuild({ dir: join(dir, 'absent'), values: { VITE_AMAP_JS_KEY: FAKE_KEY } }).ok, false)
 })
 
-test('stage.mjs and deploy.mjs wire shared map env mapping, verification and redaction', () => {
+test('stage.mjs and deploy.sh wire shared map env mapping, verification and redaction', () => {
   const stage = readFileSync(stageMjs, 'utf8')
   assert.match(stage, /loadFrontendMapEnv/)
   assert.match(stage, /applyFrontendMapEnv\(process\.env, mapEnv\.values\)/)
   assert.match(stage, /env:\s*viteEnv/)
   assert.match(stage, /verifyFrontendMapBuild/)
-  const deploy = readFileSync(deployMjs, 'utf8')
-  assert.match(deploy, /buildFrontendBuildEnv\(\{ env: process\.env, deployRoot \}\)/)
-  assert.match(deploy, /applyFrontendMapEnv\(process\.env, frontendMapEnv\.values\)/)
-  assert.match(deploy, /redactSecrets/)
-  assert.match(deploy, /verifyFrontendMapBuild\(\{ dir: staged\.out/)
+  const deploy = readFileSync(deploySh, 'utf8')
+  assert.match(deploy, /scripts\/deploy-env\.mjs" write-vite-env/)
+  assert.match(deploy, /scripts\/deploy-env\.mjs" verify-dist/)
+  assert.match(deploy, /secrets\/deploy\.env/)
+  assert.match(deploy, /deploy-override\.env/)
 })
 
 test('deploy.sh dry-run never prints configured map values and uses shared env helper', () => {

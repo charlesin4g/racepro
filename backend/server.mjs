@@ -851,7 +851,9 @@ const server = createServer(async (req, res) => {
         const { version, sha } = JSON.parse(
           readFileSync(join(dist, 'status.json'), 'utf8'),
         )
-        if (!/^\d+\.\d+\.\d+$/.test(version) || !/^[a-f0-9]{40}$/.test(sha))
+        // New releases are vX.Y.Z-YYYYMMDD-<4-char-sha>; legacy X.Y.Z remains readable.
+        const validVersion = /^(?:v\d+\.\d+\.\d+-\d{8}-[a-f0-9]{4}|\d+\.\d+\.\d+)$/.test(version)
+        if (!validVersion || !/^[a-f0-9]{40}$/.test(sha))
           fail(500, '发布信息无效')
         res.end(JSON.stringify({ version, sha }))
         return

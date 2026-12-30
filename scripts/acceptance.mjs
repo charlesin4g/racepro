@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Shared post-deploy acceptance checks used by deploy.mjs and deploy.sh.
+// Shared post-deploy acceptance checks used by the unified deploy.sh flow.
 // Performs read-only HTTP checks against the public host, verifies the
 // unauthenticated write endpoints are rejected, and scans recent container
 // logs for database/schema/startup errors.
@@ -135,7 +135,9 @@ export async function runAcceptanceChecks({
     validate: ({ text }) => {
       const value = JSON.parse(text)
       if (!value || typeof value !== 'object') return 'expected a JSON object'
-      if (typeof value.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(value.version))
+      // New releases are vX.Y.Z-YYYYMMDD-<4-char-sha>; legacy X.Y.Z remains readable.
+      const validVersion = /^(?:v\d+\.\d+\.\d+-\d{8}-[a-f0-9]{4}|\d+\.\d+\.\d+)$/.test(value.version)
+      if (typeof value.version !== 'string' || !validVersion)
         return 'invalid version: ' + JSON.stringify(value.version)
       if (typeof value.sha !== 'string' || !/^[a-f0-9]{40}$/.test(value.sha))
         return 'invalid sha: ' + JSON.stringify(value.sha)
@@ -245,7 +247,7 @@ async function main() {
     return
   }
   if (options.help || !options.baseUrl) {
-    console.log('Usage: node scripts/acceptance.mjs --base-url URL | --public-host HOST [--expected-version X.Y.Z] [--expected-sha SHA] [--container NAME | --logs-file PATH] [--json]')
+    console.log('Usage: node scripts/acceptance.mjs --base-url URL | --public-host HOST [--expected-version VERSION] [--expected-sha SHA] [--container NAME | --logs-file PATH] [--json]')
     if (!options.help) process.exitCode = 2
     return
   }

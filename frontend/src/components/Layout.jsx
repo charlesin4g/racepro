@@ -160,7 +160,7 @@ function Footer() {
   return (
     <footer className="site-footer">
       <span>赛事助手 · 越野与马拉松报名信息聚合</span>
-      <span>报名请以主办方公告为准{version ? ` · v${version}` : ''}</span>
+      <span>报名请以主办方公告为准{version ? ` · ${version.startsWith('v') ? version : `v${version}`}` : ''}</span>
     </footer>
   )
 }

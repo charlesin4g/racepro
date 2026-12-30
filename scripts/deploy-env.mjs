@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Shared frontend map build-environment resolution for scripts/deploy.mjs,
-// stage.mjs and scripts/deploy.sh (through the CLI subcommands below).
+// Shared frontend map build-environment resolution for the unified deploy.sh
+// flow and the stage.mjs build helper (through the CLI subcommands below).
 //
 // Secrets are only ever mapped into VITE_* values for the Vite build process.
 // Nothing here prints, logs or records a secret value: summaries list variable

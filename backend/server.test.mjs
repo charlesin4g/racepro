@@ -531,7 +531,7 @@ test('/m 提供移动端 SPA 与静态资源，既有静态路由不回归', asy
   write('m/index.html', mobileHtml)
   write('m/assets/mobile-abc.js', 'console.log("mobile")')
   write('m/assets/mobile-abc.css', 'body{}')
-  write('status.json', JSON.stringify({ version: '1.2.3', sha: 'a'.repeat(40) }))
+  write('status.json', JSON.stringify({ version: 'v0.1.17-20261229-abcd', sha: 'a'.repeat(40) }))
   const port = Number(process.env.STATIC_TEST_PORT || 18790)
   const child = spawn(
     process.execPath,
@@ -610,7 +610,7 @@ test('/m 提供移动端 SPA 与静态资源，既有静态路由不回归', asy
   assert.equal(await res.text(), 'body{}')
   res = await get('/status.json')
   assert.equal(res.status, 200)
-  assert.deepEqual(await res.json(), { version: '1.2.3', sha: 'a'.repeat(40) })
+  assert.deepEqual(await res.json(), { version: 'v0.1.17-20261229-abcd', sha: 'a'.repeat(40) })
   res = await get('/api/v1/races')
   assert.equal(res.status, 200)
   assert.deepEqual(await res.json(), [])

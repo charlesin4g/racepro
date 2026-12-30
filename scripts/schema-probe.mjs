@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Read-only database compatibility probe shared by deploy.mjs. It runs the
+// Read-only database compatibility probe used by scripts/deploy.sh. It runs the
 // same schema checks as server startup plus the public/admin read queries used
 // by the app, inside a read-only transaction, and captures a public-schema
 // metadata snapshot. It never writes to the database.

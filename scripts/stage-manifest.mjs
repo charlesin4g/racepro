@@ -1,5 +1,5 @@
 // Single source of truth for what the runtime image contains. stage.mjs uses
-// these lists to copy files and validates that .dockerignore allows every
+// these lists to copy files and validate that .dockerignore allows every
 // staged file, including runtime imports (static and dynamic).
 import { readFileSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
