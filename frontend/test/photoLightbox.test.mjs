@@ -16,9 +16,18 @@ async function setup(initial = photos) {
   globalThis.window = { confirm: () => true, addEventListener: (key, fn) => listeners.set(key, fn), removeEventListener: (key) => listeners.delete(key) }
   const api = { list: async () => initial, remove: async () => {}, batch: async () => ({ succeeded: 0, failures: [] }), session: { loading: false }, loggedIn: true }
   const Icon = () => null
-  const RacePhotos = new Function('React', 'useEffect', 'useRef', 'useState', 'useApp', 'fetchPhotos', 'deletePhoto', 'runPhotoBatch', 'uploadPhotoFile', 'MAX_PHOTOS_PER_RACE', 'IconAlert', 'IconCamera', 'IconImage', 'IconTrash', 'IconX', `${code}; return RacePhotos`)(
+  const ConfirmDialog = ({ open, title, confirmLabel = '确认', cancelLabel = '取消', onConfirm, onCancel }) => (
+    open ? React.createElement(
+      'div',
+      { role: 'alertdialog' },
+      React.createElement('p', null, title),
+      React.createElement('button', { type: 'button', onClick: onCancel }, cancelLabel),
+      React.createElement('button', { type: 'button', onClick: onConfirm }, confirmLabel),
+    ) : null
+  )
+  const RacePhotos = new Function('React', 'useEffect', 'useRef', 'useState', 'useApp', 'fetchPhotos', 'deletePhoto', 'runPhotoBatch', 'uploadPhotoFile', 'MAX_PHOTOS_PER_RACE', 'IconAlert', 'IconCamera', 'IconImage', 'IconTrash', 'IconX', 'ConfirmDialog', `${code}; return RacePhotos`)(
     React, useEffect, useRef, useState, () => ({ isLoggedIn: api.loggedIn, session: api.session, openLogin() {} }),
-    (...args) => api.list(...args), (...args) => api.remove(...args), (...args) => api.batch(...args), () => {}, 20, Icon, Icon, Icon, Icon, Icon,
+    (...args) => api.list(...args), (...args) => api.remove(...args), (...args) => api.batch(...args), () => {}, 20, Icon, Icon, Icon, Icon, Icon, ConfirmDialog,
   )
   let renderer
   await act(async () => { renderer = create(React.createElement(RacePhotos, { raceId: 'race' })) })
@@ -57,16 +66,20 @@ test('cancel and delete failure keep preview, successful deletion closes and ref
   await t.click(t.button('查看第 2 张照片'))
   let calls = 0
   t.api.remove = async () => { calls++; throw Error('删除失败') }
-  window.confirm = () => false
   await t.click(t.button('删除这张照片'))
   assert.equal(calls, 0)
+  assert.ok(t.root.findAllByProps({ role: 'alertdialog' }).length)
+  await t.click(t.button('取消'))
+  assert.equal(calls, 0)
+  assert.equal(t.root.findAllByProps({ role: 'alertdialog' }).length, 0)
   assert.ok(t.dialog())
-  window.confirm = () => true
   await t.click(t.button('删除这张照片'))
+  await t.click(t.button('确认删除照片'))
   assert.ok(t.dialog().findAllByProps({ role: 'alert' }).some((n) => n.children.includes('删除失败')))
   t.api.remove = async (id) => { assert.equal(id, 2) }
   t.api.list = async () => [photos[0], photos[2]]
   await t.click(t.button('删除这张照片'))
+  await t.click(t.button('确认删除照片'))
   assert.equal(t.dialog(), undefined)
   assert.equal(t.root.findAllByProps({ className: 'personal-photo-cell' }).length, 2)
 })
@@ -76,6 +89,7 @@ test('refresh failure after deletion reports refresh, not delete failure', async
   await t.click(t.button('查看第 1 张照片'))
   t.api.list = async () => { throw Error('network') }
   await t.click(t.button('删除这张照片'))
+  await t.click(t.button('确认删除照片'))
   assert.equal(t.dialog(), undefined)
   assert.ok(t.root.findAllByProps({ role: 'alert' }).some((n) => n.children.includes('照片列表刷新失败，请刷新页面后重试。')))
 })
@@ -100,8 +114,11 @@ test('upload and delete share a synchronous lock and navigation cannot race dele
   const wait = deferred()
   let deleted = 0
   t.api.remove = async () => { deleted++; await wait.promise }
+  await act(async () => { t.button('删除这张照片').props.onClick() })
+  assert.equal(deleted, 0)
   let operation
-  await act(async () => { operation = t.button('删除这张照片').props.onClick() })
+  await act(async () => { operation = t.button('确认删除照片').props.onClick() })
+  assert.equal(deleted, 1)
   assert.equal(t.button('下一张').props.disabled, true)
   assert.equal(t.root.findByType('input').props.disabled, true)
   await act(async () => { t.button('下一张').props.onClick(); t.root.findByType('input').props.onChange({ target: { files: [{}], value: '' } }) })
@@ -117,6 +134,7 @@ test('upload and delete share a synchronous lock and navigation cannot race dele
   assert.equal(t.button('查看第 1 张照片').props.disabled, true)
   assert.equal(t.button('删除这张照片').props.disabled, true)
   await act(async () => { t.button('删除这张照片').props.onClick() })
+  assert.equal(t.root.findAllByProps({ role: 'alertdialog' }).length, 0)
   assert.equal(deleted, 1)
   assert.equal(batches, 1)
   await act(async () => { upload.resolve(); await pending })

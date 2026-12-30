@@ -19,6 +19,8 @@ export default function Dropdown({ id, value, options, onChange, icon: Icon, lab
   )
   const selectedIndex = Math.max(0, items.findIndex((item) => item.value === value))
   const selectedLabel = items[selectedIndex]?.label ?? label ?? '请选择'
+  const fieldLabel = ariaLabel || label
+  const triggerLabel = fieldLabel ? `${fieldLabel}：${selectedLabel}` : selectedLabel
 
   useEffect(() => {
     if (!open) return undefined
@@ -100,7 +102,7 @@ export default function Dropdown({ id, value, options, onChange, icon: Icon, lab
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={ariaLabel || label}
+        aria-label={triggerLabel}
         aria-invalid={ariaInvalid}
         aria-describedby={ariaDescribedBy}
         onClick={() => (open ? closeMenu(false) : openMenu())}
@@ -111,7 +113,7 @@ export default function Dropdown({ id, value, options, onChange, icon: Icon, lab
         <span className="dd-value">{selectedLabel}</span>
         <IconChevronDown size={12} className="dd-chevron" />
       </button>
-      <div className="dropdown-menu" role="listbox" hidden={!open} onKeyDown={handleMenuKeyDown} aria-label={ariaLabel || label}>
+      <div className="dropdown-menu" role="listbox" hidden={!open} onKeyDown={handleMenuKeyDown} aria-label={fieldLabel}>
         {items.map((item, index) => (
           <button
             key={item.value}

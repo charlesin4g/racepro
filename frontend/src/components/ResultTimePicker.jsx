@@ -7,9 +7,10 @@ const units = [
   { key: 'seconds', label: '秒', max: 59 },
 ]
 
-export default function ResultTimePicker({ id, label, value, onChange, onIncompleteChange, invalid = false }) {
+export default function ResultTimePicker({ id, label, value, onChange, onIncompleteChange, invalid = false, error = '' }) {
   const [parts, setParts] = useState(() => splitResultTime(value))
   const lastEmitted = useRef(value)
+  const errorId = `${id}-error`
 
   useEffect(() => {
     if (value !== lastEmitted.current) {
@@ -47,6 +48,7 @@ export default function ResultTimePicker({ id, label, value, onChange, onIncompl
               autoComplete="off"
               aria-label={`${label}${unitLabel}`}
               aria-invalid={invalid ? 'true' : undefined}
+              aria-describedby={error ? errorId : undefined}
               placeholder="00"
               maxLength={2}
               value={parts[key]}
@@ -56,6 +58,7 @@ export default function ResultTimePicker({ id, label, value, onChange, onIncompl
           </label>
         ))}
       </div>
+      {error && <p id={errorId} className="field-error" role="alert">{error}</p>}
     </div>
   )
 }

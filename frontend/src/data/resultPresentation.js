@@ -27,20 +27,26 @@ export const TRAIL_RANK_GROUPS = [
   { label: '名次', fields: [['rankOverall', '总名次'], ['rankGender', '性别名次'], ['rankGroup', '组别名次']] },
 ]
 
-export function validateRanks(form, isTrail) {
+export function validateRankFields(form, isTrail) {
   for (const group of isTrail ? TRAIL_RANK_GROUPS : ROAD_RANK_GROUPS) {
     for (const [field, label] of group.fields) {
       const text = String(form[field] ?? '').trim()
-      if (text && (!/^\d+$/.test(text) || Number(text) < 1)) return `${label}请输入正整数。`
-      if (text && Number(text) > 2147483647) return `${label}不能超过 2147483647。`
+      if (text && (!/^\d+$/.test(text) || Number(text) < 1)) return { field, label, message: `${label}请输入正整数。` }
+      if (text && Number(text) > 2147483647) return { field, label, message: `${label}不能超过 2147483647。` }
     }
   }
   if (!isTrail) {
     for (const [rank, total, label] of [['rankOverallGun', 'totalOverall', '总枪声名次'], ['rankOverallNet', 'totalOverall', '总净名次'], ['rankGenderGun', 'totalGender', '性别枪声名次'], ['rankGenderNet', 'totalGender', '性别净名次'], ['rankGroup', 'totalGroup', '组别名次']]) {
-      if (hasResultValue(form[rank]) && hasResultValue(form[total]) && Number(form[rank]) > Number(form[total])) return `${label}不能超过对应总人数。`
+      if (hasResultValue(form[rank]) && hasResultValue(form[total]) && Number(form[rank]) > Number(form[total])) {
+        return { field: rank, label, message: `${label}不能超过对应总人数。` }
+      }
     }
   }
-  return ''
+  return null
+}
+
+export function validateRanks(form, isTrail) {
+  return validateRankFields(form, isTrail)?.message || ''
 }
 
 export function rankMetrics(record, isTrail) {

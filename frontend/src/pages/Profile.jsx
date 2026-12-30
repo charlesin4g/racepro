@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   IconAlert,
   IconCheck,
@@ -10,6 +10,7 @@ import {
   IconShield,
   IconX,
 } from '../components/Icons'
+import ConfirmDialog from '../components/ConfirmDialog'
 import { useApp } from '../context/AppContext'
 import {
   AVATAR_CROP_SIZE,
@@ -29,6 +30,20 @@ import {
 } from '../data/profile'
 
 const INITIAL_CROP = { scale: 1, offsetX: 0, offsetY: 0, rotation: 0 }
+const CROP_NUDGE_STEP = 8
+const CROP_NUDGE_FAST_STEP = 24
+
+export function nudgeCropTransform(transform, key, shiftKey = false) {
+  const step = shiftKey ? CROP_NUDGE_FAST_STEP : CROP_NUDGE_STEP
+  let dx = 0
+  let dy = 0
+  if (key === 'ArrowLeft') dx = -step
+  else if (key === 'ArrowRight') dx = step
+  else if (key === 'ArrowUp') dy = -step
+  else if (key === 'ArrowDown') dy = step
+  else return transform
+  return { ...transform, offsetX: transform.offsetX + dx, offsetY: transform.offsetY + dy }
+}
 const FIELD_ORDER = [
   'nickname', 'realName', 'gender', 'age', 'height',
   'itraId', 'itraIndex', 'itraPerformanceScore', 'idCard',
@@ -78,6 +93,7 @@ function FieldError({ id, children }) {
 export default function Profile() {
   const { isLoggedIn, session, updateProfile, openLogin } = useApp()
   const location = useLocation()
+  const navigate = useNavigate()
   const username = session.username || ''
   const from = typeof location.state?.from === 'string' &&
     location.state.from.startsWith('/') && !location.state.from.startsWith('//')
@@ -96,7 +112,9 @@ export default function Profile() {
   const [editingIdCard, setEditingIdCard] = useState(false)
   const [errors, setErrors] = useState({})
   const [error, setError] = useState('')
+  const [avatarError, setAvatarError] = useState('')
   const [message, setMessage] = useState('')
+  const [leaveDialog, setLeaveDialog] = useState(null)
   const [saving, setSaving] = useState(false)
   const [avatarBusy, setAvatarBusy] = useState(false)
   const [crop, setCrop] = useState(null)
@@ -109,6 +127,8 @@ export default function Profile() {
   const avatarDialogRef = useRef(null)
   const avatarDialogCloseRef = useRef(null)
   const closeAvatarEditRef = useRef(null)
+  const pendingLeaveRef = useRef(null)
+  const allowHistoryLeaveRef = useRef(false)
 
   const disabled = saving || avatarBusy
   const dirty = !loading && !loadError && (
@@ -139,6 +159,9 @@ export default function Profile() {
         setErrors({})
         setError('')
         setMessage('')
+        setAvatarError('')
+        setLeaveDialog(null)
+        pendingLeaveRef.current = null
         setCrop(null)
         setTransform(INITIAL_CROP)
         setSaving(false)
@@ -165,6 +188,21 @@ export default function Profile() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [dirty])
 
+  function pushHistoryGuard() {
+    if (typeof window === 'undefined' || !window.history?.pushState) return
+    const state = window.history.state && typeof window.history.state === 'object' ? window.history.state : {}
+    window.history.pushState(
+      {
+        usr: state.usr ?? null,
+        key: `profile-guard-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        idx: typeof state.idx === 'number' ? state.idx + 1 : 0,
+        __profileGuard: true,
+      },
+      '',
+      window.location.href,
+    )
+  }
+
   // 点击站内链接离开前确认，避免误触导航丢失草稿。
   useEffect(() => {
     if (!dirty) return undefined
@@ -181,14 +219,60 @@ export default function Profile() {
         url.search === window.location.search &&
         url.hash === window.location.hash
       ) return
-      if (!window.confirm('有未保存的修改，确定离开当前页面吗？')) {
-        event.preventDefault()
-        event.stopPropagation()
-      }
+      event.preventDefault()
+      event.stopPropagation()
+      pendingLeaveRef.current = { kind: 'link', to: `${url.pathname}${url.search}${url.hash}` }
+      setLeaveDialog(pendingLeaveRef.current)
     }
     document.addEventListener('click', onClick, true)
     return () => document.removeEventListener('click', onClick, true)
   }, [dirty, location.pathname, location.search, location.hash])
+
+  // 浏览器后退/前进同样确认，避免非数据路由直接丢弃草稿。
+  useEffect(() => {
+    if (!dirty || typeof window === 'undefined') return undefined
+    if (!window.history.state?.__profileGuard) pushHistoryGuard()
+    const onPopState = () => {
+      if (allowHistoryLeaveRef.current) {
+        allowHistoryLeaveRef.current = false
+        return
+      }
+      if (window.history.state?.__profileGuard) return
+      if (
+        window.location.pathname !== location.pathname ||
+        window.location.search !== location.search ||
+        window.location.hash !== location.hash
+      ) return
+      pendingLeaveRef.current = { kind: 'history' }
+      setLeaveDialog(pendingLeaveRef.current)
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [dirty, location.pathname, location.search, location.hash])
+
+  function cancelLeave() {
+    const pending = pendingLeaveRef.current
+    pendingLeaveRef.current = null
+    setLeaveDialog(null)
+    if (pending?.kind === 'history' && typeof window !== 'undefined' && !window.history.state?.__profileGuard) {
+      pushHistoryGuard()
+    }
+  }
+
+  function confirmLeave() {
+    const pending = pendingLeaveRef.current
+    pendingLeaveRef.current = null
+    setLeaveDialog(null)
+    if (!pending) return
+    if (pending.kind === 'link') {
+      navigate(pending.to)
+      return
+    }
+    if (typeof window !== 'undefined') {
+      allowHistoryLeaveRef.current = true
+      window.history.back()
+    }
+  }
 
   // 手工调整裁剪参数时刷新圆形预览。
   useEffect(() => {
@@ -198,7 +282,7 @@ export default function Profile() {
       (blob) => {
         if (!active) return
         if (blob.size > MAX_AVATAR_BYTES) {
-          setError('头像图片不能超过 1024 KB，请缩小或旋转后重试。')
+          setAvatarError('头像图片不能超过 1024 KB，请缩小或旋转后重试。')
           return
         }
         const previewUrl = URL.createObjectURL(blob)
@@ -211,7 +295,7 @@ export default function Profile() {
           return { ...prev, previewUrl, blob, renderedTransform: transform }
         })
       },
-      (err) => { if (active) setError(err.message || '裁剪预览失败。') },
+      (err) => { if (active) setAvatarError(err.message || '裁剪预览失败。') },
     )
     return () => { active = false }
   }, [crop?.image, transform])
@@ -294,13 +378,14 @@ export default function Profile() {
     const file = event.target.files?.[0]
     if (!file) return
     clearFeedback()
+    setAvatarError('')
     setAvatarBusy(true)
     try {
       const source = await readAvatarSource(file)
       setTransform(INITIAL_CROP)
       setCrop(source)
     } catch (err) {
-      setError(err.message || '读取头像失败。')
+      setAvatarError(err.message || '读取头像失败。')
     } finally {
       setAvatarBusy(false)
       if (fileRef.current) fileRef.current.value = ''
@@ -341,6 +426,15 @@ export default function Profile() {
     updateTransform({ scale: Math.min(4, Math.max(0.5, Number((transform.scale + delta).toFixed(2)))) })
   }
 
+  function nudgeCrop(event) {
+    if (!crop) return
+    const key = event.key
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key)) return
+    event.preventDefault()
+    setTransform((prev) => nudgeCropTransform(prev, key, event.shiftKey))
+    clearFeedback()
+  }
+
   function resetCrop() {
     setTransform(INITIAL_CROP)
     clearFeedback()
@@ -349,6 +443,7 @@ export default function Profile() {
   async function confirmCrop() {
     if (!crop?.blob || crop.renderedTransform !== transform || disabled) return
     setAvatarBusy(true)
+    setAvatarError('')
     clearFeedback()
     try {
       if (crop.blob.size > MAX_AVATAR_BYTES) throw new Error('头像图片不能超过 1024 KB。')
@@ -360,7 +455,7 @@ export default function Profile() {
       setMessage('圆形头像已上传，请点击「保存个人信息」生效。')
       setAvatarEditOpen(false)
     } catch (err) {
-      setError(err.message || '头像上传失败，请重试。')
+      setAvatarError(err.message || '头像上传失败，请重试。')
     } finally {
       setAvatarBusy(false)
     }
@@ -370,6 +465,7 @@ export default function Profile() {
     setCrop(null)
     setTransform(INITIAL_CROP)
     setForm((prev) => ({ ...prev, avatar: details.avatar, avatarKey: details.avatarKey }))
+    setAvatarError('')
     clearFeedback()
   }
 
@@ -382,11 +478,13 @@ export default function Profile() {
 
   function openAvatarEdit() {
     clearFeedback()
+    setAvatarError('')
     setAvatarEditOpen(true)
   }
 
   function closeAvatarEdit() {
     if (crop) cancelCrop()
+    setAvatarError('')
     setAvatarEditOpen(false)
   }
   closeAvatarEditRef.current = closeAvatarEdit
@@ -400,6 +498,7 @@ export default function Profile() {
     setErrors({})
     setError('')
     setMessage('')
+    setAvatarError('')
     setCrop(null)
     setTransform(INITIAL_CROP)
   }
@@ -482,7 +581,7 @@ export default function Profile() {
   if (loading) {
     return (
       <div className="profile-page">
-        <div className="crumb"><Link to={backTo}>{backLabel}</Link><span>/</span><span className="now">个人信息</span></div>
+        <div className="crumb"><Link to={backTo}>{backLabel}</Link><span>/</span><span className="now" aria-current="page">个人信息</span></div>
         <section className="empty-state profile-loading" role="status">正在加载个人信息…</section>
       </div>
     )
@@ -491,7 +590,7 @@ export default function Profile() {
   if (loadError) {
     return (
       <div className="profile-page">
-        <div className="crumb"><Link to={backTo}>{backLabel}</Link><span>/</span><span className="now">个人信息</span></div>
+        <div className="crumb"><Link to={backTo}>{backLabel}</Link><span>/</span><span className="now" aria-current="page">个人信息</span></div>
         <section className="empty-state" role="alert">
           <IconAlert size={28} />
           <h1>个人信息加载失败</h1>
@@ -513,7 +612,7 @@ export default function Profile() {
       <div className="crumb">
         <Link to={backTo}>{backLabel}</Link>
         <span>/</span>
-        <span className="now">个人信息</span>
+        <span className="now" aria-current="page">个人信息</span>
       </div>
 
       <section className="hero profile-hero">
@@ -720,9 +819,9 @@ export default function Profile() {
           <section className="form-panel profile-section">
             <h2><span className="step">2</span> 身份证件</h2>
             <div className="field-block">
-              <span className="field-label" id="profile-id-card-label">身份证号<span className="required">*</span></span>
               {details.hasIdCard && !editingIdCard ? (
                 <>
+                  <span className="field-label" id="profile-id-card-label">身份证号<span className="required">*</span></span>
                   <div className="profile-idcard-masked">
                     <span className="mono" aria-labelledby="profile-id-card-label">{details.idCardMasked || '已填写'}</span>
                     <button type="button" className="btn sm" onClick={startEditIdCard} disabled={disabled}>
@@ -732,6 +831,7 @@ export default function Profile() {
                 </>
               ) : (
                 <>
+                  <label htmlFor="profile-id-card" className="field-label">身份证号<span className="required">*</span></label>
                   <input
                     id="profile-id-card"
                     name="idCard"
@@ -740,15 +840,17 @@ export default function Profile() {
                     onChange={(event) => handleIdCardChange(event.target.value)}
                     maxLength={18}
                     autoComplete="off"
+                    autoCapitalize="characters"
+                    spellCheck={false}
                     inputMode="text"
                     placeholder="请输入 18 位居民身份证号"
                     required={needsIdCard}
                     disabled={disabled}
                     aria-invalid={Boolean(idCardError)}
-                    aria-describedby={idCardError ? 'profile-id-card-error' : undefined}
+                    aria-describedby={[idCardError ? 'profile-id-card-error' : '', 'profile-id-card-hint'].filter(Boolean).join(' ') || undefined}
                   />
                   {idCardError && <FieldError id="profile-id-card-error">{idCardError}</FieldError>}
-                  <p className="hint-text">
+                  <p className="hint-text" id="profile-id-card-hint">
                     {details.hasIdCard
                       ? `当前已登记：${details.idCardMasked}。输入新号码并保存后将替换原号码。`
                       : '保存后仅返回脱敏结果，页面不会再次展示完整号码。'}
@@ -933,7 +1035,7 @@ export default function Profile() {
             </button>
             <div className="login-head avatar-edit-head">
               <h2 id="avatar-edit-title">更换头像</h2>
-              <p>{crop ? '拖动图片调整位置，滚轮或滑块缩放旋转，确认后裁剪为圆形并上传。' : '支持 PNG、JPG、WebP、GIF，最大 1024 KB。'}</p>
+              <p>{crop ? '拖动图片或用方向键调整位置（按住 Shift 加快），滚轮或滑块缩放旋转，确认后裁剪为圆形并上传。' : '支持 PNG、JPG、WebP、GIF，最大 1024 KB。'}</p>
             </div>
 
             {!crop && (
@@ -948,6 +1050,7 @@ export default function Profile() {
                     onChange={handleAvatarChange}
                     disabled={disabled}
                     className="visually-hidden"
+                    aria-describedby={avatarError ? 'avatar-error' : undefined}
                   />
                   <label htmlFor="profile-avatar-input" className="btn sm primary profile-upload-label">
                     {avatarBusy ? '处理中…' : (form.avatar ? '更换头像' : '上传头像')}
@@ -961,15 +1064,23 @@ export default function Profile() {
                 {form.avatar && (
                   <span className="profile-avatar-current">当前头像将随资料保存</span>
                 )}
+                {avatarError && <p id="avatar-error" className="field-error profile-avatar-error" role="alert">{avatarError}</p>}
               </div>
             )}
 
             {crop && (
               <div className="profile-crop-panel avatar-edit-crop-panel">
+                <p id="avatar-crop-keyboard-help" className="profile-crop-help">
+                  方向键微调位置，按住 Shift 加速；也可拖动图片、滚轮或滑块缩放旋转。
+                </p>
                 <div
                   className="profile-crop-stage"
                   role="application"
-                  aria-label="拖动图片调整圆形头像位置"
+                  tabIndex={0}
+                  aria-label="调整头像裁剪位置"
+                  aria-describedby="avatar-crop-keyboard-help"
+                  aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown"
+                  onKeyDown={nudgeCrop}
                   onPointerDown={pointerDown}
                   onPointerMove={pointerMove}
                   onPointerUp={pointerUp}
@@ -995,7 +1106,9 @@ export default function Profile() {
                       value={transform.scale}
                       onChange={(event) => updateTransform({ scale: Number(event.target.value) })}
                       aria-label="缩放头像"
+                      aria-valuetext={`${Math.round(transform.scale * 100)}%`}
                     />
+                    <span aria-hidden="true">{Math.round(transform.scale * 100)}%</span>
                   </label>
                   <label className="profile-crop-slider">
                     旋转
@@ -1007,8 +1120,9 @@ export default function Profile() {
                       value={transform.rotation}
                       onChange={(event) => updateTransform({ rotation: Number(event.target.value) })}
                       aria-label="旋转头像"
+                      aria-valuetext={`${transform.rotation} 度`}
                     />
-                    <span>{transform.rotation}°</span>
+                    <span aria-hidden="true">{transform.rotation}°</span>
                   </label>
                   <div className="profile-avatar-actions">
                     <button type="button" className="btn sm primary" onClick={confirmCrop} disabled={disabled || !crop.blob || crop.renderedTransform !== transform}>
@@ -1018,6 +1132,7 @@ export default function Profile() {
                     <button type="button" className="btn sm" onClick={cancelCrop} disabled={disabled}>取消</button>
                   </div>
                 </div>
+                {avatarError && <p id="avatar-error" className="field-error profile-avatar-error" role="alert">{avatarError}</p>}
                 {crop.previewUrl && (
                   <div className="profile-crop-preview"><img src={crop.previewUrl} alt="圆形裁剪预览" /></div>
                 )}
@@ -1027,6 +1142,17 @@ export default function Profile() {
         </div>,
         document.body,
       )}
+      <ConfirmDialog
+        open={Boolean(leaveDialog)}
+        id="profile-leave-confirm"
+        title="离开当前页面？"
+        description="当前有未保存的修改，离开后这些修改将丢失。"
+        confirmLabel="放弃修改并离开"
+        cancelLabel="继续编辑"
+        danger
+        onCancel={cancelLeave}
+        onConfirm={confirmLeave}
+      />
     </div>
   )
 }

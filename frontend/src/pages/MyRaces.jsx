@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import {
   IconCalendar,
@@ -9,38 +9,82 @@ import {
   IconStar,
   IconX,
 } from '../components/Icons'
+import ConfirmDialog from '../components/ConfirmDialog'
 import { useApp } from '../context/AppContext'
 import { request } from '../api'
 import { cardLocation } from '../data/raceLocation'
 
+const GROUP_PREVIEW_COUNT = 6
+
 export default function MyRaces() {
-  const { myRaces } = useApp()
+  const { myRaces, removeMyRace } = useApp()
   const [live, setLive] = useState({})
+  const [expandedGroups, setExpandedGroups] = useState({})
+  const [pendingRemove, setPendingRemove] = useState(null)
+  const [removeNotice, setRemoveNotice] = useState('')
+  const liveRef = useRef(live)
+  const requestSeqRef = useRef({})
+  const mountedRef = useRef(true)
+  liveRef.current = live
   const { myRacesQuery: query, setMyRacesQuery: setQuery } = useOutletContext()
 
   useEffect(() => {
-    let active = true
-    const missing = myRaces.filter((item) => !live[item.raceId])
-    if (!missing.length) return
-    Promise.all(
-      missing.map((item) =>
-        request('races/' + encodeURIComponent(item.raceId)).then(
-          (race) => [item.raceId, race],
-          () => [item.raceId, null],
-        ),
-      ),
-    ).then((entries) => {
-      if (!active) return
-      setLive((prev) => ({ ...prev, ...Object.fromEntries(entries) }))
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
+
+  function loadLiveRace(raceId) {
+    if (!raceId) return
+    const seq = (requestSeqRef.current[raceId] || 0) + 1
+    requestSeqRef.current[raceId] = seq
+    setLive((prev) => ({
+      ...prev,
+      [raceId]: { ...(prev[raceId] || {}), status: 'loading', error: '' },
+    }))
+    request('races/' + encodeURIComponent(raceId)).then(
+      (race) => {
+        if (!mountedRef.current || requestSeqRef.current[raceId] !== seq) return
+        if (!race || typeof race !== 'object') {
+          setLive((prev) => ({
+            ...prev,
+            [raceId]: { ...(prev[raceId] || {}), status: 'error', error: '赛事详情数据异常。' },
+          }))
+          return
+        }
+        setLive((prev) => ({
+          ...prev,
+          [raceId]: { status: 'ready', race, error: '' },
+        }))
+      },
+      (err) => {
+        if (!mountedRef.current || requestSeqRef.current[raceId] !== seq) return
+        setLive((prev) => ({
+          ...prev,
+          [raceId]: {
+            ...(prev[raceId] || {}),
+            status: 'error',
+            error: err?.message || '赛事详情加载失败。',
+          },
+        }))
+      },
+    )
+  }
+
+  const idsKey = myRaces.map((item) => item.raceId).join(',')
+
+  useEffect(() => {
+    myRaces.forEach((item) => {
+      if (!liveRef.current[item.raceId]) loadLiveRace(item.raceId)
     })
-    return () => { active = false }
-  }, [myRaces.map((item) => item.raceId).join(',')])
+  }, [idsKey])
 
   const items = useMemo(() => {
     const keyword = query.trim().toLowerCase()
     return myRaces
       .map((saved) => {
-        const race = live[saved.raceId]
+        const entry = live[saved.raceId]
+        const race = entry?.status === 'ready' ? entry.race : entry?.race
+        const loadStatus = entry?.status || 'loading'
         return {
           ...saved,
           name: race?.name || saved.name || '赛事详情暂不可用',
@@ -50,8 +94,10 @@ export default function MyRaces() {
           status: race?.status || saved.status || '',
           type: race?.type || saved.type || '',
           groups: Array.isArray(saved.selectedGroups) ? saved.selectedGroups : [],
-          available: race !== null,
-          missing: race === null,
+          available: Boolean(race),
+          missing: loadStatus === 'error' || (loadStatus === 'ready' && !race),
+          loadStatus,
+          loadError: entry?.status === 'error' ? entry.error : '',
         }
       })
       .filter((item) =>
@@ -62,6 +108,20 @@ export default function MyRaces() {
   }, [myRaces, live, query])
 
   const joinedCount = myRaces.length
+  const loadingCount = items.filter((item) => item.loadStatus === 'loading').length
+  const errorCount = items.filter((item) => item.loadStatus === 'error').length
+
+  function toggleGroups(raceId) {
+    setExpandedGroups((prev) => ({ ...prev, [raceId]: !prev[raceId] }))
+  }
+
+  function confirmRemove() {
+    const pending = pendingRemove
+    setPendingRemove(null)
+    if (!pending) return
+    removeMyRace(pending.raceId)
+    setRemoveNotice(`已从我的赛事移除「${pending.name}」。`)
+  }
 
   return (
     <>
@@ -83,9 +143,28 @@ export default function MyRaces() {
 
       <section id="race-results" aria-labelledby="my-races-list-heading">
         <h2 id="my-races-list-heading" className="visually-hidden">赛事列表</h2>
+        {loadingCount > 0 && (
+          <p className="my-races-sync" role="status" aria-live="polite">
+            正在加载赛事最新信息…
+          </p>
+        )}
+        {errorCount > 0 && (
+          <p className="my-races-sync error" role="status" aria-live="polite">
+            有 {errorCount} 场赛事的详情加载失败，已显示已保存的快照，可重试加载。
+          </p>
+        )}
+        {removeNotice && (
+          <p className="my-races-notice" role="status" aria-live="polite">
+            {removeNotice}
+          </p>
+        )}
         {items.length > 0 ? (
           <div className="grid">
             {items.map((item) => {
+              const expanded = Boolean(expandedGroups[item.raceId])
+              const visibleGroups = expanded ? item.groups : item.groups.slice(0, GROUP_PREVIEW_COUNT)
+              const hiddenGroups = item.groups.slice(GROUP_PREVIEW_COUNT)
+              const hiddenGroupText = hiddenGroups.join('、')
               return (
                 <article className="card my-race-card" key={item.raceId}>
                   <div className="card-top">
@@ -107,7 +186,7 @@ export default function MyRaces() {
                   <div className="card-subline">
                     <span className="card-tags">
                       {!item.groups.length && <span>请选择实际参加的组别</span>}
-                      {item.groups.slice(0, 6).map((code, index) => (
+                      {visibleGroups.map((code, index) => (
                         <span
                           className={item.type === 'trail' ? 'pill a' : 'pill b'}
                           key={index}
@@ -115,8 +194,19 @@ export default function MyRaces() {
                           {code}
                         </span>
                       ))}
-                      {(item.groups || []).length > 6 && (
-                        <span className="pill s">+{item.groups.length - 6}</span>
+                      {hiddenGroups.length > 0 && (
+                        <button
+                          type="button"
+                          className="pill s my-race-groups-toggle"
+                          aria-expanded={expanded}
+                          aria-label={expanded
+                            ? `收起其余 ${hiddenGroups.length} 个组别`
+                            : `展开其余 ${hiddenGroups.length} 个组别：${hiddenGroupText}`}
+                          title={expanded ? `收起：${hiddenGroupText}` : `其余组别：${hiddenGroupText}`}
+                          onClick={() => toggleGroups(item.raceId)}
+                        >
+                          {expanded ? '收起' : `+${hiddenGroups.length}`}
+                        </button>
                       )}
                     </span>
                     <div className="meta">
@@ -126,6 +216,25 @@ export default function MyRaces() {
                       </span>
                     </div>
                   </div>
+                  {item.loadStatus === 'loading' && (
+                    <p className="my-race-sync" role="status" aria-live="polite">
+                      正在加载赛事详情…
+                    </p>
+                  )}
+                  {item.loadStatus === 'error' && (
+                    <div className="my-race-load-error" role="alert">
+                      <span>
+                        {item.loadError ? `赛事详情加载失败：${item.loadError}` : '赛事详情加载失败，当前显示已保存的快照。'}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn sm"
+                        onClick={() => loadLiveRace(item.raceId)}
+                      >
+                        重试加载赛事详情
+                      </button>
+                    </div>
+                  )}
                   <div className="card-foot">
                     <div className="foot-meta">
                       <span className="event-date">
@@ -133,6 +242,14 @@ export default function MyRaces() {
                         <b>{item.date || '日期待公布'}</b>
                       </span>
                     </div>
+                    <button
+                      type="button"
+                      className="btn sm danger my-race-remove-btn"
+                      aria-label={`移除「${item.name}」`}
+                      onClick={() => setPendingRemove({ raceId: item.raceId, name: item.name })}
+                    >
+                      移除
+                    </button>
                   </div>
                 </article>
               )
@@ -155,6 +272,17 @@ export default function MyRaces() {
           </div>
         )}
       </section>
+      <ConfirmDialog
+        open={Boolean(pendingRemove)}
+        id="my-race-remove-confirm"
+        title="移除我的赛事"
+        description={pendingRemove ? `确定从「我的赛事」移除「${pendingRemove.name}」吗？已填写的成绩记录不会被删除。` : ''}
+        confirmLabel="确认移除"
+        cancelLabel="取消"
+        danger
+        onCancel={() => setPendingRemove(null)}
+        onConfirm={confirmRemove}
+      />
     </>
   )
 }

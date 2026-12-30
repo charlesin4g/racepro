@@ -66,13 +66,21 @@ async function setup(t, initial = [base]) {
     fetchSplits: async () => null,
   }
   const Icon = () => null
+  const ConfirmDialog = ({ open, confirmLabel = '确认', cancelLabel = '取消', onConfirm, onCancel }) => (
+    open ? React.createElement(
+      'div',
+      { role: 'alertdialog' },
+      React.createElement('button', { type: 'button', onClick: onCancel }, cancelLabel),
+      React.createElement('button', { type: 'button', onClick: onConfirm }, confirmLabel),
+    ) : null
+  )
   const names = [
     'React', 'useEffect', 'useRef', 'useState', 'useApp',
     'createResult', 'deleteResult', 'deleteResultTrack', 'emptyResultForm', 'fetchResultTrackSplits', 'fetchResults',
     'resultStatusMeta', 'resultFormFromRecord', 'trackFileUrl', 'updateResult', 'uploadResultTrack', 'TRACK_ACCEPT',
-    'TRACK_CONTENT_TYPES', 'trackMapUrl', 'hasResultValue', 'rankMetrics', 'ROAD_RANK_GROUPS', 'TRAIL_RANK_GROUPS', 'validateRanks',
+    'TRACK_CONTENT_TYPES', 'trackMapUrl', 'hasResultValue', 'rankMetrics', 'ROAD_RANK_GROUPS', 'TRAIL_RANK_GROUPS', 'validateRankFields',
     'officialStatsForGroup', 'TRACK_FIELDS', 'backfillMessage', 'creationPayload', 'dirtyPayload', 'mergeConflict',
-    'Dropdown', 'ResultTimePicker', 'TrackMap', 'TrackSplits',
+    'Dropdown', 'ResultTimePicker', 'TrackMap', 'TrackSplits', 'ConfirmDialog',
     'IconAlert', 'IconCalendar', 'IconClock', 'IconEdit', 'IconInfo', 'IconMountain', 'IconPlus', 'IconRoute', 'IconTrash',
   ]
   const vals = [
@@ -81,9 +89,9 @@ async function setup(t, initial = [base]) {
     results.emptyResultForm, (...args) => api.fetchSplits(...args), (...args) => api.list(...args), results.resultStatusMeta, results.resultFormFromRecord,
     results.trackFileUrl, (...args) => api.update(...args), (...args) => api.upload(...args), results.TRACK_ACCEPT,
     results.TRACK_CONTENT_TYPES, () => '', presentation.hasResultValue, presentation.rankMetrics, presentation.ROAD_RANK_GROUPS,
-    presentation.TRAIL_RANK_GROUPS, presentation.validateRanks, () => ({}),
+    presentation.TRAIL_RANK_GROUPS, presentation.validateRankFields, () => ({}),
     draft.TRACK_FIELDS, draft.backfillMessage, draft.creationPayload, draft.dirtyPayload, draft.mergeConflict,
-    () => null, ResultTimePicker, () => null, () => null,
+    () => null, ResultTimePicker, () => null, () => null, ConfirmDialog,
     ...Array(9).fill(Icon),
   ]
   const RaceResults = new Function(...names, `${code}; return RaceResults`)(...vals)
@@ -124,14 +132,15 @@ async function submitForm() {
 test('吸底操作栏结构：fieldset 为纵向 flex，操作栏为 fieldset 最后一个直接子元素，备注界面已移除', () => {
   assert.match(formSection, /<fieldset disabled=\{saving\} className="personal-result-edit-fields">/)
   assert.doesNotMatch(formSection, /result-notes|personal-result-notes|备注/)
-  assert.match(formSection, /\{formError && <p id="result-form-error" tabIndex=\{-1\} className="field-error" role="alert">\{formError\}<\/p>\}\s*<div className="personal-result-actions">/)
-  assert.match(formSection, /<div className="personal-result-actions">\s*<button type="submit" className="btn primary" disabled=\{saving\}>[\s\S]*?<button type="button" className="btn" onClick=\{onCancel\} disabled=\{saving\}>取消<\/button>\s*<\/div>\s*<\/fieldset>/)
+  assert.match(formSection, /\{formError && !hasFieldTimeError && <p id="result-form-error" tabIndex=\{-1\} className="field-error" role="alert">\{formError\}<\/p>\}/)
+  assert.match(formSection, /<div className="personal-result-actions">\s*<button type="button" className="btn" onClick=\{onCancel\} disabled=\{saving\}>取消<\/button>\s*<button type="submit" className="btn primary" disabled=\{saving\}>[\s\S]*?<\/div>\s*<\/fieldset>/)
   assert.match(css, /\.personal-result-edit-fields \{[^}]*display: flex; flex-direction: column; gap: var\(--space-5\)/)
   assert.match(css, /\.personal-result-form \.personal-result-actions \{\s*position: sticky; bottom: 0; z-index: var\(--z-sticky\);/)
   assert.match(css, /padding-bottom: calc\(var\(--space-3\) \+ env\(safe-area-inset-bottom, 0px\)\)/)
   assert.match(css, /background: var\(--surface\)/)
   assert.match(css, /@media \(max-width: 680px\) \{\s*html \{ scroll-padding-bottom: 104px \}/)
-  assert.match(css, /flex-direction: row-reverse; flex-wrap: nowrap/)
+  assert.doesNotMatch(css, /flex-direction: row-reverse; flex-wrap: nowrap/)
+  assert.match(css, /flex-wrap: nowrap; padding-inline: var\(--space-3\)/)
   assert.match(css, /\.personal-result-form \.personal-result-actions \.btn \{\s*flex: 1 1 0; min-width: 0; min-height: 44px;/)
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*\.personal-result-form \.personal-result-actions, \.personal-result-form \.personal-result-upload-btn,/)
 })
@@ -193,8 +202,13 @@ test('时间不完整提交：错误汇总可聚焦并可跳转到对应时间�
   assert.match(link.textContent, /枪声成绩/)
   for (const id of ['result-gun-time', 'result-gun-time-minutes', 'result-gun-time-seconds']) {
     assert.equal(document.getElementById(id).getAttribute('aria-invalid'), 'true')
+    assert.equal(document.getElementById(id).getAttribute('aria-describedby'), 'result-gun-time-error')
   }
+  assert.equal(document.getElementById('result-gun-time-error').textContent, '请完整填写枪声成绩的小时、分钟和秒。')
+  assert.equal(document.getElementById('result-gun-time-error').getAttribute('role'), 'alert')
+  assert.equal(document.getElementById('result-form-error'), null)
   assert.equal(document.getElementById('result-net-time').getAttribute('aria-invalid'), null)
+  assert.equal(document.getElementById('result-net-time').getAttribute('aria-describedby'), null)
   await ui.click(link)
   assert.equal(document.activeElement, document.getElementById('result-gun-time'))
 })
@@ -219,12 +233,78 @@ test('ITRA 与名次校验：错误汇总、aria-invalid/aria-describedby 与提
   assert.equal(summary.querySelector('a').getAttribute('href'), '#result-rank-first')
   assert.equal(document.getElementById('result-rank-error').textContent, '总名次请输入正整数。')
   assert.equal(document.getElementById('result-rank-error').getAttribute('id'), 'result-rank-error')
-  for (const id of ['result-rankOverall', 'result-rankGender', 'result-rankGroup']) {
-    assert.equal(document.getElementById(id).getAttribute('aria-invalid'), 'true')
-    assert.equal(document.getElementById(id).getAttribute('aria-describedby'), 'result-rank-error')
+  assert.equal(document.getElementById('result-rank-error').getAttribute('role'), 'alert')
+  assert.equal(document.getElementById('result-rankOverall').getAttribute('aria-invalid'), 'true')
+  assert.equal(document.getElementById('result-rankOverall').getAttribute('aria-describedby'), 'result-rank-error')
+  for (const id of ['result-rankGender', 'result-rankGroup']) {
+    assert.equal(document.getElementById(id).getAttribute('aria-invalid'), null)
+    assert.equal(document.getElementById(id).getAttribute('aria-describedby'), null)
   }
   await ui.click(summary.querySelector('a'))
   assert.equal(document.activeElement, document.getElementById('result-rankOverall'))
+})
+
+test('名次非首项出错：仅真正出错字段 invalid，汇总定位到对应字段', async (t) => {
+  const ui = await setup(t)
+  await ui.click(document.querySelector('[data-result-edit-id="1"]'))
+  await act(async () => { setInputValue(document.getElementById('result-itra-score'), '88') })
+  await act(async () => { setInputValue(document.getElementById('result-rankOverall'), '5') })
+  await act(async () => { setInputValue(document.getElementById('result-rankGender'), '0') })
+  await act(async () => { setInputValue(document.getElementById('result-rankGroup'), '-1') })
+  await submitForm()
+  const summary = document.querySelector('.personal-result-error-summary')
+  assert.equal(document.activeElement, summary)
+  assert.equal(summary.querySelector('a').getAttribute('href'), '#result-rank-second')
+  assert.equal(document.getElementById('result-rank-error').textContent, '性别名次请输入正整数。')
+  assert.equal(document.getElementById('result-rankGender').getAttribute('aria-invalid'), 'true')
+  assert.equal(document.getElementById('result-rankGender').getAttribute('aria-describedby'), 'result-rank-error')
+  for (const id of ['result-rankOverall', 'result-rankGroup']) {
+    assert.equal(document.getElementById(id).getAttribute('aria-invalid'), null)
+    assert.equal(document.getElementById(id).getAttribute('aria-describedby'), null)
+  }
+  await ui.click(summary.querySelector('a'))
+  assert.equal(document.activeElement, document.getElementById('result-rankGender'))
+})
+
+test('validateRankFields 返回具体出错字段、标签与提示（含道路名次超总人数）', () => {
+  assert.deepEqual(
+    presentation.validateRankFields({ rankOverall: '', rankGender: '0', rankGroup: '' }, true),
+    { field: 'rankGender', label: '性别名次', message: '性别名次请输入正整数。' },
+  )
+  assert.equal(
+    presentation.validateRanks({ rankOverall: '', rankGender: '0', rankGroup: '' }, true),
+    '性别名次请输入正整数。',
+  )
+  assert.deepEqual(
+    presentation.validateRankFields({ rankOverallGun: '10', totalOverall: '5' }, false),
+    { field: 'rankOverallGun', label: '总枪声名次', message: '总枪声名次不能超过对应总人数。' },
+  )
+  assert.deepEqual(
+    presentation.validateRankFields({ rankOverallGun: '10', rankOverallNet: '0', totalOverall: '5' }, false),
+    { field: 'rankOverallNet', label: '总名次（净计时）', message: '总名次（净计时）请输入正整数。' },
+  )
+  assert.equal(presentation.validateRankFields({ rankOverallGun: '3', totalOverall: '5' }, false), null)
+})
+
+test('净成绩不完整：三个子输入指向净成绩专属错误 id，枪声字段不受影响', async (t) => {
+  const ui = await setup(t)
+  await ui.click(document.querySelector('[data-result-edit-id="1"]'))
+  await act(async () => { setInputValue(document.getElementById('result-net-time'), '1') })
+  await submitForm()
+  const summary = document.querySelector('.personal-result-error-summary')
+  assert.equal(document.activeElement, summary)
+  assert.equal(summary.querySelector('a').getAttribute('href'), '#result-net-time')
+  for (const id of ['result-net-time', 'result-net-time-minutes', 'result-net-time-seconds']) {
+    assert.equal(document.getElementById(id).getAttribute('aria-invalid'), 'true')
+    assert.equal(document.getElementById(id).getAttribute('aria-describedby'), 'result-net-time-error')
+  }
+  assert.equal(document.getElementById('result-net-time-error').textContent, '请完整填写净成绩的小时、分钟和秒。')
+  assert.equal(document.getElementById('result-net-time-error').getAttribute('role'), 'alert')
+  for (const id of ['result-gun-time', 'result-gun-time-minutes', 'result-gun-time-seconds']) {
+    assert.equal(document.getElementById(id).getAttribute('aria-invalid'), null)
+    assert.equal(document.getElementById(id).getAttribute('aria-describedby'), null)
+  }
+  assert.equal(document.getElementById('result-gun-time-error'), null)
 })
 
 test('时间错误在用户编辑对应字段后清除', async (t) => {

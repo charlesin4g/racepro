@@ -64,7 +64,7 @@ export default function TrackMap({ trackUrl, trackName }) {
         <span className={`track-map-provider${provider === 'amap' ? ' is-amap' : ' is-preview'}`}>{provider === 'amap' ? '高德地图' : '轨迹预览'}</span>
       </div>
       <div className="track-map-body">
-        {state.loading && <p className="track-map-note" role="status">正在加载轨迹地图…</p>}
+        {state.loading && <p className="track-map-note" role="status" aria-live="polite">正在加载轨迹地图…</p>}
         {state.error && <p className="track-map-note" role="alert">{state.error}</p>}
         {!state.loading && !state.error && state.track && provider === 'amap' && (
           <div

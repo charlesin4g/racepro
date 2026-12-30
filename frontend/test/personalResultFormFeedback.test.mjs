@@ -37,7 +37,7 @@ const huangshanRace = {
 test('反馈 1：编辑表单错误提示整行显示，宽窄屏均可折行', () => {
   assert.match(css, /\.personal-result-form \.field-error \{ grid-column: 1 \/ -1; white-space: normal;/)
   assert.match(css, /@media \(max-width: 480px\) \{\s*\.personal-result-form \.field-error \{ white-space: normal; line-height: 1\.5 \}/)
-  assert.match(formSection, /\{formError && <p id="result-form-error" tabIndex=\{-1\} className="field-error" role="alert">\{formError\}<\/p>\}/)
+  assert.match(formSection, /\{formError && !hasFieldTimeError && <p id="result-form-error" tabIndex=\{-1\} className="field-error" role="alert">\{formError\}<\/p>\}/)
 })
 
 test('反馈 2：历史成绩缺少 raceType 时按当前赛事判定为越野赛，不再触发后端 422 误判', () => {
@@ -168,6 +168,6 @@ test('反馈 5：编辑卡片按区块分组，并保留保存/取消/删除行�
 test('名次输入分组并在区块内显示校验错误', () => {
   assert.match(formSection, /isTrail \? TRAIL_RANK_GROUPS : ROAD_RANK_GROUPS/)
   assert.match(formSection, /type="number" min=\{1\} step=\{1\}/)
-  assert.match(formSection, /\{rankError && <p id="result-rank-error" className="field-error" role="alert">\{rankError\}<\/p>\}/)
-  assert.match(resultsSection, /validateRanks\(form, isTrail\)/)
+  assert.match(formSection, /\{rankErrorText && <p id="result-rank-error" className="field-error" role="alert">\{rankErrorText\}<\/p>\}/)
+  assert.match(resultsSection, /validateRankFields\(form, isTrail\)/)
 })

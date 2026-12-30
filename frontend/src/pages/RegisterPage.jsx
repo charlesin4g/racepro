@@ -6,7 +6,7 @@ import { ROLES, ROUTES, validateRegistration } from '../data/roles'
 import PasswordInput from '../components/PasswordInput'
 
 export default function RegisterPage() {
-  const { register, role, openLogin } = useApp()
+  const { register, role, openLogin, clearRegisterTransition } = useApp()
   const navigate = useNavigate()
   const [values, setValues] = useState({ username: '', password: '', confirmPassword: '', nickname: '', consent: false })
   const [errors, setErrors] = useState({})
@@ -14,10 +14,136 @@ export default function RegisterPage() {
   const [busy, setBusy] = useState(false)
   const [success, setSuccess] = useState(false)
   const userRef = useRef(null)
+  const dialogRef = useRef(null)
+  const successRef = useRef(null)
+  const previousFocusRef = useRef(null)
+  const restoreFocusRef = useRef(true)
+  const timerRef = useRef(null)
+  const busyRef = useRef(busy)
+  const successStateRef = useRef(success)
+  const closeRegisterRef = useRef(null)
+  busyRef.current = busy
+  successStateRef.current = success
+
+  function closeRegister() {
+    if (busyRef.current) return
+    restoreFocusRef.current = true
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    navigate('/')
+  }
+  closeRegisterRef.current = closeRegister
+
+  function backToLogin() {
+    if (busyRef.current || successStateRef.current) return
+    restoreFocusRef.current = false
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    navigate('/', { replace: true })
+    openLogin()
+  }
+
+  // 记录触发元素的焦点；卸载时关闭定时器并按需归还焦点。
+  useEffect(() => {
+    previousFocusRef.current = document.activeElement
+    const focusTimer = window.setTimeout(() => {
+      if (userRef.current && document.activeElement !== userRef.current) userRef.current.focus()
+    }, 0)
+    return () => {
+      window.clearTimeout(focusTimer)
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      if (restoreFocusRef.current) {
+        const previous = previousFocusRef.current
+        const target = previous && previous !== document.body && previous.isConnected
+          ? previous
+          : document.querySelector('.nav-register-btn')
+        if (target && target.isConnected && !target.disabled && typeof target.focus === 'function') target.focus()
+      }
+    }
+  }, [])
+
+  // 注册成功后的过渡由 AppContext 标记保留；离开注册页时清理。
+  useEffect(() => () => { clearRegisterTransition() }, [clearRegisterTransition])
 
   useEffect(() => {
-    const timer = window.setTimeout(() => userRef.current?.focus(), 0)
-    return () => window.clearTimeout(timer)
+    if (!success) return
+    successRef.current?.focus()
+  }, [success])
+
+  // 模态焦点约束、Esc 关闭、背景 inert 与滚动锁。
+  useEffect(() => {
+    const overlay = dialogRef.current
+    if (!overlay) return undefined
+    const touched = []
+    let node = overlay
+    while (node && node !== document.body) {
+      const parent = node.parentElement
+      if (!parent) break
+      for (const sibling of Array.from(parent.children)) {
+        if (sibling === node) continue
+        if (['SCRIPT', 'STYLE', 'LINK', 'TEMPLATE'].includes(sibling.tagName)) continue
+        touched.push({
+          element: sibling,
+          inert: sibling.hasAttribute('inert'),
+          ariaHidden: sibling.getAttribute('aria-hidden'),
+        })
+        sibling.setAttribute('inert', '')
+        sibling.setAttribute('aria-hidden', 'true')
+      }
+      node = parent
+    }
+    const bodyOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const root = document.documentElement
+    const rootOverflow = root ? root.style.overflow : ''
+    if (root) root.style.overflow = 'hidden'
+
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        closeRegisterRef.current?.()
+        return
+      }
+      if (event.key !== 'Tab') return
+      const dialog = dialogRef.current
+      if (!dialog) return
+      const controls = [...dialog.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+        .filter((element) => element.getAttribute('aria-hidden') !== 'true')
+      if (!controls.length) {
+        event.preventDefault()
+        dialog.focus()
+        return
+      }
+      const first = controls[0]
+      const last = controls[controls.length - 1]
+      if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      for (const entry of touched) {
+        if (entry.inert) entry.element.setAttribute('inert', '')
+        else entry.element.removeAttribute('inert')
+        if (entry.ariaHidden === null) entry.element.removeAttribute('aria-hidden')
+        else entry.element.setAttribute('aria-hidden', entry.ariaHidden)
+      }
+      document.body.style.overflow = bodyOverflow
+      if (root) root.style.overflow = rootOverflow
+    }
   }, [])
 
   function update(field, value) {
@@ -47,7 +173,12 @@ export default function RegisterPage() {
       })
       setSuccess(true)
       setValues((prev) => ({ ...prev, password: '', confirmPassword: '' }))
-      window.setTimeout(() => navigate('/profile'), 900)
+      if (timerRef.current) window.clearTimeout(timerRef.current)
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null
+        restoreFocusRef.current = false
+        navigate('/profile')
+      }, 900)
     } catch (err) {
       if (/账号.*(存在|占用)|用户名.*(存在|占用)/.test(err.message || '')) {
         setErrors((previous) => ({ ...previous, username: err.message }))
@@ -60,9 +191,22 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="login-overlay register-overlay" role="dialog" aria-modal="true" aria-labelledby="register-title">
+    <div
+      className="login-overlay register-overlay"
+      ref={dialogRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="register-title"
+    >
       <div className="login-dialog register-dialog">
-        <button type="button" className="login-close" onClick={() => navigate('/')} aria-label="关闭注册窗口">
+        <button
+          type="button"
+          className="login-close"
+          onClick={() => closeRegisterRef.current?.()}
+          aria-label="关闭注册窗口"
+          disabled={busy}
+        >
           <IconX size={16} />
         </button>
         <div className="login-head">
@@ -72,7 +216,9 @@ export default function RegisterPage() {
         </div>
 
         {success && (
-          <p className="success-banner" role="status"><b>注册成功，欢迎加入</b>即将前往赛事广场…</p>
+          <p ref={successRef} tabIndex={-1} className="success-banner register-success" role="status" aria-live="polite">
+            <b>注册成功，欢迎加入！</b>即将前往个人中心完善个人信息…
+          </p>
         )}
         {banner && (
           <p className="success-banner error" role="alert"><b>注册未完成</b>{banner}</p>
@@ -165,7 +311,7 @@ export default function RegisterPage() {
         </form>
 
         <div className="register-foot">
-          <button type="button" className="btn-link" onClick={openLogin}>已有账号？返回登录</button>
+          <button type="button" className="btn-link" onClick={backToLogin} disabled={busy || success}>已有账号？返回登录</button>
           <Link to={ROUTES.HOME} className="btn-link">先浏览赛事总览</Link>
         </div>
       </div>

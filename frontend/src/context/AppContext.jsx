@@ -1,4 +1,4 @@
-﻿import { createContext, useContext, useEffect, useState } from 'react'
+﻿import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { request } from '../api'
 import { emptyProfileDetails, avatarSrc, fetchProfileDetails, loadProfile, saveProfile, saveProfileDetails } from '../data/profile'
 import { ROLES } from '../data/roles'
@@ -48,6 +48,8 @@ export function AppProvider({ children }) {
   const [session, setSession] = useState({ loading: true, username: null, role: null, setup: false, needsReset: false })
   const [profile, setProfile] = useState(() => ({ ...emptyProfileDetails(''), ...loadProfile(window.localStorage, null) }))
   const [loginOpen, setLoginOpen] = useState(false)
+  const [registerTransition, setRegisterTransition] = useState(false)
+  const clearRegisterTransition = useCallback(() => setRegisterTransition(false), [])
   const [theme, setThemeState] = useState(() => document.documentElement.dataset.theme === 'trail' ? 'trail' : 'classic')
   function setTheme(next) {
     const value = next === 'trail' ? 'trail' : 'classic'
@@ -149,6 +151,8 @@ export function AppProvider({ children }) {
     const data = await request('auth/register', 'POST', {
       username, password, nickname, consent,
     })
+    // 保留注册页直到成功提示展示并跳转，避免 GuestOnly 立即换成“已登录”。
+    setRegisterTransition(true)
     applySession(data)
     setLoginOpen(false)
     return data
@@ -283,6 +287,8 @@ export function AppProvider({ children }) {
     closeLogin,
     login,
     register,
+    registerTransition,
+    clearRegisterTransition,
     logout,
   }
 

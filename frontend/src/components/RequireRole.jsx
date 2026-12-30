@@ -44,23 +44,24 @@ export default function RequireRole({ role, children }) {
 }
 
 export function GuestOnly({ children }) {
-  const { session, isLoggedIn, role, openLogin } = useApp()
+  const { session, isLoggedIn, role, registerTransition } = useApp()
   if (session.loading) {
     return <section className="empty-state" role="status">正在检查登录状态…</section>
   }
-  if (isLoggedIn) {
+  if (isLoggedIn && !registerTransition) {
+    const isAdmin = role === ROLES.ADMIN
     return (
       <section className="empty-state" role="status">
         <IconShield size={28} />
         <h1>已登录，无需注册</h1>
         <p>
-          {role === ROLES.ADMIN
+          {isAdmin
             ? '当前为管理员账号，注册仅面向跑者。'
-            : '当前已登录跑者账号，可直接前往个人赛事。'}
+            : '当前已登录跑者账号，可直接前往我的赛事。'}
         </p>
         <div className="profile-state-actions">
-          <Link className="btn primary" to="/admin">
-            前往赛事管理后台 <IconArrowRight size={14} />
+          <Link className="btn primary" to={isAdmin ? ROUTES.ADMIN : ROUTES.MY_RACES}>
+            {isAdmin ? '前往赛事管理后台' : '前往我的赛事'} <IconArrowRight size={14} />
           </Link>
           <Link className="btn" to={ROUTES.HOME}>返回首页</Link>
         </div>

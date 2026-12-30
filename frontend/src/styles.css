@@ -126,7 +126,7 @@ html { scroll-padding-top: 80px }
 @media (max-width: 680px) { html { scroll-padding-top: 120px } [id] { scroll-margin-top: 120px } }
 .card { position: relative }
 .card-link::after { content: ''; position: absolute; inset: 0 }
-.card:focus-within { outline: 2px solid var(--primary); outline-offset: 2px }
+.card:focus-within { outline: 2px solid var(--focus-color); outline-offset: 2px }
 .mini-body .t, .mini .t { white-space: normal; overflow-wrap: anywhere }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto }
@@ -212,7 +212,9 @@ header {
 .profile-avatar-actions { display: flex; flex-wrap: wrap; gap: var(--space-2) }
 .profile-upload-label { display: inline-flex; align-items: center; cursor: pointer }
 .profile-avatar-preview-btn { position: relative; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer }
-.profile-avatar-preview-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px }
+.profile-avatar-preview-btn:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 3px; box-shadow: 0 0 0 3px var(--focus-ring) }
+.profile-upload-label:focus-visible,
+#profile-avatar-input:focus-visible + .profile-upload-label { outline: 2px solid var(--focus-color); outline-offset: 2px; box-shadow: 0 0 0 3px var(--focus-ring) }
 .profile-avatar-edit-badge {
   position: absolute; right: -2px; bottom: -2px; width: 22px; height: 22px; display: grid; place-items: center;
   border-radius: 50%; background: var(--primary); color: #fff; border: 2px solid var(--surface);
@@ -235,7 +237,9 @@ header {
 }
 .profile-dialog .hint-text { margin-top: 0 }
 .profile-crop-panel { display: flex; align-items: center; gap: var(--space-3); margin: 10px 0 var(--space-3); padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--slate-bg) }
+.profile-crop-help { margin: 0; align-self: stretch; text-align: left; font-size: var(--text-xs); color: var(--muted); line-height: 1.55 }
 .profile-crop-stage { position: relative; width: 132px; height: 132px; flex-shrink: 0; border-radius: 50%; overflow: hidden; background: var(--surface); cursor: grab; touch-action: none; user-select: none }
+.profile-crop-stage:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 3px; box-shadow: 0 0 0 4px var(--focus-ring) }
 .profile-crop-stage:active { cursor: grabbing }
 .profile-crop-stage img { position: absolute; max-width: none; display: block; pointer-events: none }
 .profile-crop-ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .9); box-shadow: 0 0 0 1px var(--border); pointer-events: none }
@@ -243,6 +247,8 @@ header {
 .profile-crop-actions .hint-text { margin: 0 }
 .profile-crop-slider { display: flex; align-items: center; gap: 6px; font-size: var(--text-xs); color: var(--muted) }
 .profile-crop-slider input { flex: 1; min-width: 0; accent-color: var(--primary) }
+.profile-crop-slider input[type="range"]:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; box-shadow: 0 0 0 3px var(--focus-ring) }
+.profile-avatar-error { margin-top: 0; padding: 8px 10px; border: 1px solid #FECACA; border-radius: var(--radius-sm); background: var(--red-bg); color: var(--red); line-height: 1.5 }
 .profile-crop-preview { width: 52px; height: 52px; flex-shrink: 0; border-radius: 50%; overflow: hidden; background: var(--surface); border: 1px solid var(--border) }
 .profile-crop-preview img { width: 100%; height: 100%; object-fit: cover; display: block }
 .login-overlay {
@@ -261,6 +267,23 @@ header {
   display: grid; place-items: center;
 }
 .login-close:hover { background: var(--slate-bg); color: var(--text) }
+.confirm-overlay { z-index: calc(var(--z-dialog) + 1); }
+.confirm-dialog { max-width: 420px; padding: 24px; }
+.confirm-dialog-head { display: flex; align-items: flex-start; gap: var(--space-3); }
+.confirm-dialog-icon {
+  flex: none; width: 40px; height: 40px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--red-bg); color: var(--red);
+}
+.confirm-dialog-head h2 { margin: 0 0 6px; font-size: var(--text-lg); line-height: 1.4; color: var(--text) }
+.confirm-dialog-desc { margin: 0; color: var(--muted); font-size: var(--text-sm); line-height: 1.6; overflow-wrap: anywhere }
+.confirm-dialog-actions {
+  display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+.confirm-dialog-actions .btn { min-width: 96px; min-height: 44px; justify-content: center; padding: 0 var(--space-4) }
+.confirm-dialog-actions .btn:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px }
+.confirm-dialog-actions .btn.danger { background: var(--red); border-color: var(--red); color: #fff }
+.confirm-dialog-actions .btn.danger:hover { background: #991B1B; border-color: #991B1B; color: #fff }
 .login-head { text-align: center; margin-bottom: 22px }
 .login-icon {
   width: 44px; height: 44px; margin: 0 auto var(--space-3); border-radius: var(--radius-md);
@@ -474,8 +497,39 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 .card-foot .foot-meta .event-date svg { flex: none; align-self: center; transform: translateY(-1px) }
 .card-foot .foot-meta .event-date b { color: var(--cta); font-family: var(--font-mono); font-weight: 600; line-height: 13px }
 .my-race-card { display: flex; flex-direction: column; position: relative }
-.my-race-card:focus-within { outline: 2px solid var(--primary); outline-offset: 2px }
+.my-race-card:focus-within { outline: 2px solid var(--focus-color); outline-offset: 2px }
 .my-race-card .card-foot { flex-wrap: wrap }
+.my-races-sync {
+  margin: 0 0 var(--space-3); padding: 9px 12px; border: 1px solid var(--primary-border);
+  border-radius: var(--radius-sm); background: var(--primary-light); color: var(--dim);
+  font-size: var(--text-xs); line-height: 1.5;
+}
+.my-races-sync.error {
+  border-color: #FECACA; border-left: 3px solid var(--red);
+  background: var(--red-bg); color: var(--red);
+}
+.my-races-notice {
+  margin: 0 0 var(--space-3); padding: 9px 12px; border: 1px solid var(--primary-border);
+  border-radius: var(--radius-sm); background: var(--primary-light); color: var(--primary);
+  font-size: var(--text-xs); line-height: 1.5;
+}
+.my-race-sync { margin: 0 0 var(--space-2); font-size: var(--text-xs); color: var(--dim); line-height: 1.5 }
+.my-race-load-error {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2);
+  margin: 0 0 var(--space-2); padding: 8px 10px; border: 1px solid #FECACA;
+  border-left: 3px solid var(--red); border-radius: var(--radius-sm);
+  background: var(--red-bg); color: var(--red); font-size: var(--text-xs); line-height: 1.5;
+}
+.my-race-load-error span { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere }
+.my-race-load-error .btn { flex: none; min-height: 44px; background: var(--surface); color: var(--text); border-color: var(--border) }
+.my-race-groups-toggle {
+  appearance: none; border: 0; cursor: pointer; font: inherit; line-height: 1.3;
+  padding: 3px var(--space-2); border-radius: 5px; background: var(--slate-bg); color: var(--dim);
+  display: inline-flex; align-items: center; white-space: nowrap;
+}
+.my-race-groups-toggle:hover { background: var(--primary-light); color: var(--primary) }
+.my-race-groups-toggle:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; box-shadow: 0 0 0 3px var(--focus-ring) }
+.my-race-remove-btn { min-width: 44px; min-height: 44px }
 .my-race-joined { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-size: var(--text-xs); font-weight: 600; color: var(--primary) }
 .my-race-actions { display: flex; gap: 7px; flex-wrap: wrap }
 .my-race-actions .btn { padding: 5px 9px; font-size: var(--text-xs) }
@@ -548,6 +602,17 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 }
 .personal-race-hero { margin-bottom: var(--space-6) }
 .personal-race-hero p { margin-top: var(--space-2); color: #dbeafe; font-size: var(--text-sm) }
+.personal-race-hero p.personal-race-sync { margin-top: var(--space-2); font-size: var(--text-xs); line-height: 1.5 }
+.personal-race-sync { position: relative; z-index: 1 }
+.personal-race-sync.error {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2);
+  max-width: 720px; margin-top: var(--space-2); padding: 8px 10px;
+  border: 1px solid #FECACA; border-left: 3px solid var(--red);
+  border-radius: var(--radius-sm); background: var(--red-bg); color: var(--red);
+  font-size: var(--text-xs); line-height: 1.5;
+}
+.personal-race-sync.error span { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere }
+.personal-race-sync.error .btn { flex: none; min-height: 44px; background: var(--surface); color: var(--text); border-color: var(--border) }
 .personal-race-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: var(--space-5) }
 .personal-panel { margin-bottom: var(--space-5) }
 .personal-group-list { display: flex; flex-wrap: wrap; gap: var(--space-2) }
@@ -661,6 +726,10 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 /* 赛事照片（个人相册）卡片 */
 .personal-photo-dragging { outline: 2px dashed var(--border); outline-offset: -6px }
 .personal-photo-upload-btn { position: relative; overflow: hidden; cursor: pointer }
+.personal-photo-upload-btn:has(.visually-hidden-input:focus-visible) {
+  outline: 2px solid var(--focus-color); outline-offset: 2px;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
 .personal-photo-upload-btn:has(.visually-hidden-input:disabled) { opacity: .6; cursor: not-allowed }
 .visually-hidden-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 0 }
 .personal-photo-upload-btn:has(.visually-hidden-input:disabled) .visually-hidden-input { cursor: not-allowed }
@@ -674,14 +743,20 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
   position: fixed; inset: 0; z-index: var(--z-toast); display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-5);
   background: rgba(15, 23, 42, .82); cursor: zoom-out;
+  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
 }
 .personal-photo-lightbox img { max-width: min(92vw, 1100px); max-height: min(70vh, calc(100dvh - 210px)); object-fit: contain; border-radius: var(--radius-md); box-shadow: 0 18px 60px rgba(0, 0, 0, .45); cursor: default }
 .personal-photo-lightbox-close {
-  position: absolute; top: 14px; right: 14px; display: inline-flex; align-items: center; justify-content: center;
+  position: fixed; top: 14px; right: 14px; z-index: 1; display: inline-flex; align-items: center; justify-content: center;
   width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .4);
   background: rgba(15, 23, 42, .55); color: #fff; cursor: pointer;
 }
 .personal-photo-lightbox-close:hover { background: rgba(15, 23, 42, .8) }
+.personal-photo-lightbox-close:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; box-shadow: 0 0 0 3px var(--focus-ring) }
+@media (max-height: 560px) {
+  .personal-photo-lightbox { justify-content: flex-start; padding-top: 64px; padding-bottom: var(--space-4) }
+  .personal-photo-lightbox img { max-height: 60dvh }
+}
 .personal-photo-lightbox-actions { cursor: default; display: flex; flex-direction: column; align-items: center; gap: var(--space-3); max-width: min(92vw, 600px) }
 .personal-photo-lightbox-navigation { display: flex; align-items: center; gap: var(--space-3); color: #fff }
 .personal-photo-lightbox-navigation .btn { min-height: 44px }
@@ -1113,6 +1188,7 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   .crumb a { display: inline-flex; align-items: center; min-height: 44px }
   .sec-head .more, .panel-link, .search-note button { min-height: 44px; align-items: center }
   .profile-crop-slider input[type="range"] { height: 44px }
+  .my-race-groups-toggle, .my-race-remove-btn { min-width: 44px; min-height: 44px }
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
   select, textarea { font-size: 16px }
   .field input, .field select, .field-block input, .field-block select,
@@ -1182,7 +1258,7 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   display: grid; place-items: center;
 }
 .profile-summary-avatar-btn { position: relative; padding: 0; border: 0; background: transparent; cursor: pointer }
-.profile-summary-avatar-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px }
+.profile-summary-avatar-btn:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 3px; box-shadow: 0 0 0 3px var(--focus-ring) }
 .profile-summary-avatar .account-avatar-default { font-size: var(--text-4xl) }
 .profile-summary-avatar-img { width: 100%; height: 100%; object-fit: cover; display: block }
 .settings-theme-options { display: grid; gap: var(--space-3); margin-top: var(--space-3) }
@@ -1942,7 +2018,7 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   html { scroll-padding-bottom: 104px }
   [id] { scroll-margin-bottom: 104px }
   .personal-result-form .personal-result-actions {
-    flex-direction: row-reverse; flex-wrap: nowrap; padding-inline: var(--space-3);
+    flex-wrap: nowrap; padding-inline: var(--space-3);
   }
   .personal-result-form .personal-result-actions .btn {
     flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 var(--space-3);
