@@ -88,7 +88,7 @@ test('名次独立分组，备注与编辑/删除操作保留', () => {
   const rankSection = viewCard.match(/<section className="personal-result-section" aria-label="名次">([\s\S]*?)<\/section>/)?.[1] || ''
   assert.match(rankSection, /ranks\.map/)
   assert.match(viewCard, /\{record\.notes && <p className="personal-result-notes-text">备注：\{record\.notes\}<\/p>\}/)
-  assert.match(viewCard, /<button type="button" className="btn" onClick=\{\(\) => openEdit\(record\)\}>/)
+  assert.match(viewCard, /<button type="button" className="btn" onClick=\{\(\) => openEdit\(record\)\}[^>]*>/)
   assert.match(viewCard, /<button type="button" className="btn danger" onClick=\{\(\) => remove\(record\)\}>/)
 })
 

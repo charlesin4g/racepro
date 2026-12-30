@@ -37,7 +37,7 @@ const huangshanRace = {
 test('反馈 1：编辑表单错误提示整行显示，宽窄屏均可折行', () => {
   assert.match(css, /\.personal-result-form \.field-error \{ grid-column: 1 \/ -1; white-space: normal;/)
   assert.match(css, /@media \(max-width: 480px\) \{\s*\.personal-result-form \.field-error \{ white-space: normal; line-height: 1\.5 \}/)
-  assert.match(formSection, /\{formError && <p className="field-error" role="alert">\{formError\}<\/p>\}/)
+  assert.match(formSection, /\{formError && <p id="result-form-error" tabIndex=\{-1\} className="field-error" role="alert">\{formError\}<\/p>\}/)
 })
 
 test('反馈 2：历史成绩缺少 raceType 时按当前赛事判定为越野赛，不再触发后端 422 误判', () => {
@@ -157,7 +157,7 @@ test('反馈 5：编辑卡片按区块分组，并保留保存/取消/删除行�
   assert.match(css, /\.personal-result-section \{ display: grid; gap: var\(--space-3\); padding-top: var\(--space-3\); border-top: 1px dashed var\(--border\) \}/)
   assert.match(css, /\.personal-result-section-actions \{ padding-top: 0; border-top: 0 \}/)
   assert.match(css, /\.personal-result-fields \{ display: grid; grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 210px\), 1fr\)\)/)
-  assert.match(formSection, /<div className="field-block personal-result-track-status">/)
+  assert.match(formSection, /<div\s+className="field-block personal-result-track-status"/)
   assert.match(formSection, /尚未上传轨迹/)
   assert.match(resultsSection, /<li key=\{record\.id\} className="personal-result-card personal-result-card-editing">\s*<ResultForm \{\.\.\.formProps\} \/>\s*<\/li>/)
   assert.match(formSection, /<button type="submit" className="btn primary" disabled=\{saving\}>/)
@@ -169,6 +169,6 @@ test('反馈 5：编辑卡片按区块分组，并保留保存/取消/删除行�
 test('名次输入分组并在区块内显示校验错误', () => {
   assert.match(formSection, /isTrail \? TRAIL_RANK_GROUPS : ROAD_RANK_GROUPS/)
   assert.match(formSection, /type="number" min=\{1\} step=\{1\}/)
-  assert.match(formSection, /\{rankError && <p className="field-error" role="alert">\{rankError\}<\/p>\}/)
+  assert.match(formSection, /\{rankError && <p id="result-rank-error" className="field-error" role="alert">\{rankError\}<\/p>\}/)
   assert.match(resultsSection, /validateRanks\(form, isTrail\)/)
 })

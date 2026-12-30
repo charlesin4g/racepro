@@ -1,0 +1,286 @@
+// 个人成绩编辑卡片：吸底操作栏、卡片头、错误汇总、字段级校验与 GPX 拖放区回归测试。
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { transformSync } from 'esbuild'
+import { JSDOM } from 'jsdom'
+import * as results from '../src/data/results.js'
+import * as draft from '../src/data/resultDraft.js'
+import * as presentation from '../src/data/resultPresentation.js'
+import * as resultTime from '../src/data/resultTime.js'
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const source = readFileSync(new URL('../src/pages/MyRaceDetail.jsx', import.meta.url), 'utf8')
+const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+const theme = readFileSync(new URL('../src/theme.css', import.meta.url), 'utf8')
+const pickerSource = readFileSync(new URL('../src/components/ResultTimePicker.jsx', import.meta.url), 'utf8')
+const resultsSection = source.slice(source.indexOf('function RaceResults'), source.indexOf('function RacePhotos'))
+const formSection = source.slice(source.indexOf('function ResultForm'), source.indexOf('function RaceResults'))
+const code = transformSync(source.slice(source.indexOf('function OfficialHint'), source.indexOf('function RacePhotos')), { loader: 'jsx' }).code
+const pickerCode = transformSync(
+  pickerSource.replace(/^import .*$/gm, '').replace('export default function ResultTimePicker', 'function ResultTimePicker'),
+  { loader: 'jsx' },
+).code
+let React = null
+let act = null
+let createRoot = null
+
+async function loadReact() {
+  if (!React) {
+    React = await import('react')
+    act = React.act
+    createRoot = (await import('react-dom/client')).createRoot
+  }
+  return { React, act, createRoot }
+}
+
+const base = {
+  id: '1', raceId: 'race', raceName: '赛事', raceType: 'trail', eventDate: '2026-01-01',
+  status: 'finished', updatedAt: 'v1', notes: '', gunTime: '', netTime: '',
+  netDistanceKm: 5, elevationGainM: 200, elevationLossM: 180, itraScore: '', trackKey: '', trackName: '',
+}
+
+async function setup(t, initial = [base]) {
+  const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost' })
+  globalThis.window = dom.window
+  globalThis.document = dom.window.document
+  window.confirm = () => true
+  await loadReact()
+  const ResultTimePicker = new Function(
+    'React', 'useEffect', 'useRef', 'useState',
+    'formatResultTime', 'padResultTimePart', 'sanitizeResultTimePart', 'splitResultTime',
+    `${pickerCode}; return ResultTimePicker`,
+  )(
+    React, React.useEffect, React.useRef, React.useState,
+    resultTime.formatResultTime, resultTime.padResultTimePart, resultTime.sanitizeResultTimePart, resultTime.splitResultTime,
+  )
+  const api = {
+    logged: true,
+    list: async () => initial,
+    create: async () => ({ ...base, trackKey: '', trackName: '' }),
+    upload: async () => ({ result: { ...base, trackName: 'run.gpx', trackKey: 'new', updatedAt: 'v2' }, backfill: { status: 'none', fields: {}, warnings: [] } }),
+    update: async () => ({}),
+    remove: async () => ({}),
+    removeTrack: async () => ({ result: { ...base, trackKey: '', trackName: '', updatedAt: 'v2' } }),
+  }
+  const Icon = () => null
+  const names = [
+    'React', 'useEffect', 'useRef', 'useState', 'useApp',
+    'createResult', 'deleteResult', 'deleteResultTrack', 'emptyResultForm', 'fetchResults',
+    'resultStatusMeta', 'resultFormFromRecord', 'trackFileUrl', 'updateResult', 'uploadResultTrack', 'TRACK_ACCEPT',
+    'TRACK_CONTENT_TYPES', 'trackMapUrl', 'hasResultValue', 'rankMetrics', 'ROAD_RANK_GROUPS', 'TRAIL_RANK_GROUPS', 'validateRanks',
+    'officialStatsForGroup', 'TRACK_FIELDS', 'backfillMessage', 'creationPayload', 'dirtyPayload', 'mergeConflict',
+    'Dropdown', 'ResultTimePicker', 'TrackMap',
+    'IconAlert', 'IconCalendar', 'IconClock', 'IconEdit', 'IconInfo', 'IconMountain', 'IconPlus', 'IconRoute', 'IconTrash',
+  ]
+  const vals = [
+    React, React.useEffect, React.useRef, React.useState, () => ({ openLogin() {}, isLoggedIn: api.logged, session: { loading: false } }),
+    (...args) => api.create(...args), (...args) => api.remove(...args), (...args) => api.removeTrack(...args),
+    results.emptyResultForm, (...args) => api.list(...args), results.resultStatusMeta, results.resultFormFromRecord,
+    results.trackFileUrl, (...args) => api.update(...args), (...args) => api.upload(...args), results.TRACK_ACCEPT,
+    results.TRACK_CONTENT_TYPES, () => '', presentation.hasResultValue, presentation.rankMetrics, presentation.ROAD_RANK_GROUPS,
+    presentation.TRAIL_RANK_GROUPS, presentation.validateRanks, () => ({}),
+    draft.TRACK_FIELDS, draft.backfillMessage, draft.creationPayload, draft.dirtyPayload, draft.mergeConflict,
+    () => null, ResultTimePicker, () => null,
+    ...Array(9).fill(Icon),
+  ]
+  const RaceResults = new Function(...names, `${code}; return RaceResults`)(...vals)
+  const root = createRoot(document.getElementById('root'))
+  await act(async () => {
+    root.render(React.createElement(RaceResults, {
+      item: { raceId: 'race', name: '赛事', date: '2026-01-01', type: 'trail' },
+      liveRace: null,
+      groups: [],
+    }))
+  })
+  await act(async () => { await Promise.resolve() })
+  t.after(async () => {
+    await act(async () => root.unmount())
+    dom.window.close()
+    delete globalThis.window
+    delete globalThis.document
+  })
+  const button = (text) => [...document.querySelectorAll('button')].find((node) => node.textContent.includes(text))
+  const click = async (node) => act(async () => { node.click() })
+  const flush = async () => { await act(async () => { await Promise.resolve() }) }
+  return { api, dom, root, button, click, flush }
+}
+
+function setInputValue(input, value) {
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+  setter.call(input, value)
+  input.dispatchEvent(new window.Event('input', { bubbles: true }))
+}
+
+async function submitForm() {
+  const form = document.querySelector('form.personal-result-form')
+  await act(async () => {
+    form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))
+  })
+}
+
+test('吸底操作栏结构：fieldset 为纵向 flex，操作栏为 fieldset 最后一个直接子元素', () => {
+  assert.match(formSection, /<fieldset disabled=\{saving\} className="personal-result-edit-fields">/)
+  assert.match(formSection, /<section className="personal-result-section personal-result-section-actions" aria-label="备注与操作">[\s\S]*?<\/section>\s*<div className="personal-result-actions">/)
+  assert.match(formSection, /<div className="personal-result-actions">\s*<button type="submit" className="btn primary" disabled=\{saving\}>[\s\S]*?<button type="button" className="btn" onClick=\{onCancel\} disabled=\{saving\}>取消<\/button>\s*<\/div>\s*<\/fieldset>/)
+  assert.match(css, /\.personal-result-edit-fields \{[^}]*display: flex; flex-direction: column; gap: var\(--space-5\)/)
+  assert.match(css, /\.personal-result-form \.personal-result-actions \{\s*position: sticky; bottom: 0; z-index: var\(--z-sticky\);/)
+  assert.match(css, /padding-bottom: calc\(var\(--space-3\) \+ env\(safe-area-inset-bottom, 0px\)\)/)
+  assert.match(css, /background: var\(--surface\)/)
+  assert.match(css, /@media \(max-width: 680px\) \{\s*html \{ scroll-padding-bottom: 104px \}/)
+  assert.match(css, /flex-direction: row-reverse; flex-wrap: nowrap/)
+  assert.match(css, /\.personal-result-form \.personal-result-actions \.btn \{\s*flex: 1 1 0; min-width: 0; min-height: 44px;/)
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*\.personal-result-form \.personal-result-actions, \.personal-result-form \.personal-result-upload-btn,/)
+})
+
+test('表单头：编辑/新建标题、胶囊与赛事信息；挂载聚焦标题且不聚焦输入框', () => {
+  assert.match(formSection, /<div className="personal-result-form-head">/)
+  assert.match(formSection, /<h3 ref=\{headRef\} tabIndex=\{-1\} className="personal-result-form-title">\{editing \? '编辑成绩' : '记录成绩'\}<\/h3>/)
+  assert.match(formSection, /<span className="pill personal-result-form-pill">\{editing \? '编辑中' : '新建'\}<\/span>/)
+  assert.match(formSection, /\{metaParts\.length > 0 && <p className="personal-result-form-meta">\{metaParts\.join\(' · '\)\}<\/p>\}/)
+  assert.match(formSection, /function ResultForm\(\{[\s\S]*?editing = false/)
+  assert.match(resultsSection, /editing: Boolean\(editingId\)/)
+})
+
+test('表单头与焦点：编辑与新建呈现正确上下文，取消后焦点归还触发按钮', async (t) => {
+  const ui = await setup(t)
+  const editTrigger = document.querySelector('[data-result-edit-id="1"]')
+  assert.ok(editTrigger)
+  editTrigger.focus()
+  await ui.click(editTrigger)
+  const title = document.querySelector('h3.personal-result-form-title')
+  assert.equal(title.textContent, '编辑成绩')
+  assert.equal(document.activeElement, title)
+  assert.match(document.querySelector('.personal-result-form-head').textContent, /编辑中/)
+  assert.match(document.querySelector('.personal-result-form-meta').textContent, /赛事 · 2026-01-01/)
+  await ui.click(ui.button('取消'))
+  await ui.flush()
+  assert.equal(document.querySelector('form.personal-result-form'), null)
+  assert.equal(document.activeElement, document.querySelector('[data-result-edit-id="1"]'))
+})
+
+test('新建表单头：显示记录成绩与新建，取消后聚焦顶部记录成绩按钮', async (t) => {
+  const ui = await setup(t, [])
+  const createTrigger = document.querySelector('[data-result-create-trigger]')
+  assert.ok(createTrigger)
+  createTrigger.focus()
+  await ui.click(createTrigger)
+  assert.equal(document.querySelector('h3.personal-result-form-title').textContent, '记录成绩')
+  assert.match(document.querySelector('.personal-result-form-head').textContent, /新建/)
+  assert.equal(document.activeElement, document.querySelector('h3.personal-result-form-title'))
+  await ui.click(ui.button('取消'))
+  await ui.flush()
+  assert.equal(document.activeElement, document.querySelector('[data-result-create-trigger]'))
+})
+
+test('时间不完整提交：错误汇总可聚焦并可跳转到对应时间字段，time picker 标记 aria-invalid', async (t) => {
+  const ui = await setup(t)
+  await ui.click(document.querySelector('[data-result-edit-id="1"]'))
+  const hour = document.getElementById('result-gun-time')
+  await act(async () => { setInputValue(hour, '1') })
+  await submitForm()
+  const summary = document.querySelector('.personal-result-error-summary')
+  assert.ok(summary)
+  assert.equal(summary.getAttribute('role'), 'group')
+  assert.equal(summary.getAttribute('aria-labelledby'), 'result-error-summary-title')
+  assert.equal(summary.getAttribute('tabindex'), '-1')
+  assert.equal(document.activeElement, summary)
+  const link = summary.querySelector('a')
+  assert.equal(link.getAttribute('href'), '#result-gun-time')
+  assert.match(link.textContent, /枪声成绩/)
+  for (const id of ['result-gun-time', 'result-gun-time-minutes', 'result-gun-time-seconds']) {
+    assert.equal(document.getElementById(id).getAttribute('aria-invalid'), 'true')
+  }
+  assert.equal(document.getElementById('result-net-time').getAttribute('aria-invalid'), null)
+  await ui.click(link)
+  assert.equal(document.activeElement, document.getElementById('result-gun-time'))
+})
+
+test('ITRA 与名次校验：错误汇总、aria-invalid/aria-describedby 与提交后焦点', async (t) => {
+  const ui = await setup(t)
+  await ui.click(document.querySelector('[data-result-edit-id="1"]'))
+  await act(async () => { setInputValue(document.getElementById('result-itra-score'), '1.5') })
+  await submitForm()
+  let summary = document.querySelector('.personal-result-error-summary')
+  assert.equal(document.activeElement, summary)
+  assert.equal(summary.querySelector('a').getAttribute('href'), '#result-itra-score')
+  assert.equal(document.getElementById('result-itra-score').getAttribute('aria-invalid'), 'true')
+  assert.equal(document.getElementById('result-itra-score').getAttribute('aria-describedby'), 'result-form-error')
+  assert.equal(document.getElementById('result-form-error').textContent, 'ITRA 表现分应为非负整数。')
+
+  await act(async () => { setInputValue(document.getElementById('result-itra-score'), '88') })
+  await act(async () => { setInputValue(document.getElementById('result-rankOverall'), '0') })
+  await submitForm()
+  summary = document.querySelector('.personal-result-error-summary')
+  assert.equal(document.activeElement, summary)
+  assert.equal(summary.querySelector('a').getAttribute('href'), '#result-rank-first')
+  assert.equal(document.getElementById('result-rank-error').textContent, '总名次请输入正整数。')
+  assert.equal(document.getElementById('result-rank-error').getAttribute('id'), 'result-rank-error')
+  for (const id of ['result-rankOverall', 'result-rankGender', 'result-rankGroup']) {
+    assert.equal(document.getElementById(id).getAttribute('aria-invalid'), 'true')
+    assert.equal(document.getElementById(id).getAttribute('aria-describedby'), 'result-rank-error')
+  }
+  await ui.click(summary.querySelector('a'))
+  assert.equal(document.activeElement, document.getElementById('result-rankOverall'))
+})
+
+test('时间错误在用户编辑对应字段后清除', async (t) => {
+  const ui = await setup(t)
+  await ui.click(document.querySelector('[data-result-edit-id="1"]'))
+  await act(async () => { setInputValue(document.getElementById('result-gun-time'), '1') })
+  await submitForm()
+  assert.ok(document.querySelector('.personal-result-error-summary'))
+  await act(async () => { setInputValue(document.getElementById('result-gun-time'), '2') })
+  assert.equal(document.querySelector('.personal-result-error-summary'), null)
+  assert.equal(document.getElementById('result-gun-time').getAttribute('aria-invalid'), null)
+})
+
+test('GPX 拖放区：拖入高亮 data-dragging，离开清除，拖放仍调用上传', async (t) => {
+  const ui = await setup(t)
+  await ui.click(document.querySelector('[data-result-edit-id="1"]'))
+  const zone = document.querySelector('.personal-result-track-status')
+  const dragEnter = new window.Event('dragenter', { bubbles: true, cancelable: true })
+  Object.defineProperty(dragEnter, 'dataTransfer', { value: { types: ['Files'] } })
+  await act(async () => { zone.dispatchEvent(dragEnter) })
+  assert.equal(zone.getAttribute('data-dragging'), 'true')
+  assert.match(zone.textContent, /松开以上传 GPX 文件/)
+  const dragLeave = new window.Event('dragleave', { bubbles: true, cancelable: true })
+  await act(async () => { zone.dispatchEvent(dragLeave) })
+  assert.equal(zone.getAttribute('data-dragging'), null)
+  assert.match(zone.textContent, /或将 \.gpx 文件拖到此区域/)
+
+  const drop = new window.Event('drop', { bubbles: true, cancelable: true })
+  Object.defineProperty(drop, 'dataTransfer', { value: { files: [{ name: 'run.gpx', size: 100, type: 'application/gpx+xml' }] } })
+  let uploaded = 0
+  ui.api.upload = async () => { uploaded += 1; return { result: { ...base, trackName: 'run.gpx', trackKey: 'new', updatedAt: 'v2' }, backfill: { status: 'none', fields: {}, warnings: [] } } }
+  await act(async () => { zone.dispatchEvent(drop) })
+  assert.equal(uploaded, 1)
+  assert.equal(zone.getAttribute('data-dragging'), null)
+})
+
+test('输入体验与主题：inputMode、隐藏步进箭头、上传按钮文案/图标与双主题 token 规则', () => {
+  assert.match(formSection, /id="result-net-distance"[\s\S]*?inputMode="decimal"/)
+  assert.match(formSection, /id="result-elevation-gain"[\s\S]*?inputMode="numeric"/)
+  assert.match(formSection, /id="result-elevation-loss"[\s\S]*?inputMode="numeric"/)
+  assert.match(formSection, /id="result-itra-score"[\s\S]*?inputMode="numeric"/)
+  assert.match(formSection, /'替换 GPX 文件' : '选择 GPX 文件'/)
+  assert.match(formSection, /<IconPlus size=\{16\} aria-hidden="true" \/>/)
+  assert.match(formSection, /<IconInfo size=\{14\} aria-hidden="true" \/>上传立即生效，取消不会撤销轨迹和回填。新成绩会自动创建，取消后仍保留。/)
+  assert.match(formSection, /data-dragging=\{!saving && dragging \? 'true' : undefined\}/)
+  assert.match(formSection, /<p role="status" className="personal-result-track-message">\{trackMessage\}<\/p>/)
+  assert.match(css, /\[data-dragging="true"\] \{\s*border-style: solid; border-color: var\(--primary\); background: var\(--primary-light\);/)
+  assert.match(css, /\.personal-result-upload-btn:has\(\.visually-hidden-input:focus-visible\) \{\s*outline: 2px solid var\(--primary\);/)
+  assert.match(css, /\.personal-result-form \.field-block input\[type="number"\] \{ appearance: textfield; -moz-appearance: textfield \}/)
+  assert.match(css, /::-webkit-inner-spin-button \{\s*-webkit-appearance: none; margin: 0/)
+  assert.match(css, /\.personal-result-form \.personal-result-actions \{[\s\S]*?color-mix\(in srgb, var\(--text\) 24%, transparent\)/)
+  assert.match(css, /\.personal-result-form \.field-block :is\(input, textarea, select\)\[aria-invalid="true"\] \{[\s\S]*?border-color: var\(--red\)/)
+  assert.match(theme, /\[data-theme="trail"\] \.personal-result-form \.field-block :is\(input, textarea, select\)\[aria-invalid="true"\]/)
+  assert.match(theme, /\[data-theme="trail"\] \.personal-result-error-summary \{ background: var\(--trail-status-red-bg\); border-color: var\(--trail-status-red\) \}/)
+})
+
+test('ResultTimePicker 保持三个输入框并为 invalid 标记 aria-invalid', () => {
+  assert.match(pickerSource, /invalid = false/)
+  assert.match(pickerSource, /aria-invalid=\{invalid \? 'true' : undefined\}/)
+  assert.doesNotMatch(pickerSource, /<select|popover/)
+})

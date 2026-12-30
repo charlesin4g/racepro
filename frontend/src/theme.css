@@ -104,4 +104,17 @@
 [data-theme="trail"] .personal-result-form .personal-result-group-dropdown .dropdown-trigger { color: var(--primary); background: var(--surface); border-color: var(--border) }
 [data-theme="trail"] .personal-result-card .personal-result-upload-btn { color: var(--primary); background: var(--surface); border-color: var(--primary-border) }
 [data-theme="trail"] .personal-result-card .personal-result-upload-btn:hover { color: var(--primary); background: var(--primary-light); border-color: var(--primary) }
+[data-theme="trail"] .personal-result-form .personal-result-upload-btn { color: var(--primary); background: var(--surface); border-color: var(--primary-border) }
+[data-theme="trail"] .personal-result-form .personal-result-upload-btn:hover { color: var(--primary); background: var(--primary-light); border-color: var(--primary) }
+[data-theme="trail"] .personal-result-form .field-block :is(input, textarea, select)[aria-invalid="true"] {
+  border-color: var(--trail-status-red); background: var(--trail-status-red-bg);
+  box-shadow: 0 0 0 3px var(--trail-status-red-bg);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--trail-status-red) 18%, transparent);
+}
+[data-theme="trail"] .personal-result-error-summary { background: var(--trail-status-red-bg); border-color: var(--trail-status-red) }
+[data-theme="trail"] .personal-result-error-summary-title,
+[data-theme="trail"] .personal-result-error-summary-title svg,
+[data-theme="trail"] .personal-result-error-summary-link,
+[data-theme="trail"] .personal-result-form .field-error { color: var(--trail-status-red) }
+[data-theme="trail"] .personal-result-form .field-error { background: var(--trail-status-red-bg) }
 @media (prefers-reduced-motion:reduce) { [data-theme="trail"] *, [data-theme="trail"] *::before, [data-theme="trail"] *::after { animation:none!important; transition:none!important; scroll-behavior:auto!important } }

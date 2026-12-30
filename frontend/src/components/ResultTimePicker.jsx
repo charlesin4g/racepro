@@ -7,7 +7,7 @@ const units = [
   { key: 'seconds', label: '秒', max: 59 },
 ]
 
-export default function ResultTimePicker({ id, label, value, onChange, onIncompleteChange }) {
+export default function ResultTimePicker({ id, label, value, onChange, onIncompleteChange, invalid = false }) {
   const [parts, setParts] = useState(() => splitResultTime(value))
   const lastEmitted = useRef(value)
 
@@ -46,6 +46,7 @@ export default function ResultTimePicker({ id, label, value, onChange, onIncompl
               inputMode="numeric"
               autoComplete="off"
               aria-label={`${label}${unitLabel}`}
+              aria-invalid={invalid ? 'true' : undefined}
               placeholder="00"
               maxLength={2}
               value={parts[key]}

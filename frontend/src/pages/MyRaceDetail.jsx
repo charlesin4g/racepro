@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { request } from '../api.jsx'
 import { useApp } from '../context/AppContext'
-import { IconAlert, IconCamera, IconCalendar, IconClock, IconEdit, IconImage, IconMountain, IconPlus, IconRoute, IconTrash, IconX } from '../components/Icons'
+import { IconAlert, IconCamera, IconCalendar, IconClock, IconEdit, IconImage, IconInfo, IconMountain, IconPlus, IconRoute, IconTrash, IconX } from '../components/Icons'
 import ResultTimePicker from '../components/ResultTimePicker'
 import Dropdown from '../components/Dropdown'
 import TrackMap from '../components/TrackMap'
@@ -99,11 +99,134 @@ function ResultForm({
   onCancel,
   onTrackFile,
   trackMessage,
+  editing = false,
+  timeErrorField = '',
+  errorFocusKey = 0,
 }) {
   const stats = officialStats || {}
+  const headRef = useRef(null)
+  const summaryRef = useRef(null)
+  const dragDepth = useRef(0)
+  const [dragging, setDragging] = useState(false)
+
+  useEffect(() => {
+    const node = headRef.current
+    if (node && typeof node.focus === 'function') node.focus()
+  }, [])
+
+  useEffect(() => {
+    if (!errorFocusKey) return
+    const node = summaryRef.current
+    if (node && typeof node.focus === 'function') node.focus()
+  }, [errorFocusKey])
+
+  const summaryErrors = []
+  let timeTarget = timeErrorField === 'netTime' ? 'result-net-time' : timeErrorField === 'gunTime' ? 'result-gun-time' : ''
+  if (formError) {
+    if (formError.startsWith('请完整填写')) {
+      if (!timeTarget) timeTarget = formError.includes('净成绩') ? 'result-net-time' : 'result-gun-time'
+      summaryErrors.push({ key: 'time', message: formError, target: timeTarget })
+    } else if (formError.startsWith('ITRA')) {
+      summaryErrors.push({ key: 'form', message: formError, target: 'result-itra-score' })
+    } else {
+      summaryErrors.push({ key: 'form', message: formError, target: 'result-form-error' })
+    }
+  }
+  if (rankError && !summaryErrors.some((item) => item.message === rankError)) {
+    summaryErrors.push({ key: 'rank', message: rankError, target: 'result-rank-first' })
+  }
+  const hasErrorSummary = summaryErrors.length > 0
+  const itraError = formError.startsWith('ITRA')
+  const metaParts = [form.raceName, form.eventDate].filter(Boolean)
+
+  function focusResultTarget(targetId) {
+    if (typeof document === 'undefined') return
+    const element = document.getElementById(targetId)
+    if (!element) return
+    let focusEl = element
+    if (typeof element.matches === 'function' && !element.matches('input, textarea, select, button, a, h3, [tabindex]')) {
+      focusEl = element.querySelector?.('input, textarea, select, button, a, [tabindex]') || element
+    }
+    if (typeof focusEl.focus === 'function') focusEl.focus()
+    if (typeof focusEl.scrollIntoView === 'function') {
+      const reduce = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      focusEl.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
+    }
+  }
+
+  function hasDraggedFiles(event) {
+    const types = event.dataTransfer?.types
+    if (!types) return true
+    if (typeof types.includes === 'function') return types.includes('Files')
+    for (let index = 0; index < types.length; index += 1) if (types[index] === 'Files') return true
+    return false
+  }
+
+  function handleTrackDragEnter(event) {
+    if (saving || !hasDraggedFiles(event)) return
+    dragDepth.current += 1
+    setDragging(true)
+  }
+
+  function handleTrackDragLeave() {
+    if (saving) return
+    dragDepth.current = Math.max(0, dragDepth.current - 1)
+    if (dragDepth.current === 0) setDragging(false)
+  }
+
+  function handleTrackDragOver(event) {
+    if (saving) return
+    event.preventDefault()
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+  }
+
+  function handleTrackDrop(event) {
+    event.preventDefault()
+    dragDepth.current = 0
+    setDragging(false)
+    if (saving) return
+    onTrackFile(event.dataTransfer?.files?.[0])
+  }
+
   return (
     <form className="personal-result-form" onSubmit={onSubmit}>
       <fieldset disabled={saving} className="personal-result-edit-fields">
+      <div className="personal-result-form-head">
+        <div className="personal-result-form-head-row">
+          <span className="personal-result-form-head-icon" aria-hidden="true">
+            {editing ? <IconEdit size={18} /> : <IconPlus size={18} />}
+          </span>
+          <h3 ref={headRef} tabIndex={-1} className="personal-result-form-title">{editing ? '编辑成绩' : '记录成绩'}</h3>
+          <span className="pill personal-result-form-pill">{editing ? '编辑中' : '新建'}</span>
+        </div>
+        {metaParts.length > 0 && <p className="personal-result-form-meta">{metaParts.join(' · ')}</p>}
+      </div>
+      {hasErrorSummary && (
+        <div
+          ref={summaryRef}
+          tabIndex={-1}
+          role="group"
+          aria-labelledby="result-error-summary-title"
+          className="personal-result-error-summary"
+        >
+          <p id="result-error-summary-title" className="personal-result-error-summary-title">
+            <IconAlert size={16} aria-hidden="true" /> 请先修正以下问题
+          </p>
+          <ul className="personal-result-error-summary-list">
+            {summaryErrors.map((item) => (
+              <li key={item.key}>
+                <a
+                  className="personal-result-error-summary-link"
+                  href={`#${item.target}`}
+                  onClick={(event) => { event.preventDefault(); focusResultTarget(item.target) }}
+                >
+                  {item.message}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <section className="personal-result-section" aria-labelledby="result-section-basic">
         <h3 id="result-section-basic" className="personal-result-section-title">完赛信息与参赛组别</h3>
         <div className="personal-result-fields">
@@ -148,6 +271,7 @@ function ResultForm({
             id="result-gun-time"
             label="枪声成绩"
             value={form.gunTime}
+            invalid={timeErrorField === 'gunTime'}
             onChange={(value) => onFieldChange('gunTime', value)}
             onIncompleteChange={(incomplete) => onTimeIncompleteChange('gunTime', incomplete)}
           />
@@ -155,6 +279,7 @@ function ResultForm({
             id="result-net-time"
             label="净成绩"
             value={form.netTime}
+            invalid={timeErrorField === 'netTime'}
             onChange={(value) => onFieldChange('netTime', value)}
             onIncompleteChange={(incomplete) => onTimeIncompleteChange('netTime', incomplete)}
           />
@@ -173,6 +298,7 @@ function ResultForm({
                 min={0}
                 max={1000}
                 step="0.01"
+                inputMode="decimal"
                 value={form.netDistanceKm}
                 onChange={(event) => onFieldChange('netDistanceKm', event.target.value)}
                 placeholder="例如 102.50"
@@ -188,6 +314,7 @@ function ResultForm({
                 min={0}
                 max={50000}
                 step="1"
+                inputMode="numeric"
                 value={form.elevationGainM}
                 onChange={(event) => onFieldChange('elevationGainM', event.target.value)}
                 placeholder="例如 5200"
@@ -203,6 +330,7 @@ function ResultForm({
                 min={0}
                 max={50000}
                 step="1"
+                inputMode="numeric"
                 value={form.elevationLossM}
                 onChange={(event) => onFieldChange('elevationLossM', event.target.value)}
                 placeholder="例如 5180"
@@ -218,24 +346,36 @@ function ResultForm({
                 min={0}
                 step="1"
                 inputMode="numeric"
+                aria-invalid={itraError ? true : undefined}
+                aria-describedby={itraError ? 'result-form-error' : undefined}
                 value={form.itraScore}
                 onChange={(event) => onFieldChange('itraScore', event.target.value)}
                 placeholder="非负整数"
               />
             </div>
-            <div className="field-block personal-result-track-status">
-              <span className="personal-result-metric-label"><IconRoute size={13} /> GPX 轨迹</span>
-              <span className="personal-result-official-hint">
+            <div
+              className="field-block personal-result-track-status"
+              data-dragging={!saving && dragging ? 'true' : undefined}
+              data-uploaded={form.trackName ? 'true' : undefined}
+              onDragEnter={handleTrackDragEnter}
+              onDragLeave={handleTrackDragLeave}
+              onDragOver={handleTrackDragOver}
+              onDrop={handleTrackDrop}
+            >
+              <span className="personal-result-metric-label personal-result-track-state"><IconRoute size={13} /> GPX 轨迹</span>
+              <span className="personal-result-official-hint personal-result-track-state-text">
                 {form.trackName ? `已上传：${form.trackName}` : '尚未上传轨迹'}
               </span>
-              <div className="personal-result-track-upload" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); if (!saving) onTrackFile(event.dataTransfer.files?.[0]) }}>
+              <div className="personal-result-track-upload">
                 <label className="btn personal-result-upload-btn">
-                  {saving ? '处理中…' : '选择或拖入 GPX 文件上传 / 替换'}
+                  {!saving && <IconPlus size={16} aria-hidden="true" />}
+                  <span>{saving ? '处理中…' : form.trackName ? '替换 GPX 文件' : '选择 GPX 文件'}</span>
                   <input type="file" accept={TRACK_ACCEPT} className="visually-hidden-input" disabled={saving} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; onTrackFile(file) }} />
                 </label>
+                <span className="personal-result-track-drop-hint">{dragging ? '松开以上传 GPX 文件' : '或将 .gpx 文件拖到此区域'}</span>
               </div>
-              <p>上传立即生效，取消不会撤销轨迹和回填。新成绩会自动创建，取消后仍保留。</p>
-              {trackMessage && <p role="status">{trackMessage}</p>}
+              <p className="personal-result-track-note"><IconInfo size={14} aria-hidden="true" />上传立即生效，取消不会撤销轨迹和回填。新成绩会自动创建，取消后仍保留。</p>
+              {trackMessage && <p role="status" className="personal-result-track-message">{trackMessage}</p>}
               {form.trackName && trackUrl && <TrackMap trackUrl={trackUrl} trackName={form.trackName} defaultOpen={false} />}
             </div>
           </div>
@@ -244,22 +384,24 @@ function ResultForm({
 
       <section className="personal-result-section" aria-labelledby="result-section-rank" onInvalid={(event) => { event.preventDefault(); onRankInvalid() }}>
         <h3 id="result-section-rank" className="personal-result-section-title">名次</h3>
-        {(isTrail ? TRAIL_RANK_GROUPS : ROAD_RANK_GROUPS).map((group) => (
+        {(isTrail ? TRAIL_RANK_GROUPS : ROAD_RANK_GROUPS).map((group, groupIndex) => (
           <div className="personal-result-rank-group" key={group.label}>
             {!isTrail && <h4 className="personal-result-rank-heading">{group.label}</h4>}
             <div className="personal-result-fields">
-              {group.fields.map(([field, label]) => (
-                <div className="field-block" key={field}>
+              {group.fields.map(([field, label], fieldIndex) => (
+                <div className="field-block" key={field} id={groupIndex === 0 && fieldIndex === 0 ? 'result-rank-first' : undefined}>
                   <label htmlFor={`result-${field}`}>{label}</label>
                   <input id={`result-${field}`} type="number" min={1} step={1} inputMode="numeric"
+                    aria-invalid={rankError ? true : undefined}
+                    aria-describedby={rankError ? 'result-rank-error' : undefined}
                     value={form[field]} onChange={(event) => onFieldChange(field, event.target.value)}
-                    placeholder={field.startsWith('total') ? '请输入总人数（可空）' : '请输入名次（可空）'} />
+                    placeholder={field.startsWith('total') ? '请输入总人数（选填）' : '请输入名次（选填）'} />
                 </div>
               ))}
             </div>
           </div>
         ))}
-        {rankError && <p className="field-error" role="alert">{rankError}</p>}
+        {rankError && <p id="result-rank-error" className="field-error" role="alert">{rankError}</p>}
       </section>
 
       <section className="personal-result-section personal-result-section-actions" aria-label="备注与操作">
@@ -274,13 +416,13 @@ function ResultForm({
               maxLength={1000}
             />
           </div>
-          {formError && <p className="field-error" role="alert">{formError}</p>}
-          <div className="personal-result-actions">
-            <button type="submit" className="btn primary" disabled={saving}>{saving ? '保存中…' : '保存成绩'}</button>
-            <button type="button" className="btn" onClick={onCancel} disabled={saving}>取消</button>
-          </div>
+          {formError && <p id="result-form-error" tabIndex={-1} className="field-error" role="alert">{formError}</p>}
         </div>
       </section>
+      <div className="personal-result-actions">
+        <button type="submit" className="btn primary" disabled={saving}>{saving ? '保存中…' : '保存成绩'}</button>
+        <button type="button" className="btn" onClick={onCancel} disabled={saving}>取消</button>
+      </div>
       </fieldset>
     </form>
   )
@@ -299,6 +441,8 @@ function RaceResults({ item, liveRace, groups }) {
   const [actionError, setActionError] = useState('')
   const [trackMessage, setTrackMessage] = useState('')
   const [creationUncertain, setCreationUncertain] = useState(false)
+  const [submittedTimeError, setSubmittedTimeError] = useState('')
+  const [errorFocusNonce, setErrorFocusNonce] = useState(0)
   const creationBlocked = useRef(false)
   const createdHere = useRef(false)
   const baseline = useRef(null)
@@ -306,7 +450,24 @@ function RaceResults({ item, liveRace, groups }) {
   const busy = useRef(false)
   const generation = useRef(0)
   const activeId = useRef(null)
+  const pendingFocus = useRef(null)
+  const returnFocus = useRef(null)
   useEffect(() => () => { generation.current += 1 }, [])
+
+  useEffect(() => {
+    const pending = pendingFocus.current
+    if (!pending || state.loading || typeof document === 'undefined') return
+    let target = null
+    if (pending.kind === 'edit') {
+      target = [...document.querySelectorAll('[data-result-edit-id]')].find((node) => node.getAttribute('data-result-edit-id') === String(pending.id))
+    } else if (pending.kind === 'top') {
+      target = document.querySelector('[data-result-top-edit]')
+    } else {
+      target = document.querySelector('[data-result-create-trigger]')
+    }
+    pendingFocus.current = null
+    if (target && typeof target.focus === 'function') target.focus()
+  }, [state.loading, state.results, formOpen, editingId])
   const raceTypeFallback = liveRace?.type || item.type || ''
   const isTrail = raceTypeFallback === 'trail'
 
@@ -327,6 +488,24 @@ function RaceResults({ item, liveRace, groups }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.loading, isLoggedIn, item.raceId])
 
+  function editTriggerDescriptor(recordId) {
+    if (typeof document !== 'undefined') {
+      const active = document.activeElement
+      if (active && typeof active.closest === 'function') {
+        if (active.closest('[data-result-top-edit]')) return { kind: 'top' }
+        const editTrigger = active.closest('[data-result-edit-id]')
+        if (editTrigger) return { kind: 'edit', id: editTrigger.getAttribute('data-result-edit-id') }
+      }
+    }
+    return { kind: 'edit', id: recordId }
+  }
+
+  function clearTimeFieldError(field) {
+    const label = field === 'gunTime' ? '枪声成绩' : '净成绩'
+    setSubmittedTimeError((prev) => (prev === field ? '' : prev))
+    setFormError((prev) => (prev.startsWith('请完整填写') && prev.includes(label) ? '' : prev))
+  }
+
   function openCreate() {
     if (busy.current || creationBlocked.current) return
     createdHere.current = false
@@ -346,6 +525,9 @@ function RaceResults({ item, liveRace, groups }) {
     })
     setFormError('')
     setRankError('')
+    setSubmittedTimeError('')
+    setErrorFocusNonce(0)
+    returnFocus.current = { kind: 'create' }
     setFormOpen(true)
   }
 
@@ -363,15 +545,24 @@ function RaceResults({ item, liveRace, groups }) {
     setForm(resultFormFromRecord(record, { raceId: item.raceId, raceType: raceTypeFallback }))
     setFormError('')
     setRankError('')
+    setSubmittedTimeError('')
+    setErrorFocusNonce(0)
+    returnFocus.current = editTriggerDescriptor(record.id)
   }
 
   function closeForm(refresh = true) {
     if (busy.current && refresh) return
+    const closedId = activeId.current
     activeId.current = null
+    pendingFocus.current = returnFocus.current || (closedId ? { kind: 'edit', id: closedId } : { kind: 'create' })
+    returnFocus.current = null
     setFormOpen(false)
     setEditingId(null)
     setIncompleteTimes({})
     setFormError('')
+    setRankError('')
+    setSubmittedTimeError('')
+    setErrorFocusNonce(0)
     if (refresh) load()
   }
 
@@ -381,21 +572,31 @@ function RaceResults({ item, liveRace, groups }) {
     else dirty.current.add(field)
     setForm((prev) => ({ ...prev, [field]: value }))
     setRankError('')
+    if (field === 'gunTime' || field === 'netTime') clearTimeFieldError(field)
+    if (field === 'itraScore') setFormError((prev) => (prev.startsWith('ITRA') ? '' : prev))
   }
 
   async function submit(event) {
     event.preventDefault()
     if (busy.current || (!activeId.current && creationBlocked.current)) return
     if (incompleteTimes.gunTime || incompleteTimes.netTime) {
+      setSubmittedTimeError(incompleteTimes.gunTime ? 'gunTime' : 'netTime')
       setFormError(`请完整填写${incompleteTimes.gunTime ? '枪声成绩' : '净成绩'}的小时、分钟和秒。`)
+      setErrorFocusNonce((value) => value + 1)
       return
     }
+    setSubmittedTimeError('')
+    setFormError('')
     const rankValidation = validateRanks(form, isTrail)
     setRankError(rankValidation)
-    if (rankValidation) return
+    if (rankValidation) {
+      setErrorFocusNonce((value) => value + 1)
+      return
+    }
     const itraScoreText = String(form.itraScore ?? '').trim()
     if (itraScoreText && !/^\d+$/.test(itraScoreText)) {
       setFormError('ITRA 表现分应为非负整数。')
+      setErrorFocusNonce((value) => value + 1)
       return
     }
     // 赛事名称、比赛日期与完赛状态均由当前赛事上下文决定，表单不提供编辑入口。
@@ -425,9 +626,11 @@ function RaceResults({ item, liveRace, groups }) {
         baseline.current = error.current
         setState((prev) => ({ ...prev, results: prev.results.map((entry) => entry.id === error.current.id ? error.current : entry) }))
         setFormError('成绩已在其他地方更新，已保留您的修改，请检查后再次保存。')
+        setErrorFocusNonce((value) => value + 1)
       } else {
         if (error.uncertain && !activeId.current) { creationBlocked.current = true; setCreationUncertain(true) }
         setFormError(error.message || '保存成绩失败，请稍后重试。')
+        setErrorFocusNonce((value) => value + 1)
       }
     } finally {
       busy.current = false
@@ -489,6 +692,7 @@ function RaceResults({ item, liveRace, groups }) {
         setState((prev) => ({ ...prev, loading: false, results: [...prev.results, record] }))
         setFormOpen(false)
         setEditingId(id)
+        returnFocus.current = { kind: 'edit', id }
       }
       const data = await uploadResultTrack(id, file)
       if (seq !== generation.current) return
@@ -558,14 +762,20 @@ function RaceResults({ item, liveRace, groups }) {
     saving,
     formError,
     rankError,
-    onRankInvalid: () => setRankError('名次和人数请输入正整数。'),
+    onRankInvalid: () => { setRankError('名次和人数请输入正整数。'); setErrorFocusNonce((value) => value + 1) },
     trackUrl: trackMapUrl(editingRecord),
-    onTimeIncompleteChange: (field, incomplete) => setIncompleteTimes((prev) => ({ ...prev, [field]: incomplete })),
+    onTimeIncompleteChange: (field, incomplete) => {
+      setIncompleteTimes((prev) => ({ ...prev, [field]: incomplete }))
+      clearTimeFieldError(field)
+    },
     onFieldChange: setField,
     onSubmit: submit,
     onCancel: closeForm,
     onTrackFile: pickTrack,
     trackMessage,
+    editing: Boolean(editingId),
+    timeErrorField: submittedTimeError,
+    errorFocusKey: errorFocusNonce,
   }
 
   return (
@@ -577,11 +787,11 @@ function RaceResults({ item, liveRace, groups }) {
         </div>
         {!session.loading && isLoggedIn && !loading && (
           results.length > 0 ? (
-            <button type="button" className="btn primary" disabled={saving} onClick={() => openEdit(results[0])}>
+            <button type="button" className="btn primary" disabled={saving} onClick={() => openEdit(results[0])} data-result-top-edit>
               <IconEdit size={16} /> 修正成绩
             </button>
           ) : (
-            <button type="button" className="btn primary" disabled={saving || creationUncertain} onClick={openCreate}>
+            <button type="button" className="btn primary" disabled={saving || creationUncertain} onClick={openCreate} data-result-create-trigger>
               <IconPlus size={16} /> 记录成绩
             </button>
           )
@@ -747,7 +957,7 @@ function RaceResults({ item, liveRace, groups }) {
                     <section className="personal-result-section personal-result-section-actions" aria-label="备注与操作">
                       {record.notes && <p className="personal-result-notes-text">备注：{record.notes}</p>}
                       <div className="personal-result-item-actions">
-                        <button type="button" className="btn" onClick={() => openEdit(record)}>
+                        <button type="button" className="btn" onClick={() => openEdit(record)} data-result-edit-id={record.id}>
                           <IconEdit size={16} /> 编辑
                         </button>
                         <button type="button" className="btn danger" onClick={() => remove(record)}>
