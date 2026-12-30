@@ -66,10 +66,13 @@ const PROFILE_REQUIRED_TYPES = {
   updated_at: 'timestamp with time zone',
 }
 
-const USERS_REQUIRED_TYPES = {
+// Legacy production accounts store username/email as citext; the shared
+// lower(username) unique index keeps case-insensitive uniqueness for both
+// citext and text columns, so both udt types are compatible.
+const USERS_REQUIRED_UDT_TYPES = {
   id: 'uuid',
-  username: 'text',
-  email: 'text',
+  username: ['text', 'citext'],
+  email: ['text', 'citext'],
   display_name: 'text',
   role: 'text',
   password_hash: 'text',
@@ -77,23 +80,27 @@ const USERS_REQUIRED_TYPES = {
 
 async function fetchColumns(pool, table) {
   const { rows } = await pool.query(`
-    SELECT column_name, data_type
+    SELECT column_name, data_type, udt_name
     FROM information_schema.columns
     WHERE table_schema = 'public' AND table_name = $1`, [table])
   return rows
 }
 
-function columnTypes(rows) {
-  return Object.fromEntries(rows.map((row) => [row.column_name, row.data_type]))
+function columnTypes(rows, field = 'data_type') {
+  return Object.fromEntries(rows.map((row) => [row.column_name, row[field]]))
 }
 
-function describeTypeMismatches(rows, required) {
-  const types = columnTypes(rows)
+function describeTypeMismatches(rows, required, field = 'data_type') {
+  const types = columnTypes(rows, field)
   return {
     types,
     missing: Object.keys(required).filter((column) => !Object.hasOwn(types, column)),
     incompatible: Object.entries(required)
-      .filter(([column, type]) => Object.hasOwn(types, column) && types[column] !== type)
+      .filter(([column, type]) => {
+        if (!Object.hasOwn(types, column)) return false
+        const allowed = Array.isArray(type) ? type : [type]
+        return !allowed.includes(types[column])
+      })
       .map(([column]) => column + '=' + types[column]),
   }
 }
@@ -166,7 +173,7 @@ export async function assertRolesSchema(pool) {
   if (!rows.length) {
     throw Error('Missing public.users table. Apply the base schema and backend/roles-up.sql to the target database.')
   }
-  const { missing, incompatible } = describeTypeMismatches(rows, USERS_REQUIRED_TYPES)
+  const { missing, incompatible } = describeTypeMismatches(rows, USERS_REQUIRED_UDT_TYPES, 'udt_name')
   if (missing.length || incompatible.length) {
     throw Error('Incompatible public.users schema (missing columns: ' +
       (missing.length ? missing.join(', ') : 'none') + '; incompatible types: ' +

@@ -40,6 +40,37 @@ test('roles schema check requires role columns and the case-insensitive username
   await assert.rejects(() => assertRolesSchema(database), /Incompatible public\.users schema.*role.*users/)
 })
 
+test('roles schema check accepts legacy citext username and email columns', async () => {
+  const columns = [
+    ['id', 'uuid', 'uuid'],
+    ['username', 'USER-DEFINED', 'citext'],
+    ['email', 'USER-DEFINED', 'citext'],
+    ['display_name', 'text', 'text'],
+    ['role', 'text', 'text'],
+    ['password_hash', 'text', 'text'],
+  ].map(([column_name, data_type, udt_name]) => ({ column_name, data_type, udt_name }))
+  function poolFor(rows) {
+    return {
+      query: async (sql) => {
+        if (/information_schema\.columns/.test(sql)) return { rows }
+        if (/pg_indexes/.test(sql)) return { rows: [{ indexname: 'users_username_lower_key' }] }
+        throw Error('Unexpected schema query: ' + sql)
+      },
+    }
+  }
+  const summary = await assertRolesSchema(poolFor(columns))
+  assert.equal(summary.table, 'public.users')
+  assert.deepEqual(summary.indexes, ['users_username_lower_key'])
+
+  const unsupported = columns.map((row) => row.column_name === 'username'
+    ? { ...row, data_type: 'character varying', udt_name: 'varchar' }
+    : row)
+  await assert.rejects(
+    () => assertRolesSchema(poolFor(unsupported)),
+    /Incompatible public\.users schema.*username=varchar.*users/,
+  )
+})
+
 test('runSchemaChecks stops at the first failure and attaches completed checks', async (t) => {
   const database = await fixture()
   t.after(() => database.close())
