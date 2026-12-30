@@ -34,12 +34,14 @@ test('rounding boundaries and fixed filter parameters', () => {
   assert.equal(roundDistanceKm(1235), 1.24)
   assert.equal(roundElevation(12.5), 13)
   // 参数固定：任何改动都需要同步更新算法注释、分段口径与测试。
+  // 这些参数是在黄山样例上实测折中的启发式近似（3 点位置平滑、0.25 米去重、1 米锚点），
+  // 不宣称与 Strava 官方算法完全一致。
   assert.deepEqual(GPX_FILTER, {
-    positionWindow: 5,
+    positionWindow: 3,
     elevationWindow: 5,
     elevationHysteresisM: 3,
-    duplicateGapM: 1,
-    minStepM: 3,
+    duplicateGapM: 0.25,
+    minStepM: 1,
     spikeMinLegM: 50,
     spikeDetourFactor: 3,
     spikeDetourSlackM: 50,
@@ -173,6 +175,29 @@ test('elevation jitter: smoothing + hysteresis removes noise gain, clean climb p
   assert.equal(climbStats.netDistanceKm.value, 1)
 })
 
+test('3-point position smoothing and 1 m anchor keep 1 Hz curved tracks close to true length', () => {
+  // 三点非共线：中间点 (10, 20) 经 [1,2,1]/4 平滑为 (10, 10)，两段各约 14.14 米，共 28.28 米→0.03 km；
+  // 若沿用旧版 5 点窗口（不足 5 点不平滑）则原始折线约 44.72 米→0.04 km。
+  const bump = gpx([
+    `<trkpt lat="0" lon="0"><ele>0</ele></trkpt>`,
+    `<trkpt lat="${(20 * DEGREES_PER_METER).toFixed(12)}" lon="${(10 * DEGREES_PER_METER).toFixed(12)}"><ele>0</ele></trkpt>`,
+    `<trkpt lat="0" lon="${(20 * DEGREES_PER_METER).toFixed(12)}"><ele>0</ele></trkpt>`,
+  ].join(''))
+  assert.equal(gpxStats(bump).netDistanceKm.value, 0.03)
+
+  // 1 Hz 采样（约 1 米/点）绕 20 米半径圆环 20 圈：真实周长约 2513 米→2.51 km。
+  // 旧参数（5 点平滑 + 1 米去重 + 3 米锚点）会系统性压缩到 2.49 km；新参数保留弯道里程。
+  const points = []
+  for (let loop = 0; loop < 20; loop++)
+    for (let i = 0; i < 126; i++) {
+      const angle = 2 * Math.PI * i / 126
+      const x = 20 * Math.sin(angle)
+      const y = 20 * Math.cos(angle)
+      points.push(`<trkpt lat="${(y * DEGREES_PER_METER).toFixed(12)}" lon="${(x * DEGREES_PER_METER).toFixed(12)}"><ele>100</ele></trkpt>`)
+    }
+  assert.equal(gpxStats(gpx(points.join(''))).netDistanceKm.value, 2.51)
+})
+
 test('outlier spikes and stationary duplicates are rejected before statistics', () => {
   // 几何尖刺：中间点偏离直线 500 米后折返。
   const spike = `<gpx><trk><trkseg><trkpt lat="0" lon="0"><ele>0</ele></trkpt><trkpt lat="${(500 * DEGREES_PER_METER).toFixed(12)}" lon="0"><ele>0</ele></trkpt><trkpt lat="0" lon="${(20 * DEGREES_PER_METER).toFixed(12)}"><ele>0</ele></trkpt></trkseg></trk></gpx>`
@@ -182,7 +207,7 @@ test('outlier spikes and stationary duplicates are rejected before statistics', 
   const airborne = `<gpx><trk><trkseg>${pointAt(0, { ele: 0, time: 0 })}${pointAt(0, { ele: 0, time: 1, lat: 30 * DEGREES_PER_METER })}${pointAt(10, { ele: 0, time: 2 })}</trkseg></trk></gpx>`
   assert.equal(gpxStats(airborne).netDistanceKm.value, 0.01)
 
-  // 原地微小抖动（< 1 米去重 + < 3 米锚点）不产生里程。
+  // 原地微小抖动（< 0.25 米去重 + < 1 米锚点）不产生里程。
   const stationary = gpx(Array.from({ length: 40 }, (_, i) =>
     `<trkpt lat="${((i % 3 - 1) * 0.4 * DEGREES_PER_METER).toFixed(12)}" lon="${((i % 2) * 0.4 * DEGREES_PER_METER).toFixed(12)}"><ele>0</ele></trkpt>`).join(''))
   assert.equal(gpxStats(stationary).netDistanceKm.reason, 'zero_distance')
@@ -228,6 +253,8 @@ test('splits: 1 km boundary interpolation, pace and cumulative gain, plus tail s
 })
 
 test('splits: fractional boundary rounding and exact integer kilometers have no tail', () => {
+  // 三点非等距轨迹的中间点会被 3 点位置平滑 [1,2,1]/4 从 600 米拉到 625 米，
+  // 因此 1 公里处的时间/海拔内插按 625→1300 米区间计算（分段与插值规则本身不变）。
   const fractional = gpx([
     pointAt(0, { ele: 100, time: 0 }),
     pointAt(600, { ele: 110, time: 180 }),
@@ -236,14 +263,14 @@ test('splits: fractional boundary rounding and exact integer kilometers have no 
   const fractionalSplits = gpxSplits(fractional)
   assert.equal(fractionalSplits.available, true)
   assert.equal(fractionalSplits.items.length, 2)
-  assert.equal(fractionalSplits.items[0].durationSec, 305.7)
-  assert.equal(fractionalSplits.items[0].paceSecPerKm, 305.7)
-  assert.equal(fractionalSplits.items[0].elevationM, 115.7)
+  assert.equal(fractionalSplits.items[0].durationSec, 302.2)
+  assert.equal(fractionalSplits.items[0].paceSecPerKm, 302.2)
+  assert.equal(fractionalSplits.items[0].elevationM, 115.6)
   assert.equal(fractionalSplits.items[0].cumulativeElevationGainM, 16)
   assert.equal(fractionalSplits.items[1].isTail, true)
   assert.equal(fractionalSplits.items[1].distanceM, 300)
-  assert.equal(fractionalSplits.items[1].durationSec, 94.3)
-  assert.equal(fractionalSplits.items[1].paceSecPerKm, 314.3)
+  assert.equal(fractionalSplits.items[1].durationSec, 97.8)
+  assert.equal(fractionalSplits.items[1].paceSecPerKm, 325.9)
   assert.equal(fractionalSplits.items[1].elevationM, 120)
   assert.equal(fractionalSplits.items[1].cumulativeElevationGainM, 20)
 

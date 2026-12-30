@@ -551,12 +551,14 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   assert.equal(timedB.status, 200, JSON.stringify(timedB.value))
   assert.notEqual(timedB.value.result.trackKey, timedA.value.result.trackKey)
   assert.equal(timedB.value.splits.available, true)
+  // TIMED_GPX_B 三点非等距，中间点 500 米经 3 点位置平滑 [1,2,1]/4 移到 625 米，
+  // 1 公里分段点落在 625→1500 区间内（分段、配速与累计爬升口径不变）。
   assert.deepEqual(timedB.value.splits.items.map(item => item.distanceM), [1000, 500])
-  assert.deepEqual(timedB.value.splits.items.map(item => item.durationSec), [200, 100])
-  assert.deepEqual(timedB.value.splits.items.map(item => item.paceSecPerKm), [200, 200])
+  assert.deepEqual(timedB.value.splits.items.map(item => item.durationSec), [185.7, 114.3])
+  assert.deepEqual(timedB.value.splits.items.map(item => item.paceSecPerKm), [185.7, 228.6])
   assert.deepEqual(timedB.value.splits.items.map(item => item.isTail), [false, true])
-  assert.deepEqual(timedB.value.splits.items.map(item => item.elevationM), [65, 70])
-  assert.deepEqual(timedB.value.splits.items.map(item => item.cumulativeElevationGainM), [15, 20])
+  assert.deepEqual(timedB.value.splits.items.map(item => item.elevationM), [64.3, 70])
+  assert.deepEqual(timedB.value.splits.items.map(item => item.cumulativeElevationGainM), [14, 20])
   const splitsB = await call(`/results/${resultId}/track/splits`, 'GET', undefined, cookie)
   assert.equal(splitsB.status, 200)
   assert.deepEqual(splitsB.value, timedB.value.splits)

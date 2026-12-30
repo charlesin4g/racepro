@@ -7,17 +7,26 @@ const messages = {
 }
 
 // 轨迹统计与每公里分段共用的滤波参数（全部为 O(n) 固定窗口/单遍处理）：
-// - positionWindow=5：位置 5 点三角加权移动平均 [1,2,3,2,1]/9，仅对完整窗口内的点生效，
-//   首尾两点及边缘保持原值，避免端点偏移；用于压低横向 GPS 抖动导致的里程虚增，同时
-//   对直线/平滑弯道几乎不改变路程。
+// - positionWindow=3：位置 3 点三角加权移动平均 [1,2,1]/4，仅对完整窗口内的点生效，
+//   首尾两点保持原值，避免端点偏移；用于压低横向 GPS 抖动导致的里程虚增，同时保持平滑
+//   弯道走向。相比上一版 5 点 [1,2,3,2,1]/9：交替横向抖动仍被完全抵消（相邻异号项加权
+//   相加为 0），但只需前后各 1 点，急弯/发夹弯被拉直而少算的里程减半（黄山样例 5 点平滑
+//   约压缩 140 m，3 点约 70 m），更适配 1 Hz 高密度采样。
 // - elevationWindow=5：海拔先做 5 点中值滤波剔除单点跳变，再做 5 点三角加权移动平均
 //   [1,2,3,2,1]/9；同样只作用于完整窗口，线性爬升会被完整保留。连续有效海拔不足 5 点
 //   或存在缺失海拔时不做平滑（缺失点保留 null）。
 // - elevationHysteresisM=3：平滑后的海拔累计升降沿用既有 3 米迟滞阈值，低于 3 米的
 //   净变化不计入爬升/下降，与新平滑一起抑制噪声累计。
-// - duplicateGapM=1：丢弃与上一保留点距离不足 1 米的重复/近似静止点，避免静止漂移。
-// - minStepM=3：距离采用锚点累计——只有离上一锚点至少 3 米才累计位移并把该点设为新锚点，
-//   进一步过滤静止或极慢速 GPS 抖动；正常行进采样（通常 5–15 米/点）几乎不受影响。
+// - duplicateGapM=0.25：丢弃与上一保留点距离不足 0.25 米的重复/近似静止点，避免静止漂移。
+//   上一版为 1 米；黄山样例为 1 秒采样、平均点距仅约 1.06 米，1 米阈值会把大量正常行进
+//   步点当作重复点删除（在 5 点平滑 + 3 米锚点下单独放宽这一项约 +0.06 km，与另两项
+//   叠加时才释放被连续截断的弧段），0.25 米只过滤真正重复/极近的采样，原地抖动仍由
+//   下面的 minStepM 拒绝。
+// - minStepM=1：距离采用锚点累计——只有离上一锚点至少 1 米才累计位移并把该点设为新锚点，
+//   过滤静止或极慢速 GPS 漂移（测试中的 40 点 ±0.4 米原地抖动仍为 0 里程）。上一版为 3 米，
+//   与 1 米去重、5 点平滑在 1 Hz 采样上相互叠加，使黄山里程系统性偏低约 0.83 km
+//   （原始折线 14.43 km→13.60 km）；单独放宽任一项约 +0.06–0.08 km，三项同时调整为
+//   13.89 km，其中 1 米门槛与常见 1 Hz 步行采样间距同量级。
 // - spikeMinLegM=50 / spikeDetourFactor=3 / spikeDetourSlackM=50：几何离群尖刺判定——
 //   当前点相对前后保留点的两条边都超过 50 米，且绕行距离超过前后点直线距离的 3 倍再加
 //   50 米（即单个采样点突然飞远再折返），则剔除该点；正常急弯/发夹弯的相邻点间距很小，
@@ -26,12 +35,15 @@ const messages = {
 //   不可能达到），或首尾端点相邻段速度超过该值且距离超过 50 米，视为离群尖刺剔除。
 // - splitIntervalM=1000 / splitTailEpsilonM=0.05：每 1 公里切段；尾段不足 0.05 米视为
 //   浮点误差，不生成尾段（总距离恰为整数公里时无尾段）。
+// 黄山样例实测（13,585 点、1 Hz、原始折线约 14.43 km）：上一版参数得净距离 13.60 km /
+// 净爬升 1584 m / 净下降 270 m；本版参数得 13.89 km / 1591 m / 278 m。Strava 参考为
+// 13.95 km / 爬升 1692 m。以上只是基于实测的启发式近似与折中，不宣称与 Strava 官方算法一致。
 export const GPX_FILTER = Object.freeze({
-  positionWindow: 5,
+  positionWindow: 3,
   elevationWindow: 5,
   elevationHysteresisM: 3,
-  duplicateGapM: 1,
-  minStepM: 3,
+  duplicateGapM: 0.25,
+  minStepM: 1,
   spikeMinLegM: 50,
   spikeDetourFactor: 3,
   spikeDetourSlackM: 50,
@@ -44,7 +56,13 @@ const EARTH_RADIUS_M = 6371008.8
 const RADIANS = Math.PI / 180
 const MAX_TRACK_DISTANCE_M = 1000000
 const MAX_ELEVATION_CHANGE_M = 50000
-const WINDOW_WEIGHTS = [1, 2, 3, 2, 1]
+// 三角权重（奇数宽度）：3 → [1,2,1]，5 → [1,2,3,2,1]；线性序列经加权后保持不变。
+function triangularWeights(width) {
+  const half = Math.floor(width / 2)
+  return Array.from({ length: half * 2 + 1 }, (_, index) => half + 1 - Math.abs(index - half))
+}
+const WINDOW_WEIGHTS = triangularWeights(5)
+const POSITION_WEIGHTS = triangularWeights(GPX_FILTER.positionWindow)
 
 export function roundDistanceKm(meters) { return Math.round(meters / 10) / 100 }
 export function roundElevation(meters) { return Math.round(meters) }
@@ -178,16 +196,19 @@ function cleanSegment(points) {
 function smoothPositions(points) {
   const count = points.length
   const smoothed = points.map(point => ({ lat: point.lat, lon: point.lon }))
-  if (count < GPX_FILTER.positionWindow) return smoothed
-  for (let i = 2; i < count - 2; i++) {
+  const half = Math.floor(POSITION_WEIGHTS.length / 2)
+  if (half === 0 || count < POSITION_WEIGHTS.length) return smoothed
+  let weightSum = 0
+  for (const weight of POSITION_WEIGHTS) weightSum += weight
+  for (let i = half; i < count - half; i++) {
     let lat = 0
     let lon = 0
-    for (let offset = -2; offset <= 2; offset++) {
-      const weight = WINDOW_WEIGHTS[offset + 2]
+    for (let offset = -half; offset <= half; offset++) {
+      const weight = POSITION_WEIGHTS[offset + half]
       lat += points[i + offset].lat * weight
       lon += points[i + offset].lon * weight
     }
-    smoothed[i] = { lat: lat / 9, lon: lon / 9 }
+    smoothed[i] = { lat: lat / weightSum, lon: lon / weightSum }
   }
   return smoothed
 }
