@@ -23,6 +23,14 @@ import {
   operatorIdentity,
 } from './deploy-lib.mjs'
 import { runAcceptanceChecks, readContainerLogs, formatAcceptanceLines } from './acceptance.mjs'
+import {
+  applyFrontendMapEnv,
+  buildFrontendBuildEnv,
+  formatFrontendMapEnvSummary,
+  redactSecrets,
+  stripFrontendMapEnv,
+  verifyFrontendMapBuild,
+} from './deploy-env.mjs'
 import { formatSchemaChecks } from '../backend/schema-checks.mjs'
 
 const root = resolve(import.meta.dirname, '..')
@@ -33,13 +41,18 @@ const pendingPath = join(deployRoot, '.racepro-pending-release.json')
 let lockHeld = false
 let logPath = null
 let failureContext = null
+let activeSecrets = []
 
 function nowIso() {
   return new Date().toISOString()
 }
 
+function redact(text) {
+  return redactSecrets(text, activeSecrets)
+}
+
 function log(message) {
-  const text = String(message)
+  const text = redact(String(message))
   console.log(text)
   if (logPath) {
     try { appendToLog(`[${nowIso()}] ${text}\n`) } catch {}
@@ -47,7 +60,7 @@ function log(message) {
 }
 
 function logError(message) {
-  const text = String(message)
+  const text = redact(String(message))
   console.error(text)
   if (logPath) {
     try { appendToLog(`[${nowIso()}] ERROR ${text}\n`) } catch {}
@@ -56,7 +69,7 @@ function logError(message) {
 
 function appendToLog(text) {
   if (!logPath) return
-  appendFileSync(logPath, text, { mode: 0o600 })
+  appendFileSync(logPath, redact(text), { mode: 0o600 })
 }
 
 function requireValue(value, message) {
@@ -73,7 +86,7 @@ function runResult(command, commandArgs, options = {}) {
   if (!options.silent) log(`$ ${[command, ...commandArgs].join(' ')}${options.cwd ? ` (cwd ${options.cwd})` : ''}`)
   const result = spawnSync(command, commandArgs, {
     cwd: options.cwd ?? root,
-    env: options.env ?? process.env,
+    env: options.env ?? stripFrontendMapEnv(process.env),
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     stdio: ['inherit', 'pipe', 'pipe'],
@@ -81,8 +94,8 @@ function runResult(command, commandArgs, options = {}) {
   const stdout = result.stdout || ''
   const stderr = result.stderr || ''
   if (options.stream) {
-    if (stdout) process.stdout.write(stdout)
-    if (stderr) process.stderr.write(stderr)
+    if (stdout) process.stdout.write(redact(stdout))
+    if (stderr) process.stderr.write(redact(stderr))
     if (logPath) {
       if (stdout) appendToLog(stdout.endsWith('\n') ? stdout : stdout + '\n')
       if (stderr) appendToLog(stderr.endsWith('\n') ? stderr : stderr + '\n')
@@ -102,7 +115,7 @@ function runResult(command, commandArgs, options = {}) {
 function run(command, commandArgs, options = {}) {
   const result = runResult(command, commandArgs, options)
   if (!result.ok) {
-    const detailSource = (result.stderr || result.stdout || '').trim()
+    const detailSource = redact((result.stderr || result.stdout || '').trim())
     const detail = detailSource
       ? detailSource.split(/\r?\n/).slice(-6).join('\n')
       : ''
@@ -133,11 +146,12 @@ function runStream(command, commandArgs, options = {}) {
     for (const [source, target] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) {
       source.setEncoding('utf8')
       source.on('data', (text) => {
-        target.write(text)
+        const safe = redact(text)
+        target.write(safe)
         if (logPath) {
-          try { appendToLog(text.endsWith('\n') ? text : text + '\n') } catch {}
+          try { appendToLog(safe.endsWith('\n') ? safe : safe + '\n') } catch {}
         }
-        remember(text)
+        remember(safe)
       })
     }
     child.on('error', (error) => {
@@ -206,7 +220,7 @@ function recordFailure(error) {
       const failed = {
         ...failureContext.record,
         status: failureContext.status || 'failed',
-        error: error.message,
+        error: redact(error.message),
         failedAt: nowIso(),
       }
       atomicWriteJson(failureContext.paths.releaseJson, failed)
@@ -221,7 +235,7 @@ function recordFailure(error) {
       previousImageId: failureContext.previousImageId ?? null,
       operator: operatorIdentity(),
       at: nowIso(),
-      error: error.message,
+      error: redact(error.message),
       releaseJson: `deployments/${failureContext.id}/release.json`,
     })
     failureContext.historyRecorded = true
@@ -257,6 +271,10 @@ async function deploy(confirm) {
   log(`Release ID: ${id}`)
   log(`Baseline SHA: ${base}`)
   log(`Operator: ${identity}`)
+
+  const frontendMapEnv = buildFrontendBuildEnv({ env: process.env, deployRoot })
+  activeSecrets = [frontendMapEnv.values.VITE_AMAP_JS_KEY, frontendMapEnv.values.VITE_AMAP_SECURITY_JS_CODE].filter(Boolean)
+  log(`Frontend map build env: ${formatFrontendMapEnvSummary(frontendMapEnv)}`)
 
   const confirmedHostEnv = hostEnv()
   const previousImageId = run('docker', ['inspect', 'racepro-web-1', '--format', '{{.Image}}'], { silent: true })
@@ -295,7 +313,7 @@ async function deploy(confirm) {
   await runStream('npm', ['ci', '--omit=dev', '--no-audit', '--no-fund'], { cwd: join(root, 'backend') })
 
   log('Running read-only database schema probe...')
-  const probe = lastJson(run(process.execPath, ['scripts/schema-probe.mjs'], { env: confirmedHostEnv }))
+  const probe = lastJson(run(process.execPath, ['scripts/schema-probe.mjs'], { env: stripFrontendMapEnv(confirmedHostEnv) }))
   requireValue(probe.readOnly === true && probe.ok === true, 'Database schema probe did not complete read-only.')
   requireValue(probe.schema?.hash, 'Database schema probe did not return a schema snapshot hash.')
   writeFileSync(paths.schemaSnapshotFile, JSON.stringify(probe.schema.snapshot, null, 2) + '\n', { mode: 0o600 })
@@ -321,8 +339,13 @@ async function deploy(confirm) {
   requireValue(run('git', ['rev-parse', 'refs/remotes/origin/main'], { silent: true }) === release.sha,
     'The release commit was not confirmed on origin/main.')
 
-  const staged = lastJson(run(process.execPath, ['stage.mjs', id, base, 'admin']))
+  const staged = lastJson(run(process.execPath, ['stage.mjs', id, base, 'admin'], {
+    env: applyFrontendMapEnv(process.env, frontendMapEnv.values),
+  }))
   requireValue(staged.version === release.version && staged.sha === release.sha, 'Staged release metadata does not match the release commit.')
+  const mapVerification = verifyFrontendMapBuild({ dir: staged.out, values: frontendMapEnv.values })
+  log(`Frontend map build verification: ${mapVerification.ok ? 'OK' : 'FAILED'} - ${mapVerification.summary}`)
+  requireValue(mapVerification.ok, `Frontend map build verification failed: ${mapVerification.summary}`)
   await runStream('docker', ['build', '--pull=false', '-t', `racepro:${release.version}`, staged.out])
   rmSync(resolve(staged.out, '..'), { recursive: true, force: true })
   const imageId = run('docker', ['image', 'inspect', `racepro:${release.version}`, '--format', '{{.Id}}'])
@@ -411,7 +434,7 @@ async function deploy(confirm) {
   failureContext.historyRecorded = true
   rmSync(pendingPath, { force: true })
   log(`Deployment ${id} completed: version ${release.version}, image ${imageId}`)
-  console.log(JSON.stringify(deployed, null, 2))
+  console.log(redact(JSON.stringify(deployed, null, 2)))
 }
 
 async function rollback(id) {
@@ -508,7 +531,7 @@ async function rollback(id) {
     throw Error('Post-rollback acceptance checks failed: ' + acceptance.checks.filter(check => !check.ok).map(check => check.name).join(', '))
   }
   log(`Rollback completed: container now runs ${previousImageId} (version ${previousVersion ?? 'unknown'}); database untouched.`)
-  console.log(JSON.stringify(updated, null, 2))
+  console.log(redact(JSON.stringify(updated, null, 2)))
 }
 
 async function main() {

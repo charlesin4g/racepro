@@ -194,6 +194,12 @@ if [[ "\$CMD" == rollback ]]; then
 fi
 
 if [[ "\$CMD" == deploy ]]; then
+  SECRETS_DIR="\$DIR/secrets"
+  DEPLOY_ENV_FILE="\${RACEPRO_DEPLOY_ENV_FILE:-$REMOTE_ROOT/secrets/deploy.env}"
+  OVERRIDE_ENV_FILE="\$SECRETS_DIR/deploy-override.env"
+  BUILD_ENV_FILE="\$SECRETS_DIR/frontend-build.env"
+  cleanup_frontend_env() { rm -f "\$BUILD_ENV_FILE" "\$OVERRIDE_ENV_FILE"; }
+  trap cleanup_frontend_env EXIT
   test -f "\$BASE_ENV"
   BASE_DIR=\$(dirname "\$BASE_ENV")
   test -f "\$BASE_DIR/compose.yaml"
@@ -219,6 +225,8 @@ if [[ "\$CMD" == deploy ]]; then
   STAMP=\$(date +%Y%m%d-%H%M%S)
   DEV_TAG=dev-\$STAMP
   SRC="\$DIR/source"
+  # Never inherit a stale untracked frontend env file from earlier quick deploys.
+  rm -f "\$SRC/frontend/.env.local"
   node -e 'const s = require(process.argv[1]); for (const k of ["open", "soon", "closed", "full"]) if (!s[k] || typeof s[k].label !== "string") throw Error("Invalid race status mapping: " + k)' "\$SRC/backend/status.json"
   printf '%s\\n' '\$SOURCE_LABEL' > "\$SRC/VERSION"
   mkdir -p "\$SRC/frontend/dist"
@@ -230,8 +238,28 @@ if [[ "\$CMD" == deploy ]]; then
   mkdir -p "\$BUILD/backend"
   cp "\$SRC/Dockerfile" "\$SRC/compose.yaml" "\$SRC/.dockerignore" "\$SRC/admin.mjs" "\$SRC/readonly.mjs" "\$BUILD/"
   cp "\$SRC/backend/"*.mjs "\$SRC/backend/package.json" "\$SRC/backend/package-lock.json" "\$SRC/backend/status.json" "\$BUILD/backend/"
-  (cd "\$SRC/frontend" && node node_modules/vite/bin/vite.js build --mode production --configLoader runner --outDir "\$BUILD/frontend/dist")
-  (cd "\$SRC/frontend" && node node_modules/vite/bin/vite.js build --mode admin --configLoader runner --outDir "\$BUILD/frontend/dist/admin")
+  mkdir -p "\$SECRETS_DIR"
+  chmod 700 "\$SECRETS_DIR"
+  node "\$SRC/scripts/deploy-env.mjs" write-vite-env --file "\$DEPLOY_ENV_FILE" --override "\$OVERRIDE_ENV_FILE" --out "\$BUILD_ENV_FILE"
+  (
+    unset VITE_AMAP_JS_KEY VITE_AMAP_SECURITY_JS_CODE VITE_TRACK_MAP_PROVIDER
+    if [[ -f "\$BUILD_ENV_FILE" ]]; then
+      while IFS='=' read -r ENV_KEY ENV_VALUE || [[ -n "\$ENV_KEY" ]]; do
+        if [[ -z "\$ENV_KEY" ]]; then
+          continue
+        elif [[ "\$ENV_KEY" == VITE_AMAP_JS_KEY || "\$ENV_KEY" == VITE_AMAP_SECURITY_JS_CODE || "\$ENV_KEY" == VITE_TRACK_MAP_PROVIDER ]]; then
+          export "\$ENV_KEY=\$ENV_VALUE"
+        else
+          echo "Unexpected frontend build env key: \$ENV_KEY" >&2
+          exit 1
+        fi
+      done < "\$BUILD_ENV_FILE"
+    fi
+    (cd "\$SRC/frontend" && node node_modules/vite/bin/vite.js build --mode production --configLoader runner --outDir "\$BUILD/frontend/dist")
+    (cd "\$SRC/frontend" && node node_modules/vite/bin/vite.js build --mode admin --configLoader runner --outDir "\$BUILD/frontend/dist/admin")
+  )
+  node "\$SRC/scripts/deploy-env.mjs" verify-dist --dir "\$BUILD" --file "\$DEPLOY_ENV_FILE" --override "\$OVERRIDE_ENV_FILE"
+  rm -f "\$BUILD_ENV_FILE" "\$OVERRIDE_ENV_FILE"
   (cd "\$SRC/mobile" && node node_modules/vite/bin/vite.js build --mode web --configLoader runner --outDir "\$BUILD/frontend/dist/m" --emptyOutDir)
   printf '{"version":"%s","sha":"%s"}\\n' "0.0.0" "\$SOURCE_SHA" > "\$BUILD/frontend/dist/status.json"
   docker build --pull=false -t "racepro:\$DEV_TAG" "\$BUILD"
@@ -302,6 +330,13 @@ if [[ "$DB_MODE" == import ]]; then
 fi
 
 if [[ "$command_name" == deploy ]]; then
+  for env_key in AMAP_WEB_JS_KEY VITE_AMAP_JS_KEY AMAP_WEB_SECURITY_JS_CODE VITE_AMAP_SECURITY_JS_CODE VITE_TRACK_MAP_PROVIDER; do
+    env_value="${!env_key:-}"
+    if [[ "$env_value" == *$'\n'* || "$env_value" == *$'\r'* ]]; then
+      echo "Environment variable $env_key contains a line break; refusing to forward it." >&2
+      exit 2
+    fi
+  done
   remote_script_file="$(mktemp -t racepro-remote-script.XXXXXX.sh)"
   source_archive="$(mktemp -t racepro-source.XXXXXX.tar.gz)"
   printf '%s\n' "$remote_script" > "$remote_script_file"
@@ -309,6 +344,14 @@ if [[ "$command_name" == deploy ]]; then
     --exclude=.git --exclude=node_modules --exclude=dist --exclude=.env.local --exclude=secrets \
     --exclude=backend/data --exclude=scripts/deploy.sh --exclude=scripts/deploy-test.sh .
   ssh_cmd "mkdir -p '$REMOTE_DIR/source' && tar -C '$REMOTE_DIR/source' -xzf -" < "$source_archive"
+  {
+    for env_key in AMAP_WEB_JS_KEY VITE_AMAP_JS_KEY AMAP_WEB_SECURITY_JS_CODE VITE_AMAP_SECURITY_JS_CODE VITE_TRACK_MAP_PROVIDER; do
+      env_value="${!env_key:-}"
+      if [[ -n "$env_value" ]]; then
+        printf '%s=%s\n' "$env_key" "$env_value"
+      fi
+    done
+  } | ssh_cmd "umask 077 && mkdir -p '$REMOTE_DIR/secrets' && chmod 700 '$REMOTE_DIR/secrets' && rm -f '$REMOTE_DIR/secrets/deploy-override.env' && cat > '$REMOTE_DIR/secrets/deploy-override.env'"
   ssh_cmd "bash -s" < "$remote_script_file"
   rm -f "$remote_script_file" "$source_archive"
 else

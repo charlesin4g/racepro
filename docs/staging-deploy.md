@@ -37,6 +37,16 @@ scripts/deploy.sh rollback --release prod-20261230-abcdef
 
 成功后脚本输出 dev tag、健康状态、访问地址，并由共用的 `scripts/acceptance.mjs` 核对首页 `/`、管理页 `/admin/`、移动端 `/m/`、公开 API `/api/v1/races`、`/status.json`、未登录 `/api/v1/results`、`/api/v1/admin/ai-import-keys` 与写接口 `POST /api/v1/admin/races` 均返回 401，以及容器日志无数据库/启动错误。公网入口 Host 默认为 `www.racepro.run`（可用 `RACEPRO_TEST_PUBLIC_HOST` 覆盖）；快速部署会同步把远端 `.env` 与 `.env.pre-dev` 的 `PUBLIC_HOST` 固定为该值，避免回滚或下次部署变回内网地址。
 
+## 高德地图构建配置（可选）
+
+快速部署与正式流程共用 `scripts/deploy-env.mjs` 的读取/映射规则：支持 `AMAP_WEB_JS_KEY`、`AMAP_WEB_SECURITY_JS_CODE`（兼容旧的 `VITE_AMAP_JS_KEY`、`VITE_AMAP_SECURITY_JS_CODE`）以及可选的 `VITE_TRACK_MAP_PROVIDER`（`auto` 默认、`amap`、`svg`）；`AMAP_WEB_*` 优先于同层 `VITE_*`，同名变量本地导出优先于远端受限文件。未配置时不注入任何 `VITE_AMAP_*`，前端继续自动降级为免 Key 的 SVG 轨迹预览。
+
+- 本地导出上述变量后直接运行 `scripts/deploy.sh`：脚本通过 SSH stdin 把变量写入远端 `$REMOTE_DIR/secrets/deploy-override.env`（目录 `chmod 700`、文件 `chmod 600`，每次覆盖；值含换行会被拒绝），不进入本地打包的源码 tar、远端 `source` 目录、`$BUILD` Docker 构建上下文或镜像。
+- 也可在 home-rocky 的受限文件 `/data1/docker/racepro/secrets/deploy.env`（`chmod 600`，目录 `chmod 700`，格式见 `DEPLOY.md`）维护变量；本地未导出时从该文件读取。`netcatty-plan` 手动执行不会转发本地变量，请使用该远端文件。
+- 远端构建前由共享模块生成 `$REMOTE_DIR/secrets/frontend-build.env`（0600），只在两个前端 Vite 构建的子 shell 中加载并在构建后立即删除（异常退出由 trap 清理）；`--dry-run` 与 `netcatty-plan` 只打印不含密钥值的远端脚本。远端遗留的 `source/frontend/.env.local` 会在构建前删除，不再作为配置入口。
+- 前端构建后自动运行 `verify-dist --dir $BUILD`（只输出变量名与文件路径）：已配置 Key 时要求其只出现在 `frontend/dist/assets/*.js`，缺失或出现在其他构建文件即失败并停止部署；`deploy.log`、回显与验收输出均不含密钥值。
+- 验收：部署后打开带 GPX 轨迹的页面，已配置时显示“高德地图”并加载 `webapi.amap.com`，未配置时显示“轨迹预览”SVG；服务器上可运行 `node scripts/deploy-env.mjs check` 确认受限文件被识别（不打印值）。
+
 ## 数据库选项
 
 默认 `--db none`：部署脚本不对数据库执行迁移或写入；应用启动和运行仍会连接数据库。照片/成绩/资料/角色表结构须在部署前由数据库负责人单独准备（正式 `deploy.mjs` 会自动只读探测这些结构，快速部署不自动迁移）。`--db reset` 和 `--db import` 都需要显式 `--yes`，且都不是常规部署的前置步骤。

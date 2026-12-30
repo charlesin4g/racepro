@@ -114,7 +114,7 @@ node scripts/release.mjs prepare <发布ID> <基线完整SHA> [已发布最高�
 {"sessionId":"<sessionId>","command":"cd <部署目录>/source && node stage.mjs <发布ID> <基线完整SHA> admin"}
 ```
 
-将该 JSON 作为 `terminal_start` 的参数调用；记录返回的 `jobId`。稍后调用 `terminal_poll`：首次传 `{"jobId":"<jobId>"}`，续读时传 `{"jobId":"<jobId>","offset":<nextOffset>}`。直至任务结束，核对输出及退出状态。`stage.mjs` 会调用 `release.mjs lookup/status`，归档源码、安装依赖、构建赛事端和管理端，并输出 JSON。记下 `out`、`version`、`sha`、`sourceDigest`。`stage.mjs` 使用统一的打包白名单并校验静态/动态 import 闭包与 `.dockerignore` 一致性。`out` 是唯一 Docker build context；不要把其父级临时目录或源码目录作为构建上下文。发布记录（`release.json`、`deployments/history.jsonl`、`deploy.log`）应保存源码摘要、版本、镜像 ID、上一可回退镜像和验收结果。
+将该 JSON 作为 `terminal_start` 的参数调用；记录返回的 `jobId`。稍后调用 `terminal_poll`：首次传 `{"jobId":"<jobId>"}`，续读时传 `{"jobId":"<jobId>","offset":<nextOffset>}`。直至任务结束，核对输出及退出状态。`stage.mjs` 会调用 `release.mjs lookup/status`，归档源码、安装依赖、构建赛事端和管理端，并输出 JSON。记下 `out`、`version`、`sha`、`sourceDigest`。`stage.mjs` 使用统一的打包白名单并校验静态/动态 import 闭包与 `.dockerignore` 一致性。若配置了高德地图构建变量（见[高德轨迹地图构建配置](#高德轨迹地图构建配置可选构建期)），`stage.mjs` 会从进程环境或受限 `secrets/deploy.env` 映射并只注入前端 Vite 构建，未配置时不注入；这些变量不参与 `sourceDigest`。`out` 是唯一 Docker build context；不要把其父级临时目录或源码目录作为构建上下文。发布记录（`release.json`、`deployments/history.jsonl`、`deploy.log`）应保存源码摘要、版本、镜像 ID、上一可回退镜像和验收结果。
 
 ## 4. 服务器本机打包镜像
 
@@ -174,6 +174,40 @@ Compose 当前要求通过 `SERVER_BIND_IP` 指定端口绑定地址，`PUBLIC_H
 | 入口 | `admin.mjs`（管理版）或 `readonly.mjs`（只读版） |
 | 容器端口 | `8080` |
 | 默认宿主机端口 | `8787` |
+| 高德地图构建配置 | 可选，`<部署目录>/secrets/deploy.env`（0600）或进程环境，见下文 |
+
+## 高德轨迹地图构建配置（可选，构建期）
+
+轨迹地图默认无需 Key：未配置高德 Key 时前端自动使用免 Key 的 SVG 轨迹预览。需要加载高德地图时，在**构建期**提供以下可选变量（不要写入仓库、源码 tar、Docker 构建上下文或容器运行 env）：
+
+| 部署环境变量（优先级从高到低） | 映射到的前端 Vite 变量 | 说明 |
+| --- | --- | --- |
+| `AMAP_WEB_JS_KEY` → `VITE_AMAP_JS_KEY` | `VITE_AMAP_JS_KEY` | 高德 Web 端 JS API Key；`AMAP_WEB_*` 优先于旧的 `VITE_*` 名称 |
+| `AMAP_WEB_SECURITY_JS_CODE` → `VITE_AMAP_SECURITY_JS_CODE` | `VITE_AMAP_SECURITY_JS_CODE` | 高德 JS API 2.0 安全密钥（可选） |
+| `VITE_TRACK_MAP_PROVIDER` | `VITE_TRACK_MAP_PROVIDER` | 可选透传：`auto`（默认）、`amap`、`svg`；缺少 Key 时 `auto`/`amap` 仍回退 SVG |
+
+正式发布（`scripts/deploy.mjs`、`stage.mjs`）与快速部署（`scripts/deploy.sh`）共用 `scripts/deploy-env.mjs` 的读取与映射规则：
+
+1. 同名变量以进程环境优先于受限部署环境文件（快速部署中为本地导出的变量优先于远端受限文件）；
+2. 映射时固定按 `AMAP_WEB_JS_KEY` → `VITE_AMAP_JS_KEY`、`AMAP_WEB_SECURITY_JS_CODE` → `VITE_AMAP_SECURITY_JS_CODE` 顺序取第一个非空值，`VITE_TRACK_MAP_PROVIDER` 原样透传；
+3. 只向 Vite 前端构建进程注入非空的映射结果；未配置变量时不注入任何 `VITE_AMAP_*`，前端继续降级为 SVG 轨迹预览。
+
+受限部署环境文件（推荐入口）：默认 `<部署目录>/secrets/deploy.env`（默认 `/data1/docker/racepro/secrets/deploy.env`，可用 `RACEPRO_DEPLOY_ENV_FILE` 指定），目录建议 `chmod 700`、文件 `chmod 600` 且属主为执行部署/构建的运维账号；脚本会拒绝组或其他用户可访问的文件。格式示例（仅占位符，不得出现真实密钥）：
+
+```dotenv
+AMAP_WEB_JS_KEY=<高德 Web 端 JS API Key>
+AMAP_WEB_SECURITY_JS_CODE=<高德安全密钥>
+# 可选；默认 auto
+VITE_TRACK_MAP_PROVIDER=auto
+```
+
+该文件不进入 Git、`git archive`、快速部署上传 tar、Docker 构建上下文或镜像；`deploy.mjs`、`stage.mjs` 与 `deploy.sh` 不会把它写入 Compose `.env`、`release.json`、`deployments/history.jsonl` 或 `deploy.log`，日志只记录已配置的变量名，`deploy.mjs` 还会对子进程输出做密钥脱敏。此前临时使用的未跟踪文件 `frontend/.env.local` 不再是配置入口：正式流程的 `git archive` 本就不包含未跟踪文件；快速部署会在构建前删除远端遗留的 `source/frontend/.env.local`。高德 JS API Key/安全密钥按高德 JS API 2.0 的设计最终会内联进浏览器端 `frontend/dist/assets/*.js`（属于公开前端配置），不要把服务端密钥放进这些变量；请在高德控制台限制 Key 的域名白名单。
+
+### 验收检查
+
+- 配置识别（不打印值）：在部署/源码目录运行 `node scripts/deploy-env.mjs check`（或 `check --file <路径>`），确认受限文件路径/是否存在以及识别到的 `VITE_*` 变量名。
+- 构建注入检查（不打印值）：`stage.mjs` 构建后自动执行 `verify-dist`，`deploy.mjs` 在 Docker 构建前也会复核；手动 stage 或快速部署可在构建机上运行 `node scripts/deploy-env.mjs verify-dist --dir <stage 的 out 目录或快速部署的 build-dev-* 目录>`。已配置 Key 时，`VITE_AMAP_JS_KEY`（及安全密钥）只能出现在 `*/assets/*.js`，缺失或出现在其他构建文件（如 `status.json`）即判定失败；未配置时显示跳过并预期 SVG 预览。
+- 生产验收：部署后打开带 GPX 轨迹的成绩详情或编辑页。已配置时轨迹地图标记为“高德地图”，浏览器 Network 加载 `https://webapi.amap.com/maps?v=2.0&key=...`；未配置（或改为未配置后重新构建部署）时标记为“轨迹预览”，页面不请求 `webapi.amap.com`。
 
 ## 自动化部署脚本
 
@@ -192,13 +226,13 @@ node scripts/deploy.mjs --deploy
 
 仅当本次发布相对上一已部署版本改动了 `backend/*-up.sql` 时，脚本才要求额外传入 `--confirm` 以确认已知悉这些迁移文件；`deploy.mjs` **不会自动执行数据库迁移**，常规不涉及 `backend/*-up.sql` 的发布无需任何交互或确认参数，可无人值守运行。备份默认为 `skipped`（常规部署不改数据库）；如负责人另行提供了备份文件，可通过 `RACEPRO_BACKUP_FILE` 记录路径与 SHA-256。
 
-脚本运行 `release.mjs prepare`、调用 `stage.mjs` 生成管理版上下文、在服务器本机构建唯一版本镜像，然后用 Compose 启动、核对运行容器镜像 ID 与健康状态，并执行共用验收（`scripts/acceptance.mjs`：首页、`/admin/`、`/m/`、`/api/v1/races`、`/status.json` 版本/SHA、未登录写接口 401、容器日志扫描）。验收结果写入记录；验收失败时 `release.json` 标记 `acceptance_failed` 并保留待发布记录，不会标记为部署成功。
+高德地图构建变量可提前放入受限文件 `<部署目录>/secrets/deploy.env`，无需写入命令行或 `.env`。脚本运行 `release.mjs prepare`、调用 `stage.mjs` 生成管理版上下文、在服务器本机构建唯一版本镜像，然后用 Compose 启动、核对运行容器镜像 ID 与健康状态，并执行共用验收（`scripts/acceptance.mjs`：首页、`/admin/`、`/m/`、`/api/v1/races`、`/status.json` 版本/SHA、未登录写接口 401、容器日志扫描）。验收结果写入记录；验收失败时 `release.json` 标记 `acceptance_failed` 并保留待发布记录，不会标记为部署成功。
 
 记录文件位于 `<部署目录>/deployments/<发布ID>/`：
 
 - `release.json`：`id`、`base`、`sha`、`version`、`imageId`、`previousVersion`/`previousSha`/`previousImageId`、`sourceDigest`、`operator`、`database`、`migrations`（涉及的 `backend/*-up.sql`、SHA-256、`executed`/`executor`/`executedAt`/`outputSummary`/`exitCode`）、`migrationDetection`、`backup`（默认 `skipped`）、`schema`（公网 schema 元数据快照文件 `schema-snapshot.json` 与 SHA-256）、`checks`（schema 探测与验收结果）以及 `rollback` 命令。
 - `schema-snapshot.json`：只读 `information_schema`/`pg_indexes` 元数据快照，不含行数据。
-- `deploy.log`：本次部署/回滚的逐步时间戳日志（不回显凭据）。
+- `deploy.log`：本次部署/回滚的逐步时间戳日志（不回显凭据；高德构建密钥只显示变量名，子进程输出中的密钥值会被脱敏）。
 - `<部署目录>/deployments/history.jsonl`：append-only 事件流水，记录每次部署/回滚的 ID、版本、SHA、镜像 ID、操作者、时间与结果；取代人工台账。
 
 回滚命令：
