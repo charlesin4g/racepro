@@ -56,7 +56,7 @@ test('性别 radio 样式覆盖全局 input/glass 规则，选中与未选中清
   assert.match(radioInput, /appearance: none/)
   assert.match(radioInput, /width: 18px; height: 18px/)
   assert.match(radioInput, /padding: 0/)
-  assert.match(radioInput, /border: 2px solid #94A3B8; border-radius: 50%; background: #fff/)
+  assert.match(radioInput, /border: 2px solid var\(--control-border\); border-radius: 50%; background: var\(--surface\)/)
   assert.match(radioInput, /box-shadow: none/)
   assert.match(radioInput, /-webkit-backdrop-filter: none; backdrop-filter: none/)
   assert.match(css, /\.profile-page \.field-block \.profile-radio-group \{\s*display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)

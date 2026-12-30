@@ -95,13 +95,13 @@ header,.tabs,.filters,.site-footer,.preview-sticky .countdown{
 .yr.on{background:linear-gradient(135deg,#3B82F6,#2563EB);color:#fff;border-color:rgba(255,255,255,.5)}
 /* GlassSelect：定制下拉 */
 .dropdown-trigger,.sel,.sel-sm,.search input,.field-block input,.field-block textarea,.field input,.field select,.setting select,.rec button{
-  background:rgba(255,255,255,.66);
+  background:var(--surface);
   -webkit-backdrop-filter:blur(12px) saturate(150%);
   backdrop-filter:blur(12px) saturate(150%);
-  border:1px solid rgba(255,255,255,.9);
+  border:1px solid var(--control-border);
   box-shadow:inset 0 1px 0 #fff,0 3px 12px rgba(37,99,235,.07);
 }
-.dropdown-trigger:focus-visible,.search input:focus,.field-block input:focus,.field-block textarea:focus{border-color:rgba(37,99,235,.7);box-shadow:0 0 0 3px rgba(37,99,235,.14),inset 0 1px 0 #fff}
+.dropdown-trigger:focus-visible,.search input:focus,.field-block input:focus,.field-block textarea:focus{border-color:var(--primary);box-shadow:0 0 0 3px var(--focus-ring),inset 0 1px 0 #fff}
 .dropdown-menu{
   background:linear-gradient(150deg,rgba(255,255,255,.94),rgba(239,246,255,.88));
   -webkit-backdrop-filter:blur(24px) saturate(170%);
@@ -115,7 +115,7 @@ header,.tabs,.filters,.site-footer,.preview-sticky .countdown{
   background:rgba(148,163,184,.45);
   -webkit-backdrop-filter:blur(8px);
   backdrop-filter:blur(8px);
-  border:1px solid rgba(255,255,255,.7);
+  border:1px solid var(--control-border);
   box-shadow:inset 0 1px 3px rgba(15,23,42,.15);
 }
 .sw::after,.toggle .sw::after{background:linear-gradient(180deg,#fff,#E2E8F0);box-shadow:0 2px 6px rgba(15,23,42,.25)}
@@ -127,10 +127,10 @@ header,.tabs,.filters,.site-footer,.preview-sticky .countdown{
   border:1px solid rgba(255,255,255,.6);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.6);
 }
-.status.open{background:rgba(22,163,74,.16);color:#15803D}
-.status.soon{background:rgba(217,119,6,.16);color:#B45309}
-.status.closed{background:rgba(100,116,139,.16);color:#475569}
-.status.full{background:rgba(220,38,38,.16);color:#B91C1C}
+.status.open{background:var(--green-bg);color:var(--green)}
+.status.soon{background:var(--amber-bg);color:var(--amber)}
+.status.closed{background:var(--slate-bg);color:var(--dim)}
+.status.full{background:var(--red-bg);color:var(--red)}
 /* GlassSearch / GlassInput */
 .search input,.nav-search input,.search-note,.field-block .hint-text{color:#334155}
 /* 提交反馈：不透明状态底，避免彩色渐变透出影响文字对比 */
@@ -190,9 +190,9 @@ td,.row{border-bottom-color:var(--border)}
 .group-line{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;margin:-2px 0 14px;font-size:var(--text-xs);color:var(--dim)}
 .group-line b{color:var(--primary)}
 .group-line .hint{margin-left:0}
-tr.row-on{background:rgba(37,99,235,.10)}
+tr.row-on{background:var(--primary-light)}
 tr.row-on td:first-child{box-shadow:inset 3px 0 0 var(--primary)}
-.race.on{border-color:var(--primary);box-shadow:0 0 0 2px rgba(37,99,235,.18)}
+.race.on{border-color:var(--primary);box-shadow:0 0 0 2px var(--primary)}
 @media (max-width:680px){
   .panel-head .group-switch{width:100%;justify-content:flex-start}
   .panel-head .group-switch .dropdown-trigger{max-width:100%}
@@ -225,5 +225,5 @@ tr.row-on td:first-child{box-shadow:inset 3px 0 0 var(--primary)}
 .compact-search {display:none}
 @media(max-width:1000px){
  .compact-search{display:block;margin:0 0 var(--space-3)}
- .compact-search input{width:100%;border:1px solid white;border-radius:14px;min-height:44px;background:#ffffffad;padding:10px 14px;color:var(--text);font-size:var(--text-lg)}
+ .compact-search input{width:100%;border:1px solid var(--control-border);border-radius:14px;min-height:44px;background:var(--surface);padding:10px 14px;color:var(--text);font-size:var(--text-lg)}
 }

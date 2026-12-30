@@ -58,8 +58,9 @@ export function calendarPageUrl(from, to, offset) {
   })
 }
 
-function fetchPage(offset, today, openNow) {
+function fetchPage(offset, today, openNow, fetcher = apiRequest) {
   const key = `${openNow ? 'openNow' : 'all'}:${today}:${offset}`
+  if (fetcher !== apiRequest) return fetcher(pageUrl(offset, today, openNow))
   if (!inFlight.has(key)) {
     inFlight.set(key, apiRequest(pageUrl(offset, today, openNow)).finally(() => {
       inFlight.delete(key)
@@ -71,8 +72,9 @@ function fetchPage(offset, today, openNow) {
 export const todayString = () => new Date().toLocaleDateString('sv-SE')
 
 /** Loads real /api/v1/races pages, dedupes in-flight requests and exposes the global summary. */
-export function useRaceFeed(onSummary, { openNow = false } = {}) {
+export function useRaceFeed(onSummary, { openNow = false, fetcher = apiRequest } = {}) {
   const today = todayString()
+  const scopeKey = `${today}:${openNow ? 'openNow' : 'all'}`
   const [feed, setFeed] = useState({ races: [], offset: 0, hasMore: true, summary: null })
   const [pendingOffset, setPendingOffset] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -80,13 +82,27 @@ export function useRaceFeed(onSummary, { openNow = false } = {}) {
   const [retryToken, setRetryToken] = useState(0)
   const onSummaryRef = useRef(onSummary)
   onSummaryRef.current = onSummary
+  const fetcherRef = useRef(fetcher)
+  fetcherRef.current = fetcher
+  const scopeRef = useRef(scopeKey)
 
   useEffect(() => {
     let active = true
-    setFeed({ races: [], offset: 0, hasMore: true, summary: null })
+    const scopeChanged = scopeRef.current !== scopeKey
+    if (scopeChanged) {
+      scopeRef.current = scopeKey
+      setFeed({ races: [], offset: 0, hasMore: true, summary: null })
+      setLoading(true)
+      setError(null)
+      if (pendingOffset !== 0) {
+        // 先回到新范围的第一页，避免用旧范围的 offset 继续请求。
+        setPendingOffset(0)
+        return () => { active = false }
+      }
+    }
     setLoading(true)
     setError(null)
-    fetchPage(pendingOffset, today, openNow).then(
+    fetchPage(pendingOffset, today, openNow, fetcherRef.current).then(
       (page) => {
         if (!active) return
         if (page.hasMore && page.races.length === 0) {
@@ -134,7 +150,6 @@ export function useRaceFeed(onSummary, { openNow = false } = {}) {
 
   const retry = () => {
     setError(null)
-    setPendingOffset(feed.offset)
     setRetryToken((token) => token + 1)
   }
 
@@ -142,14 +157,16 @@ export function useRaceFeed(onSummary, { openNow = false } = {}) {
 }
 
 /** 加载用于统计卡片与截止提醒的全局 summary，与列表筛选解耦。 */
-export function useRaceSummary() {
+export function useRaceSummary({ fetcher = apiRequest } = {}) {
   const today = todayString()
   const [summary, setSummary] = useState(null)
   const [retryToken, setRetryToken] = useState(0)
+  const fetcherRef = useRef(fetcher)
+  fetcherRef.current = fetcher
 
   useEffect(() => {
     let active = true
-    apiRequest(summaryPageUrl(today)).then(
+    fetcherRef.current(summaryPageUrl(today)).then(
       (page) => { if (active) setSummary(page.summary || null) },
       () => {},
     )
@@ -160,17 +177,20 @@ export function useRaceSummary() {
 }
 
 /** 独立加载后端「正在报名」分页，支持按需翻页且与 summary.open 口径一致。 */
-export function useOpenRaces() {
+export function useOpenRaces({ fetcher = apiRequest } = {}) {
   const [state, setState] = useState({ races: [], offset: 0, total: null, hasMore: true })
   const [pendingOffset, setPendingOffset] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [retryToken, setRetryToken] = useState(0)
+  const fetcherRef = useRef(fetcher)
+  fetcherRef.current = fetcher
 
   useEffect(() => {
     let active = true
     setLoading(true)
-    apiRequest(openPageUrl(pendingOffset)).then(
+    setError(null)
+    fetcherRef.current(openPageUrl(pendingOffset)).then(
       (page) => {
         if (!active) return
         setState((previous) => ({
@@ -208,7 +228,7 @@ export function useOpenRaces() {
 }
 
 /** 按日期范围加载赛历；range='all' 时由调用方直接使用首页 feed。 */
-export function useCalendarRaces(range, from, to) {
+export function useCalendarRaces(range, from, to, { fetcher = apiRequest } = {}) {
   const bounded = range !== 'all'
   const key = bounded ? `${range}:${from}:${to}` : 'all'
   const [state, setState] = useState({ key: '', races: [], offset: 0, total: null, hasMore: true })
@@ -216,17 +236,28 @@ export function useCalendarRaces(range, from, to) {
   const [loading, setLoading] = useState(bounded)
   const [error, setError] = useState(null)
   const [retryToken, setRetryToken] = useState(0)
+  const fetcherRef = useRef(fetcher)
+  fetcherRef.current = fetcher
+  const keyRef = useRef(key)
 
   useEffect(() => {
     if (!bounded) {
+      keyRef.current = 'all'
       setState({ key: 'all', races: [], offset: 0, total: null, hasMore: true })
+      setError(null)
       setLoading(false)
       return
     }
+    const keyChanged = keyRef.current !== key
+    keyRef.current = key
     const offset = pending.key === key ? pending.offset : 0
     let active = true
     setLoading(true)
-    apiRequest(calendarPageUrl(from, to, offset)).then(
+    setError(null)
+    if (keyChanged) {
+      setState({ key, races: [], offset: 0, total: null, hasMore: true })
+    }
+    fetcherRef.current(calendarPageUrl(from, to, offset)).then(
       (page) => {
         if (!active) return
         setState((previous) => {

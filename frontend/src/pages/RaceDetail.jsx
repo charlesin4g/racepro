@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { IconCalendar, IconCheck, IconClock, IconMountain, IconPin, IconUsers, IconShare, IconRuler, IconTrendingUp, IconWallet, IconPlayCircle, IconHourglass, IconClipboardList, IconPlus } from '../components/Icons'
 import { Resource, Official } from '../api'
@@ -69,9 +69,16 @@ export default function RaceDetail() {
   )
 }
 function Detail({ race }) {
-  const [copied, setCopied] = useState(false)
+  const [shareStatus, setShareStatus] = useState({ state: 'idle', message: '' })
+  const shareTimerRef = useRef(null)
+  const shareInputRef = useRef(null)
   const { myRaces, isMyRace, toggleMyRace, setMyRaceGroups, isLoggedIn, openLogin } = useApp()
   const joined = isMyRace(race.id)
+
+  useEffect(() => {
+    if (race.name) document.title = `${race.name} · 赛事助手`
+  }, [race.name])
+  useEffect(() => () => window.clearTimeout(shareTimerRef.current), [])
   const selectedGroups = myRaces.find((item) => item.raceId === race.id)?.selectedGroups || []
   const groupNames = [...new Set((race.groups || []).map((group) => group.name?.trim()).filter(Boolean))]
   const descriptionDamaged = String(race.description || '').includes('\uFFFD')
@@ -84,13 +91,22 @@ function Detail({ race }) {
   ].filter(({ pattern }) => pattern.test(eventText))
 
   async function handleShare() {
+    window.clearTimeout(shareTimerRef.current)
+    const url = window.location.href
     try {
-      await navigator.clipboard.writeText(window.location.href)
+      if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable')
+      await navigator.clipboard.writeText(url)
+      setShareStatus({ state: 'copied', message: '链接已复制' })
+      shareTimerRef.current = window.setTimeout(() => {
+        setShareStatus((current) => current.state === 'copied' ? { state: 'idle', message: '' } : current)
+      }, 2000)
     } catch {
-      // 剪贴板不可用时仍给出提示
+      setShareStatus({ state: 'error', message: '复制失败，请手动复制下方链接' })
+      window.setTimeout(() => {
+        shareInputRef.current?.focus()
+        shareInputRef.current?.select?.()
+      }, 0)
     }
-    setCopied(true)
-    window.setTimeout(() => setCopied(false), 2000)
   }
 
   return (
@@ -117,14 +133,29 @@ function Detail({ race }) {
             更新于 {race.sourceTime}
           </span>
           <button
+            type="button"
             className="hero-share"
             onClick={handleShare}
-            title={copied ? '链接已复制' : '分享'}
-            aria-label={copied ? '链接已复制' : '分享'}
+            title={shareStatus.state === 'copied' ? '链接已复制' : shareStatus.state === 'error' ? '复制失败，请手动复制链接' : '分享'}
+            aria-label={shareStatus.message || '分享'}
           >
             <IconShare size={14} />
           </button>
+          <span className="hero-share-status" role="status" aria-live="polite">
+            {shareStatus.message}
+          </span>
         </div>
+        {shareStatus.state === 'error' && (
+          <div className="hero-share-fallback">
+            <input
+              ref={shareInputRef}
+              readOnly
+              value={typeof window !== 'undefined' ? window.location.href : ''}
+              aria-label="赛事链接"
+              onFocus={(event) => event.currentTarget.select()}
+            />
+          </div>
+        )}
         <h1>
           {race.name}
         </h1>
@@ -266,34 +297,64 @@ function Detail({ race }) {
                       {g.status && <span className={`status ${groupStatusCls(g.status)}`}>{g.status}</span>}
                     </div>
                   </div>
-                  <div className="race-fields">
+                  <dl className="race-fields">
                     <div className="race-field" title="距离">
-                      <IconRuler size={15} role="img" aria-label="距离" aria-hidden={false} />
-                      <b className={pendingValue(withUnit(groupDistance(g, race.distance), '公里')) ? 'pending' : ''}>{withUnit(groupDistance(g, race.distance), '公里') || '待公布'}</b>
+                      <dt className="race-field-label">
+                        <IconRuler size={15} aria-hidden="true" />
+                        <span>距离</span>
+                      </dt>
+                      <dd className={`race-field-value${pendingValue(withUnit(groupDistance(g, race.distance), '公里')) ? ' pending' : ''}`}>
+                        {withUnit(groupDistance(g, race.distance), '公里') || '待公布'}
+                      </dd>
                     </div>
                     {race.type === 'trail' && (
                       <div className="race-field" title="爬升">
-                        <IconTrendingUp size={15} role="img" aria-label="爬升" aria-hidden={false} />
-                        <b className={pendingValue(withUnit(g.elevation || race.elevation, '米')) ? 'pending' : ''}>{withUnit(g.elevation || race.elevation, '米') || '待公布'}</b>
+                        <dt className="race-field-label">
+                          <IconTrendingUp size={15} aria-hidden="true" />
+                          <span>爬升</span>
+                        </dt>
+                        <dd className={`race-field-value${pendingValue(withUnit(g.elevation || race.elevation, '米')) ? ' pending' : ''}`}>
+                          {withUnit(g.elevation || race.elevation, '米') || '待公布'}
+                        </dd>
                       </div>
                     )}
                     <div className="race-field" title="报名费">
-                      <IconWallet size={15} role="img" aria-label="报名费" aria-hidden={false} />
-                      <b className={pendingValue(withUnit(displayedFee(g), '元')) ? 'pending' : ''}>{withUnit(displayedFee(g), '元') || '待公布'}</b>
+                      <dt className="race-field-label">
+                        <IconWallet size={15} aria-hidden="true" />
+                        <span>报名费</span>
+                      </dt>
+                      <dd className={`race-field-value${pendingValue(withUnit(displayedFee(g), '元')) ? ' pending' : ''}`}>
+                        {withUnit(displayedFee(g), '元') || '待公布'}
+                      </dd>
                     </div>
-                    <div className="race-field" title="起跑时间">
-                      <IconPlayCircle size={15} role="img" aria-label="起跑时间" aria-hidden={false} />
-                      <b className={pendingValue(formatStartTime(g.startTime, race.date)) ? 'pending' : ''}>{formatStartTime(g.startTime, race.date) || '待公布'}</b>
+                    <div className="race-field" title="起跑">
+                      <dt className="race-field-label">
+                        <IconPlayCircle size={15} aria-hidden="true" />
+                        <span>起跑</span>
+                      </dt>
+                      <dd className={`race-field-value${pendingValue(formatStartTime(g.startTime, race.date)) ? ' pending' : ''}`}>
+                        {formatStartTime(g.startTime, race.date) || '待公布'}
+                      </dd>
                     </div>
                     <div className="race-field" title="关门">
-                      <IconHourglass size={15} role="img" aria-label="关门" aria-hidden={false} />
-                      <b className={pendingValue(formatCutoff(g.cutoff)) ? 'pending' : ''}>{formatCutoff(g.cutoff) || '待公布'}</b>
+                      <dt className="race-field-label">
+                        <IconHourglass size={15} aria-hidden="true" />
+                        <span>关门</span>
+                      </dt>
+                      <dd className={`race-field-value${pendingValue(formatCutoff(g.cutoff)) ? ' pending' : ''}`}>
+                        {formatCutoff(g.cutoff) || '待公布'}
+                      </dd>
                     </div>
                     <div className={`race-field race-field-wide${race.type === 'trail' ? '' : ' race-field-full'}`} title="参赛要求">
-                      <IconClipboardList size={15} role="img" aria-label="参赛要求" aria-hidden={false} />
-                      <span className={pendingValue(safeRequirementText(g)) ? 'pending' : ''}>{safeRequirementText(g)}</span>
+                      <dt className="race-field-label">
+                        <IconClipboardList size={15} aria-hidden="true" />
+                        <span>参赛要求</span>
+                      </dt>
+                      <dd className={`race-field-value${pendingValue(safeRequirementText(g)) ? ' pending' : ''}`}>
+                        {safeRequirementText(g)}
+                      </dd>
                     </div>
-                  </div>
+                  </dl>
                 </div>
               ))}
             </div>

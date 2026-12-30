@@ -1,10 +1,30 @@
-import { useEffect, useState } from 'react'
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { IconChart, IconGrid, IconLogo, IconSearch, IconShield, IconStar } from './Icons'
 import { useApp } from '../context/AppContext'
-import { ROLES } from '../data/roles'
+import { resolveHashRoute } from '../data/roles'
 import AccountMenu from './AccountMenu'
 import LoginDialog from './LoginDialog'
+
+function documentTitleFor(location) {
+  const { pathname, hash } = location
+  if (pathname === '/') {
+    switch (resolveHashRoute(hash).name) {
+      case 'home': return '赛事总览 · 赛事助手'
+      case 'register': return '注册 · 赛事助手'
+      case 'my-races': return '我的赛事 · 赛事助手'
+      case 'my-race-detail': return '我的赛事详情 · 赛事助手'
+      default: return '页面不存在 · 赛事助手'
+    }
+  }
+  if (pathname === '/races') return '赛事广场 · 赛事助手'
+  if (pathname.startsWith('/races/')) return '赛事详情 · 赛事助手'
+  if (pathname === '/my-races') return '我的赛事 · 赛事助手'
+  if (pathname === '/profile') return '个人中心 · 赛事助手'
+  if (pathname === '/settings') return '设置 · 赛事助手'
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) return '赛事管理 · 赛事助手'
+  return '页面不存在 · 赛事助手'
+}
 
 function Navbar({ myRacesQuery, setMyRacesQuery }) {
   const navigate = useNavigate()
@@ -17,7 +37,7 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
   const onPersonalRoute = location.pathname === '/my-races' ||
     (location.pathname === '/' && (location.hash === '#my-races' || location.hash.startsWith('#my-race/')))
   const onMyRacesRoute = onPersonalRoute
-  const onOverviewRoute = location.pathname === '/' && !onMyRacesRoute && location.hash !== '#register'
+  const onOverviewRoute = location.pathname === '/' && resolveHashRoute(location.hash).name === 'home' && !onMyRacesRoute
   const onListRoute = location.pathname === '/races' || location.pathname.startsWith('/races/')
   const onAdminRoute = location.pathname === '/admin' || location.pathname.startsWith('/admin/')
   const myRacesHref = (isRunner || isAdmin) ? '/#my-races' : '/'
@@ -28,6 +48,13 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
     const trimmed = query.trim()
     navigate(trimmed ? `/races?q=${encodeURIComponent(trimmed)}` : '/races')
     setQuery('')
+  }
+
+  function openMobileSearch() {
+    const keyword = (onMyRacesList ? myRacesQuery : query).trim()
+    navigate(keyword ? `/races?q=${encodeURIComponent(keyword)}` : '/races', {
+      state: { focusSearch: true },
+    })
   }
 
   return (
@@ -43,11 +70,19 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
         </Link>
 
         <nav className="nav-links" aria-label="主导航">
-          <Link to="/" className={`nav-link${onOverviewRoute ? ' active' : ''}`}>
+          <Link
+            to="/"
+            className={`nav-link${onOverviewRoute ? ' active' : ''}`}
+            aria-current={onOverviewRoute ? 'page' : undefined}
+          >
             <IconChart size={15} />
             赛事总览
           </Link>
-          <Link to="/races" className={`nav-link${onListRoute ? ' active' : ''}`}>
+          <Link
+            to="/races"
+            className={`nav-link${onListRoute ? ' active' : ''}`}
+            aria-current={onListRoute ? 'page' : undefined}
+          >
             <IconGrid size={15} />
             赛事广场
           </Link>
@@ -55,6 +90,7 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
             <Link
               to="/#my-races"
               className={`nav-link nav-link-my-races${onMyRacesRoute ? ' active' : ''}`}
+              aria-current={onMyRacesRoute ? 'page' : undefined}
             >
               <IconStar size={13} />
               我的赛事
@@ -62,7 +98,7 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
             </Link>
           )}
           {isAdmin && (
-            <Link to="/admin" className={`nav-link${onAdminRoute ? ' active' : ''}`}>
+            <Link to="/admin" className={`nav-link${onAdminRoute ? ' active' : ''}`} aria-current={onAdminRoute ? 'page' : undefined}>
               <IconShield size={15} />
               赛事管理
             </Link>
@@ -70,6 +106,17 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
         </nav>
 
         <div className="nav-spacer" />
+
+        {!onMyRacesList && (
+          <button
+            type="button"
+            className="nav-search-trigger"
+            aria-label="搜索赛事"
+            onClick={openMobileSearch}
+          >
+            <IconSearch size={17} />
+          </button>
+        )}
 
         <form className={`nav-search${onMyRacesList ? ' nav-search-my-races' : ''}`} onSubmit={handleSearch} role="search">
           <input
@@ -121,16 +168,48 @@ function Footer() {
 export default function Layout() {
   const [myRacesQuery, setMyRacesQuery] = useState('')
   const location = useLocation()
+  const navigationType = useNavigationType()
+  const mainRef = useRef(null)
+  const lastRouteRef = useRef(null)
   const onMyRacesRoute = location.pathname === '/my-races' ||
     (location.pathname === '/' && location.hash === '#my-races')
   useEffect(() => {
     if (!onMyRacesRoute) setMyRacesQuery('')
   }, [onMyRacesRoute])
 
+  const routeKey = `${location.pathname}${location.hash}`
+  useEffect(() => {
+    document.title = documentTitleFor(location)
+  }, [location.pathname, location.hash])
+
+  useEffect(() => {
+    const previousRoute = lastRouteRef.current
+    lastRouteRef.current = routeKey
+    // First mount keeps the browser's initial position and focus; POP lets the
+    // browser restore history scroll position.
+    if (previousRoute === null || previousRoute === routeKey) return
+    if (navigationType === 'POP') return
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+    // Register opens as a dialog and focuses its own username field.
+    if (location.hash === '#register' || location.state?.focusSearch) return
+    mainRef.current?.focus({ preventScroll: true })
+  }, [routeKey, navigationType, location.hash, location.state])
+
   return (
     <>
+      <a
+        className="skip-link"
+        href="#main-content"
+        onClick={(event) => {
+          event.preventDefault()
+          mainRef.current?.focus()
+          mainRef.current?.scrollIntoView({ block: 'start' })
+        }}
+      >
+        跳到主要内容
+      </a>
       <Navbar myRacesQuery={myRacesQuery} setMyRacesQuery={setMyRacesQuery} />
-      <main className="wrap main-content">
+      <main id="main-content" tabIndex={-1} ref={mainRef} className="wrap main-content">
         <Outlet context={{ myRacesQuery, setMyRacesQuery }} />
       </main>
       <Footer />

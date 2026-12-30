@@ -1,4 +1,5 @@
 ﻿import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 
 export const offline = location.protocol === 'file:'
 export async function request(path, method = 'GET', data, signal) {
@@ -18,11 +19,16 @@ export async function request(path, method = 'GET', data, signal) {
     (path.startsWith('admin/') || path === 'auth/password')
   )
     window.dispatchEvent(new Event('unauthorized'))
-  if (!response.ok) throw Error(value.error || '请求失败')
+  if (!response.ok) {
+    const error = Error(value.error || '请求失败')
+    error.status = response.status
+    throw error
+  }
   return value
 }
 export function Resource({ path, children }) {
   const [state, setState] = useState({})
+  const [retryToken, setRetryToken] = useState(0)
   useEffect(() => {
     let active = true
     request(path).then(
@@ -36,18 +42,37 @@ export function Resource({ path, children }) {
     return () => {
       active = false
     }
-  }, [path])
+  }, [path, retryToken])
   if (state.path !== path)
-    return <section className="empty-state">正在加载赛事…</section>
-  if (state.error || !state.value)
+    return <section className="empty-state" role="status" aria-live="polite">正在加载赛事…</section>
+  if (state.error || !state.value) {
+    const message = state.error?.message || '赛事不存在'
+    const notFound = state.error?.status === 404 || state.error?.status === 410 || /不存在|未找到/.test(message)
+    if (notFound)
+      return (
+        <section className="empty-state" role="alert">
+          <p>{message}</p>
+          <div className="empty-state-actions">
+            <Link className="btn primary" to="/races">返回赛事广场</Link>
+            <Link className="btn" to="/">返回首页</Link>
+          </div>
+        </section>
+      )
     return (
       <section className="empty-state" role="alert">
-        <p>{state.error?.message || '赛事不存在'}</p>
-        <button className="btn" onClick={() => location.reload()}>
+        <p>{message}</p>
+        <button
+          className="btn"
+          onClick={() => {
+            setState({})
+            setRetryToken((token) => token + 1)
+          }}
+        >
           重新加载
         </button>
       </section>
     )
+  }
   return children(state.value)
 }
 export function Official({ race }) {

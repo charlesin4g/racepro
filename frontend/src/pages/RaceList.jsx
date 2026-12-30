@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import RaceCard from '../components/RaceCard'
 import Dropdown from '../components/Dropdown'
 import {
   IconAlert,
+  IconCheck,
   IconChevronDown,
   IconFilter,
   IconGrid,
@@ -39,6 +40,8 @@ function distanceInKm(text) {
 export default function RaceList() {
   const today = todayString()
   const [searchParams, setSearchParams] = useSearchParams()
+  const location = useLocation()
+  const searchInputRef = useRef(null)
   const query = searchParams.get('q') || ''
   const statuses = useMemo(() => resolveStatuses(searchParams), [searchParams])
   const openNow = useOpenNowFeed(statuses)
@@ -79,6 +82,12 @@ export default function RaceList() {
     setDraft(query)
     committedRef.current = query
   }, [query])
+
+  useEffect(() => {
+    if (!location.state?.focusSearch) return
+    searchInputRef.current?.focus()
+    searchInputRef.current?.scrollIntoView({ block: 'center' })
+  }, [location.key, location.state])
 
   function commitSearch(value) {
     if (value === committedRef.current) return
@@ -239,6 +248,7 @@ export default function RaceList() {
 
       <div className="compact-search">
         <input
+          ref={searchInputRef}
           type="search"
           aria-label="搜索赛事或城市"
           placeholder="搜索赛事、城市或来源"
@@ -271,10 +281,13 @@ export default function RaceList() {
             ['marathon', '马拉松'],
           ].map(([value, label]) => (
             <button
+              type="button"
               key={value}
               className={type === value ? 'on' : ''}
+              aria-pressed={type === value}
               onClick={() => setType(value)}
             >
+              {type === value && <IconCheck size={12} aria-hidden="true" />}
               {label}
             </button>
           ))}

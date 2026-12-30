@@ -144,9 +144,17 @@ export default function RaceOverview() {
   const calendarCount = range === 'all' || calendarFeed.total == null
     ? calendarRaces.length
     : calendarFeed.total
+  const calendarError = range === 'all' ? feed.error : calendarFeed.error
+  const calendarLoading = range === 'all' ? feed.loading : calendarFeed.loading
+  const calendarRetry = range === 'all' ? feed.retry : calendarFeed.retry
 
   const scrollToSection = (id) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    const reduceMotion = typeof window !== 'undefined'
+      && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+    document.getElementById(id)?.scrollIntoView({
+      behavior: reduceMotion ? 'auto' : 'smooth',
+      block: 'start',
+    })
   }
 
   return (
@@ -174,7 +182,7 @@ export default function RaceOverview() {
               <h1 id="ov-hero-title">山野赛历<br /><span className="ov-hero-accent">一屏总览</span></h1>
               <p className="ov-lead">
                 基于 RacePro 实时赛事数据，快速把握未来 30 天开赛节奏、报名窗口与地区分布。
-                {summary ? ` 当前共收录 ${summary.total} 场赛事，其中 ${summary.open} 场报名中。` : feed.error ? ' 赛事数据暂不可用。' : ' 正在同步赛事数据…'}
+                {summary ? ` 当前共收录 ${summary.total} 场赛事，其中 ${summary.open} 场报名中。` : feed.error ? ' 赛事数据暂不可用。' : <span role="status" aria-live="polite"> 正在同步赛事数据…</span>}
               </p>
             </div>
             <div className="ov-stamp">
@@ -195,7 +203,7 @@ export default function RaceOverview() {
       <section className="ov-kpis" aria-label="关键数字">
         {kpis.map(({ idx, label, num, sub, tone }) => (
           <article className={`ov-kpi ${tone}`} key={idx}>
-            <div className="ov-kpi-idx">{idx}</div>
+            <div className="ov-kpi-idx" aria-hidden="true">{idx}</div>
             <div className="ov-kpi-label">{label}</div>
             <div className="ov-kpi-num">{num}<small>场</small></div>
             <div className="ov-kpi-sub">{sub}</div>
@@ -207,17 +215,21 @@ export default function RaceOverview() {
         {insights.map((item, i) => <span className="ov-insight" key={i}>{item}</span>)}
       </div>
 
-      {feed.error && !races.length && (
+      {feed.error && (
         <section className="ov-error" role="alert">
-          <p>{feed.error.message || '赛事数据暂不可用，请稍后重试。'}</p>
-          <button type="button" className="btn primary" onClick={feed.retry}>重新加载</button>
+          <p>{races.length
+            ? '赛事加载失败，请重试。'
+            : (feed.error.message || '赛事数据暂不可用，请稍后重试。')}</p>
+          <button type="button" className="btn primary" onClick={feed.retry}>
+            {races.length ? '重试' : '重新加载'}
+          </button>
         </section>
       )}
 
       <section id="ov-charts" className="ov-section" aria-labelledby="ov-charts-title">
         <div className="ov-sec-head">
-          <h2 id="ov-charts-title"><span className="ov-idx">01</span>{' '}数据分布</h2>
-          <p>{summary ? `基于全部 ${summary.total} 场已收录赛事` : feed.error ? '全局统计暂不可用' : '正在加载全局统计…'}</p>
+          <h2 id="ov-charts-title"><span className="ov-idx" aria-hidden="true">01</span>{' '}数据分布</h2>
+          <p role="status" aria-live="polite">{summary ? `基于全部 ${summary.total} 场已收录赛事` : feed.error ? '全局统计暂不可用' : '正在加载全局统计…'}</p>
         </div>
         <div className="ov-grid2">
           <article className="ov-card">
@@ -240,7 +252,7 @@ export default function RaceOverview() {
                 </div>
               </div>
             ) : (
-              <p className="ov-empty">{feed.loading ? '正在加载赛事…' : '暂无比赛日期数据'}</p>
+              <p className="ov-empty" role="status" aria-live="polite">{feed.loading ? '正在加载赛事…' : '暂无比赛日期数据'}</p>
             )}
             <p className="ov-note">根据全部收录赛事的比赛日期统计；可横向滚动查看月份。{summary?.months?.length && months.at(-1)?.[0] !== summary.months.at(-1)[0] ? ' 日期跨度过长，仅显示前 1200 个月。' : ''}</p>
             {months.length > 0 && <details><summary>查看月份数据表</summary><table><thead><tr><th scope="col">月份</th><th scope="col">赛事场数</th></tr></thead><tbody>{months.map(([month, count]) => <tr key={month}><th scope="row">{month}</th><td>{count}</td></tr>)}</tbody></table></details>}
@@ -263,7 +275,7 @@ export default function RaceOverview() {
                 ))}
               </div>
             ) : (
-              <p className="ov-empty">{feed.loading ? '正在加载赛事…' : '暂无地区数据'}</p>
+              <p className="ov-empty" role="status" aria-live="polite">{feed.loading ? '正在加载赛事…' : '暂无地区数据'}</p>
             )}
             <div className="ov-pfoot"><span>共收录 {summary?.total ?? '—'} 场</span><span>前 8 地区合计 {summary ? regions.reduce((n, [, c]) => n + c, 0) : '—'} 场</span></div>
           </article>
@@ -272,7 +284,7 @@ export default function RaceOverview() {
 
       <section id="ov-focus" className="ov-section" aria-labelledby="ov-focus-title">
         <div className="ov-sec-head">
-          <h2 id="ov-focus-title"><span className="ov-idx">02</span>{' '}近期焦点赛事</h2>
+          <h2 id="ov-focus-title"><span className="ov-idx" aria-hidden="true">02</span>{' '}近期焦点赛事</h2>
           <p>按全部收录赛事的比赛日期排序，点击进入详情</p>
         </div>
         {focusRaces.length ? (
@@ -296,13 +308,13 @@ export default function RaceOverview() {
             ))}
           </div>
         ) : (
-          <p className="ov-empty">{feed.error ? '赛事数据暂不可用' : feed.loading ? '正在加载赛事…' : '已加载赛事中暂无近期比赛'}</p>
+          <p className="ov-empty" role="status" aria-live="polite">{feed.error ? '赛事数据暂不可用' : feed.loading ? '正在加载赛事…' : '已加载赛事中暂无近期比赛'}</p>
         )}
       </section>
 
       <section id="ov-open" className="ov-section" aria-labelledby="ov-open-title">
         <div className="ov-sec-head">
-          <h2 id="ov-open-title"><span className="ov-idx">03</span>{' '}正在报名</h2>
+          <h2 id="ov-open-title"><span className="ov-idx" aria-hidden="true">03</span>{' '}正在报名</h2>
           <p>展示最多 6 场，按报名截止时间排序，请以主办方公告为准</p>
         </div>
         {openVisible.length ? (
@@ -332,16 +344,28 @@ export default function RaceOverview() {
             })}
           </div>
         ) : (
-          <p className="ov-empty">{openFeed.error ? '赛事数据暂不可用' : openFeed.loading ? '正在加载赛事…' : '暂无正在报名的赛事'}</p>
+          <p className="ov-empty" role="status" aria-live="polite">{openFeed.error ? '赛事数据暂不可用' : openFeed.loading ? '正在加载赛事…' : '暂无正在报名的赛事'}</p>
         )}
-        {(openVisible.length < openRaces.length || openFeed.hasMore) && (
-          <button type="button" className="ov-btn-more" onClick={() => {
-            setOpenLimit((n) => n + 6)
-            if (openLimit + 6 > openRaces.length) openFeed.loadMore()
-          }}>
-            显示更多报名中赛事（剩余 {openFeed.total != null
+        {openFeed.error && (
+          <div className="ov-error" role="alert">
+            <p>正在报名赛事加载失败，请重试。</p>
+            <button type="button" className="btn" onClick={openFeed.retry}>重试</button>
+          </div>
+        )}
+        {!openFeed.error && (openVisible.length < openRaces.length || openFeed.hasMore) && (
+          <button
+            type="button"
+            className="ov-btn-more"
+            disabled={openFeed.loading}
+            aria-busy={openFeed.loading}
+            onClick={() => {
+              setOpenLimit((n) => n + 6)
+              if (openLimit + 6 > openRaces.length) openFeed.loadMore()
+            }}
+          >
+            {openFeed.loading ? '正在加载更多报名中赛事…' : `显示更多报名中赛事（剩余 ${openFeed.total != null
               ? Math.max(0, openFeed.total - openVisible.length)
-              : Math.max(0, openRaces.length - openLimit)} 场）
+              : Math.max(0, openRaces.length - openLimit)} 场）`}
           </button>
         )}
         <Link className="ov-btn-more" to="/races">前往赛事广场查看全部赛事 →</Link>
@@ -349,7 +373,7 @@ export default function RaceOverview() {
 
       <section id="ov-calendar" className="ov-section" aria-labelledby="ov-calendar-title">
         <div className="ov-sec-head">
-          <h2 id="ov-calendar-title"><span className="ov-idx">04</span>{' '}赛历入口</h2>
+          <h2 id="ov-calendar-title"><span className="ov-idx" aria-hidden="true">04</span>{' '}赛历入口</h2>
           <p>仅显示已加载赛事；前往赛事广场使用完整筛选、搜索与排序</p>
         </div>
         <div className="ov-filters">
@@ -383,12 +407,18 @@ export default function RaceOverview() {
                   <td><span className={`ov-pill ov-pill--${race.status === 'open' ? 'open' : race.status === 'soon' ? 'soon' : 'ended'}`}>{race.status === 'open' ? '报名中' : race.status === 'soon' ? '即将开放' : race.status === 'full' ? '名额已满' : race.status === 'closed' ? '已截止' : '状态待确认'}</span>{race.status !== 'open' && race.groups?.some((g) => g.status === '报名中' || g.status === 'open') && <span> · 有组别报名中</span>}</td>
                 </tr>
               )) : (
-                <tr><td colSpan={4}><p className="ov-empty">{calendarFeed.error && range !== 'all' ? '赛事数据暂不可用' : feed.loading || (range !== 'all' && calendarFeed.loading) ? '正在加载赛事…' : '该时间范围内暂无赛事'}</p></td></tr>
+                <tr><td colSpan={4}><p className="ov-empty" role="status" aria-live="polite">{calendarError ? '赛事数据暂不可用' : calendarLoading ? '正在加载赛事…' : '该时间范围内暂无赛事'}</p></td></tr>
               )}
             </tbody>
           </table>
         </div>
-        <p className="ov-hint"><span><IconCalendar size={12} /> 展示当前筛选的前 {calendarRows.length} 条；更多赛事与筛选请使用赛事广场。</span>{calendarHasMore && <button type="button" className="ov-link-main" onClick={loadCalendarMore}>加载下一页</button>}</p>
+        {calendarError && (
+          <div className="ov-error" role="alert">
+            <p>赛历加载失败，请重试。</p>
+            <button type="button" className="btn" onClick={calendarRetry}>重试</button>
+          </div>
+        )}
+        <p className="ov-hint"><span><IconCalendar size={12} /> 展示当前筛选的前 {calendarRows.length} 条；更多赛事与筛选请使用赛事广场。</span>{calendarHasMore && !calendarError && <button type="button" className="ov-link-main" disabled={calendarLoading} aria-busy={calendarLoading} onClick={loadCalendarMore}>{calendarLoading ? '加载中…' : '加载下一页'}</button>}</p>
       </section>
     </div>
   )
