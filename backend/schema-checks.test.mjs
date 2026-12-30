@@ -40,6 +40,38 @@ test('roles schema check requires role columns and the case-insensitive username
   await assert.rejects(() => assertRolesSchema(database), /Incompatible public\.users schema.*role.*users/)
 })
 
+test('roles schema check accepts legacy citext username/email but rejects citext on other columns', async (t) => {
+  const database = await fixture()
+  t.after(() => database.close())
+  // PGlite 不带 citext 扩展，用同名自定义类型模拟生产历史列：
+  // information_schema 会报告 data_type=USER-DEFINED、udt_name=citext。
+  await database.query("CREATE TYPE citext AS ENUM ('placeholder')")
+  await database.query('DROP INDEX public.users_username_lower_key')
+  await database.query(`ALTER TABLE public.users
+    ALTER COLUMN username TYPE citext USING NULL::citext,
+    ALTER COLUMN email TYPE citext USING NULL::citext`)
+  await database.query('CREATE INDEX users_username_lower_key ON public.users (username)')
+  const checks = await runSchemaChecks(database)
+  assert.ok(checks.every((check) => check.ok))
+  await database.query('ALTER TABLE public.users ALTER COLUMN display_name TYPE citext USING NULL::citext')
+  await assert.rejects(
+    () => assertRolesSchema(database),
+    /Incompatible public\.users schema.*display_name=citext.*users/s,
+  )
+})
+
+test('roles schema check still rejects non-text types for legacy text columns', async (t) => {
+  const database = await fixture()
+  t.after(() => database.close())
+  await database.query('DROP INDEX public.users_username_lower_key')
+  await database.query('ALTER TABLE public.users ALTER COLUMN username TYPE varchar(64) USING username::varchar(64)')
+  await database.query('CREATE INDEX users_username_lower_key ON public.users (username)')
+  await assert.rejects(
+    () => assertRolesSchema(database),
+    /Incompatible public\.users schema.*username=character varying.*users/s,
+  )
+})
+
 test('runSchemaChecks stops at the first failure and attaches completed checks', async (t) => {
   const database = await fixture()
   t.after(() => database.close())

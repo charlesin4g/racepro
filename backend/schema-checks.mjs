@@ -66,10 +66,15 @@ const PROFILE_REQUIRED_TYPES = {
   updated_at: 'timestamp with time zone',
 }
 
+// 生产早期 public.users 的 username/email 使用 citext（PostgreSQL
+// information_schema 中 data_type=USER-DEFINED、udt_name=citext）；仅这些
+// 已确认的历史列兼容 citext，其他列和类型仍严格校验。
+const LEGACY_TEXT_TYPES = ['text', 'citext']
+
 const USERS_REQUIRED_TYPES = {
   id: 'uuid',
-  username: 'text',
-  email: 'text',
+  username: LEGACY_TEXT_TYPES,
+  email: LEGACY_TEXT_TYPES,
   display_name: 'text',
   role: 'text',
   password_hash: 'text',
@@ -77,14 +82,17 @@ const USERS_REQUIRED_TYPES = {
 
 async function fetchColumns(pool, table) {
   const { rows } = await pool.query(`
-    SELECT column_name, data_type
+    SELECT column_name, data_type, udt_name
     FROM information_schema.columns
     WHERE table_schema = 'public' AND table_name = $1`, [table])
   return rows
 }
 
 function columnTypes(rows) {
-  return Object.fromEntries(rows.map((row) => [row.column_name, row.data_type]))
+  return Object.fromEntries(rows.map((row) => [
+    row.column_name,
+    row.data_type === 'USER-DEFINED' && row.udt_name === 'citext' ? 'citext' : row.data_type,
+  ]))
 }
 
 function describeTypeMismatches(rows, required) {
@@ -93,7 +101,10 @@ function describeTypeMismatches(rows, required) {
     types,
     missing: Object.keys(required).filter((column) => !Object.hasOwn(types, column)),
     incompatible: Object.entries(required)
-      .filter(([column, type]) => Object.hasOwn(types, column) && types[column] !== type)
+      .filter(([column, type]) => {
+        const accepted = Array.isArray(type) ? type : [type]
+        return Object.hasOwn(types, column) && !accepted.includes(types[column])
+      })
       .map(([column]) => column + '=' + types[column]),
   }
 }
