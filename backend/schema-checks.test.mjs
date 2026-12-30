@@ -40,7 +40,38 @@ test('roles schema check requires role columns and the case-insensitive username
   await assert.rejects(() => assertRolesSchema(database), /Incompatible public\.users schema.*role.*users/)
 })
 
-test('roles schema check accepts legacy citext username/email but rejects citext on other columns', async (t) => {
+test('roles schema check accepts legacy citext username and email columns', async () => {
+  const columns = [
+    ['id', 'uuid', 'uuid'],
+    ['username', 'USER-DEFINED', 'citext'],
+    ['email', 'USER-DEFINED', 'citext'],
+    ['display_name', 'text', 'text'],
+    ['role', 'text', 'text'],
+    ['password_hash', 'text', 'text'],
+  ].map(([column_name, data_type, udt_name]) => ({ column_name, data_type, udt_name }))
+  function poolFor(rows) {
+    return {
+      query: async (sql) => {
+        if (/information_schema\.columns/.test(sql)) return { rows }
+        if (/pg_indexes/.test(sql)) return { rows: [{ indexname: 'users_username_lower_key' }] }
+        throw Error('Unexpected schema query: ' + sql)
+      },
+    }
+  }
+  const summary = await assertRolesSchema(poolFor(columns))
+  assert.equal(summary.table, 'public.users')
+  assert.deepEqual(summary.indexes, ['users_username_lower_key'])
+
+  const unsupported = columns.map((row) => row.column_name === 'username'
+    ? { ...row, data_type: 'character varying', udt_name: 'varchar' }
+    : row)
+  await assert.rejects(
+    () => assertRolesSchema(poolFor(unsupported)),
+    /Incompatible public\.users schema.*username=varchar.*users/,
+  )
+})
+
+test('roles schema check accepts legacy citext username/email in PGlite and rejects citext on other columns', async (t) => {
   const database = await fixture()
   t.after(() => database.close())
   // PGlite 不带 citext 扩展，用同名自定义类型模拟生产历史列：
@@ -68,7 +99,7 @@ test('roles schema check still rejects non-text types for legacy text columns', 
   await database.query('CREATE INDEX users_username_lower_key ON public.users (username)')
   await assert.rejects(
     () => assertRolesSchema(database),
-    /Incompatible public\.users schema.*username=character varying.*users/s,
+    /Incompatible public\.users schema.*username=varchar.*users/s,
   )
 })
 
