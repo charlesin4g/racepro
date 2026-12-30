@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
   DEPLOY_ENV_KEYS,
+  FRONTEND_MAP_ENV_KEYS,
   applyFrontendMapEnv,
   buildFrontendBuildEnv,
   formatFrontendMapEnvSummary,
@@ -45,7 +46,11 @@ const FAKE_SECURITY = 'test-security-code'
 
 function cleanEnv(extra = {}) {
   const env = { ...process.env }
-  for (const key of DEPLOY_ENV_KEYS) delete env[key]
+  // Drop ambient AMap-related variables from the host shell so these tests are
+  // environment-independent and never inherit real deployment settings.
+  for (const key of Object.keys(env)) {
+    if (/^(?:VITE_)?AMAP_/.test(key) || DEPLOY_ENV_KEYS.includes(key)) delete env[key]
+  }
   delete env.RACEPRO_DEPLOY_ENV_FILE
   delete env.RACEPRO_DEPLOY_ROOT
   return { ...env, ...extra }
@@ -186,19 +191,30 @@ test('buildFrontendBuildEnv injects only mapped VITE_* and never leaves raw name
   assert.equal(configured.env.VITE_AMAP_SECURITY_JS_CODE, FAKE_SECURITY)
   assert.equal(configured.env.VITE_TRACK_MAP_PROVIDER, 'amap')
   assert.equal(configured.env.PATH, '/usr/bin')
-  for (const key of ['AMAP_WEB_JS_KEY', 'AMAP_WEB_SECURITY_JS_CODE', 'VITE_AMAP_JS_KEY', 'VITE_AMAP_SECURITY_JS_CODE', 'VITE_TRACK_MAP_PROVIDER']) {
-    if (key.startsWith('AMAP_WEB_')) assert.equal(key in configured.env, false)
+  for (const key of ['AMAP_WEB_JS_KEY', 'AMAP_WEB_SECURITY_JS_CODE']) {
+    assert.equal(key in configured.env, false)
   }
 
   const unconfiguredBase = cleanEnv({ PATH: '/usr/bin' })
   const unconfigured = buildFrontendBuildEnv({ env: unconfiguredBase, file: missing })
   assert.deepEqual(unconfigured.values, {})
-  assert.deepEqual(Object.keys(unconfigured.env).filter(key => key.includes('AMAP') || key === 'VITE_TRACK_MAP_PROVIDER'), [])
+  assert.deepEqual(
+    Object.keys(unconfigured.env).filter(key => DEPLOY_ENV_KEYS.includes(key) || FRONTEND_MAP_ENV_KEYS.includes(key)),
+    [],
+  )
   assert.equal('VITE_AMAP_JS_KEY' in unconfigured.env, false)
   assert.equal('VITE_AMAP_SECURITY_JS_CODE' in unconfigured.env, false)
   assert.equal('VITE_TRACK_MAP_PROVIDER' in unconfigured.env, false)
   // The caller's env object is not mutated.
   assert.equal('AMAP_WEB_JS_KEY' in unconfiguredBase, false)
+
+  const ambient = buildFrontendBuildEnv({
+    env: { ...unconfiguredBase, AMAP_SERVER_KEY: 'test-unrelated-ambient' },
+    file: missing,
+  })
+  assert.deepEqual(ambient.values, {})
+  assert.equal(ambient.env.AMAP_SERVER_KEY, 'test-unrelated-ambient')
+  assert.equal(FRONTEND_MAP_ENV_KEYS.some(key => key in ambient.env), false)
 
   const stripped = stripFrontendMapEnv({
     PATH: '/usr/bin',
