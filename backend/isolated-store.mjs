@@ -425,16 +425,21 @@ export function isolatedStore(pool, reads, allowSetup) {
         FROM public.race_results WHERE id=$1 AND user_id=$2`, [id, userId])
       return rows[0] ? { ...rows[0], trackFileUrl: rows[0].trackKey ? `/api/v1/results/${rows[0].id}/track/file` : '' } : null
     },
-    async updateResult(userId, id, input) {
+    async updateResult(userId, id, input, fields = Object.keys(input)) {
       if (!/^\d+$/.test(String(id))) return null
-      const { rows } = await pool.query(`UPDATE public.race_results SET
-          race_id=$3,race_name=$4,race_type=$5,event_date=$6,group_name=$7,bib_no=$8,
-          finish_time=$9::interval,gun_time=$10::interval,net_time=$11::interval,
-          net_distance_km=$12,elevation_gain_m=$13,elevation_loss_m=$14,
-          track_key=$15,track_name=$16,
-          rank_overall=$17,rank_gender=$18,rank_group=$19,status=$20,notes=$21,updated_at=now(),
-          itra_score=$22,rank_overall_gun=$23,rank_overall_net=$24,rank_gender_gun=$25,rank_gender_net=$26,total_overall=$27,total_gender=$28,total_group=$29
-        WHERE id=$1 AND user_id=$2
+      const columns = {
+        raceId: 'race_id', raceName: 'race_name', raceType: 'race_type', eventDate: 'event_date',
+        groupName: 'group_name', bibNo: 'bib_no', finishTime: 'finish_time', gunTime: 'gun_time', netTime: 'net_time',
+        netDistanceKm: 'net_distance_km', elevationGainM: 'elevation_gain_m', elevationLossM: 'elevation_loss_m',
+        trackKey: 'track_key', trackName: 'track_name', itraScore: 'itra_score', rankOverall: 'rank_overall',
+        rankGender: 'rank_gender', rankGroup: 'rank_group', rankOverallGun: 'rank_overall_gun',
+        rankOverallNet: 'rank_overall_net', rankGenderGun: 'rank_gender_gun', rankGenderNet: 'rank_gender_net',
+        totalOverall: 'total_overall', totalGender: 'total_gender', totalGroup: 'total_group', status: 'status', notes: 'notes',
+      }
+      const keys = [...new Set(fields)].filter(key => Object.hasOwn(columns, key))
+      const assignments = keys.map((key, i) => `${columns[key]}=$${i + 3}`)
+      assignments.push("updated_at=GREATEST(date_trunc('milliseconds', clock_timestamp()), date_trunc('milliseconds', updated_at) + interval '1 millisecond')")
+      const { rows } = await pool.query(`UPDATE public.race_results SET ${assignments.join(',')} WHERE id=$1 AND user_id=$2
         RETURNING id::text AS id,race_id AS "raceId",race_name AS "raceName",
           race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
           group_name AS "groupName",bib_no AS "bibNo",
@@ -455,18 +460,13 @@ export function isolatedStore(pool, reads, allowSetup) {
           total_group AS "totalGroup",
           rank_overall AS "rankOverall",
           rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
-          source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"`,
-        [id, userId, input.raceId, input.raceName, input.raceType, input.eventDate, input.groupName, input.bibNo,
-          input.finishTime, input.gunTime, input.netTime,
-          input.netDistanceKm, input.elevationGainM, input.elevationLossM, input.trackKey, input.trackName,
-          input.rankOverall, input.rankGender, input.rankGroup, input.status, input.notes, input.itraScore,
-          input.rankOverallGun ?? null, input.rankOverallNet ?? null, input.rankGenderGun ?? null, input.rankGenderNet ?? null, input.totalOverall ?? null, input.totalGender ?? null, input.totalGroup ?? null])
+          source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"`, [id, userId, ...keys.map(key => input[key])])
       return rows[0] ? { ...rows[0], trackFileUrl: rows[0].trackKey ? `/api/v1/results/${rows[0].id}/track/file` : '' } : null
     },
     async setResultTrack(userId, id, trackKey, trackName) {
       if (!/^\d+$/.test(String(id))) return null
       const { rows } = await pool.query(`UPDATE public.race_results
-        SET track_key=$3,track_name=$4,updated_at=now()
+        SET track_key=$3,track_name=$4,updated_at=GREATEST(date_trunc('milliseconds', clock_timestamp()), date_trunc('milliseconds', updated_at) + interval '1 millisecond')
         WHERE id=$1 AND user_id=$2 AND race_type='trail'
         RETURNING id::text AS id,race_id AS "raceId",race_name AS "raceName",
           race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",

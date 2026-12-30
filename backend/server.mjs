@@ -9,6 +9,7 @@ import { createAuth } from './auth.mjs'
 import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES, uploadPhoto, readPhoto, deletePhoto, isPhotoKey, MAX_PHOTO_BYTES, uploadTrack, readTrack, deleteTrack, isTrackKey, MAX_TRACK_BYTES } from './s3.mjs'
 import { buildProfileUpdate, maskIdCard } from './profile.mjs'
 import { buildResultInput } from './results.mjs'
+import { parseGpx, calculateGpxStats } from './gpx-stats.mjs'
 import { createPrivateAiImportServer, requireAiImportCredential } from './private-ai-import.mjs'
 import { raceIdentityKey, normalizeUniformGroupFees, normalizeUniformGroupSchedule, cleanGroupDescription, cleanPoints } from './ai-import.mjs'
 import {
@@ -29,6 +30,28 @@ const db = await openStore(statusMap).catch(error => {
   console.error(databaseError(error))
   process.exit(1)
 })
+// Each result has one queue for update, upload and deletion in this server process.
+const resultQueues = new Map()
+async function withResultLock(id, fn) {
+  const previous = resultQueues.get(id) || Promise.resolve()
+  let release
+  const next = new Promise(resolve => { release = resolve })
+  resultQueues.set(id, next)
+  await previous
+  try { return await fn() } finally { release(); if (resultQueues.get(id) === next) resultQueues.delete(id) }
+}
+function backfillResult(stats, previous, failed = false) {
+  const fields = {}, warnings = []
+  for (const key of ['netDistanceKm', 'elevationGainM', 'elevationLossM']) {
+    const prior = previous[key] == null ? null : Number(previous[key])
+    const reason = failed ? 'backfill_error' : stats[key].reason
+    const message = failed ? '轨迹已保存，但自动回填失败，请稍后手动更新' : stats[key].message
+    fields[key] = { updated: !reason, value: reason ? prior : stats[key].value, previous: prior, reason, message }
+    if (reason) warnings.push({ field: key, reason, message })
+  }
+  const count = Object.values(fields).filter(field => field.updated).length
+  return { status: failed ? 'error' : count === 3 ? 'updated' : count ? 'partial' : 'none', fields, warnings }
+}
 function fail(status, message) {
   throw Object.assign(new Error(message), { status })
 }
@@ -381,25 +404,35 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     const id = resultMatch[1]
     if (req.method === 'PUT' || req.method === 'PATCH') {
       const data = await body(req)
-      const current = await db.findResult(user.id, id)
-      if (!current) fail(404, '未找到该成绩记录')
-      const raceType = await resolveResultRaceType(user.id, data, current)
-      const input = buildResultInput(data, current, {
-        raceType,
-        isValidTrackKey: isTrackKey,
+      return withResultLock(id, async () => {
+        const current = await db.findResult(user.id, id)
+        if (!current) fail(404, '未找到该成绩记录')
+        if (Object.hasOwn(data, 'expectedUpdatedAt') && String(data.expectedUpdatedAt) !== new Date(current.updatedAt).toISOString()) {
+          throw Object.assign(Error('成绩已被修改，请刷新后重试。'), { status: 409, code: 'conflict', current })
+        }
+        const raceType = await resolveResultRaceType(user.id, data, current)
+        const input = buildResultInput(data, current, { raceType, isValidTrackKey: isTrackKey })
+        const fields = Object.keys(data)
+        if (fields.includes('netTime') || fields.includes('finishTime')) fields.push('netTime', 'finishTime')
+        if (fields.includes('rankOverall') || fields.includes('rankOverallNet')) fields.push('rankOverall', 'rankOverallNet')
+        if (fields.includes('rankGender') || fields.includes('rankGenderNet')) fields.push('rankGender', 'rankGenderNet')
+        if (fields.includes('raceId') && raceType) fields.push('raceType')
+        if (fields.includes('raceType') && input.raceType !== 'trail') fields.push('netDistanceKm', 'elevationGainM', 'elevationLossM', 'trackKey', 'trackName', 'itraScore')
+        const updated = await db.updateResult(user.id, id, input, fields)
+        if (!updated) fail(404, '未找到该成绩记录')
+        if (current.trackKey && current.trackKey !== updated.trackKey) await deleteTrack(current.trackKey)
+        return updated
       })
-      const updated = await db.updateResult(user.id, id, input)
-      if (!updated) fail(404, '未找到该成绩记录')
-      if (current.trackKey && current.trackKey !== updated.trackKey) await deleteTrack(current.trackKey)
-      return updated
     }
     if (req.method === 'DELETE') {
-      const current = await db.findResult(user.id, id)
-      if (!current) fail(404, '未找到该成绩记录')
-      const deleted = await db.deleteResult(user.id, id)
-      if (!deleted) fail(404, '未找到该成绩记录')
-      if (current.trackKey) await deleteTrack(current.trackKey)
-      return { deleted: true }
+      return withResultLock(id, async () => {
+        const current = await db.findResult(user.id, id)
+        if (!current) fail(404, '未找到该成绩记录')
+        const deleted = await db.deleteResult(user.id, id)
+        if (!deleted) fail(404, '未找到该成绩记录')
+        if (current.trackKey) await deleteTrack(current.trackKey)
+        return { deleted: true }
+      })
     }
     fail(405, 'Method not allowed')
   }
@@ -421,30 +454,46 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
       return
     }
     if (action === 'delete' && req.method === 'DELETE') {
-      const current = await db.findResult(user.id, id)
-      if (!current) fail(404, '未找到该成绩记录')
-      if (current.trackKey) {
+      return withResultLock(id, async () => {
+        const current = await db.findResult(user.id, id)
+        if (!current) fail(404, '未找到该成绩记录')
         const updated = await db.setResultTrack(user.id, current.id, null, '')
-        if (updated) await deleteTrack(current.trackKey)
-        return updated
-      }
-      return current
+        if (!updated) fail(422, '仅越野赛支持删除轨迹文件。')
+        if (current.trackKey) await deleteTrack(current.trackKey)
+        return { ...updated, result: updated }
+      })
     }
     if (!action && req.method === 'POST') {
-      const current = await db.findResult(user.id, id)
-      if (!current) fail(404, '未找到该成绩记录')
-      check(current.raceType === 'trail', '仅越野赛支持上传轨迹文件。')
       const file = await multipartTrack(req)
-      const key = await uploadTrack(file.content, file.type, user.id)
-      try {
-        const updated = await db.setResultTrack(user.id, id, key, pathBasename(file.name))
-        if (!updated) throw Object.assign(Error('未找到该成绩记录'), { status: 404 })
+      if (file.content.length > MAX_TRACK_BYTES) fail(413, '轨迹文件不能超过 8 MB。')
+      const segments = parseGpx(file.content)
+      return withResultLock(id, async () => {
+        const current = await db.findResult(user.id, id)
+        if (!current) fail(404, '未找到该成绩记录')
+        check(current.raceType === 'trail', '仅越野赛支持上传轨迹文件。')
+        const key = await uploadTrack(file.content, file.type, user.id)
+        let updated
+        try {
+          updated = await db.setResultTrack(user.id, id, key, pathBasename(file.name))
+          if (!updated) fail(404, '未找到该成绩记录')
+        } catch (error) { await deleteTrack(key); throw error }
         if (current.trackKey && current.trackKey !== key) await deleteTrack(current.trackKey)
-        return updated
-      } catch (error) {
-        await deleteTrack(key)
-        throw error
-      }
+        let backfill
+        try {
+          const stats = calculateGpxStats(segments)
+          backfill = backfillResult(stats, current)
+          const fields = Object.keys(backfill.fields).filter(key => backfill.fields[key].updated)
+          if (fields.length) {
+            const input = Object.fromEntries(fields.map(key => [key, backfill.fields[key].value]))
+            updated = await db.updateResult(user.id, id, input, fields)
+            if (!updated) throw Error('result disappeared')
+          }
+        } catch (error) {
+          console.error('GPX backfill failed:', error)
+          backfill = backfillResult(null, current, true)
+        }
+        return { ok: true, result: updated, track: { name: updated.trackName }, backfill }
+      })
     }
     fail(405, 'Method not allowed')
   }
@@ -816,6 +865,7 @@ const server = createServer(async (req, res) => {
     res.statusCode = err.status || 500
     res.end(
       JSON.stringify({
+        ...(err.code === 'conflict' ? { ok: false, code: 'conflict', current: err.current } : {}),
         error: err.status ? err.message : '服务异常，请检查后端日志',
       }),
     )

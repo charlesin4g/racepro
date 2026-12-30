@@ -372,12 +372,12 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   assert.match(badType.value.error || '', /GPX/)
   const uploaded = await upload(`results/${resultId}/track`, cookie)
   assert.equal(uploaded.status, 200, JSON.stringify(uploaded.value))
-  assert.match(uploaded.value.trackKey, /^tracks\/[0-9a-f-]+\/[0-9a-f-]+\.gpx$/)
-  assert.equal(uploaded.value.trackName, 'my-race.gpx')
-  assert.equal(uploaded.value.itraScore, 615)
-  assert.equal(uploaded.value.trackFileUrl, `/api/v1/results/${resultId}/track/file`)
+  assert.match(uploaded.value.result.trackKey, /^tracks\/[0-9a-f-]+\/[0-9a-f-]+\.gpx$/)
+  assert.equal(uploaded.value.result.trackName, 'my-race.gpx')
+  assert.equal(uploaded.value.result.itraScore, 615)
+  assert.equal(uploaded.value.result.trackFileUrl, `/api/v1/results/${resultId}/track/file`)
   assert.equal([...s3.objects.keys()].filter((key) => key.startsWith('tracks/')).length, 1)
-  const fileRes = await fetch(origin + uploaded.value.trackFileUrl, { headers: { origin, cookie } })
+  const fileRes = await fetch(origin + uploaded.value.result.trackFileUrl, { headers: { origin, cookie } })
   assert.equal(fileRes.status, 200)
   assert.match(fileRes.headers.get('content-type') || '', /application\/gpx\+xml/)
   assert.match(fileRes.headers.get('content-disposition') || '', /my-race\.gpx/)
@@ -386,13 +386,85 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   // 再次上传应替换旧轨迹并清理旧 S3 对象。
   const replaced = await upload(`results/${resultId}/track`, cookie)
   assert.equal(replaced.status, 200)
-  assert.notEqual(replaced.value.trackKey, uploaded.value.trackKey)
+  assert.notEqual(replaced.value.result.trackKey, uploaded.value.result.trackKey)
   assert.equal([...s3.objects.keys()].filter((key) => key.startsWith('tracks/')).length, 1)
   assert.equal((await call(`/results/${resultId}/track/delete`, 'DELETE', undefined, cookie)).status, 200)
   assert.equal((await call(`/results/${resultId}/track/delete`, 'DELETE', undefined, cookie)).value.trackKey, null)
   assert.equal((await call(`/results/${resultId}/track/delete`, 'DELETE', undefined, cookie)).value.itraScore, 615)
   assert.equal([...s3.objects.keys()].filter((key) => key.startsWith('tracks/')).length, 0)
-  assert.equal((await fetch(origin + uploaded.value.trackFileUrl, { headers: { origin, cookie } })).status, 422)
+  assert.equal((await fetch(origin + uploaded.value.result.trackFileUrl, { headers: { origin, cookie } })).status, 422)
+  await upload(`results/${resultId}/track`, cookie)
+
+  // 统计回填覆盖手填值，缺海拔仅更新距离；无效文件不得替换现有轨迹。
+  const completeGpx = '<gpx><trk><trkseg><trkpt lat="0" lon="0"><ele>10</ele></trkpt><trkpt lat="0" lon="0.01"><ele>22</ele></trkpt></trkseg></trk></gpx>'
+  const first = await upload(`results/${resultId}/track`, cookie, completeGpx)
+  assert.equal(first.value.backfill.status, 'updated')
+  assert.equal(first.value.backfill.fields.netDistanceKm.previous, 102.5)
+  assert.equal(first.value.result.netDistanceKm, '1.11')
+  assert.equal(first.value.result.elevationGainM, '12.0')
+  assert.equal((await upload(`results/${resultId}/track`, cookie, completeGpx, 'text/plain')).status, 422)
+  assert.equal((await upload(`results/${resultId}/track`, cookie, Buffer.alloc(8 * 1024 * 1024 + 1, 32))).status, 413)
+  const stale = first.value.result.updatedAt
+  const partialGpx = '<gpx><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.02"/></trkseg></trk></gpx>'
+  const second = await upload(`results/${resultId}/track`, cookie, partialGpx)
+  assert.equal(second.value.backfill.status, 'partial')
+  assert.equal(second.value.backfill.fields.elevationGainM.reason, 'missing_elevation')
+  assert.equal(second.value.result.elevationGainM, '12.0')
+  assert.equal(second.value.result.netDistanceKm, '2.22')
+  const invalid = await upload(`results/${resultId}/track`, cookie, '<gpx><trk>')
+  assert.equal(invalid.status, 422)
+  const saved = (await call('/results', 'GET', undefined, cookie)).value.find(r => r.id === resultId)
+  assert.equal(saved.trackKey, second.value.result.trackKey)
+  assert.equal(saved.netDistanceKm, '2.22')
+  const conflict = await call('/results/' + resultId, 'PATCH', { notes: 'stale', expectedUpdatedAt: stale }, cookie)
+  assert.equal(conflict.status, 409)
+  assert.equal(conflict.value.code, 'conflict')
+  assert.equal(conflict.value.current.trackKey, saved.trackKey)
+  const fresh = await call('/results/' + resultId, 'PATCH', { notes: 'fresh', expectedUpdatedAt: saved.updatedAt }, cookie)
+  assert.equal(fresh.status, 200)
+  assert.notEqual(fresh.value.updatedAt, saved.updatedAt)
+  const [concurrentUpload, concurrentEdit] = await Promise.all([
+    upload(`results/${resultId}/track`, cookie, completeGpx),
+    call('/results/' + resultId, 'PATCH', { notes: 'concurrent' }, cookie),
+  ])
+  assert.equal(concurrentUpload.status, 200)
+  assert.equal(concurrentEdit.status, 200)
+  const afterConcurrent = (await call('/results', 'GET', undefined, cookie)).value.find(r => r.id === resultId)
+  assert.equal(afterConcurrent.trackKey, concurrentUpload.value.result.trackKey)
+  assert.equal(afterConcurrent.notes, 'concurrent')
+  assert.equal(afterConcurrent.netDistanceKm, '1.11')
+  const deletedTrack = await call(`/results/${resultId}/track/delete`, 'DELETE', undefined, cookie)
+  assert.equal(deletedTrack.value.result.netDistanceKm, '1.11')
+  assert.equal(deletedTrack.value.result.elevationGainM, '12.0')
+
+  // 数据库拒绝回填时文件仍保存，并单独返回 error。
+  await database.query(`CREATE FUNCTION reject_gpx_stats() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.net_distance_km IS DISTINCT FROM OLD.net_distance_km THEN RAISE EXCEPTION 'injected backfill error'; END IF; RETURN NEW; END $$`)
+  await database.query(`CREATE TRIGGER reject_gpx_stats BEFORE UPDATE ON race_results FOR EACH ROW EXECUTE FUNCTION reject_gpx_stats()`)
+  const failedBackfill = await upload(`results/${resultId}/track`, cookie, partialGpx)
+  assert.equal(failedBackfill.status, 200)
+  assert.equal(failedBackfill.value.backfill.status, 'error')
+  assert.equal(failedBackfill.value.result.netDistanceKm, '1.11')
+  assert.ok(s3.objects.has(failedBackfill.value.result.trackKey))
+  await database.query('DROP TRIGGER reject_gpx_stats ON race_results')
+  await database.query('DROP FUNCTION reject_gpx_stats()')
+
+  const [uploadA, uploadB] = await Promise.all([
+    upload(`results/${resultId}/track`, cookie, completeGpx),
+    upload(`results/${resultId}/track`, cookie, partialGpx),
+  ])
+  assert.equal(uploadA.status, 200)
+  assert.equal(uploadB.status, 200)
+  let concurrentResult = (await call('/results', 'GET', undefined, cookie)).value.find(r => r.id === resultId)
+  assert.ok([uploadA.value.result.trackKey, uploadB.value.result.trackKey].includes(concurrentResult.trackKey))
+  assert.deepEqual([...s3.objects.keys()].filter(key => key.startsWith('tracks/')), [concurrentResult.trackKey])
+  const [uploadC, deleteConcurrent] = await Promise.all([
+    upload(`results/${resultId}/track`, cookie, completeGpx),
+    call(`/results/${resultId}/track/delete`, 'DELETE', undefined, cookie),
+  ])
+  assert.equal(uploadC.status, 200)
+  assert.equal(deleteConcurrent.status, 200)
+  concurrentResult = (await call('/results', 'GET', undefined, cookie)).value.find(r => r.id === resultId)
+  assert.deepEqual([...s3.objects.keys()].filter(key => key.startsWith('tracks/')), concurrentResult.trackKey ? [concurrentResult.trackKey] : [])
   await upload(`results/${resultId}/track`, cookie)
 
   // 编辑不存在的记录应 404。

@@ -311,7 +311,6 @@ export async function uploadTrack(buffer, contentType, userId, config = s3Config
   if (buffer.length > MAX_TRACK_BYTES) throw Object.assign(Error('轨迹文件不能超过 8 MB。'), { status: 413 })
   const type = String(contentType || '').split(';')[0].trim().toLowerCase()
   if (!TRACK_CONTENT_TYPES.has(type)) throw Object.assign(Error('仅支持 GPX 轨迹文件。'), { status: 422 })
-  if (!isGpxContent(buffer)) throw Object.assign(Error('轨迹文件内容不是有效的 GPX XML。'), { status: 422 })
   const key = `tracks/${userId}/${randomUUID()}.gpx`
   const client = createS3Client(config)
   await ensureBucket(client, config)
