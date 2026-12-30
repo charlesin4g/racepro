@@ -128,3 +128,42 @@ test('unknown create outcome prevents new automatic creation', async () => {
   await act(async()=>{t.choose().props.onChange({target:{files:[file],value:''}});t.root.findByType('form').props.onSubmit({preventDefault(){}})})
   assert.equal(count,1); assert.match(t.text(),/创建结果未知/)
 })
+
+test('oversized or wrong-type file is rejected locally for both selection and drop, without calling create or upload', async () => {
+  const t = await setup([base]); await t.click(t.button('编辑'))
+  let creations = 0, uploads = 0
+  t.api.create = async () => { creations++; return base }
+  t.api.upload = async () => { uploads++; return response }
+  const big = { name: 'huge.gpx', size: 8 * 1024 * 1024 + 1, type: 'application/gpx+xml' }
+  await act(async () => { t.choose().props.onChange({ target: { files: [big], value: '' } }) })
+  assert.match(t.text(), /不超过 8 MB/); assert.equal(uploads, 0)
+  const wrongType = { name: 'notes.txt', size: 10, type: 'text/plain' }
+  await act(async () => { t.choose().props.onChange({ target: { files: [wrongType], value: '' } }) })
+  assert.match(t.text(), /不超过 8 MB/); assert.equal(uploads, 0)
+  const drop = t.root.findAll((n) => typeof n.props.onDrop === 'function')[0]
+  await act(async () => { drop.props.onDrop({ preventDefault(){}, dataTransfer: { files: [big] } }) })
+  assert.match(t.text(), /不超过 8 MB/); assert.equal(uploads, 0); assert.equal(creations, 0)
+})
+
+test('stale upload response is discarded after navigating to a different race before it resolves', async () => {
+  const t = await setup([base]); await t.click(t.button('编辑'))
+  const gate = deferred()
+  t.api.upload = async () => gate.promise
+  await act(async () => { t.choose().props.onChange({ target: { files: [file], value: '' } }) })
+  t.api.list = async () => []
+  await act(async () => { t.renderer.update(React.createElement(t.renderer.root.type, { item: { raceId: 'other-race', name: '另一赛事', date: '2026-02-01', type: 'trail' }, liveRace: null, groups: [] })) })
+  await act(async () => { gate.resolve({ ...response, result: { ...response.result, trackName: '过期轨迹.gpx', trackKey: 'stale' } }); await gate.promise })
+  assert.doesNotMatch(t.text(), /过期轨迹/)
+})
+
+test('stale delete-track response is discarded after navigating to a different race before it resolves', async () => {
+  const t = await setup([base])
+  const gate = deferred()
+  t.api.removeTrack = async () => gate.promise
+  const del = t.root.findByProps({ 'aria-label': '删除轨迹文件' })
+  await act(async () => { del.props.onClick() })
+  t.api.list = async () => []
+  await act(async () => { t.renderer.update(React.createElement(t.renderer.root.type, { item: { raceId: 'other-race', name: '另一赛事', date: '2026-02-01', type: 'trail' }, liveRace: null, groups: [] })) })
+  await act(async () => { gate.resolve({ result: { ...base, trackKey: '', trackName: '', updatedAt: 'stale' } }); await gate.promise })
+  assert.doesNotMatch(t.text(), /old\.gpx/); assert.doesNotMatch(JSON.stringify(t.renderer.toJSON()), /"old"/)
+})
