@@ -25,3 +25,14 @@ test('desktop official comparison fields place hints in a third column', () => {
     assert.match(detail, new RegExp(`<OfficialHint id="result-${id}-official"`))
   }
 })
+
+test('track field block keeps map and per-km splits in one full-width column', () => {
+  // The generic hint rule pushes hints to grid column 2; the track block has no
+  // explicit two-column template, so without an override it created an implicit
+  // second column that squeezed the map (mobile) and left the splits table beside
+  // the map instead of below it.
+  assert.match(css, /\.field-block\.personal-result-track-status \{\s*display: grid; grid-template-columns: minmax\(0, 1fr\);/)
+  assert.match(css, /\.field-block\.personal-result-track-status > \* \{ min-width: 0 \}/)
+  assert.match(css, /\.personal-result-form \.field-block\.personal-result-track-status > \.personal-result-official-hint \{ grid-column: 1 \}/)
+  assert.match(css, /\.personal-result-splits \{\s*grid-column: 1 \/ -1;/)
+})

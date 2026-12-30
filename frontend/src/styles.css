@@ -1669,10 +1669,14 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   white-space: normal; overflow-wrap: anywhere;
 }
 .field-block.personal-result-track-status {
-  display: grid; align-content: start; gap: var(--space-2);
+  display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-2);
   padding: var(--space-3) var(--space-4); border: 1px solid var(--border);
   border-radius: var(--radius-md); background: var(--surface);
 }
+/* 轨迹块自身是单列容器：避免通用 hint 的 grid-column: 2 生成隐式第二列，
+   保证地图与每公里分段都占满整行（分段始终位于地图下方）。 */
+.field-block.personal-result-track-status > * { min-width: 0 }
+.personal-result-form .field-block.personal-result-track-status > .personal-result-official-hint { grid-column: 1 }
 .personal-result-rank-group { gap: var(--space-3) }
 .personal-result-rank-heading {
   display: flex; align-items: center; gap: var(--space-2);
