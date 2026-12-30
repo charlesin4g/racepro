@@ -15,7 +15,6 @@ REMOTE_DIR="$REMOTE_ROOT/staging-dev"
 BASE_ENV="${RACEPRO_TEST_BASE_ENV:-$REMOTE_ROOT/deployments/prod-20261222-my-races-fix-b/.env}"
 CONTAINER=racepro-web-1
 PUBLIC_HOST="${RACEPRO_TEST_PUBLIC_HOST:-www.racepro.run}"
-NETCATTY_SESSION_ID="${RACEPRO_NETCATTY_SESSION_ID:-}"
 
 usage() {
   cat <<'EOF'
@@ -25,7 +24,6 @@ Commands:
   deploy             Fetch origin/main, build it, sync the database, replace
                      racepro-web-1 and run health/acceptance checks (default)
   status             Show remote container, image, health and status.json
-  netcatty-plan      Print the remote script for manual Netcatty execution
 
 Options:
   --dry-run          Print the generated remote deployment script without running it
@@ -35,7 +33,6 @@ Examples:
   scripts/deploy.sh
   scripts/deploy.sh --dry-run
   scripts/deploy.sh status
-  scripts/deploy.sh netcatty-plan
 
 scripts/deploy-test.sh is kept as a backward-compatible alias for scripts/deploy.sh.
 
@@ -44,7 +41,10 @@ are not included). The release version is v<VERSION>-<YYYYMMDD>-<4-char-sha>
 from origin/main's VERSION file, for example v0.1.17-20261229-abcd; status.json
 is written with that version and the full source SHA. Database migrations are
 checked and applied in place from backend/*.sql. The database must already
-contain the base tables (users, races and race_groups).
+contain the base tables (users, races and race_groups) and the legacy
+public.ai_import_keys table required by editor-details.sql. Builds use Node.js
+24+ from <remote-root>/tools/node24 (override with RACEPRO_BUILD_NODE_BIN), and
+the timestamped deployment log is saved under the remote deployment directory.
 EOF
 }
 
@@ -52,7 +52,7 @@ command_name=deploy
 dry_run=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    deploy|status|netcatty-plan) command_name="$1"; shift ;;
+    deploy|status) command_name="$1"; shift ;;
     --dry-run) dry_run=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
@@ -65,8 +65,8 @@ ssh_cmd() {
 
 source_sha=""
 release_version=""
-if [[ "$command_name" == deploy || "$command_name" == netcatty-plan ]]; then
-  if [[ "$command_name" == deploy && $dry_run != 1 ]]; then
+if [[ "$command_name" == deploy ]]; then
+  if [[ $dry_run != 1 ]]; then
     git -C "$REPO_ROOT" fetch origin main
     source_sha="$(git -C "$REPO_ROOT" rev-parse --verify 'FETCH_HEAD^{commit}')"
   else
@@ -125,6 +125,15 @@ if [[ "$CMD" != deploy ]]; then
   exit 2
 fi
 
+DEPLOY_STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+LOG_FILE="$DIR/deploy-${RELEASE_VERSION}.log"
+: > "$LOG_FILE"
+log() {
+  printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"
+}
+exec > >(tee -a "$LOG_FILE") 2>&1
+trap 'code=$?; if (( code != 0 )); then log "ERROR: deployment failed (exit $code) near line $LINENO"; fi' ERR
+
 SECRETS_DIR="$DIR/secrets"
 DEPLOY_ENV_FILE="${RACEPRO_DEPLOY_ENV_FILE:-$ROOT/secrets/deploy.env}"
 OVERRIDE_ENV_FILE="$SECRETS_DIR/deploy-override.env"
@@ -137,6 +146,32 @@ BASE_DIR=$(dirname "$BASE_ENV")
 test -f "$BASE_DIR/compose.yaml"
 test -d "$DIR/source"
 SRC="$DIR/source"
+
+log "Deploy start version=$RELEASE_VERSION sha=$SOURCE_SHA startedAt=$DEPLOY_STARTED_AT"
+log "Log file: $LOG_FILE"
+
+BUILD_NODE_BIN="${RACEPRO_BUILD_NODE_BIN:-$ROOT/tools/node24/bin/node}"
+if [[ ! -x "$BUILD_NODE_BIN" ]]; then
+  BUILD_NODE_BIN="$(command -v node || true)"
+fi
+if [[ -z "$BUILD_NODE_BIN" || ! -x "$BUILD_NODE_BIN" ]]; then
+  log "ERROR: Node.js build toolchain not found. Install Node.js >=24 under $ROOT/tools/node24 or set RACEPRO_BUILD_NODE_BIN." >&2
+  exit 1
+fi
+NODE_VERSION_RAW=$("$BUILD_NODE_BIN" -v)
+NODE_MAJOR=${NODE_VERSION_RAW#v}
+NODE_MAJOR=${NODE_MAJOR%%.*}
+if [[ ! "$NODE_MAJOR" =~ ^[0-9]+$ ]] || (( NODE_MAJOR < 24 )); then
+  log "ERROR: Build requires Node.js >=24 (found $NODE_VERSION_RAW at $BUILD_NODE_BIN; mobile @capacitor/cli@9 requires Node >=24). Install Node.js 24 under $ROOT/tools/node24 or set RACEPRO_BUILD_NODE_BIN." >&2
+  exit 1
+fi
+NODE_BIN_DIR=$(dirname "$BUILD_NODE_BIN")
+if [[ ! -x "$NODE_BIN_DIR/npm" ]]; then
+  log "ERROR: npm not found next to $BUILD_NODE_BIN." >&2
+  exit 1
+fi
+export PATH="$NODE_BIN_DIR:$PATH"
+log "Build Node: $NODE_VERSION_RAW ($BUILD_NODE_BIN)"
 
 if [[ ! -f "$DIR/.env" ]]; then
   cp "$BASE_ENV" "$DIR/.env"
@@ -152,22 +187,27 @@ for ENV_FILE in "$DIR/.env"; do
   done
 done
 cp "$BASE_DIR/compose.yaml" "$DIR/compose.yaml"
+log "Environment files ready ($DIR/.env, $DIR/compose.yaml)"
 
 # The tracked origin/main archive is the only source of application code.
 # Never inherit a stale untracked frontend env file from earlier deployments.
 rm -f "$SRC/frontend/.env.local"
 node -e 'const s = require(process.argv[1]); for (const k of ["open", "soon", "closed", "full"]) if (!s[k] || typeof s[k].label !== "string") throw Error("Invalid race status mapping: " + k)' "$SRC/backend/status.json"
 printf '%s\n' "$RELEASE_VERSION" > "$SRC/VERSION"
+log "Source prepared from archive: $SRC (VERSION=$RELEASE_VERSION, SHA=$SOURCE_SHA)"
 
+log "Installing npm dependencies (frontend, mobile, backend)"
 rm -rf "$SRC/frontend/node_modules" "$SRC/mobile/node_modules" "$SRC/backend/node_modules" 2>/dev/null || true
 (cd "$SRC/frontend" && npm ci --no-audit --no-fund)
 (cd "$SRC/mobile" && npm ci --no-audit --no-fund)
 (cd "$SRC/backend" && npm ci --omit=dev --no-audit --no-fund)
+log "Dependencies installed"
 
 BUILD="$DIR/build-$RELEASE_VERSION"
 rm -rf "$BUILD"
 mkdir -p "$SECRETS_DIR"
 chmod 700 "$SECRETS_DIR"
+log "Building staged release $BUILD"
 node "$SRC/scripts/deploy-env.mjs" write-vite-env --file "$DEPLOY_ENV_FILE" --override "$OVERRIDE_ENV_FILE" --out "$BUILD_ENV_FILE"
 (
   unset VITE_AMAP_JS_KEY VITE_AMAP_SECURITY_JS_CODE VITE_TRACK_MAP_PROVIDER
@@ -185,11 +225,16 @@ node "$SRC/scripts/deploy-env.mjs" write-vite-env --file "$DEPLOY_ENV_FILE" --ov
   fi
   RACEPRO_STAGE_MAP_ENV_PRELOADED=1 node "$SRC/stage.mjs" --source "$SRC" --out "$BUILD" --version "$RELEASE_VERSION" --sha "$SOURCE_SHA"
 )
-node "$SRC/scripts/deploy-env.mjs" verify-dist --dir "$BUILD" --file "$DEPLOY_ENV_FILE" --override "$OVERRIDE_ENV_FILE"
+log "Staged frontend/mobile/backend build complete"
+log "Verifying frontend map build"
+node "$SRC/scripts/deploy-env.mjs" verify-dist --dir "$BUILD" --file "$DEPLOY_ENV_FILE" --override "$OVERRIDE_ENV_FILE" | tee "$DIR/amap-build-summary.txt"
 rm -f "$BUILD_ENV_FILE" "$OVERRIDE_ENV_FILE"
+log "Frontend map build verified"
 
+log "Building Docker image racepro:$RELEASE_VERSION"
 docker build --pull=false -t "racepro:$RELEASE_VERSION" "$BUILD"
 IMAGE_ID=$(docker image inspect "racepro:$RELEASE_VERSION" --format '{{.Id}}')
+log "Docker image built: racepro:$RELEASE_VERSION ($IMAGE_ID)"
 
 env_value() {
   awk -F= -v key="$1" '$1 == key { print substr($0, length(key) + 2) }' "$DIR/.env" | tail -n 1
@@ -202,25 +247,32 @@ if [[ -z "$DB_NAME" || ! "$DB_NAME" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]]; then
   exit 1
 fi
 db_query() {
-  printf '%s\n' "$1" | docker exec -i "$PG_CONTAINER" sh -c 'psql -U "$POSTGRES_USER" -d "$1" -X -q -At -v ON_ERROR_STOP=1' sh "$DB_NAME"
+  printf '%s\n' "$1" | docker exec -i -e PGOPTIONS='-c client_min_messages=warning' "$PG_CONTAINER" sh -c 'psql -U "$POSTGRES_USER" -d "$1" -X -q -At -v ON_ERROR_STOP=1' sh "$DB_NAME"
 }
 db_apply() {
   local migration="$1"
-  echo "Database migration: $migration"
-  docker exec -i "$PG_CONTAINER" sh -c 'psql -U "$POSTGRES_USER" -d "$1" -X -q -v ON_ERROR_STOP=1 -f -' sh "$DB_NAME" < "$SRC/$migration"
+  log "Database migration: $migration"
+  docker exec -i -e PGOPTIONS='-c client_min_messages=warning' "$PG_CONTAINER" sh -c 'psql -U "$POSTGRES_USER" -d "$1" -X -q -o /dev/null -v ON_ERROR_STOP=1 -f -' sh "$DB_NAME" < "$SRC/$migration"
 }
 
-echo "Checking database $DB_NAME..."
+log "Checking database $DB_NAME"
 BASE_READY=$(db_query "SELECT (to_regclass('public.users') IS NOT NULL AND to_regclass('public.races') IS NOT NULL AND to_regclass('public.race_groups') IS NOT NULL)" | tr -d '[:space:]')
 if [[ "$BASE_READY" != "t" && "$BASE_READY" != "true" ]]; then
-  echo "Database is missing the base schema (users/races/race_groups); refusing to continue." >&2
+  log "ERROR: Database is missing the base schema (users/races/race_groups); refusing to continue." >&2
   exit 1
 fi
+log "Database base schema: OK"
+LEGACY_AI_KEYS_READY=$(db_query "SELECT to_regclass('public.ai_import_keys') IS NOT NULL" | tr -d '[:space:]')
+if [[ "$LEGACY_AI_KEYS_READY" != "t" && "$LEGACY_AI_KEYS_READY" != "true" ]]; then
+  log "ERROR: Database preflight failed: required legacy table public.ai_import_keys is missing (backend/editor-details.sql depends on it). Restore/migrate the legacy table before deploying." >&2
+  exit 1
+fi
+log "Database preflight: public.ai_import_keys exists"
 EDITOR_READY=$(db_query "SELECT to_regclass('public.race_editor') IS NOT NULL" | tr -d '[:space:]')
 if [[ "$EDITOR_READY" != "t" && "$EDITOR_READY" != "true" ]]; then
   db_apply "backend/editor-up.sql"
 else
-  echo "Database migration: backend/editor-up.sql skipped (race_editor already exists)"
+  log "Database migration: backend/editor-up.sql skipped (race_editor already exists)"
 fi
 for migration in \
   backend/editor-details.sql \
@@ -246,16 +298,18 @@ if [[ "$HOST_PGPASS_FILE" == "/run/secrets/pgpass" ]]; then
 fi
 export PGPASSFILE="$HOST_PGPASS_FILE"
 if [[ -z "$RACEPRO_DB_HOST" || -z "$RACEPRO_DB_PORT" || -z "$RACEPRO_DB_USER" || -z "$PGPASSFILE" || ! -f "$PGPASSFILE" ]]; then
-  echo "Database connection settings or PGPASS_PATH are incomplete in $DIR/.env" >&2
+  log "ERROR: Database connection settings or PGPASS_PATH are incomplete in $DIR/.env" >&2
   exit 1
 fi
-echo "Running database schema check..."
+log "Running database schema probe"
 if ! node "$SRC/scripts/schema-probe.mjs" > "$DIR/schema-probe.json"; then
-  echo "Database schema check failed" >&2
+  log "ERROR: Database schema check failed" >&2
   exit 1
 fi
-node -e 'const fs=require("fs"); const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(!r.ok || !r.readOnly) process.exit(1); console.log("Database schema check: OK (" + r.schema.tableCount + " tables, " + r.schema.columnCount + " columns)")' "$DIR/schema-probe.json"
+SCHEMA_CHECK=$(node -e 'const fs=require("fs"); const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(!r.ok || !r.readOnly) process.exit(1); console.log("Database schema check: OK (" + r.schema.tableCount + " tables, " + r.schema.columnCount + " columns)")' "$DIR/schema-probe.json")
+log "$SCHEMA_CHECK"
 
+log "Updating runtime environment and replacing container $CONTAINER"
 sed -i "s/^VERSION=.*/VERSION=$RELEASE_VERSION/" "$DIR/.env"
 sed -i "s/^PUBLIC_HOST=.*/PUBLIC_HOST=$PUBLIC_HOST/" "$DIR/.env"
 WEB_PORT=$(env_value WEB_PORT)
@@ -265,26 +319,84 @@ RUNNING=$(docker inspect "$CONTAINER" --format '{{.Config.Image}}')
 HEALTH=$(docker inspect "$CONTAINER" --format '{{.State.Health.Status}}')
 test "$RUNNING" = "racepro:$RELEASE_VERSION"
 test "$HEALTH" = healthy
-printf 'version=%s\nimage=%s\nhealth=%s\npublic_host=%s\nurl=https://%s/\nadmin=https://%s/admin/\nmobile=https://%s/m/\n' "$RELEASE_VERSION" "$HEALTH" "$PUBLIC_HOST" "$PUBLIC_HOST" "$PUBLIC_HOST" "$PUBLIC_HOST"
-node "$SRC/scripts/acceptance.mjs" --base-url "https://$PUBLIC_HOST" --expected-version "$RELEASE_VERSION" --expected-sha "$SOURCE_SHA" --container "$CONTAINER"
+log "Container healthy: $RUNNING ($HEALTH)"
+printf 'version=%s\nimage=%s\nhealth=%s\npublic_host=%s\nurl=https://%s/\nadmin=https://%s/admin/\nmobile=https://%s/m/\n' "$RELEASE_VERSION" "$RUNNING" "$HEALTH" "$PUBLIC_HOST" "$PUBLIC_HOST" "$PUBLIC_HOST" "$PUBLIC_HOST"
+log "Running online acceptance checks"
+node "$SRC/scripts/acceptance.mjs" --base-url "https://$PUBLIC_HOST" --expected-version "$RELEASE_VERSION" --expected-sha "$SOURCE_SHA" --container "$CONTAINER" --amap-summary-file "$DIR/amap-build-summary.txt"
+log "Online acceptance checks passed"
 printf '{"version":"%s","sha":"%s","image":"racepro:%s","imageId":"%s","deployedAt":"%s"}\n' \
   "$RELEASE_VERSION" "$SOURCE_SHA" "$RELEASE_VERSION" "$IMAGE_ID" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$DIR/last-release.json"
+log "Release metadata recorded: $DIR/last-release.json"
 printf 'bind=%s:%s\n' "$HOST_IP" "$WEB_PORT"
+
+cleanup_old_deploy_artifacts() {
+  log "Cleaning old deployment artifacts (keep current + previous build, last 5 logs)"
+  for path in \
+    "$DIR"/build-dev-* \
+    "$DIR"/incoming-* \
+    "$DIR"/source-before-* \
+    "$DIR"/source-prev-*
+  do
+    [[ -e "$path" ]] || continue
+    rm -rf -- "$path"
+  done
+  for path in \
+    "$DIR"/incoming-*.tar.gz \
+    "$DIR"/source-*.tar.gz \
+    "$DIR"/source.tar.gz \
+    "$DIR"/racepro-deploy-*.tar.gz \
+    "$DIR"/racepro-source-*.tar.gz \
+    "$DIR"/racepro-deploy-*.sh \
+    "$DIR"/racepro-rollback-*.sh \
+    "$DIR"/rollback-*.sh \
+    "$DIR"/deploy-*.sh \
+    "$DIR"/last-dev-image.txt
+  do
+    [[ -f "$path" ]] || continue
+    rm -f -- "$path"
+  done
+  local build_candidates=()
+  local path
+  for path in "$DIR"/build-v*; do
+    [[ -d "$path" ]] || continue
+    if [[ "$path" == "$BUILD" ]]; then continue; fi
+    build_candidates+=("$path")
+  done
+  if (( ${#build_candidates[@]} > 1 )); then
+    local sorted_builds=()
+    while IFS= read -r path; do
+      [[ -n "$path" ]] && sorted_builds+=("$path")
+    done < <(ls -1dt "${build_candidates[@]}" 2>/dev/null || true)
+    local i
+    for ((i = 1; i < ${#sorted_builds[@]}; i += 1)); do
+      rm -rf -- "${sorted_builds[$i]}"
+    done
+  fi
+  local log_candidates=()
+  for path in "$DIR"/deploy-*.log; do
+    [[ -f "$path" ]] || continue
+    if [[ "$path" == "$LOG_FILE" ]]; then continue; fi
+    log_candidates+=("$path")
+  done
+  if (( ${#log_candidates[@]} > 4 )); then
+    local sorted_logs=()
+    while IFS= read -r path; do
+      [[ -n "$path" ]] && sorted_logs+=("$path")
+    done < <(ls -1dt "${log_candidates[@]}" 2>/dev/null || true)
+    local i
+    for ((i = 4; i < ${#sorted_logs[@]}; i += 1)); do
+      rm -f -- "${sorted_logs[$i]}"
+    done
+  fi
+  log "Cleanup complete"
+}
+cleanup_old_deploy_artifacts
+log "Deploy completed version=$RELEASE_VERSION sha=$SOURCE_SHA health=$HEALTH log=$LOG_FILE"
 REMOTE_EOF
 )
 
 remote_script="$remote_header
 $remote_body"
-
-if [[ "$command_name" == netcatty-plan ]]; then
-  if [[ -n "$NETCATTY_SESSION_ID" ]]; then
-    printf '%s\n' "Use Netcatty terminal_execute with sessionId $NETCATTY_SESSION_ID after confirming via get_environment that it is the active home-rocky session:"
-  else
-    printf '%s\n' 'Run Netcatty get_environment, select the active home-rocky sessionId, then call terminal_execute with:'
-  fi
-  printf '%s\n' "$remote_script"
-  exit 0
-fi
 
 if [[ $dry_run == 1 ]]; then
   printf '%s\n' "$remote_script"

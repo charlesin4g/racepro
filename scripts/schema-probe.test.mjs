@@ -39,6 +39,8 @@ test('schema-probe CLI emits the JSON probe result on stdout', async (t) => {
   assert.equal(parsed.readOnly, true)
   assert.match(parsed.schema.hash, /^[a-f0-9]{64}$/)
   assert.equal(parsed.checks.length, 5)
+  assert.doesNotMatch(result.stderr, /PostgreSQL source/)
+  assert.doesNotMatch(result.stderr, /127\.0\.0\.1|racepro_test/)
 })
 
 test('schema-probe CLI fails closed with a non-zero exit when schema checks fail', async (t) => {

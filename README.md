@@ -102,7 +102,7 @@ RUSTFS_REGION=us-east-1
 
 ## 开发指南
 
-新环境请使用 Node.js **22.16 或更高**的兼容版本。
+新环境运行后端请使用 Node.js **22.16 或更高**的兼容版本；执行统一部署或移动端原生同步（`@capacitor/cli` 9）的构建环境需使用 Node.js **24+**（部署脚本默认使用远端 `<REMOTE_ROOT>/tools/node24` 的独立工具链，不覆盖系统 Node）。
 
 **生产 / 构建运行：**
 
@@ -199,9 +199,9 @@ npm test
 按顺序执行以下脚本：
 
 1. **新库**先执行 `backend/editor-up.sql`。
-2. **所有环境**在升级应用前执行或重跑 `backend/editor-details.sql`：补齐 `race_editor` 的 `organizations`、`register_start_at`，以及 `race_groups` 的 `early_bird_fee`、`editor_options`。
+2. **所有环境**在升级应用前执行或重跑 `backend/editor-details.sql`：补齐 `race_editor` 的 `organizations`、`register_start_at`，以及 `race_groups` 的 `early_bird_fee`、`editor_options`。该脚本依赖 legacy 表 `public.ai_import_keys`，缺失时统一部署前置检查会拒绝继续。
 3. 执行 `backend/editor-review-recommendation.sql`：增加审核状态和推荐星级。
-4. 执行 `backend/editor-review-auto-import.sql`：将每日赛事检索补录记录标记为自动抓取，并为后续同来源的直接写入设置审核状态。
+4. 执行 `backend/editor-review-auto-import.sql`：为后续同来源的直接写入设置审核状态（只维护触发器/函数，不改写已有个人审核记录）。如需回填历史 `每日赛事检索(补录)` 记录，仅在确认后由人工一次性执行 `backend/editor-review-auto-import-backfill.sql`；统一部署不会自动重跑该数据回填。
 5. **所有环境**在升级到含个人成绩功能的版本前，确认 `public.race_results` 是个人成绩表结构并执行 `backend/results-up.sql`；启动时会核对 `user_id`、`race_name` 等列，结构不匹配将直接拒绝启动。注意线上旧库可能存在同名的赛事成绩统计表（`id uuid, race_id text, year integer, stats jsonb, podium jsonb, distribution jsonb`），`CREATE TABLE IF NOT EXISTS` 会静默跳过旧表；需由数据库负责人先备份/迁移旧表数据并移除旧表，再执行 `backend/results-up.sql`。`backend/results-down.sql` 会拒绝删除非空表。
 
 要点：

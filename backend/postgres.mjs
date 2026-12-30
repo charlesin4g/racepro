@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { parseEnv } from 'node:util'
+import pgpass from 'pgpass'
 
 export function target() {
   let local = {}
@@ -17,7 +18,7 @@ export function target() {
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw Error('Invalid RACEPRO_DB_PORT')
   const password = process.env.RACEPRO_DB_PASSWORD ?? local.RACEPRO_DB_PASSWORD
-  return {
+  const config = {
     host: required('RACEPRO_DB_HOST'),
     port,
     database: required('RACEPRO_DB_NAME'),
@@ -25,6 +26,23 @@ export function target() {
     ...(password?.trim() ? { password } : {}),
     connectionTimeoutMillis: 5000,
   }
+  if (!config.password) {
+    // pg@8 emits a deprecation warning when it falls back to pgpass itself.
+    // Resolve the password explicitly through an async function, as pg@9 requires.
+    config.password = () => new Promise((resolve, reject) => {
+      try {
+        pgpass({
+          host: config.host,
+          port: config.port,
+          database: config.database,
+          user: config.user,
+        }, (value) => resolve(value))
+      } catch (error) {
+        reject(error)
+      }
+    })
+  }
+  return config
 }
 
 export function testConnection() {

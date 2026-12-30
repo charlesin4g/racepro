@@ -79,5 +79,8 @@ BEGIN
   PERFORM public.racepro_sync_legacy_ai_import_key();
 END $$;
 
-SELECT public.racepro_sync_legacy_ai_import_key();
+DO $$
+BEGIN
+  PERFORM public.racepro_sync_legacy_ai_import_key();
+END $$;
 COMMIT;

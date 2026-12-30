@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
+import { request } from '../apiClient.js'
 
 const PAGE_SIZE = 100
 const MS_PER_DAY = 86400000
 export const DEFAULT_RANGE = '7'
 const inFlight = new Map()
 
-// 延迟加载浏览器 API 模块，使本文件中的纯查询构造逻辑可在 Node 测试中直接导入。
-async function apiRequest(path) {
-  const { request } = await import('../api')
+// API 客户端不含 JSX，静态导入后可让本文件在 Node 测试中直接导入。
+function apiRequest(path) {
   return request(path)
 }
 

@@ -15,6 +15,7 @@ const raceList = read('pages/RaceList.jsx')
 const raceDetail = read('pages/RaceDetail.jsx')
 const overview = read('pages/RaceOverview.jsx')
 const api = read('api.jsx')
+const apiClient = read('apiClient.js')
 
 const channel = (value) => {
   const n = parseInt(value, 16) / 255
@@ -351,7 +352,8 @@ test('可用性与错误恢复：筛选、详情、概览、Resource 与壳层�
   assert.ok((overview.match(/role="status" aria-live="polite"/g) || []).length >= 6)
 
   // P2-7 / P2-24 Resource 404 与网络错误分流、加载状态
-  assert.match(api, /error\.status = response\.status/)
+  assert.match(apiClient, /error\.status = response\.status/)
+  assert.match(api, /export \{ offline, request \} from '\.\/apiClient\.js'/)
   assert.match(api, /className="empty-state" role="status" aria-live="polite">正在加载赛事…/)
   assert.match(api, /const notFound = state\.error\?\.status === 404/)
   assert.match(api, /<Link className="btn primary" to="\/races">返回赛事广场<\/Link>/)

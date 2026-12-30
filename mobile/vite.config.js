@@ -60,6 +60,19 @@ export default defineConfig(({ mode }) => {
   const web = mode === 'web'
   return {
     ...(web ? { base: '/m/' } : {}),
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return
+            if (id.includes('/node_modules/react-router') || id.includes('/node_modules/@remix-run/')) return 'vendor-router'
+            if (id.includes('/node_modules/react-dom/') || id.includes('/node_modules/react/') || id.includes('/node_modules/scheduler/')) return 'vendor-react'
+            if (id.includes('/node_modules/glisse/')) return 'vendor-glisse'
+            if (id.includes('/node_modules/@capacitor/')) return 'vendor-capacitor'
+          },
+        },
+      },
+    },
     plugins: [
       react(),
       glisseSlowTabSpring(),

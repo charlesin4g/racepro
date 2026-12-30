@@ -9,6 +9,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -66,29 +67,73 @@ test('unified deploy.sh dry-run documents version, origin/main source, build and
   assert.match(result.stdout, new RegExp(`RELEASE_VERSION='${expectedVersion}'`))
   assert.match(result.stdout, /scripts\/deploy-env\.mjs" write-vite-env/)
   assert.match(result.stdout, /scripts\/deploy-env\.mjs" verify-dist/)
+  assert.match(result.stdout, /verify-dist --dir "\$BUILD" --file "\$DEPLOY_ENV_FILE" --override "\$OVERRIDE_ENV_FILE" \| tee "\$DIR\/amap-build-summary\.txt"/)
   assert.match(result.stdout, /node "\$SRC\/stage\.mjs" --source "\$SRC" --out "\$BUILD" --version "\$RELEASE_VERSION" --sha "\$SOURCE_SHA"/)
   assert.match(result.stdout, /docker build --pull=false -t "racepro:\$RELEASE_VERSION" "\$BUILD"/)
   assert.match(result.stdout, /docker compose .* up -d --no-build --pull never --wait --wait-timeout 90 web/)
-  assert.match(result.stdout, /--expected-version "\$RELEASE_VERSION" --expected-sha "\$SOURCE_SHA"/)
+  assert.match(result.stdout, /--expected-version "\$RELEASE_VERSION" --expected-sha "\$SOURCE_SHA".*--amap-summary-file "\$DIR\/amap-build-summary\.txt"/)
   for (const migration of EXPECTED_MIGRATIONS) {
     assert.ok(result.stdout.includes(migration), `missing migration ${migration}`)
   }
+  assert.doesNotMatch(result.stdout, /editor-review-auto-import-backfill\.sql/)
   assert.match(result.stdout, /schema-probe\.mjs/)
   assert.match(result.stdout, /to_regclass\('public\.race_editor'\)/)
+  assert.match(result.stdout, /to_regclass\('public\.ai_import_keys'\)/)
+  assert.match(result.stdout, /legacy table public\.ai_import_keys is missing/)
   assert.match(result.stdout, /to_regclass\('public\.race_photos'\)|backend\/photos-up\.sql/)
+  assert.match(result.stdout, /PGOPTIONS='-c client_min_messages=warning'/)
+  assert.match(result.stdout, /psql .* -o \/dev\/null .*ON_ERROR_STOP=1/)
+  assert.match(result.stdout, /tools\/node24\/bin\/node/)
+  assert.match(result.stdout, /Build requires Node\.js >=24/)
+  assert.match(result.stdout, /LOG_FILE="\$DIR\/deploy-\$\{RELEASE_VERSION\}\.log"/)
+  assert.match(result.stdout, /log "Deploy start version=\$RELEASE_VERSION/)
+  assert.match(result.stdout, /log "Deploy completed version=\$RELEASE_VERSION/)
+  assert.match(result.stdout, /cleanup_old_deploy_artifacts/)
+  assert.match(result.stdout, /build-dev-\*/)
+  assert.match(result.stdout, /source-before-\*/)
+  assert.match(result.stdout, /deploy-\*\.sh/)
+  assert.match(result.stdout, /last-release\.json/)
+  assert.doesNotMatch(result.stdout, /rm [^\n]*last-release\.json/)
+
+  // Extract and execute the release summary printf to assert every field.
+  const summaryLine = result.stdout.split('\n').find((line) => line.trimStart().startsWith("printf 'version=%s"))
+  assert.ok(summaryLine, 'missing release summary printf')
+  const summary = spawnSync('bash', ['-c', summaryLine.trim()], {
+    cwd: repo,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      RELEASE_VERSION: 'v0.1.17-20261229-abcd',
+      RUNNING: 'racepro:v0.1.17-20261229-abcd',
+      HEALTH: 'healthy',
+      PUBLIC_HOST: 'www.racepro.run',
+    },
+  })
+  assert.equal(summary.status, 0, summary.stderr)
+  assert.equal(summary.stdout, [
+    'version=v0.1.17-20261229-abcd',
+    'image=racepro:v0.1.17-20261229-abcd',
+    'health=healthy',
+    'public_host=www.racepro.run',
+    'url=https://www.racepro.run/',
+    'admin=https://www.racepro.run/admin/',
+    'mobile=https://www.racepro.run/m/',
+    '',
+  ].join('\n'))
 
   const script = readFileSync(deploySh, 'utf8')
   assert.match(script, /git -C "\$REPO_ROOT" fetch origin main/)
   assert.match(script, /git -C "\$REPO_ROOT" archive --format=tar\.gz --output="\$source_archive" "\$source_sha"/)
-  assert.doesNotMatch(script, /status --porcelain|rev-parse HEAD|dev-\$STAMP|ROLLBACK_TAG|--rollback|--confirm|--release|--db|baseline/i)
-  assert.doesNotMatch(result.stdout, /Release ID|Baseline SHA|--confirm|rollback|pg_dump|backup|DBA/i)
+  assert.doesNotMatch(script, /status --porcelain|rev-parse HEAD|dev-\$STAMP|ROLLBACK_TAG|--rollback|--confirm|--release|--db|baseline|netcatty-plan/i)
+  assert.doesNotMatch(result.stdout, /Release ID|Baseline SHA|--confirm|pg_dump|backup|DBA|netcatty-plan/i)
   assert.doesNotMatch(script, /pg_dump|pg_dumpall|backup/i)
   assert.equal(spawnSync('bash', ['-n', deploySh], { encoding: 'utf8' }).status, 0)
 
   const help = spawnSync('bash', [deploySh, '--help'], { cwd: repo, encoding: 'utf8', env: cleanEnv() })
   assert.equal(help.status, 0)
   assert.match(help.stdout, /scripts\/deploy\.sh/)
-  for (const arg of ['rollback', '--rollback', '--confirm', '--release', '--db']) {
+  assert.doesNotMatch(help.stdout, /netcatty-plan/i)
+  for (const arg of ['rollback', '--rollback', '--confirm', '--release', '--db', 'netcatty-plan']) {
     const rejected = spawnSync('bash', [deploySh, arg], { cwd: repo, encoding: 'utf8', env: cleanEnv() })
     assert.equal(rejected.status, 2, arg)
   }
@@ -195,6 +240,10 @@ exit 0
 })
 
 test('stage.mjs rejects invalid release metadata and is the single deployment build helper', () => {
+  const stageSource = readFileSync(stageScript, 'utf8')
+  assert.match(stageSource, /'--emptyOutDir'/)
+  assert.match(stageSource, /verifyFrontendMapBuild/)
+  assert.doesNotMatch(stageSource, /console\.error\(`Frontend map build verification:/)
   const result = spawnSync(process.execPath, [
     stageScript, '--source', repo, '--out', join(tmpdir(), `racepro-stage-${process.pid}`),
     '--version', '0.1.17', '--sha', SHA,
@@ -207,4 +256,95 @@ test('stage.mjs rejects invalid release metadata and is the single deployment bu
   ], { cwd: repo, encoding: 'utf8' })
   assert.notEqual(badSha.status, 0)
   assert.match(badSha.stderr, /Invalid source SHA/)
+})
+
+test('review-auto-import deploy SQL only manages the trigger; data backfill is a separate one-time task', () => {
+  const schemaSql = readFileSync(join(repo, 'backend', 'editor-review-auto-import.sql'), 'utf8')
+  assert.doesNotMatch(schemaSql, /UPDATE\s+public\.race_editor/i)
+  assert.match(schemaSql, /CREATE OR REPLACE FUNCTION public\.racepro_mark_daily_search_auto_fetched/)
+  assert.match(schemaSql, /CREATE TRIGGER racepro_daily_search_auto_fetched/)
+  const backfillPath = join(repo, 'backend', 'editor-review-auto-import-backfill.sql')
+  assert.equal(existsSync(backfillPath), true)
+  const backfillSql = readFileSync(backfillPath, 'utf8')
+  assert.match(backfillSql, /UPDATE public\.race_editor/i)
+  const deploySource = readFileSync(deploySh, 'utf8')
+  assert.match(deploySource, /backend\/editor-review-auto-import\.sql/)
+  assert.doesNotMatch(deploySource, /editor-review-auto-import-backfill\.sql/)
+})
+
+test('remote cleanup prunes legacy artifacts while preserving current release data and retention limits', (t) => {
+  const dir = tempDir(t)
+  const remote = join(dir, 'staging-dev')
+  mkdirSync(remote)
+  const currentBuild = 'build-v0.1.17-20261230-new1'
+  const previousBuild = 'build-v0.1.17-20261229-prev'
+  const olderBuild = 'build-v0.1.17-20261228-old1'
+  for (const name of [
+    currentBuild, previousBuild, olderBuild,
+    'build-dev-20261222-210232', 'incoming-old', 'source-before-old', 'source-prev-old',
+  ]) mkdirSync(join(remote, name))
+  for (const name of [
+    'incoming-old.tar.gz', 'source-old.tar.gz', 'source.tar.gz', 'racepro-deploy-old.tar.gz',
+    'racepro-source-old.tar.gz', 'racepro-deploy-old.sh', 'racepro-rollback-old.sh',
+    'rollback-0.1.17.sh', 'deploy-old.sh', 'last-dev-image.txt',
+  ]) writeFileSync(join(remote, name), 'old')
+  mkdirSync(join(remote, 'source'))
+  writeFileSync(join(remote, 'source', 'marker'), 'current')
+  mkdirSync(join(remote, 'secrets'))
+  writeFileSync(join(remote, 'secrets', 'marker'), 'secret-placeholder')
+  for (const name of ['.env', 'compose.yaml', 'last-release.json', 'schema-probe.json', 'amap-build-summary.txt']) {
+    writeFileSync(join(remote, name), 'keep')
+  }
+  const setTime = (name, timestamp) => {
+    const date = new Date(timestamp)
+    utimesSync(join(remote, name), date, date)
+  }
+  setTime(currentBuild, '2026-12-30T03:00:00Z')
+  setTime(previousBuild, '2026-12-29T03:00:00Z')
+  setTime(olderBuild, '2026-12-28T03:00:00Z')
+  const currentLog = 'deploy-new1.log'
+  writeFileSync(join(remote, currentLog), 'current log')
+  setTime(currentLog, '2026-12-30T04:00:00Z')
+  for (let index = 1; index <= 6; index += 1) {
+    const name = `deploy-old${index}.log`
+    writeFileSync(join(remote, name), `old ${index}`)
+    setTime(name, `2026-12-2${index}T03:00:00Z`)
+  }
+
+  const deploySource = readFileSync(deploySh, 'utf8')
+  const start = deploySource.indexOf('cleanup_old_deploy_artifacts() {')
+  const end = deploySource.indexOf('\ncleanup_old_deploy_artifacts\nlog "Deploy completed', start)
+  assert.ok(start >= 0 && end > start, 'cleanup function must be extractable')
+  const cleanupFunction = deploySource.slice(start, end)
+  const result = spawnSync('bash', ['-c', `set -euo pipefail\n${cleanupFunction}\nlog() { :; }\ncleanup_old_deploy_artifacts`], {
+    cwd: repo,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      DIR: remote,
+      BUILD: join(remote, currentBuild),
+      LOG_FILE: join(remote, currentLog),
+    },
+  })
+  assert.equal(result.status, 0, result.stderr)
+
+  for (const name of [
+    currentBuild, previousBuild, 'source', join('source', 'marker'), 'secrets',
+    join('secrets', 'marker'), '.env', 'compose.yaml', 'last-release.json',
+    'schema-probe.json', 'amap-build-summary.txt', currentLog,
+  ]) {
+    assert.equal(existsSync(join(remote, name)), true, `${name} must be preserved`)
+  }
+  for (const name of [
+    olderBuild, 'build-dev-20261222-210232', 'incoming-old', 'source-before-old',
+    'source-prev-old', 'incoming-old.tar.gz', 'source-old.tar.gz', 'source.tar.gz',
+    'racepro-deploy-old.tar.gz', 'racepro-source-old.tar.gz', 'racepro-deploy-old.sh',
+    'racepro-rollback-old.sh', 'rollback-0.1.17.sh', 'deploy-old.sh', 'last-dev-image.txt',
+    'deploy-old1.log', 'deploy-old2.log',
+  ]) {
+    assert.equal(existsSync(join(remote, name)), false, `${name} must be removed`)
+  }
+  for (let index = 3; index <= 6; index += 1) {
+    assert.equal(existsSync(join(remote, `deploy-old${index}.log`)), true, `recent log ${index} must be kept`)
+  }
 })

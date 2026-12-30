@@ -135,14 +135,14 @@ function adminFilters() {
     AND ($5 = '' OR r.source_name = $5)`
 }
 
-export async function publicStore(pool, statusMap) {
+export async function publicStore(pool, statusMap, { logSource = true } = {}) {
   const { rows: [source] } = await pool.query(`
     SELECT current_database() AS db, current_schema() AS schema, current_setting('transaction_read_only') AS read_only,
       inet_server_addr() AS host, inet_server_port() AS port,
       (SELECT count(*) FROM races) AS races,
       (SELECT count(*) FROM race_groups) AS groups,
       (SELECT count(*) FROM race_editor) AS extensions`)
-  console.error('PostgreSQL source', source)
+  if (logSource) console.error('PostgreSQL source', source)
   async function list(admin, id = null, client = pool, page) {
     const privileged = Boolean(admin)
     const params = page

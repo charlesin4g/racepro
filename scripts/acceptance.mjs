@@ -49,6 +49,11 @@ function defaultNow() {
   return new Date().toISOString()
 }
 
+export function normalizeAmapBuildSummary(text) {
+  const line = String(text ?? '').split(/\r?\n/).map((entry) => entry.trim()).filter(Boolean).at(-1) || ''
+  return line.replace(/^Frontend map build verification:\s*/, '').trim()
+}
+
 async function readBody(response) {
   try {
     return await response.text()
@@ -61,6 +66,7 @@ export async function runAcceptanceChecks({
   baseUrl,
   expectedVersion,
   expectedSha,
+  amapSummary,
   logsText = '',
   logsError = null,
   fetchImpl = globalThis.fetch,
@@ -148,7 +154,20 @@ export async function runAcceptanceChecks({
       return { ok: true, version: value.version, sha: value.sha }
     },
   })
+  let amap = null
+  if (amapSummary !== undefined && amapSummary !== null) {
+    const summary = normalizeAmapBuildSummary(amapSummary)
+    const ok = /^OK(?:\s|-|$)/.test(summary)
+    amap = { ok, summary: summary || 'missing AMap build summary' }
+    checks.push({
+      name: 'amap_build',
+      ok,
+      summary: amap.summary,
+      ...(ok ? {} : { detail: amap.summary }),
+    })
+  }
   await request('results_api_unauth', '/api/v1/results', { expectedStatus: 401 })
+  await request('track_file_unauth', '/api/v1/results/1/track/file', { expectedStatus: 401 })
   await request('key_api_unauth', '/api/v1/admin/ai-import-keys', { expectedStatus: 401 })
   await request('write_unauth', '/api/v1/admin/races', {
     method: 'POST',
@@ -176,6 +195,7 @@ export async function runAcceptanceChecks({
     baseUrl: base,
     expectedVersion: expectedVersion || null,
     expectedSha: expectedSha || null,
+    amap,
     checks,
     logs: {
       ok: logResult.ok,
@@ -192,7 +212,9 @@ const CLI_LABELS = {
   mobile: 'm',
   races_api: 'api',
   status_json: 'status',
+  amap_build: 'amap',
   results_api_unauth: 'results_api_unauth',
+  track_file_unauth: 'track_file_unauth',
   key_api_unauth: 'key_api_unauth',
   write_unauth: 'write_unauth',
   logs: 'logs',
@@ -201,6 +223,10 @@ const CLI_LABELS = {
 export function formatAcceptanceLines(result) {
   return result.checks.map((check) => {
     const label = CLI_LABELS[check.name] || check.name
+    if (check.name === 'amap_build') {
+      if (!check.ok) return `${label}=FAIL(${check.detail || check.summary || 'failed'})`
+      return `${label}=${check.summary}`
+    }
     if (!check.ok) return `${label}=FAIL(${check.detail || (check.status !== null ? `status ${check.status}` : 'failed')})`
     if (check.name === 'status_json') return `status=${check.status} version=${check.version} sha=${check.sha}`
     if (check.name === 'logs') return 'logs=ok'
@@ -222,6 +248,8 @@ function parseCliArgs(argv) {
       case '--public-host': options.baseUrl = 'https://' + next(); break
       case '--expected-version': options.expectedVersion = next(); break
       case '--expected-sha': options.expectedSha = next(); break
+      case '--amap-summary': options.amapSummary = next(); break
+      case '--amap-summary-file': options.amapSummaryFile = next(); break
       case '--container': options.container = next(); break
       case '--logs-file': options.logsFile = next(); break
       case '--tail': options.tail = Number(next()); break
@@ -247,9 +275,19 @@ async function main() {
     return
   }
   if (options.help || !options.baseUrl) {
-    console.log('Usage: node scripts/acceptance.mjs --base-url URL | --public-host HOST [--expected-version VERSION] [--expected-sha SHA] [--container NAME | --logs-file PATH] [--json]')
+    console.log('Usage: node scripts/acceptance.mjs --base-url URL | --public-host HOST [--expected-version VERSION] [--expected-sha SHA] [--amap-summary TEXT | --amap-summary-file PATH] [--container NAME | --logs-file PATH] [--json]')
     if (!options.help) process.exitCode = 2
     return
+  }
+  let amapSummary
+  if (options.amapSummaryFile) {
+    try {
+      amapSummary = readFileSync(options.amapSummaryFile, 'utf8')
+    } catch (error) {
+      amapSummary = `FAILED - cannot read AMap build summary: ${error.message}`
+    }
+  } else if (options.amapSummary !== undefined) {
+    amapSummary = options.amapSummary
   }
   let logsText = ''
   let logsError = null
@@ -270,6 +308,7 @@ async function main() {
     baseUrl: options.baseUrl,
     expectedVersion: options.expectedVersion,
     expectedSha: options.expectedSha,
+    amapSummary,
     logsText,
     logsError,
     timeoutMs: options.timeoutMs || 15000,

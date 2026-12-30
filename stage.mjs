@@ -90,6 +90,7 @@ for (const mode of ['production', 'admin']) {
     'runner',
     '--outDir',
     join(out, 'frontend', 'dist', mode === 'admin' ? 'admin' : ''),
+    '--emptyOutDir',
   ], { cwd: ui, stdio: 'inherit', env: viteEnv })
 }
 execFileSync(process.execPath, [
@@ -106,7 +107,6 @@ execFileSync(process.execPath, [
 
 const mapVerification = verifyFrontendMapBuild({ dir: out, values: mapEnv.values })
 if (!mapVerification.ok) throw Error(`Frontend map build verification failed: ${mapVerification.summary}`)
-console.error(`Frontend map build verification: ${mapVerification.summary}`)
 
 const statusFile = join(out, 'frontend', 'dist', 'status.json')
 if (!existsSync(join(out, 'frontend', 'dist', 'index.html')) ||

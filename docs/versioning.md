@@ -41,6 +41,8 @@ v0.1.17-20261229-abcd
 
 - `last-release.json`：本次发布的 `version`、完整 `sha`、镜像标签、镜像 ID 与部署时间。
 - `schema-probe.json`：发布时只读数据库 schema 探测结果。
-- `build-<发布版本>/`：本次镜像构建上下文；可在线运行状态则由 `/status.json` 反映。
+- `amap-build-summary.txt`：本次构建的高德地图配置验证摘要（仅变量名与资产路径，不含密钥值）。
+- `deploy-<发布版本>.log`：带 UTC 阶段时间戳的完整部署日志；保留当前及最近 4 份历史日志。
+- `build-<发布版本>/`：本次镜像构建上下文；保留当前与上一发布构建，旧构建/临时归档/旧脚本按保留策略清理。可在线运行状态则由 `/status.json` 反映。
 
 版本号、构建产物与发布流程的回归测试见 `scripts/deploy.test.mjs`、`scripts/deploy-env.test.mjs`、`scripts/acceptance.test.mjs` 与 `backend/server.test.mjs`。

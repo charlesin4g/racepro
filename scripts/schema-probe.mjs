@@ -44,7 +44,7 @@ export async function probeDatabase(pool, { statusMap, onCheck } = {}) {
     if (failed) record(failed)
     throw error
   }
-  const store = await publicStore(pool, statusMap)
+  const store = await publicStore(pool, statusMap, { logSource: false })
   await store.list(false)
   await store.list(true)
   record({ name: 'public_admin_reads', ok: true, detail: 'public/admin list queries succeeded' })

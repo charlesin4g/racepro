@@ -16,9 +16,6 @@ scripts/deploy.sh
 # 查看当前容器镜像、健康状态、环境摘要与线上 status.json
 scripts/deploy.sh status
 
-# 打印远端脚本，供 Netcatty 手动执行
-scripts/deploy.sh netcatty-plan
-
 # 查看帮助
 scripts/deploy.sh --help
 ```
@@ -39,11 +36,10 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 -p 6000 root@127.0.0.1 true
 | `RACEPRO_TEST_REMOTE_ROOT` | `/data1/docker/racepro` | 远端部署根目录 |
 | `RACEPRO_TEST_BASE_ENV` | `<REMOTE_ROOT>/deployments/prod-20261222-my-races-fix-b/.env` | 首次初始化远端 `.env` 与复制的 `compose.yaml` 来源 |
 | `RACEPRO_TEST_PUBLIC_HOST` | `www.racepro.run` | 公网 Host，用于 `PUBLIC_HOST` 与验收访问 |
-| `RACEPRO_NETCATTY_SESSION_ID` | 空 | 仅用于 `netcatty-plan` 输出提示 |
 | `RACEPRO_RELEASE_DATE` | 本地当天 `YYYYMMDD` | 覆盖版本号中的发布日期，主要用于测试 |
 | `RACEPRO_DEPLOY_ENV_FILE` | `<REMOTE_ROOT>/secrets/deploy.env` | 远端高德地图构建变量受限文件，见下文 |
 
-`--dry-run` 与 `netcatty-plan` 只读取本地已有的 `origin/main` 引用，不发起网络请求；实际运行 `deploy` 时一定会先执行 `git fetch origin main`。
+`--dry-run` 只读取本地已有的 `origin/main` 引用，不发起网络请求；实际运行 `deploy` 时一定会先执行 `git fetch origin main` 并上传该提交源码。
 
 ## 统一发布步骤
 
@@ -68,23 +64,25 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 -p 6000 root@127.0.0.1 true
 
 ### 2. 远端构建镜像
 
-远端工作目录为 `<REMOTE_ROOT>/staging-dev`：
+远端工作目录为 `<REMOTE_ROOT>/staging-dev`。部署开始时创建 `deploy-<发布版本>.log`，各阶段日志带 UTC 时间戳并同时输出到终端；失败时记录退出码与失败行号。
 
 1. 若远端 `.env` 不存在，从 `BASE_ENV` 复制初始化；同步 `PUBLIC_HOST` 以及已有环境中的 `RUSTFS_*` 配置；复制 `compose.yaml`。
-2. 删除遗留的 `source/frontend/.env.local`，校验 `backend/status.json` 的赛事报名状态映射完整。
-3. 清理旧依赖后分别执行 `npm ci`（前端、移动端）、`npm ci --omit=dev`（后端）。
-4. 通过 `scripts/deploy-env.mjs write-vite-env` 解析高德地图构建变量（见下文），在子 shell 中仅向前端 Vite 构建注入映射后的 `VITE_*` 变量。
-5. 调用 `stage.mjs` 内部构建助手，按打包白名单与 import 闭包校验生成管理版构建目录 `build-<发布版本>`：构建用户端、管理端与移动端 Web，并写入 `status.json`。
-6. 运行 `scripts/deploy-env.mjs verify-dist` 核对高德地图变量只进入预期构建资源；随后删除临时 secret 环境文件。
-7. 执行 `docker build --pull=false -t "racepro:<发布版本>" <构建目录>`，不拉取远端同名镜像。
+2. 校验并使用远端独立 Node.js 24 构建工具链（默认 `<REMOTE_ROOT>/tools/node24/bin/node`，可用远端环境变量 `RACEPRO_BUILD_NODE_BIN` 覆盖）；要求 Node.js >=24 且 `npm` 位于同一 `bin` 目录。缺失或版本不足时明确报错并停止。生产后端容器仍由 `Dockerfile` 的 Node.js 22 运行，不修改宿主机系统 Node；这样可以合法满足移动端 `@capacitor/cli@9` 的 `node >=24` engines 要求。当前已验证使用 Node.js `v24.24.0`。
+3. 删除遗留的 `source/frontend/.env.local`，校验 `backend/status.json` 的赛事报名状态映射完整。
+4. 清理旧依赖后分别执行 `npm ci`（前端、移动端）、`npm ci --omit=dev`（后端），全部使用上述 Node.js 24 工具链。
+5. 通过 `scripts/deploy-env.mjs write-vite-env` 解析高德地图构建变量（见下文），在子 shell 中仅向前端 Vite 构建注入映射后的 `VITE_*` 变量。
+6. 调用 `stage.mjs` 内部构建助手，按打包白名单与 import 闭包校验生成管理版构建目录 `build-<发布版本>`：构建用户端、管理端与移动端 Web，并写入 `status.json`。前端/管理端 Vite 构建显式使用 `--emptyOutDir`；移动端 Web 构建拆分 React、Router、Glisse 与 Capacitor vendor chunk，避免大 chunk 告警。
+7. 运行 `scripts/deploy-env.mjs verify-dist` 核对高德地图变量只进入预期构建资源；日志只输出一次构建验证摘要（变量名与资产路径，不输出值），摘要同时保存到 `<REMOTE_ROOT>/staging-dev/amap-build-summary.txt`；随后删除临时 secret 环境文件。
+8. 执行 `docker build --pull=false -t "racepro:<发布版本>" <构建目录>`，不拉取远端同名镜像。
 
 ### 3. 检查并同步数据库
 
 数据库操作通过 `docker exec` 在 `race-intel-db` 容器内使用 `psql` 执行，目标库名取自远端 `.env` 的 `RACEPRO_DB_NAME`。部署不做数据库备份，也不执行 down migration；任何检查或 SQL 失败都会立即停止，不会替换现有容器。
 
 1. 校验基础表已存在：`public.users`、`public.races`、`public.race_groups`。缺失时拒绝继续。
-2. 检查 `public.race_editor`：仅当表不存在时执行 `backend/editor-up.sql`（该 SQL 不可重复执行）；已存在则跳过。
-3. 按以下顺序执行幂等结构同步 SQL（均通过 `psql -v ON_ERROR_STOP=1`）：
+2. 前置检查 legacy 表 `public.ai_import_keys` 存在；`backend/editor-details.sql` 依赖该表，缺失时明确报错并停止。
+3. 检查 `public.race_editor`：仅当表不存在时执行 `backend/editor-up.sql`（该 SQL 不可重复执行）；已存在则跳过。
+4. 按以下顺序执行幂等结构同步 SQL（均通过 `psql -v ON_ERROR_STOP=1`，并用 `PGOPTIONS='-c client_min_messages=warning'` 抑制已有对象 NOTICE、用 `-o /dev/null` 抑制 SELECT 结果表输出）：
 
    - `backend/editor-details.sql`
    - `backend/editor-review-recommendation.sql`
@@ -95,8 +93,8 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 -p 6000 root@127.0.0.1 true
    - `backend/results-up.sql`
    - `backend/photos-up.sql`
 
-   其中 `backend/photos-up.sql` 已恢复纳入每次发布的数据库同步步骤，照片表结构会随发布检查并补齐。
-4. 从远端 `.env` 读取 `RACEPRO_DB_HOST`、`RACEPRO_DB_PORT`、`RACEPRO_DB_NAME`、`RACEPRO_DB_USER` 与 `PGPASS_PATH`（如为容器内 `/run/secrets/pgpass` 会映射回宿主机路径），运行只读的 `scripts/schema-probe.mjs`，核对共享 schema 检查与公开/管理读取，并将结果写入 `<REMOTE_ROOT>/staging-dev/schema-probe.json`；结果不满足 `ok` 与 `readOnly` 时停止发布。
+   其中 `backend/photos-up.sql` 已恢复纳入每次发布的数据库同步步骤，照片表结构会随发布检查并补齐。`backend/editor-review-auto-import.sql` 现在只幂等维护审核状态触发器与函数，不再包含 `UPDATE race_editor`；历史记录的一次性回填 SQL 拆分为 `backend/editor-review-auto-import-backfill.sql`，仅作为受控的一次性维护任务手动执行，不在每次发布中自动重跑。
+5. 从远端 `.env` 读取 `RACEPRO_DB_HOST`、`RACEPRO_DB_PORT`、`RACEPRO_DB_NAME`、`RACEPRO_DB_USER` 与 `PGPASS_PATH`（如为容器内 `/run/secrets/pgpass` 会映射回宿主机路径），运行只读的 `scripts/schema-probe.mjs`，核对共享 schema 检查与公开/管理读取，并将结果写入 `<REMOTE_ROOT>/staging-dev/schema-probe.json`；结果不满足 `ok` 与 `readOnly` 时停止发布。探测过程不输出连接对象/主机端口信息；数据库连接通过显式异步密码函数读取 pgpass，避免 `pg@8` 的 pgpass 弃用警告。
 
 ### 4. 替换容器与验收
 
@@ -111,8 +109,9 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 -p 6000 root@127.0.0.1 true
    ```
 
 3. 核对运行中的 `racepro-web-1` 镜像为 `racepro:<发布版本>` 且健康状态为 `healthy`。
-4. 运行 `scripts/acceptance.mjs`，检查线上首页 `/`、管理端 `/admin/`、移动端 `/m/`、公开赛事接口 `/api/v1/races`、`/status.json` 的版本与完整 SHA、未登录写接口与敏感接口返回 401，以及容器日志无数据库/结构错误。
+4. 运行 `scripts/acceptance.mjs`，检查线上首页 `/`、管理端 `/admin/`、移动端 `/m/`、公开赛事接口 `/api/v1/races`、`/status.json` 的版本与完整 SHA、未登录敏感/写接口（含匿名 `GET /api/v1/results/1/track/file`）返回 401，以及容器日志无数据库/结构错误；同时输出高德构建摘要（仅变量名与资产路径，不包含任何密钥值）。
 5. 成功后写入 `<REMOTE_ROOT>/staging-dev/last-release.json`（包含 `version`、`sha`、`image`、`imageId`、`deployedAt`），并输出访问地址与端口绑定摘要。
+6. 发布成功后自动清理 `<REMOTE_ROOT>/staging-dev` 中旧产物：删除 `build-dev-*`、`incoming-*`、`source-before-*`、`source-prev-*`、旧 tar 归档、旧 deploy/rollback 脚本与 `last-dev-image.txt`；保留当前发布构建与上一发布构建、当前及最近 4 份部署日志（共 5 份）、当前 `source`、`secrets`、`.env`、`compose.yaml`、`last-release.json`、`schema-probe.json` 与 `amap-build-summary.txt`。
 
 构建、数据库检查或同步失败时脚本会立即停止，不会替换现有容器；切换后若健康检查或验收失败，脚本以非零状态退出并停止继续操作。修复问题后提交到 `origin/main`，再次运行 `scripts/deploy.sh` 即可；不要在未确认数据库兼容性的情况下手工拼接旧镜像切换步骤。
 
@@ -149,11 +148,9 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 -p 6000 root@127.0.0.1 true
 
 注意：高德 JS API Key/安全密钥最终会内联进浏览器端 JavaScript（属于公开前端配置），不要将服务端密钥放入这些变量；请在高德控制台限制 Key 的域名白名单。`frontend/.env.local` 不再作为配置入口，每次构建前都会删除远端遗留文件，且源码归档本就不包含未跟踪文件。
 
-## 远端前提与手动 Netcatty 执行
+## 远端前提与运行方式
 
-目标服务器需已配置 Docker、Docker Compose、Node.js 22.16+、npm、可用的 `race-intel-db` 容器与数据库凭据，以及可写部署目录。若不能直接 SSH，可设置 `RACEPRO_NETCATTY_SESSION_ID` 后运行 `scripts/deploy.sh netcatty-plan`：脚本会打印待执行的远端脚本和 Netcatty 提示。通过 Netcatty MCP 的 `get_environment` 选中当前 `home-rocky` 会话，再用 `terminal_execute` 执行。手动方式不会转发本地环境变量，请改用远端 `secrets/deploy.env`。
-
-Netcatty MCP 常用工具：`get_environment`、`vault_hosts_list`、`host_open`、`terminal_execute`、`terminal_start`、`terminal_poll`、`session_close`。耗时命令使用 `terminal_start` 并轮询 `terminal_poll`；不要把密钥写入命令参数、日志或聊天。
+目标服务器需已配置 Docker、Docker Compose、位于 `<REMOTE_ROOT>/tools/node24`（或通过远端 `RACEPRO_BUILD_NODE_BIN` 指定）的 Node.js >=24 与同目录 `npm`、可用的 `race-intel-db` 容器与数据库凭据，以及可写部署目录。`scripts/deploy.sh` 是唯一发布入口，在本地或 Orca 终端通过普通 SSH 直接运行即可；脚本会拉取并上传 `origin/main` 源码，不支持单独打印远端脚本来手工执行（旧的 `netcatty-plan` 已移除，避免误用旧 `source` 目录）。
 
 ## 本地验证
 
@@ -162,5 +159,7 @@ Netcatty MCP 常用工具：`get_environment`、`vault_hosts_list`、`host_open`
 ```sh
 node --test scripts/deploy.test.mjs scripts/deploy-env.test.mjs scripts/acceptance.test.mjs \
   scripts/stage-manifest.test.mjs scripts/schema-probe.test.mjs \
-  backend/schema-checks.test.mjs backend/server.test.mjs
+  backend/schema-checks.test.mjs backend/server.test.mjs \
+  backend/ai-import-keys.test.mjs backend/postgres.test.mjs \
+  backend/editor-review-auto-import.test.mjs
 ```
