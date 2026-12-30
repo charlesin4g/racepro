@@ -1,4 +1,4 @@
-﻿import { cloneElement, isValidElement, useEffect, useId, useMemo, useState } from 'react'
+import { cloneElement, isValidElement, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import Dropdown from '../src/components/Dropdown'
 import {
@@ -106,6 +106,34 @@ const emptyForm = {
 const splitElevation = (value = '') => {
   const parts = value.match(/[+-]?\d+(?:\.\d+)?/g) || []
   return { elevation: (parts[0] || '').replace(/^\+/, ''), descent: (parts[1] || '').replace(/^-/, '') }
+}
+const GROUP_CONTENT_FIELDS = [
+  'name',
+  'code',
+  'descent',
+  'description',
+  'earlyBirdUntil',
+  'earlyBirdFee',
+  'teamFee',
+  'specialFee',
+  'itraPoints',
+  'utmbPoints',
+  'distance',
+  'actualDistance',
+  'elevation',
+  'cutoff',
+  'startTime',
+  'fee',
+  'capacity',
+  'qualifying',
+  'experience',
+  'other',
+]
+function groupHasContent(group) {
+  if (!group) return false
+  if (GROUP_CONTENT_FIELDS.some((field) => String(group[field] ?? '').trim() !== '')) return true
+  if (Array.isArray(group.extraPoints) && group.extraPoints.length > 0) return true
+  return Boolean(group.status && group.status !== 'open')
 }
 const formatElevationPair = (up = '', down = '') => {
   const climb = up.trim().replace(/^[+-]/, '')
@@ -265,17 +293,30 @@ function validate(form) {
 function Field({ label, required, error, hint, children, full = false }) {
   const id = useId()
   const feedbackId = `${id}-feedback`
+  const requiredLabel = required ? `${label}（必填）` : label
+  const requiredMarker = required ? (
+    <>
+      <span className="required" aria-hidden="true">*</span>
+      <span className="sr-only">（必填）</span>
+    </>
+  ) : null
   const direct = isValidElement(children) && (children.type === 'input' || children.type === 'textarea')
   const dropdown = isValidElement(children) && children.type === Dropdown
   const control = direct ? cloneElement(children, {
-    id, 'aria-invalid': Boolean(error), 'aria-describedby': error || hint ? feedbackId : undefined,
+    id,
+    required: required || undefined,
+    'aria-required': required ? 'true' : undefined,
+    'aria-invalid': Boolean(error),
+    'aria-describedby': error || hint ? feedbackId : undefined,
   }) : dropdown ? cloneElement(children, {
-    ariaLabel: label, 'aria-invalid': Boolean(error), 'aria-describedby': error || hint ? feedbackId : undefined,
+    ariaLabel: requiredLabel,
+    'aria-invalid': Boolean(error),
+    'aria-describedby': error || hint ? feedbackId : undefined,
   }) : children
   return (
     <div className={`field-block${full ? ' full' : ''}`}>
-      {direct ? <label htmlFor={id}>{label}{required && <span className="required">*</span>}</label> :
-        <span className="field-label">{label}{required && <span className="required">*</span>}</span>}
+      {direct ? <label htmlFor={id}>{label}{requiredMarker}</label> :
+        <span className="field-label">{label}{requiredMarker}</span>}
       {control}
       {error ? (
         <div id={feedbackId} className="field-error" role="alert"><IconAlert size={12} />{error}</div>
@@ -325,6 +366,22 @@ function Editor({ race }) {
   const [collapsedGroups, setCollapsedGroups] = useState(() => new Set())
   const [dirty, setDirty] = useState(false)
   const [feedback, setFeedback] = useState(null)
+  const [pendingRemoveKey, setPendingRemoveKey] = useState(null)
+  const [savedGroupKeys] = useState(() => new Set(race ? values.groups.map((g) => g.key) : []))
+  const removeCancelRef = useRef(null)
+  const lastRemoveKeyRef = useRef(null)
+
+  useEffect(() => {
+    if (pendingRemoveKey) {
+      removeCancelRef.current?.focus()
+      return
+    }
+    if (lastRemoveKeyRef.current) {
+      const key = lastRemoveKeyRef.current
+      lastRemoveKeyRef.current = null
+      document.getElementById('group-remove-' + key)?.focus()
+    }
+  }, [pendingRemoveKey])
 
   const typeLabel =
     TYPE_OPTIONS.find((o) => o.value === form.type)?.label || '越野'
@@ -426,6 +483,22 @@ function Editor({ race }) {
     setDirty(true)
     setErrors({})
     setFeedback(null)
+    lastRemoveKeyRef.current = null
+    setPendingRemoveKey(null)
+  }
+
+  function requestRemoveGroup(group) {
+    if ((values.groups || []).length <= 1) return
+    if (savedGroupKeys.has(group.key) || groupHasContent(group)) {
+      lastRemoveKeyRef.current = group.key
+      setPendingRemoveKey(group.key)
+      return
+    }
+    removeGroup(group.key)
+  }
+
+  function cancelRemoveGroup() {
+    setPendingRemoveKey(null)
   }
 
   useEffect(() => {
@@ -477,24 +550,45 @@ function Editor({ race }) {
     event.preventDefault()
     const found = validate(form)
     setErrors(found)
-    if (Object.keys(found).length > 0) {
+    const invalidEntries = Object.entries(found)
+    if (invalidEntries.length > 0) {
+      const firstKey = invalidEntries[0][0]
+      const groupMatch = firstKey.match(/^groups\.(\d+)\.(.+)$/)
+      if (groupMatch) {
+        const targetGroup = (form.groups || [])[Number(groupMatch[1])]
+        if (targetGroup && collapsedGroups.has(targetGroup.key)) {
+          setCollapsedGroups((prev) => {
+            const next = new Set(prev)
+            next.delete(targetGroup.key)
+            return next
+          })
+        }
+      }
       setFeedback({
         tone: 'error',
         title: '提交失败',
-        text: `有 ${Object.keys(found).length} 项内容需要检查，请修正后重新提交。`,
+        text: `有 ${invalidEntries.length} 项内容需要检查，请修正后重新提交。`,
+        errors: found,
       })
-      const firstKey = Object.keys(found)[0]
-      const groupMatch = firstKey.match(/^groups\.(\d+)\.(.+)$/)
       const selector = groupMatch
         ? `[name="group-${groupMatch[1]}-${groupMatch[2]}"]`
         : `[name="${firstKey}"]`
+      const reduceMotion =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
       window.requestAnimationFrame(() => {
-        const details = document.querySelector(selector)?.closest('details')
-        if (details) details.open = true
-        document
-          .querySelector(selector)
-          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-        document.querySelector(selector)?.focus()
+        window.requestAnimationFrame(() => {
+          const field =
+            document.querySelector(selector) ||
+            document.querySelector('.newrace-cols [aria-invalid="true"]')
+          const details = field?.closest('details')
+          if (details) details.open = true
+          field?.scrollIntoView({
+            behavior: reduceMotion ? 'auto' : 'smooth',
+            block: 'center',
+          })
+          field?.focus()
+        })
       })
       return
     }
@@ -572,7 +666,7 @@ function Editor({ race }) {
       {feedback && (
         <div
           className={`success-banner${feedback.tone === 'error' ? ' error' : ''}${feedback.tone === 'info' ? ' info' : ''}`}
-          role="status"
+          role={feedback.tone === 'error' ? 'alert' : 'status'}
         >
           {feedback.tone === 'success' ? (
             <IconCheck size={18} />
@@ -584,6 +678,13 @@ function Editor({ race }) {
           <div>
             <b>{feedback.title}</b>
             {feedback.text}
+            {feedback.errors && (
+              <ul className="error-summary-list">
+                {Object.entries(feedback.errors).map(([key, message]) => (
+                  <li key={key}>{message}</li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
       )}
@@ -647,6 +748,11 @@ function Editor({ race }) {
               <span className="group-count">
                 <IconStar size={12} />共 {form.groups?.length || 0} 个组别
               </span>
+              {(form.groups || []).length <= 1 && (
+                <span className="group-min-note" id="group-min-note">
+                  至少保留一个组别，最后一组无法删除
+                </span>
+              )}
               <button type="button" className="btn primary" onClick={addGroup}>
                 <IconPlus size={12} />
                 添加组别
@@ -655,6 +761,9 @@ function Editor({ race }) {
             {(form.groups || []).map((group, index) => {
               const prefix = 'groups.' + index + '.'
               const inputPrefix = 'group-' + index + '-'
+              const groupName = group.name.trim() || `组别 ${index + 1}`
+              const isOnlyGroup = (form.groups || []).length <= 1
+              const confirmingRemove = pendingRemoveKey === group.key
               const numeric = (key, label, hint) => (
                 <Field label={label} hint={hint} error={errors[prefix + key]}>
                   <input name={inputPrefix + key} inputMode="decimal" value={group[key]}
@@ -689,18 +798,55 @@ function Editor({ race }) {
                   </button>
                   <button
                     type="button"
+                    id={`group-remove-${group.key}`}
                     className="btn danger"
-                    onClick={() => removeGroup(group.key)}
+                    disabled={isOnlyGroup || confirmingRemove}
+                    onClick={() => requestRemoveGroup(group)}
+                    aria-describedby={isOnlyGroup ? 'group-min-note' : undefined}
                     title={
-                      (form.groups || []).length === 1
-                        ? '至少保留一个组别'
-                        : '删除组别'
+                      isOnlyGroup
+                        ? '至少保留一个组别，无法删除最后一组'
+                        : `删除组别「${groupName}」`
                     }
                   >
                     <IconTrash size={12} />
                     删除
                   </button>
                 </div>
+                {confirmingRemove && (
+                  <div
+                    className="inline-confirm group-remove-confirm"
+                    role="group"
+                    aria-label={`确认删除组别 ${groupName}`}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') {
+                        event.stopPropagation()
+                        cancelRemoveGroup()
+                      }
+                    }}
+                  >
+                    <p>
+                      确认删除组别「{groupName}」？该组已填写的内容将被丢弃且不可恢复。
+                    </p>
+                    <div className="inline-confirm-actions">
+                      <button
+                        type="button"
+                        className="btn"
+                        ref={removeCancelRef}
+                        onClick={() => cancelRemoveGroup()}
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        className="btn danger"
+                        onClick={() => removeGroup(group.key)}
+                      >
+                        确认删除
+                      </button>
+                    </div>
+                  </div>
+                )}
                 {!collapsedGroups.has(group.key) && <div className="group-grid">
                   <Field
                     label="组别名称"
@@ -814,6 +960,21 @@ function Editor({ race }) {
                         updateGroup(group.key, 'fee', e.target.value)
                       }
                       placeholder="580"
+                    />
+                  </Field>
+                  <Field
+                    label="名额（人）"
+                    error={errors[`groups.${index}.capacity`]}
+                    hint="非负整数，留空表示未公布"
+                  >
+                    <input
+                      name={inputPrefix + 'capacity'}
+                      value={group.capacity}
+                      inputMode="numeric"
+                      onChange={(e) =>
+                        updateGroup(group.key, 'capacity', e.target.value)
+                      }
+                      placeholder="例如：500"
                     />
                   </Field>
                   <details className="full group-prices">
@@ -1000,8 +1161,8 @@ function Editor({ race }) {
                 取消
               </button>
               <span className="save-note">
-                带 <span style={{ color: 'var(--cta)' }}>*</span>{' '}
-                为必填项；离开未保存页面会提示。
+                带 <span aria-hidden="true" style={{ color: 'var(--cta)' }}>*</span>
+                <span className="sr-only">（星号）</span> 的字段为必填项；离开未保存页面会提示。
               </span>
             </div>
           </div>
@@ -1043,7 +1204,7 @@ function Editor({ race }) {
               <div className="preview-foot">
                 <span>
                   报名截止{' '}
-                  <b style={{ color: '#FDBA74' }}>{preview.deadline}</b>
+                  <b className="preview-deadline">{preview.deadline}</b>
                 </span>
                 <span className="btn primary" style={{ padding: '5px 9px' }}>
                   去报名

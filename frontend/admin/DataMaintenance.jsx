@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { offline, request } from '../src/api'
 import { statusMap } from '../src/data/status'
@@ -55,6 +55,9 @@ function Records({ limit, panelRef }) {
   const [busy, setBusy] = useState(false)
   const [bulkProgress, setBulkProgress] = useState(null)
   const [selected, setSelected] = useState(() => new Set())
+  const [pendingBulk, setPendingBulk] = useState(null)
+  const [bulkNotice, setBulkNotice] = useState('')
+  const bulkCancelRef = useRef(null)
 
   // Defer viewport changes during writes so an in-flight page cannot overwrite a mutation.
   const pageLimit = busy && data ? data.pageLimit : limit
@@ -93,6 +96,10 @@ function Records({ limit, panelRef }) {
   }, [url, page, pageLimit, queryKey])
 
   useEffect(() => { setSelected(new Set()) }, [pageLimit])
+  useEffect(() => { setPendingBulk(null) }, [selected])
+  useEffect(() => {
+    if (pendingBulk) bulkCancelRef.current?.focus()
+  }, [pendingBulk])
 
   // Matching the query during render also covers the interval before effect cleanup.
   const currentData = data?.queryKey === queryKey ? data : null
@@ -110,8 +117,11 @@ function Records({ limit, panelRef }) {
     setPage(1)
     setSelected(new Set())
     setActionError('')
+    setBulkNotice('')
+    setPendingBulk(null)
   }
   function toggleSelected(id) {
+    setBulkNotice('')
     setSelected((current) => {
       const next = new Set(current)
       if (next.has(id)) next.delete(id)
@@ -120,6 +130,7 @@ function Records({ limit, panelRef }) {
     })
   }
   function toggleVisible() {
+    setBulkNotice('')
     setSelected((current) => {
       const next = new Set(current)
       if (allVisibleSelected) rows.forEach((r) => next.delete(r.id))
@@ -157,12 +168,29 @@ function Records({ limit, panelRef }) {
       setBusy(false)
     }
   }
+  function requestBulk(hiddenValue) {
+    if (busy || offline) return
+    const count = hiddenValue ? selectedPublished : selectedHidden
+    if (!count) return
+    setBulkNotice('')
+    setActionError('')
+    setPendingBulk({ hidden: hiddenValue, count })
+  }
+  function cancelBulk() {
+    const hidden = pendingBulk?.hidden
+    setPendingBulk(null)
+    window.requestAnimationFrame(() => {
+      document.getElementById(hidden ? 'bulk-hide-btn' : 'bulk-restore-btn')?.focus()
+    })
+  }
   async function bulkSetHidden(hiddenValue) {
     const targets = rows.filter(
       (r) => selected.has(r.id) && r.hidden !== hiddenValue,
     )
     if (!targets.length) return
     const pending = new Set(targets.map((r) => r.id))
+    setPendingBulk(null)
+    setBulkNotice('')
     setBusy(true)
     setBulkProgress({ done: 0, total: targets.length })
     setActionError('')
@@ -197,6 +225,7 @@ function Records({ limit, panelRef }) {
       return next
     })
     setBulkProgress(null)
+    setBulkNotice(`已完成批量${hiddenValue ? '下架' : '上架'}：${targets.length} 场赛事。`)
     setBusy(false)
   }
   const selectedRows = rows.filter((r) => selected.has(r.id))
@@ -252,7 +281,7 @@ function Records({ limit, panelRef }) {
               onChange={(e) => changeFilter(search, e.target.value)}
             />
           </div>
-          <div className="seg">
+          <div className="seg" role="group" aria-label="赛事类型筛选">
             {[
               ['', '全部'],
               ['trail', '越野'],
@@ -260,7 +289,9 @@ function Records({ limit, panelRef }) {
             ].map(([k, v]) => (
               <button
                 key={k}
+                type="button"
                 className={type === k ? 'on' : ''}
+                aria-pressed={type === k}
                 disabled={busy}
                 onClick={() => changeFilter(setType, k)}
               >
@@ -284,27 +315,34 @@ function Records({ limit, panelRef }) {
         </div>
         {selectedRows.length > 0 && (
           <div className="bulk-toolbar" aria-label="批量操作">
-            <span aria-live="polite">
+            <span aria-live="polite" role="status">
               {bulkProgress
                 ? `正在更新 ${bulkProgress.done}/${bulkProgress.total} 项…`
                 : `已选 ${selectedRows.length} 场`}
             </span>
             <div className="bulk-actions">
               <button
+                id="bulk-restore-btn"
+                type="button"
                 className="btn success"
                 disabled={busy || offline || selectedHidden === 0}
-                onClick={() => bulkSetHidden(false)}
+                aria-expanded={pendingBulk?.hidden === false}
+                onClick={() => requestBulk(false)}
               >
                 批量上架 ({selectedHidden})
               </button>
               <button
+                id="bulk-hide-btn"
+                type="button"
                 className="btn danger"
                 disabled={busy || offline || selectedPublished === 0}
-                onClick={() => bulkSetHidden(true)}
+                aria-expanded={pendingBulk?.hidden === true}
+                onClick={() => requestBulk(true)}
               >
                 批量下架 ({selectedPublished})
               </button>
               <button
+                type="button"
                 className="btn"
                 disabled={busy}
                 onClick={() => setSelected(new Set())}
@@ -312,8 +350,50 @@ function Records({ limit, panelRef }) {
                 取消选择
               </button>
             </div>
+            {pendingBulk && (
+              <div
+                className="inline-confirm bulk-confirm"
+                role="group"
+                aria-label="确认批量操作"
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    event.stopPropagation()
+                    cancelBulk()
+                  }
+                }}
+              >
+                <p>
+                  确认将选中的 {pendingBulk.count} 场赛事{pendingBulk.hidden ? '下架' : '上架'}？
+                  {pendingBulk.hidden
+                    ? '下架后将立即从赛事广场隐藏，可稍后恢复上架。'
+                    : '上架后将立即在赛事广场显示。'}
+                </p>
+                <div className="inline-confirm-actions">
+                  <button
+                    type="button"
+                    className="btn sm"
+                    ref={bulkCancelRef}
+                    disabled={busy}
+                    onClick={cancelBulk}
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn sm ${pendingBulk.hidden ? 'danger' : 'success'}`}
+                    disabled={busy || offline}
+                    onClick={() => bulkSetHidden(pendingBulk.hidden)}
+                  >
+                    {busy
+                      ? '处理中…'
+                      : `确认${pendingBulk.hidden ? '下架' : '上架'} (${pendingBulk.count})`}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
+        {bulkNotice && <p className="race-records-notice" role="status">{bulkNotice}</p>}
         {actionError && <p role="alert">{actionError}</p>}
         {error && (
           <p role="alert" className="race-records-error">
@@ -323,7 +403,12 @@ function Records({ limit, panelRef }) {
             </button>
           </p>
         )}
-        <div className="table-wrap">
+        <div
+          className="table-wrap"
+          role="region"
+          aria-label="赛事记录表格，可横向滚动"
+          tabIndex={0}
+        >
           <table aria-busy={loading}>
             <thead>
               <tr>
@@ -451,12 +536,31 @@ function Records({ limit, panelRef }) {
 }
 
 function EvidenceTip({ raceId, onResolved }) {
+  const [open, setOpen] = useState(false)
   const [rows, setRows] = useState(null)
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  async function load(event) {
-    if (!event.currentTarget.open || rows) return
-    try { setRows(await request(`admin/races/${raceId}/import-evidence`)) }
-    catch (e) { setError(e.message || '无法读取来源证据') }
+  const buttonRef = useRef(null)
+  const panelId = `evidence-panel-${raceId}`
+  const helpId = `evidence-help-${raceId}`
+  async function loadRows() {
+    setLoading(true)
+    setError('')
+    try {
+      setRows(await request(`admin/races/${raceId}/import-evidence`))
+    } catch (e) {
+      setError(e.message || '无法读取来源证据')
+    } finally {
+      setLoading(false)
+    }
+  }
+  function toggle() {
+    if (open) {
+      setOpen(false)
+      return
+    }
+    setOpen(true)
+    if (rows === null && !loading) loadRows()
   }
   async function resolve(item) {
     try {
@@ -468,30 +572,62 @@ function EvidenceTip({ raceId, onResolved }) {
     } catch (e) { setError(e.message || '无法保存审核结果') }
   }
   return (
-    <details className="evidence-tip" onToggle={load}>
-      <summary aria-describedby={`evidence-help-${raceId}`} data-tooltip="查看字段、来源和值；按 Enter 或空格展开">
-        来源 ⓘ
-      </summary>
-      <span className="sr-only" id={`evidence-help-${raceId}`}>
-        查看此赛事各字段的抓取来源与记录值；键盘可展开和收起。
+    <div
+      className="evidence-tip"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && open) {
+          event.stopPropagation()
+          setOpen(false)
+          buttonRef.current?.focus()
+        }
+      }}
+    >
+      <button
+        ref={buttonRef}
+        type="button"
+        className="evidence-toggle"
+        aria-expanded={open}
+        aria-controls={panelId}
+        aria-describedby={helpId}
+        title="查看字段、来源和值"
+        onClick={toggle}
+      >
+        来源 <span aria-hidden="true">ⓘ</span>
+      </button>
+      <span className="sr-only" id={helpId}>
+        查看此赛事各字段的抓取来源与记录值；按 Enter 或空格展开。
       </span>
-      <div className="evidence-popover" role="region" aria-label="赛事来源证据">
-        {error && <p role="alert">{error}</p>}
-        {!rows && !error && <p aria-live="polite">正在读取来源证据…</p>}
-        {rows?.length === 0 && <p>暂无来源证据</p>}
-        {rows?.length > 0 && <ul>
+      <div
+        id={panelId}
+        className="evidence-popover"
+        role="region"
+        aria-label="赛事来源证据"
+        tabIndex={0}
+        hidden={!open}
+      >
+        {error && (
+          <p role="alert">
+            {error}
+            <button type="button" className="btn sm" onClick={loadRows}>
+              重新读取
+            </button>
+          </p>
+        )}
+        {loading && !error && <p role="status">正在读取来源证据…</p>}
+        {!loading && !error && rows?.length === 0 && <p>暂无来源证据</p>}
+        {!error && rows?.length > 0 && <ul>
           {rows.map((item, index) => (
             <li key={`${item.field_name}-${item.source_name}-${index}`}>
               <b>{item.field_name}</b> · {item.source_name}：{JSON.stringify(item.observed_value)}
               {item.source_url && <> · <a href={item.source_url} target="_blank" rel="noreferrer">来源链接</a></>}
               {item.accepted ? ' · 已采用' : ' · 待审核'}
-              {!item.accepted && <button className="evidence-use" onClick={() => resolve(item)}>
+              {!item.accepted && <button type="button" className="evidence-use" onClick={() => resolve(item)}>
                 采用此值
               </button>}
             </li>
           ))}
         </ul>}
       </div>
-    </details>
+    </div>
   )
 }

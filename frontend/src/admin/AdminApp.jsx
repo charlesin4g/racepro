@@ -1,7 +1,7 @@
 import Password from '../../admin/Password'
 import PasswordInput from '../components/PasswordInput'
-import { useState, useEffect, useRef } from 'react'
-import { Routes, Route, Navigate, Link } from 'react-router-dom'
+import { useState, useEffect, useRef, useId } from 'react'
+import { Routes, Route, Navigate, Link, useLocation } from 'react-router-dom'
 import '../../admin/admin.css'
 import { request } from '../api'
 import { IconLogo, IconShield, IconEdit, IconDatabase, IconLogout, IconExternal } from '../components/Icons'
@@ -20,17 +20,54 @@ import AiImportKey from '../../admin/AiImportKey'
  * as "/admin[...]" rather than relying on a router basename.
  */
 
+const LOGIN_ERROR_ID = 'admin-login-error'
+const FIELD_ELEMENT_IDS = {
+  username: 'admin-username',
+  password: 'admin-password',
+  confirm: 'admin-confirm',
+}
+
 function Login({ setup, onSuccess, notice, embedded }) {
   const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
   const [busy, setBusy] = useState(false)
+  const errorRef = useRef(null)
+
+  function focusTarget(field) {
+    window.requestAnimationFrame(() => {
+      const element = field ? document.getElementById(FIELD_ELEMENT_IDS[field]) : errorRef.current
+      element?.focus()
+    })
+  }
+
+  function fail(message, fields = [], focusField = '') {
+    setFieldErrors(Object.fromEntries(fields.map((field) => [field, true])))
+    setError(message)
+    setBusy(false)
+    focusTarget(focusField)
+  }
+
+  function clearFieldError(field) {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
+  }
+
   async function submit(event) {
     event.preventDefault()
     const { username, password, confirm } = Object.fromEntries(
       new FormData(event.currentTarget),
     )
-    if (setup && password !== confirm) return setError('两次输入的密码不一致。')
+    if (setup && password !== confirm) {
+      fail('两次输入的密码不一致。', ['confirm'], 'confirm')
+      return
+    }
     setBusy(true)
     setError('')
+    setFieldErrors({})
     try {
       onSuccess(
         await request('auth/' + (setup ? 'setup' : 'login'), 'POST', {
@@ -39,10 +76,18 @@ function Login({ setup, onSuccess, notice, embedded }) {
         }),
       )
     } catch (e) {
-      setError(e.message)
-      setBusy(false)
+      const message = e.message || '操作失败，请重试。'
+      if (/账号或密码错误|请检查账号和密码/.test(message)) {
+        fail(message, ['username', 'password'], 'password')
+      } else if (setup && /密码/.test(message)) {
+        fail(message, ['password'], 'password')
+      } else {
+        fail(message, [], '')
+      }
     }
   }
+
+  const fieldDescribedBy = (field) => (fieldErrors[field] ? LOGIN_ERROR_ID : undefined)
   const Shell = embedded ? 'div' : 'main'
   return (
     <Shell className="login">
@@ -63,15 +108,20 @@ function Login({ setup, onSuccess, notice, embedded }) {
         <label>
           管理员账号
           <input
+            id="admin-username"
             name="username"
             autoComplete="username"
             maxLength={64}
             required
             autoFocus
+            aria-invalid={Boolean(fieldErrors.username)}
+            aria-describedby={fieldDescribedBy('username')}
+            onChange={() => clearFieldError('username')}
           />
         </label>
         <label htmlFor="admin-password">密码</label>
         <PasswordInput
+          label="密码"
           id="admin-password"
           name="password"
           placeholder={setup ? '至少 12 个字符' : ''}
@@ -79,12 +129,28 @@ function Login({ setup, onSuccess, notice, embedded }) {
           maxLength={256}
           autoComplete={setup ? 'new-password' : 'current-password'}
           required
+          aria-invalid={Boolean(fieldErrors.password)}
+          aria-describedby={fieldDescribedBy('password')}
+          onChange={() => clearFieldError('password')}
         />
         {setup && <>
           <label htmlFor="admin-confirm">确认密码</label>
-          <PasswordInput label="确认密码" id="admin-confirm" name="confirm" autoComplete="new-password" required />
+          <PasswordInput
+            label="确认密码"
+            id="admin-confirm"
+            name="confirm"
+            autoComplete="new-password"
+            required
+            aria-invalid={Boolean(fieldErrors.confirm)}
+            aria-describedby={fieldDescribedBy('confirm')}
+            onChange={() => clearFieldError('confirm')}
+          />
         </>}
-        {error && <p role="alert">{error}</p>}
+        {error && (
+          <p id={LOGIN_ERROR_ID} role="alert" tabIndex={-1} ref={errorRef}>
+            {error}
+          </p>
+        )}
         <button className="btn primary" disabled={busy}>
           {busy ? '请稍候…' : setup ? '创建并登录' : '登录'}
         </button>
@@ -96,11 +162,16 @@ function Login({ setup, onSuccess, notice, embedded }) {
   )
 }
 
+const ACCOUNT_MENU_ITEMS = 4
+
 function AdminAccountMenu({ username, logout }) {
   const [open, setOpen] = useState(false)
+  const [activeIndex, setActiveIndex] = useState(0)
   const [profile, setProfile] = useState(null)
   const rootRef = useRef(null)
-  const menuRef = useRef(null)
+  const triggerRef = useRef(null)
+  const itemRefs = useRef([])
+  const menuId = useId()
 
   useEffect(() => {
     let cancelled = false
@@ -108,63 +179,158 @@ function AdminAccountMenu({ username, logout }) {
     return () => { cancelled = true }
   }, [])
 
+  function focusItem(index) {
+    const next = ((index % ACCOUNT_MENU_ITEMS) + ACCOUNT_MENU_ITEMS) % ACCOUNT_MENU_ITEMS
+    setActiveIndex(next)
+    window.requestAnimationFrame(() => itemRefs.current[next]?.focus())
+  }
+
+  function openMenu(startIndex = 0) {
+    setActiveIndex(startIndex)
+    setOpen(true)
+  }
+
+  function closeMenu(returnFocus = true) {
+    setOpen(false)
+    if (returnFocus) window.requestAnimationFrame(() => triggerRef.current?.focus())
+  }
+
   useEffect(() => {
     if (!open) return undefined
+    window.requestAnimationFrame(() => {
+      itemRefs.current[activeIndex]?.focus()
+    })
     function handleOutside(event) {
-      if (!rootRef.current?.contains(event.target) && !menuRef.current?.contains(event.target))
-        setOpen(false)
-    }
-    function handleEscape(event) {
-      if (event.key === 'Escape') setOpen(false)
+      if (!rootRef.current?.contains(event.target)) setOpen(false)
     }
     document.addEventListener('mousedown', handleOutside)
-    document.addEventListener('keydown', handleEscape)
-    return () => {
-      document.removeEventListener('mousedown', handleOutside)
-      document.removeEventListener('keydown', handleEscape)
-    }
+    return () => document.removeEventListener('mousedown', handleOutside)
   }, [open])
+
+  function handleTriggerKeyDown(event) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      openMenu(0)
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      openMenu(ACCOUNT_MENU_ITEMS - 1)
+    } else if (event.key === 'Escape' && open) {
+      event.preventDefault()
+      closeMenu(false)
+    }
+  }
+
+  function handleMenuKeyDown(event) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      focusItem(activeIndex + 1)
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      focusItem(activeIndex - 1)
+    } else if (event.key === 'Home') {
+      event.preventDefault()
+      focusItem(0)
+    } else if (event.key === 'End') {
+      event.preventDefault()
+      focusItem(ACCOUNT_MENU_ITEMS - 1)
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      closeMenu(true)
+    } else if (event.key === 'Tab') {
+      setOpen(false)
+    } else if (event.key === ' ' && event.target?.tagName === 'A') {
+      event.preventDefault()
+      event.target.click()
+    }
+  }
+
+  const itemProps = (index) => ({
+    ref: (node) => { itemRefs.current[index] = node },
+    role: 'menuitem',
+    tabIndex: activeIndex === index ? 0 : -1,
+    onClick: () => {
+      setActiveIndex(index)
+      setOpen(false)
+    },
+  })
 
   return (
     <div ref={rootRef} className={`account-menu${open ? ' open' : ''}`}>
       <button
+        ref={triggerRef}
         type="button"
         className="account-avatar-trigger"
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-controls={menuId}
         aria-label={`个人菜单：${profile?.nickname || username}`}
         title={`${profile?.nickname || username} · 个人菜单`}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => (open ? closeMenu(false) : openMenu(0))}
+        onKeyDown={handleTriggerKeyDown}
       >
         {profile?.avatar
           ? <img className="account-avatar-img" src={avatarSrc(profile.avatar)} alt="" />
           : <span className="account-avatar-default" aria-hidden="true">{avatarInitial(profile, username)}</span>}
       </button>
       {open && (
-        <div ref={menuRef} className="account-menu-panel" role="menu" aria-label="个人菜单">
+        <div
+          id={menuId}
+          className="account-menu-panel"
+          role="menu"
+          aria-label="个人菜单"
+          onKeyDown={handleMenuKeyDown}
+        >
           <div className="account-menu-head">
             <span className="account-menu-name">{profile?.nickname || username}</span>
             <span className="account-menu-username">{username}</span>
           </div>
-          <a className="account-menu-item" href="/races" target="_blank" rel="noopener" role="menuitem" onClick={() => setOpen(false)}>
+          <a className="account-menu-item" href="/races" target="_blank" rel="noopener" {...itemProps(0)}>
             <IconExternal size={15} />
             <span>赛事广场 ↗</span>
           </a>
-          <Link className="account-menu-item" to="/admin/password" role="menuitem" onClick={() => setOpen(false)}>
+          <Link className="account-menu-item" to="/admin/password" {...itemProps(1)}>
             <IconEdit size={15} />
             <span>修改密码</span>
           </Link>
-          <Link className="account-menu-item" to="/admin/ai-import-key" role="menuitem" onClick={() => setOpen(false)}>
+          <Link className="account-menu-item" to="/admin/ai-import-key" {...itemProps(2)}>
             <IconDatabase size={15} />
             <span>AI 导入密钥</span>
           </Link>
-          <button type="button" className="account-menu-item danger" role="menuitem" onClick={() => { setOpen(false); logout() }}>
+          <button type="button" className="account-menu-item danger" {...itemProps(3)} onClick={() => { setOpen(false); logout() }}>
             <IconLogout size={15} />
             <span>退出登录</span>
           </button>
         </div>
       )}
     </div>
+  )
+}
+
+function AdminTopNav() {
+  const location = useLocation()
+  const path = location.pathname.replace(/\/+$/, '')
+  let current = '赛事列表'
+  if (/\/admin\/races\/new$/.test(path)) {
+    current = new URLSearchParams(location.search).has('edit') ? '编辑赛事' : '新增赛事'
+  } else if (/\/admin\/ai-import-key$/.test(path)) {
+    current = 'AI 导入密钥'
+  } else if (/\/admin\/password$/.test(path)) {
+    current = '修改密码'
+  }
+  const onList = current === '赛事列表'
+  return (
+    <nav className="admin-topnav" aria-label="管理后台导航">
+      {onList ? (
+        <span className="admin-nav-current" aria-current="page">赛事列表</span>
+      ) : (
+        <>
+          <Link className="admin-nav-link" to="/admin">← 返回赛事列表</Link>
+          <span className="admin-nav-sep" aria-hidden="true">/</span>
+          <span className="admin-nav-current" aria-current="page">{current}</span>
+        </>
+      )}
+    </nav>
   )
 }
 
@@ -219,7 +385,7 @@ export default function AdminApp({ embedded = false }) {
   }
   if (!session)
     return (
-      <Shell className="empty-state">
+      <Shell className="empty-state admin-shell">
         {error || '正在检查登录状态…'}
         {error && (
           <button className="btn" onClick={() => location.reload()}>
@@ -230,7 +396,7 @@ export default function AdminApp({ embedded = false }) {
     )
   if (session.readOnly)
     return (
-      <Shell className="empty-state">
+      <Shell className="empty-state admin-shell">
         <h1>赛事管理暂不可用</h1>
         <p>当前为只读模式，管理员登录和写入已关闭。</p>
         {embedded ? <Link to="/races">返回赛事广场</Link> : <a href="/races">返回赛事广场</a>}
@@ -238,7 +404,7 @@ export default function AdminApp({ embedded = false }) {
     )
   if (session.role === ROLES.RUNNER)
     return (
-      <Shell className="empty-state">
+      <Shell className="empty-state admin-shell">
         <IconShield size={28} />
         <h1>403 · 仅管理员角色可访问赛事管理</h1>
         <p>当前账号为跑者，注册跑者账号不会获得赛事管理权限。</p>
@@ -286,11 +452,11 @@ export default function AdminApp({ embedded = false }) {
     <>
       <header>
         <div className="wrap nav manage">
-          <div className="nav-spacer" />
+          <AdminTopNav />
           <div className="nav-account"><AdminAccountMenu username={session.username} logout={logout} /></div>
         </div>
       </header>
-      <ContentTag className="wrap main-content">
+      <ContentTag className="wrap main-content admin-shell">
         {error && <p role="alert">{error}</p>}
         {adminRoutes}
       </ContentTag>
