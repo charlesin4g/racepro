@@ -400,6 +400,23 @@ test('编辑态卡片：上传触发按钮点击选择文件、可聚焦禁用�
   assert.match(document.querySelector('.track-card-drop-hint').textContent, /处理中…/)
 })
 
+test('编辑态已上传轨迹缺少文件名时回退为「已上传轨迹」，不重复卡片标题「GPX 轨迹」', async (t) => {
+  const { TrackMap } = makeTrackMap()
+  const TrackCard = makeTrackCard(TrackMap)
+  await mount(React.createElement(TrackCard, {
+    ...cardDefaults,
+    mode: 'edit',
+    trackUrl: '/api/v1/results/9/track/file?v=noname',
+    trackName: '',
+    hasTrack: true,
+  }), t)
+  await settle()
+  const card = document.querySelector('.personal-result-track-status')
+  assert.equal((card.textContent.match(/GPX 轨迹/g) || []).length, 1)
+  assert.match(card.querySelector('.track-card-file-state').textContent, /已上传轨迹/)
+  assert.doesNotMatch(card.querySelector('.track-card-file-state').textContent, /已上传：/)
+})
+
 test('无轨迹编辑态与加载失败：隐藏展开按钮，显示上传空态或错误提示', async (t) => {
   const { TrackMap } = makeTrackMap()
   const TrackCard = makeTrackCard(TrackMap)

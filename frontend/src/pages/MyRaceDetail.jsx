@@ -570,7 +570,7 @@ function TrackCard({
             disabled={saving}
           >
             <span className="track-card-file-state">
-              {hasTrack ? `已上传：${trackName || 'GPX 轨迹'}` : '尚未上传轨迹'}
+              {hasTrack ? (trackName ? `已上传：${trackName}` : '已上传轨迹') : '尚未上传轨迹'}
             </span>
             <span className="track-card-drop-hint">
               {saving ? '处理中…' : dragging ? '松开以上传 GPX 文件' : hasTrack ? '点击或拖拽 GPX 文件替换' : '点击或拖拽 GPX 文件上传'}
