@@ -9,7 +9,7 @@ import { createAuth } from './auth.mjs'
 import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES, uploadPhoto, readPhoto, deletePhoto, isPhotoKey, MAX_PHOTO_BYTES, uploadTrack, readTrack, deleteTrack, isTrackKey, MAX_TRACK_BYTES, GENERIC_TRACK_CONTENT_TYPES, normalizeTrackContentType } from './s3.mjs'
 import { buildProfileUpdate, maskIdCard } from './profile.mjs'
 import { buildResultInput } from './results.mjs'
-import { parseGpx, calculateGpxStats } from './gpx-stats.mjs'
+import { parseGpx, analyzeGpx } from './gpx-stats.mjs'
 import { createPrivateAiImportServer, requireAiImportCredential } from './private-ai-import.mjs'
 import { raceIdentityKey, normalizeUniformGroupFees, normalizeUniformGroupSchedule, cleanGroupDescription, cleanPoints } from './ai-import.mjs'
 import {
@@ -318,6 +318,18 @@ function multipartTrack(req) {
 function pathBasename(value) {
   return String(value || '').split(/[\\/]/).pop().trim().slice(0, 200)
 }
+// 分段按需从当前保存的 GPX 计算；trackKey 每次上传都是新 UUID，对象内容不可变，
+// 因此按 trackKey 做有界内存缓存（读取路径免重复下载/解析），替换后自然失效。
+const splitsCache = new Map()
+const SPLITS_CACHE_LIMIT = 32
+async function savedTrackSplits(trackKey) {
+  if (splitsCache.has(trackKey)) return splitsCache.get(trackKey)
+  const object = await readTrack(trackKey)
+  const { splits } = analyzeGpx(parseGpx(object.body))
+  splitsCache.set(trackKey, splits)
+  if (splitsCache.size > SPLITS_CACHE_LIMIT) splitsCache.delete(splitsCache.keys().next().value)
+  return splits
+}
 function trackDownloadName(value) {
   const safe = String(value || 'track').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120)
   return safe.endsWith('.gpx') ? safe : safe + '.gpx'
@@ -436,11 +448,17 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     }
     fail(405, 'Method not allowed')
   }
-  const resultTrackMatch = /^\/api\/v1\/results\/(\d+)\/track(?:\/(file|delete))?$/.exec(url.pathname)
+  const resultTrackMatch = /^\/api\/v1\/results\/(\d+)\/track(?:\/(file|delete|splits))?$/.exec(url.pathname)
   if (resultTrackMatch) {
     const user = await auth.requireUser(req)
     const id = resultTrackMatch[1]
     const action = resultTrackMatch[2] || ''
+    if (action === 'splits' && req.method === 'GET') {
+      const current = await db.findResult(user.id, id)
+      if (!current) fail(404, '未找到该成绩记录')
+      if (current.raceType !== 'trail' || !current.trackKey) fail(404, '该成绩没有轨迹文件。')
+      return savedTrackSplits(current.trackKey)
+    }
     if (action === 'file' && req.method === 'GET') {
       const current = await db.findResult(user.id, id)
       if (!current) fail(404, '未找到该成绩记录')
@@ -472,6 +490,8 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
           !/\.gpx$/i.test(pathBasename(file.name)))
         fail(422, '仅支持 GPX 轨迹文件。')
       const segments = parseGpx(file.content)
+      // 一次解析/平滑同时产出回填统计与每公里分段；时间戳无效只影响 splits 可用性。
+      const analysis = analyzeGpx(segments)
       return withResultLock(id, async () => {
         const current = await db.findResult(user.id, id)
         if (!current) fail(404, '未找到该成绩记录')
@@ -485,8 +505,7 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
         if (current.trackKey && current.trackKey !== key) await deleteTrack(current.trackKey)
         let backfill
         try {
-          const stats = calculateGpxStats(segments)
-          backfill = backfillResult(stats, current)
+          backfill = backfillResult(analysis.stats, current)
           const fields = Object.keys(backfill.fields).filter(key => backfill.fields[key].updated)
           if (fields.length) {
             const input = Object.fromEntries(fields.map(key => [key, backfill.fields[key].value]))
@@ -497,7 +516,7 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
           console.error('GPX backfill failed:', error)
           backfill = backfillResult(null, current, true)
         }
-        return { ok: true, result: updated, track: { name: updated.trackName }, backfill }
+        return { ok: true, result: updated, track: { name: updated.trackName }, backfill, splits: analysis.splits }
       })
     }
     fail(405, 'Method not allowed')

@@ -11,6 +11,19 @@ const TINY_GPX = Buffer.from(
   '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="RacePro"><trk><name>demo</name></trk></gpx>',
   'utf8',
 )
+const EARTH_RADIUS_M = 6371008.8
+const DEGREES_PER_METER = 180 / (EARTH_RADIUS_M * Math.PI)
+const TRACK_TIME_BASE = Date.UTC(2026, 2, 1, 0, 0, 0)
+const trackTime = (seconds) => new Date(TRACK_TIME_BASE + seconds * 1000).toISOString()
+// 沿赤道按米构造带 <time> 的 GPX 轨迹：[累计米, 海拔(null 表示缺省), 秒]。
+function timedGpx(points) {
+  return '<gpx><trk><trkseg>' + points.map(([meters, ele, seconds]) =>
+    `<trkpt lat="0" lon="${(meters * DEGREES_PER_METER).toFixed(12)}">${ele === null ? '' : `<ele>${ele}</ele>`}<time>${trackTime(seconds)}</time></trkpt>`,
+  ).join('') + '</trkseg></trk></gpx>'
+}
+const TIMED_GPX_A = timedGpx([[0, 100, 0], [600, 110, 180], [1200, 120, 360]])
+const TIMED_GPX_B = timedGpx([[0, 50, 0], [500, 60, 100], [1500, 70, 300]])
+const TIMED_NO_ELEVATION_GPX = timedGpx([[0, null, 0], [1200, null, 360]])
 
 test('成绩字段校验：必填项、格式错误与合并更新', () => {
   const current = {
@@ -182,6 +195,7 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   assert.equal((await call('/results/1', 'PUT', { raceName: 'x' })).status, 401)
   assert.equal((await call('/results/1', 'DELETE')).status, 401)
   assert.equal((await call('/results/1/track/file')).status, 401)
+  assert.equal((await call('/results/1/track/splits')).status, 401)
 
   const adminPassword = 'racepro-admin-test-pw-1'
   const setup = await fetch(origin + '/api/v1/auth/setup', {
@@ -341,6 +355,18 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   assert.equal((await call('/results?raceId=', 'GET', undefined, cookie)).value.length, 2)
 
   // 编辑：只传部分字段，其余字段保留原值；不提交越野字段也不会清空。
+  // 备注保留：未提交 notes 键时（前端移除备注输入后不再提交）不得清空历史备注。
+  const preservedNotes = await call('/results/' + resultId, 'PATCH', { bibNo: '1002' }, cookie)
+  assert.equal(preservedNotes.status, 200, JSON.stringify(preservedNotes.value))
+  assert.equal(preservedNotes.value.bibNo, '1002')
+  assert.equal(preservedNotes.value.notes, '首次完赛')
+  const preservedPut = await call('/results/' + resultId, 'PUT', { raceName: '戈壁超百' }, cookie)
+  assert.equal(preservedPut.status, 200, JSON.stringify(preservedPut.value))
+  assert.equal(preservedPut.value.notes, '首次完赛')
+  assert.equal((await database.query('SELECT notes FROM public.race_results WHERE id=$1', [resultId])).rows[0].notes, '首次完赛')
+  const listedWithNotes = (await call('/results', 'GET', undefined, cookie)).value.find(r => r.id === resultId)
+  assert.equal(listedWithNotes.notes, '首次完赛')
+
   const partial = await call('/results/' + resultId, 'PUT', { notes: '已更新备注' }, cookie)
   assert.equal(partial.status, 200, JSON.stringify(partial.value))
   assert.equal(partial.value.notes, '已更新备注')
@@ -351,6 +377,14 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   assert.equal(partial.value.itraScore, 615)
   assert.equal(partial.value.rankOverall, 12)
   assert.equal(partial.value.status, 'finished')
+  // 显式提交 notes 仍按旧客户端语义更新（空值清空）。
+  const clearedNotes = await call('/results/' + resultId, 'PATCH', { notes: null }, cookie)
+  assert.equal(clearedNotes.status, 200)
+  assert.equal(clearedNotes.value.notes, '')
+  const restoredNotes = await call('/results/' + resultId, 'PATCH', { notes: '已更新备注' }, cookie)
+  assert.equal(restoredNotes.status, 200)
+  assert.equal(restoredNotes.value.notes, '已更新备注')
+  assert.equal((await call('/results', 'GET', undefined, cookie)).value.find(r => r.id === resultId).notes, '已更新备注')
 
   // 单场 ITRA 表现分可独立更新，并支持 PATCH 设为 null 清空。
   const updatedScore = await call('/results/' + resultId, 'PUT', { itraScore: ' 730 ' }, cookie)
@@ -376,6 +410,15 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   assert.equal(uploaded.value.result.trackName, 'my-race.gpx')
   assert.equal(uploaded.value.result.itraScore, 615)
   assert.equal(uploaded.value.result.trackFileUrl, `/api/v1/results/${resultId}/track/file`)
+  // 上传响应新增顶层 splits；无轨迹点且无时间时不可用，不影响原有响应字段。
+  assert.equal(uploaded.value.ok, true)
+  assert.equal(uploaded.value.track.name, 'my-race.gpx')
+  assert.equal(uploaded.value.splits.available, false)
+  assert.equal(uploaded.value.splits.reason, 'no_distance')
+  assert.deepEqual(uploaded.value.splits.items, [])
+  const emptySplits = await call(`/results/${resultId}/track/splits`, 'GET', undefined, cookie)
+  assert.equal(emptySplits.status, 200)
+  assert.deepEqual(emptySplits.value, uploaded.value.splits)
   assert.equal([...s3.objects.keys()].filter((key) => key.startsWith('tracks/')).length, 1)
   const fileRes = await fetch(origin + uploaded.value.result.trackFileUrl, { headers: { origin, cookie } })
   assert.equal(fileRes.status, 200)
@@ -402,6 +445,10 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   assert.equal(first.value.backfill.fields.netDistanceKm.previous, 102.5)
   assert.equal(first.value.result.netDistanceKm, '1.11')
   assert.equal(first.value.result.elevationGainM, '12.0')
+  assert.equal(first.value.splits.available, false)
+  assert.equal(first.value.splits.reason, 'no_time')
+  assert.deepEqual(first.value.splits.items, [])
+  assert.equal((await call(`/results/${resultId}/track/splits`, 'GET', undefined, cookie)).value.reason, 'no_time')
   assert.equal((await upload(`results/${resultId}/track`, cookie, completeGpx, 'text/plain')).status, 422)
   assert.equal((await upload(`results/${resultId}/track`, cookie, Buffer.alloc(8 * 1024 * 1024 + 1, 32))).status, 413)
   const stale = first.value.result.updatedAt
@@ -481,6 +528,51 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   assert.equal(nonGpxOctet.status, 422)
   assert.match(nonGpxOctet.value.error || '', /GPX/)
 
+  // 分段：上传/替换响应带 splits；读取接口按需从已保存 GPX 计算，替换后更新，删除后 404。
+  const timedA = await upload(`results/${resultId}/track`, cookie, TIMED_GPX_A)
+  assert.equal(timedA.status, 200, JSON.stringify(timedA.value))
+  assert.equal(timedA.value.backfill.status, 'updated')
+  assert.equal(timedA.value.result.netDistanceKm, '1.20')
+  assert.deepEqual(timedA.value.splits, {
+    available: true,
+    reason: null,
+    items: [
+      { index: 1, isTail: false, distanceM: 1000, durationSec: 300, paceSecPerKm: 300, cumulativeElevationGainM: 17, elevationM: 116.7 },
+      { index: 2, isTail: true, distanceM: 200, durationSec: 60, paceSecPerKm: 300, cumulativeElevationGainM: 20, elevationM: 120 },
+    ],
+    totalDistanceM: 1200,
+    elapsedSec: 360,
+  })
+  const splitsA = await call(`/results/${resultId}/track/splits`, 'GET', undefined, cookie)
+  assert.equal(splitsA.status, 200)
+  assert.deepEqual(splitsA.value, timedA.value.splits)
+
+  const timedB = await upload(`results/${resultId}/track`, cookie, TIMED_GPX_B)
+  assert.equal(timedB.status, 200, JSON.stringify(timedB.value))
+  assert.notEqual(timedB.value.result.trackKey, timedA.value.result.trackKey)
+  assert.equal(timedB.value.splits.available, true)
+  assert.deepEqual(timedB.value.splits.items.map(item => item.distanceM), [1000, 500])
+  assert.deepEqual(timedB.value.splits.items.map(item => item.durationSec), [200, 100])
+  assert.deepEqual(timedB.value.splits.items.map(item => item.paceSecPerKm), [200, 200])
+  assert.deepEqual(timedB.value.splits.items.map(item => item.isTail), [false, true])
+  assert.deepEqual(timedB.value.splits.items.map(item => item.elevationM), [65, 70])
+  assert.deepEqual(timedB.value.splits.items.map(item => item.cumulativeElevationGainM), [15, 20])
+  const splitsB = await call(`/results/${resultId}/track/splits`, 'GET', undefined, cookie)
+  assert.equal(splitsB.status, 200)
+  assert.deepEqual(splitsB.value, timedB.value.splits)
+  assert.notDeepEqual(splitsB.value, splitsA.value)
+
+  const timedNoElevation = await upload(`results/${resultId}/track`, cookie, TIMED_NO_ELEVATION_GPX)
+  assert.equal(timedNoElevation.status, 200, JSON.stringify(timedNoElevation.value))
+  assert.equal(timedNoElevation.value.backfill.fields.elevationGainM.reason, 'missing_elevation')
+  assert.equal(timedNoElevation.value.splits.available, true)
+  assert.deepEqual(timedNoElevation.value.splits.items.map(item => item.elevationM), [null, null])
+  assert.deepEqual(timedNoElevation.value.splits.items.map(item => item.cumulativeElevationGainM), [0, 0])
+
+  assert.equal((await call(`/results/${resultId}/track/delete`, 'DELETE', undefined, cookie)).status, 200)
+  assert.equal((await call(`/results/${resultId}/track/splits`, 'GET', undefined, cookie)).status, 404)
+  await upload(`results/${resultId}/track`, cookie, TIMED_GPX_A)
+
   // 编辑不存在的记录应 404。
   assert.equal((await call('/results/999999', 'PUT', { notes: 'x' }, cookie)).status, 404)
 
@@ -506,6 +598,7 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   assert.equal(runnerFiltered.value[0].id, runnerResult.value.id)
   assert.equal((await call('/results/' + runnerResult.value.id, 'DELETE', undefined, cookie2)).status, 200)
   assert.equal((await fetch(origin + `/api/v1/results/${resultId}/track/file`, { headers: { origin, cookie: cookie2 } })).status, 404)
+  assert.equal((await fetch(origin + `/api/v1/results/${resultId}/track/splits`, { headers: { origin, cookie: cookie2 } })).status, 404)
   assert.equal((await upload(`results/${resultId}/track`, cookie2)).status, 404)
   assert.equal((await call(`/results/${resultId}/track/delete`, 'DELETE', undefined, cookie2)).status, 404)
 

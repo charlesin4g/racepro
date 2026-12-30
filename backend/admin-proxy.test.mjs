@@ -397,7 +397,7 @@ test('results API reaches the authenticated backend through the gateway for all 
   }
 })
 
-test('results track routes allow only upload POST, file GET and delete, with strict paths and methods', async t => {
+test('results track routes allow only upload POST, file GET, splits GET and delete, with strict paths and methods', async t => {
   const upstreamCalls = []
   const upstream = createServer((req, res) => {
     const chunks = []
@@ -416,6 +416,8 @@ test('results track routes allow only upload POST, file GET and delete, with str
         return res.end(JSON.stringify({ ok: true, result: { id: '1', trackName: 'run.gpx' } }))
       if (req.method === 'GET' && path === '/api/v1/results/1/track/file')
         return res.end('gpx file')
+      if (req.method === 'GET' && path === '/api/v1/results/1/track/splits')
+        return res.end(JSON.stringify({ available: true, reason: null, items: [] }))
       if (req.method === 'DELETE' && path === '/api/v1/results/1/track/delete')
         return res.end(JSON.stringify({ deleted: true, result: { id: '1', trackKey: null } }))
       res.statusCode = 500
@@ -461,6 +463,7 @@ test('results track routes allow only upload POST, file GET and delete, with str
   for (const [path, method] of [
     ['/api/v1/results/1/track', 'POST'],
     ['/api/v1/results/1/track/file', 'GET'],
+    ['/api/v1/results/1/track/splits', 'GET'],
     ['/api/v1/results/1/track/delete', 'DELETE'],
   ]) {
     const result = await call(path, method, method === 'POST' ? uploadHeaders : {})
@@ -485,6 +488,12 @@ test('results track routes allow only upload POST, file GET and delete, with str
   const download = await call('/api/v1/results/1/track/file?v=key', 'GET', auth)
   assert.equal(download.status, 200, download.body)
 
+  const splits = await call('/api/v1/results/1/track/splits', 'GET', auth)
+  assert.equal(splits.status, 200, splits.body)
+  assert.deepEqual(JSON.parse(splits.body), { available: true, reason: null, items: [] })
+  const splitsQuery = await call('/api/v1/results/1/track/splits?v=key', 'GET', auth)
+  assert.equal(splitsQuery.status, 200, splitsQuery.body)
+
   const deleted = await call('/api/v1/results/1/track/delete', 'DELETE', auth)
   assert.equal(deleted.status, 200, deleted.body)
   assert.deepEqual(JSON.parse(deleted.body), { deleted: true, result: { id: '1', trackKey: null } })
@@ -499,6 +508,7 @@ test('results track routes allow only upload POST, file GET and delete, with str
     assert.equal(denied.status, 403, JSON.stringify(options))
   }
   assert.equal((await call('/api/v1/results/1/track/file', 'GET', { ...auth, origin: 'https://evil.example' })).status, 403)
+  assert.equal((await call('/api/v1/results/1/track/splits', 'GET', { ...auth, origin: 'https://evil.example' })).status, 403)
 
   for (const [path, method] of [
     ['/api/v1/results/1/track', 'GET'],
@@ -506,6 +516,9 @@ test('results track routes allow only upload POST, file GET and delete, with str
     ['/api/v1/results/1/track', 'DELETE'],
     ['/api/v1/results/1/track/file', 'POST'],
     ['/api/v1/results/1/track/file', 'DELETE'],
+    ['/api/v1/results/1/track/splits', 'POST'],
+    ['/api/v1/results/1/track/splits', 'PUT'],
+    ['/api/v1/results/1/track/splits', 'DELETE'],
     ['/api/v1/results/1/track/delete', 'GET'],
     ['/api/v1/results/1/track/delete', 'POST'],
   ]) {
@@ -519,6 +532,8 @@ test('results track routes allow only upload POST, file GET and delete, with str
     ['/api/v1/results/1/track/', 'POST'],
     ['/api/v1/results/1/track/extra', 'GET'],
     ['/api/v1/results/1/track/file/extra', 'GET'],
+    ['/api/v1/results/1/track/splits/extra', 'GET'],
+    ['/api/v1/results/abc/track/splits', 'GET'],
     ['/api/v1/results/1/track/delete/extra', 'DELETE'],
     ['/api/v1/results/1/trackfile', 'GET'],
     ['/api/v1/results//track', 'POST'],
@@ -527,6 +542,6 @@ test('results track routes allow only upload POST, file GET and delete, with str
     assert.equal(missing.status, 404, `${method} ${path}`)
     assert.equal(missing.body, '')
   }
-  // Only the three unauthenticated probes and four authenticated calls reached the backend.
-  assert.equal(upstreamCalls.length, 7)
+  // Only the four unauthenticated probes and six authenticated calls reached the backend.
+  assert.equal(upstreamCalls.length, 10)
 })

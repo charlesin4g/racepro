@@ -16,6 +16,7 @@ export function createAdminProxy({ host, lanHost, origins, publicPort, privatePo
   const trackUpload = /^\/api\/v1\/results\/\d+\/track$/
   const trackFile = /^\/api\/v1\/results\/\d+\/track\/file$/
   const trackDelete = /^\/api\/v1\/results\/\d+\/track\/delete$/
+  const trackSplits = /^\/api\/v1\/results\/\d+\/track\/splits$/
 
   return createServer((req, res) => {
     const deny = code => res.writeHead(code).end()
@@ -25,10 +26,12 @@ export function createAdminProxy({ host, lanHost, origins, publicPort, privatePo
     const photoMethodAllowed = photosCollection.test(path)
       ? req.method === 'GET' || req.method === 'POST'
       : photoFile.test(path) ? req.method === 'GET' : photoDelete.test(path) && req.method === 'DELETE'
-    const trackRoute = trackUpload.test(path) || trackFile.test(path) || trackDelete.test(path)
+    const trackRoute = trackUpload.test(path) || trackFile.test(path) || trackDelete.test(path) || trackSplits.test(path)
     const trackMethodAllowed = trackUpload.test(path)
       ? req.method === 'POST'
-      : trackFile.test(path) ? req.method === 'GET' : trackDelete.test(path) && req.method === 'DELETE'
+      : trackFile.test(path) || trackSplits.test(path)
+        ? req.method === 'GET'
+        : trackDelete.test(path) && req.method === 'DELETE'
     const health = req.headers.host === '127.0.0.1:8080' && read && path === '/api/v1/races'
     if (!health && !allowedHosts.has(req.headers.host)) return deny(403)
     if ((!read || req.headers.origin !== undefined) && !allowedOrigins.has(req.headers.origin))
