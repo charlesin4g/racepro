@@ -1,8 +1,12 @@
 import { Pool } from 'pg'
 import { target, testConnection } from './postgres.mjs'
 import { publicStore } from './public-store.mjs'
-import { assertResultsSchema } from './results-schema.mjs'
-import { assertPhotosSchema } from './photos-schema.mjs'
+import {
+  assertResultsSchema,
+  assertPhotosSchema,
+  assertProfileSchema,
+  assertRolesSchema,
+} from './schema-checks.mjs'
 
 export async function openStore(statusMap) {
   // PGlite-backed local tests use a fresh in-memory database per test, so no
@@ -25,5 +29,7 @@ export async function openStore(statusMap) {
   const { isolatedStore } = await import('./isolated-store.mjs')
   await assertResultsSchema(pool)
   await assertPhotosSchema(pool)
+  await assertProfileSchema(pool)
+  await assertRolesSchema(pool)
   return isolatedStore(pool, reads, Boolean(pglite || schema))
 }

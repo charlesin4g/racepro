@@ -6,6 +6,19 @@
 
 常规部署不以数据库迁移条件或回滚条件作为前置门槛。发布仍须按下文完成授权、固定版本构建、部署锁与待发布记录流程，并执行容器健康检查及应用验收。部署流程不自动执行数据库建表、迁移、回滚或恢复；数据库变更须由负责人另行决策和执行。
 
+### 常规部署非门槛事项
+
+以下事项默认**不是**常规部署的前置门槛，`deploy.mjs` 和验收流程不会等待它们，无人值守发布也不需要先完成它们：
+
+- 数据库备份、隔离恢复演练或恢复点验证
+- 旧镜像回滚后再次升级的预演
+- 停写窗口、写入冻结或维护公告
+- 对象存储权限实测、凭据轮换演练
+- 写入者/权限清单核对、数据所有者签字
+- 额外的安全审计、依赖扫描或人工 checklist
+
+只有本次变更包含破坏性数据库迁移（例如删列、改类型、不可逆数据变换）或经负责人评估属于高风险变更时，才由负责人按需另行安排备份、停写窗口、恢复演练等，并在部署记录中注明；常规代码发布不得因未做这些事项被阻断。
+
 当前 Compose 要求显式设置绑定地址 `SERVER_BIND_IP`，需要先确认它就是目标服务器的地址。`PUBLIC_HOST` 必须与用户访问时发送的 Host 完全一致；经 HTTPS 代理访问时不含端口（例如 `www.racepro.run`），直连内网端口时才包含端口。PG 密码文件须已在服务器上准备好，并且容器用户可读取。凭据不得写入源码或打入镜像。
 
 ## 1. 部署前准备与可选安全审查
@@ -87,7 +100,7 @@ cd <部署目录>
 
 本项目不应直接用源码根目录执行 `docker build`：前端产物由 `stage.mjs` 构建，而且不同入口会生成不同权限的运行包。正式镜像使用管理版入口 `admin.mjs`，只读版则使用 `readonly.mjs`。
 
-正式版本定版前，发布负责人持有共享发布锁，核对台账、基线、版本和回退镜像；在干净的源码目录中准备正式版本（ID 和 BASE_SHA 必须由发布记录提供，BASE_SHA 应与待发布代码基线一致）：
+正式版本定版前，发布负责人持有共享发布锁，核对发布记录（`release.json` / `deployments/history.jsonl`）、基线、版本和回退镜像；在干净的源码目录中准备正式版本（ID 和 BASE_SHA 必须由发布记录提供，BASE_SHA 应与待发布代码基线一致）：
 
 ```sh
 node scripts/release.mjs prepare <发布ID> <基线完整SHA> [已发布最高版本]
@@ -101,7 +114,7 @@ node scripts/release.mjs prepare <发布ID> <基线完整SHA> [已发布最高�
 {"sessionId":"<sessionId>","command":"cd <部署目录>/source && node stage.mjs <发布ID> <基线完整SHA> admin"}
 ```
 
-将该 JSON 作为 `terminal_start` 的参数调用；记录返回的 `jobId`。稍后调用 `terminal_poll`：首次传 `{"jobId":"<jobId>"}`，续读时传 `{"jobId":"<jobId>","offset":<nextOffset>}`。直至任务结束，核对输出及退出状态。`stage.mjs` 会调用 `release.mjs lookup/status`，归档源码、安装依赖、构建赛事端和管理端，并输出 JSON。记下 `out`、`version`、`sha`、`sourceDigest`。`out` 是唯一 Docker build context；不要把其父级临时目录或源码目录作为构建上下文。发布台账应保存源码摘要、归档摘要、版本和回退镜像记录。
+将该 JSON 作为 `terminal_start` 的参数调用；记录返回的 `jobId`。稍后调用 `terminal_poll`：首次传 `{"jobId":"<jobId>"}`，续读时传 `{"jobId":"<jobId>","offset":<nextOffset>}`。直至任务结束，核对输出及退出状态。`stage.mjs` 会调用 `release.mjs lookup/status`，归档源码、安装依赖、构建赛事端和管理端，并输出 JSON。记下 `out`、`version`、`sha`、`sourceDigest`。`stage.mjs` 使用统一的打包白名单并校验静态/动态 import 闭包与 `.dockerignore` 一致性。`out` 是唯一 Docker build context；不要把其父级临时目录或源码目录作为构建上下文。发布记录（`release.json`、`deployments/history.jsonl`、`deploy.log`）应保存源码摘要、版本、镜像 ID、上一可回退镜像和验收结果。
 
 ## 4. 服务器本机打包镜像
 
@@ -130,9 +143,9 @@ RUSTFS_BUCKET=racepro
 RUSTFS_REGION=us-east-1
 ```
 
-Compose 当前要求通过 `SERVER_BIND_IP` 指定端口绑定地址，`PUBLIC_HOST` 必须与用户访问时使用的 Host 一致（公网 Caddy 入口为 `www.racepro.run`，不带端口）。请在部署副本中按实际服务器地址配置后再启动；不要把服务器专属地址提交回源码。确认 pgpass 文件权限及 RustFS 凭据仅授权服务器运维账号与 Docker 服务读取；头像 URL 使用站点相对路径 `/api/v1/avatars/<相对 key>`，由后端带签名读取 RustFS，无需为 `avatars/*` 配置桶匿名读策略；并确认目标 PostgreSQL 已由数据库负责人按项目 SQL（含 `backend/profile-up.sql`、`backend/roles-up.sql` 与 `backend/results-up.sql`）完成兼容性核对（前两者均可重复执行）。`backend/results-up.sql` 使用 `CREATE TABLE IF NOT EXISTS`，不会替换同名的旧赛事成绩统计表；服务启动时会核对 `public.race_results` 的个人成绩列，若旧库结构不匹配则直接退出，须由数据库负责人先备份/处置旧表数据再执行迁移，不得依赖重新部署镜像修复。Compose 使用宿主机已有镜像，不会构建或拉取镜像。
+Compose 当前要求通过 `SERVER_BIND_IP` 指定端口绑定地址，`PUBLIC_HOST` 必须与用户访问时使用的 Host 一致（公网 Caddy 入口为 `www.racepro.run`，不带端口）。请在部署副本中按实际服务器地址配置后再启动；不要把服务器专属地址提交回源码。确认 pgpass 文件权限及 RustFS 凭据仅授权服务器运维账号与 Docker 服务读取；头像 URL 使用站点相对路径 `/api/v1/avatars/<相对 key>`，由后端带签名读取 RustFS，无需为 `avatars/*` 配置桶匿名读策略。`backend/profile-up.sql`、`backend/roles-up.sql`、`backend/results-up.sql`、`backend/photos-up.sql` 对应的关键列与索引由服务启动检查和 `deploy.mjs` 的只读 schema 探测自动核对（探测不修改数据库，失败即停止切换；前两者均可重复执行）。`backend/results-up.sql` 使用 `CREATE TABLE IF NOT EXISTS`，不会替换同名的旧赛事成绩统计表；若旧库结构不匹配，须由数据库负责人先处置旧表数据并在需要时按需备份后执行迁移，不得依赖重新部署镜像修复。Compose 使用宿主机已有镜像，不会构建或拉取镜像。
 
-切换前确认备份、现行容器、目标版本和回滚镜像均已登记。获批后通过 MCP 调用 `terminal_execute`（命令会触发 Netcatty 写操作审批，按客户端提示审核批准）：
+切换前确认现行容器、目标版本和回滚镜像均已登记；`deploy.mjs` 会自动核对现行容器健康、旧镜像存在并记录 `previousImageId`。常规部署不以备份为前置门槛；仅破坏性迁移或高风险变更按需由负责人另行备份。获批后通过 MCP 调用 `terminal_execute`（命令会触发 Netcatty 写操作审批，按客户端提示审核批准）：
 
 ```json
 {"sessionId":"<sessionId>","command":"cd <部署目录> && docker compose up -d --no-build --pull never --wait --wait-timeout 90 web"}
@@ -142,9 +155,9 @@ Compose 当前要求通过 `SERVER_BIND_IP` 指定端口绑定地址，`PUBLIC_H
 
 ## 6. 验收与回滚
 
-通过 Netcatty MCP 检查容器运行状态、健康状态及实际镜像 ID；从服务器可达网络检查首页、`/admin/`、公开赛事接口及 `/status.json`。确认未登录时管理写接口被拒绝，状态文件中的版本和 SHA 与发布台账一致，日志没有数据库连接错误。不得向生产库写入测试数据。记录验收结果后释放发布锁。
+通过 Netcatty MCP 或共用验收模块 `scripts/acceptance.mjs` 检查容器运行状态、健康状态及实际镜像 ID；从服务器可达网络检查首页 `/`、`/admin/`、`/m/`、公开赛事接口 `/api/v1/races` 及 `/status.json`。确认未登录时管理写接口 `POST /api/v1/admin/races` 返回 401、`/api/v1/results` 与 `/api/v1/admin/ai-import-keys` 返回 401，状态文件中的版本和 SHA 与发布记录一致，并扫描容器日志确认没有数据库连接/结构错误。不得向生产库写入测试数据。验收结果写入 `deployments/<发布ID>/release.json` 的 `checks` 字段，并追加到 `deployments/history.jsonl`；完成后释放发布锁。
 
-验收失败时停止继续切换，持发布锁核对已验证且兼容当前数据库结构的旧版本，按原目录和配置将 `VERSION` 指向该镜像并重启 Compose。回滚只复用已登记镜像，禁止重建、拉取、自动执行 down migration 或自动恢复数据库备份。确认旧应用不兼容当前库结构时停止回滚并按故障处理流程评估。
+验收失败时停止继续切换，持发布锁核对已验证且兼容当前数据库结构的旧版本，按原目录和配置将 `VERSION` 指向该镜像并重启 Compose。自动流程使用 `node scripts/deploy.mjs --rollback <发布ID>`：它读取该发布 `release.json` 中记录的 `previousImageId`/`previousVersion`，只复用本地已有镜像、切换 Compose 并执行健康检查与验收，**不触碰数据库、备份或迁移**。回滚只复用已登记镜像，禁止重建、拉取、自动执行 down migration 或自动恢复数据库备份。确认旧应用不兼容当前库结构时停止回滚并按故障处理流程评估；若破坏性迁移确需恢复备份，由数据库负责人评估并单独授权。
 
 ### AI 导入密钥的双版本兼容约束
 
@@ -164,7 +177,7 @@ Compose 当前要求通过 `SERVER_BIND_IP` 指定端口绑定地址，`PUBLIC_H
 
 ## 自动化部署脚本
 
-`scripts/deploy.mjs` 把上述定版、stage、服务器本地镜像构建和 Compose 切换串成一条受控流程。只在目标服务器上已配置 Docker、Docker Compose、Node.js 22.16+ 和数据库连接环境的完整源码目录中运行：
+`scripts/deploy.mjs` 把上述只读探测、定版、stage、服务器本地镜像构建、Compose 切换、共用验收和记录串成一条受控流程。只在目标服务器上已配置 Docker、Docker Compose、Node.js 22.16+ 和数据库连接环境的完整源码目录中运行：
 
 ```sh
 RACEPRO_DB_HOST=... \
@@ -175,8 +188,25 @@ PGPASSFILE=<部署目录>/secrets/pgpass \
 node scripts/deploy.mjs --deploy
 ```
 
-脚本生成 `prod-时间戳-随机后缀` 发布 ID，记录完整基线标识。运行 `--deploy` 是运维人员对本次部署的明确授权。脚本安装锁定的 PostgreSQL 客户端依赖，以只读事务运行应用的公开端和管理端查询。查询通过后，数据库负责人还需在提示中输入本次发布 ID；输入不匹配或任一只读查询失败时会停止，不切容器。该探测证明当前代码所需的读取结构可用，不替代数据库负责人对写入字段、数据约束、备份和回滚兼容性的判断。
+脚本自动生成并记录 `prod-时间戳-随机后缀` 发布 ID 和完整基线 SHA；运行 `--deploy` 是运维人员对本次部署的明确授权。脚本安装锁定的 PostgreSQL 客户端依赖，并在**只读事务**中调用与启动检查共用的 `schema-checks`（核对 `race_results`、`race_photos`、`racepro_profiles`、`users` 关键列/索引）以及公开端/管理端读取查询，输出简洁检查摘要；探测通过即自动继续，不再要求现场人工输入 Release ID，任一项失败则在创建发布提交、构建镜像或切换容器前停止。探测证明当前代码所需结构可读，不替代负责人对写入字段、数据约束或破坏性迁移的判断。
 
-确认后脚本运行 `release.mjs prepare`，调用 `stage.mjs` 生成管理版上下文，在服务器本机构建唯一版本镜像，然后用 Compose 启动并核对运行容器的镜像 ID。部署记录和私有 Compose 环境文件保存在 `<部署目录>/deployments/<发布ID>/`；环境文件权限设为 `0600`。绑定地址及访问地址通过 `SERVER_BIND_IP`、`WEB_PORT` 和 `PUBLIC_HOST` 指定。数据库连接参数和密码文件路径需要由服务器运维环境提供；密码只从 `PGPASSFILE` 指向的文件读取，不写入镜像。
+仅当本次发布相对上一已部署版本改动了 `backend/*-up.sql` 时，脚本才要求额外传入 `--confirm` 以确认已知悉这些迁移文件；`deploy.mjs` **不会自动执行数据库迁移**，常规不涉及 `backend/*-up.sql` 的发布无需任何交互或确认参数，可无人值守运行。备份默认为 `skipped`（常规部署不改数据库）；如负责人另行提供了备份文件，可通过 `RACEPRO_BACKUP_FILE` 记录路径与 SHA-256。
 
-脚本在 `<部署目录>/.racepro-deploy.lock` 使用独占锁。异常退出会保留 `.racepro-pending-release.json`，后续重试复用同一 ID 和基线；如果异常退出导致锁目录残留，先确认无发布进程后由运维检查并清理锁。成功部署后脚本清除待发布记录。它不会自动执行数据库迁移或回滚。
+脚本运行 `release.mjs prepare`、调用 `stage.mjs` 生成管理版上下文、在服务器本机构建唯一版本镜像，然后用 Compose 启动、核对运行容器镜像 ID 与健康状态，并执行共用验收（`scripts/acceptance.mjs`：首页、`/admin/`、`/m/`、`/api/v1/races`、`/status.json` 版本/SHA、未登录写接口 401、容器日志扫描）。验收结果写入记录；验收失败时 `release.json` 标记 `acceptance_failed` 并保留待发布记录，不会标记为部署成功。
+
+记录文件位于 `<部署目录>/deployments/<发布ID>/`：
+
+- `release.json`：`id`、`base`、`sha`、`version`、`imageId`、`previousVersion`/`previousSha`/`previousImageId`、`sourceDigest`、`operator`、`database`、`migrations`（涉及的 `backend/*-up.sql`、SHA-256、`executed`/`executor`/`executedAt`/`outputSummary`/`exitCode`）、`migrationDetection`、`backup`（默认 `skipped`）、`schema`（公网 schema 元数据快照文件 `schema-snapshot.json` 与 SHA-256）、`checks`（schema 探测与验收结果）以及 `rollback` 命令。
+- `schema-snapshot.json`：只读 `information_schema`/`pg_indexes` 元数据快照，不含行数据。
+- `deploy.log`：本次部署/回滚的逐步时间戳日志（不回显凭据）。
+- `<部署目录>/deployments/history.jsonl`：append-only 事件流水，记录每次部署/回滚的 ID、版本、SHA、镜像 ID、操作者、时间与结果；取代人工台账。
+
+回滚命令：
+
+```sh
+node scripts/deploy.mjs --rollback <发布ID>
+```
+
+该命令读取对应 `release.json`，验证 `previousImageId` 本地存在后仅切换 Compose 环境文件中的 `VERSION` 并重启容器、核对镜像 ID/健康并执行验收，不修改数据库、不恢复备份、不执行任何迁移。快速部署环境的回滚可使用 `scripts/deploy.sh rollback --release <发布ID>` 读取远端同一记录，或继续传已有镜像 tag。
+
+脚本在 `<部署目录>/.racepro-deploy.lock` 使用独占锁。异常退出会保留 `.racepro-pending-release.json`，后续重试复用同一 ID 和基线；如果异常退出导致锁目录残留，先确认无发布进程后由运维检查并清理锁。成功部署后脚本清除待发布记录。它不会自动执行数据库迁移、down migration、回滚或备份恢复。

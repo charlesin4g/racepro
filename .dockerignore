@@ -29,4 +29,5 @@
 !backend/results-schema.mjs
 !backend/profile.mjs
 !backend/photos-schema.mjs
+!backend/schema-checks.mjs
 !backend/gpx-stats.mjs

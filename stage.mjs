@@ -6,12 +6,12 @@ import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
+import { buildStagedPayload } from './scripts/stage-manifest.mjs'
 
 const [id, base, mode, expected] = process.argv.slice(2)
 if (!['admin','readonly'].includes(mode) || process.argv.length > 6 ||
     (expected !== undefined && !/^[a-f0-9]{64}$/.test(expected)))
   throw Error('Usage: node stage.mjs ID BASE_SHA admin|readonly [EXPECTED_SHA256]')
-const admin = mode === 'admin'
 const git = (...args) => execFileSync('git', args, { encoding:'utf8' }).trim()
 const release = action => execFileSync(process.execPath, ['scripts/release.mjs', action, id, base])
 assert.equal(git('status','--porcelain','--untracked-files=all'), '', 'Dirty main')
@@ -49,20 +49,9 @@ if (process.env.RACEPRO_STAGE_MOBILE_CACHE) {
     ['ci','--no-audit','--no-fund'], {cwd:mobile,stdio:'inherit',shell:process.platform === 'win32'})
 }
 assert.ok(existsSync(join(mobileDeps,'vite/bin/vite.js')))
-const files = ['server.mjs','store.mjs','public-store.mjs','postgres.mjs','auth.mjs','ai-import-keys.mjs','s3.mjs','results.mjs','results-schema.mjs','photos-schema.mjs','profile.mjs','gpx-stats.mjs','package.json','package-lock.json','status.json']
-const config = ['Dockerfile','compose.yaml','.dockerignore','readonly.mjs']
-
-if (admin) {
-  files.push('isolated-store.mjs','admin-proxy.mjs','private-ai-import.mjs','ai-import.mjs')
-  config.push('admin.mjs')
-}
-// Fail before building if any local backend runtime import is absent from this stage.
-const stagedBackend = new Set(files)
-for (const file of files) {
-  const code = readFileSync(join(source,'backend',file),'utf8')
-  for (const [, target] of code.matchAll(/(?:from\s*|import\s*)['"](\.\/[^'"]+\.mjs)['"]/g))
-    assert.ok(stagedBackend.has(target.slice(2)), `${file} imports unstaged runtime module ${target}`)
-}
+// Validate imports (static and dynamic) and .dockerignore consistency, and
+// prepare the exact backend file contents before building.
+const { files, config, backendContents } = buildStagedPayload({ sourceDir: source, mode })
 function digest() {
   const hash = createHash('sha256')
   const paths = ['VERSION',...config,...files.map(f => 'backend/'+f),
@@ -83,21 +72,7 @@ const out = join(root,'app')
 mkdirSync(out)
 mkdirSync(join(out,'backend'))
 for (const f of config) writeFileSync(join(out,f),readFileSync(join(source,f)))
-for (const f of files) {
-  let data = readFileSync(join(source,'backend',f))
-  if (!admin && f === 'store.mjs') {
-    // The production gateway needs only the public reader, never the editor.
-    const code = data.toString()
-    const options = '-c timezone=UTC -c search_path=public'
-    const reader = 'const reads = await publicStore(pool, statusMap)'
-    if (!code.includes(options) || !code.includes(reader))
-      throw Error('Review read-only store adapter for this source')
-    data = code.slice(0, code.indexOf(reader))
-      .replace(options, options+' -c default_transaction_read_only=on')
-      + 'return publicStore(pool, statusMap)\n}\n'
-  }
-  writeFileSync(join(out,'backend',f),data)
-}
+for (const f of files) writeFileSync(join(out,'backend',f),backendContents.get(f))
 for (const mode of ['production','admin'])
   execFileSync(process.execPath,[join(ui,'node_modules/vite/bin/vite.js'),'build','--mode',mode,
     '--configLoader','runner','--outDir',join(out,'frontend/dist',mode==='admin'?'admin':'')],{cwd:ui,stdio:'inherit'})
