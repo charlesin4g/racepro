@@ -1,0 +1,268 @@
+// Shared read-only schema validation and snapshot helpers.
+// Used by server startup (strict, before serving requests) and by the deploy
+// probe (inside a read-only transaction) so both check the same expectations.
+import { createHash } from 'node:crypto'
+
+const RESULTS_REQUIRED_COLUMNS = [
+  'user_id',
+  'race_name',
+  'event_date',
+  'group_name',
+  'bib_no',
+  'finish_time',
+  'gun_time',
+  'net_time',
+  'race_type',
+  'net_distance_km',
+  'elevation_gain_m',
+  'elevation_loss_m',
+  'track_key',
+  'track_name',
+  'itra_score',
+  'rank_overall',
+  'rank_gender',
+  'rank_group',
+  'rank_overall_gun',
+  'rank_overall_net',
+  'rank_gender_gun',
+  'rank_gender_net',
+  'total_overall',
+  'total_gender',
+  'total_group',
+  'status',
+  'notes',
+  'source',
+  'source_note',
+  'created_at',
+  'updated_at',
+]
+
+const PHOTOS_REQUIRED_TYPES = {
+  id: 'uuid',
+  user_id: 'uuid',
+  race_id: 'text',
+  object_key: 'text',
+  content_type: 'text',
+  byte_size: 'integer',
+  created_at: 'timestamp with time zone',
+}
+
+const PROFILE_REQUIRED_TYPES = {
+  user_id: 'uuid',
+  nickname: 'text',
+  avatar: 'text',
+  real_name: 'text',
+  phone: 'text',
+  gender: 'text',
+  age: 'smallint',
+  height: 'smallint',
+  id_card: 'text',
+  address: 'text',
+  emergency_contact_name: 'text',
+  emergency_contact_phone: 'text',
+  itra_id: 'text',
+  itra_index: 'smallint',
+  itra_performance_score: 'numeric',
+  updated_at: 'timestamp with time zone',
+}
+
+const USERS_REQUIRED_TYPES = {
+  id: 'uuid',
+  username: 'text',
+  email: 'text',
+  display_name: 'text',
+  role: 'text',
+  password_hash: 'text',
+}
+
+async function fetchColumns(pool, table) {
+  const { rows } = await pool.query(`
+    SELECT column_name, data_type
+    FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = $1`, [table])
+  return rows
+}
+
+function columnTypes(rows) {
+  return Object.fromEntries(rows.map((row) => [row.column_name, row.data_type]))
+}
+
+function describeTypeMismatches(rows, required) {
+  const types = columnTypes(rows)
+  return {
+    types,
+    missing: Object.keys(required).filter((column) => !Object.hasOwn(types, column)),
+    incompatible: Object.entries(required)
+      .filter(([column, type]) => Object.hasOwn(types, column) && types[column] !== type)
+      .map(([column]) => column + '=' + types[column]),
+  }
+}
+
+// 个人成绩表（public.race_results）的结构核对：线上旧库存在同名表但列完全不同，
+// results-up.sql 的 CREATE TABLE IF NOT EXISTS 会静默跳过，导致 /api/v1/results
+// 持续 500 且健康检查仍显示 healthy。启动和部署探测都先核对关键列。
+export async function assertResultsSchema(pool) {
+  const rows = await fetchColumns(pool, 'race_results')
+  const types = columnTypes(rows)
+  if (!rows.length) {
+    throw Error('Missing public.race_results table. Apply backend/results-up.sql to the target database.')
+  }
+  const missing = RESULTS_REQUIRED_COLUMNS.filter((column) => !Object.hasOwn(types, column))
+  const invalidRankTypes = ['rank_overall_gun', 'rank_overall_net', 'rank_gender_gun', 'rank_gender_net', 'total_overall', 'total_gender', 'total_group'].filter((column) => types[column] && types[column] !== 'integer')
+  if (missing.length || invalidRankTypes.length || types.id !== 'bigint') {
+    throw Error(
+      'Incompatible public.race_results schema (missing columns: ' +
+      (missing.length ? missing.join(', ') : 'none') + '; id type: ' + (types.id || 'missing') + '; invalid rank types: ' + (invalidRankTypes.join(', ') || 'none') + '). ' +
+      'Apply backend/results-up.sql after resolving the legacy race_results table.',
+    )
+  }
+  return {
+    table: 'public.race_results',
+    columns: rows.length,
+    requiredColumns: RESULTS_REQUIRED_COLUMNS.length + 1,
+  }
+}
+
+export async function assertPhotosSchema(pool) {
+  const rows = await fetchColumns(pool, 'race_photos')
+  if (!rows.length) {
+    throw Error('Missing public.race_photos table. Apply backend/photos-up.sql to the target database.')
+  }
+  const { missing, incompatible } = describeTypeMismatches(rows, PHOTOS_REQUIRED_TYPES)
+  if (missing.length || incompatible.length) {
+    throw Error('Incompatible public.race_photos schema (missing columns: ' +
+      (missing.length ? missing.join(', ') : 'none') + '; incompatible types: ' +
+      (incompatible.length ? incompatible.join(', ') : 'none') + '). ' +
+      'Apply backend/photos-up.sql after resolving the existing race_photos table.')
+  }
+  return {
+    table: 'public.race_photos',
+    columns: rows.length,
+    requiredColumns: Object.keys(PHOTOS_REQUIRED_TYPES).length,
+  }
+}
+
+export async function assertProfileSchema(pool) {
+  const rows = await fetchColumns(pool, 'racepro_profiles')
+  if (!rows.length) {
+    throw Error('Missing public.racepro_profiles table. Apply backend/profile-up.sql to the target database.')
+  }
+  const { missing, incompatible } = describeTypeMismatches(rows, PROFILE_REQUIRED_TYPES)
+  if (missing.length || incompatible.length) {
+    throw Error('Incompatible public.racepro_profiles schema (missing columns: ' +
+      (missing.length ? missing.join(', ') : 'none') + '; incompatible types: ' +
+      (incompatible.length ? incompatible.join(', ') : 'none') + '). ' +
+      'Apply backend/profile-up.sql after resolving the existing racepro_profiles table.')
+  }
+  return {
+    table: 'public.racepro_profiles',
+    columns: rows.length,
+    requiredColumns: Object.keys(PROFILE_REQUIRED_TYPES).length,
+  }
+}
+
+export async function assertRolesSchema(pool) {
+  const rows = await fetchColumns(pool, 'users')
+  if (!rows.length) {
+    throw Error('Missing public.users table. Apply the base schema and backend/roles-up.sql to the target database.')
+  }
+  const { missing, incompatible } = describeTypeMismatches(rows, USERS_REQUIRED_TYPES)
+  if (missing.length || incompatible.length) {
+    throw Error('Incompatible public.users schema (missing columns: ' +
+      (missing.length ? missing.join(', ') : 'none') + '; incompatible types: ' +
+      (incompatible.length ? incompatible.join(', ') : 'none') + '). ' +
+      'Apply backend/roles-up.sql after resolving the existing users table.')
+  }
+  const { rows: indexes } = await pool.query(`
+    SELECT indexname
+    FROM pg_indexes
+    WHERE schemaname = 'public' AND tablename = 'users'
+      AND indexname = 'users_username_lower_key'`)
+  if (!indexes.length) {
+    throw Error('Missing public.users_username_lower_key index. Apply backend/roles-up.sql to the target database.')
+  }
+  return {
+    table: 'public.users',
+    columns: rows.length,
+    indexes: ['users_username_lower_key'],
+  }
+}
+
+const SCHEMA_CHECKS = [
+  ['results', assertResultsSchema],
+  ['photos', assertPhotosSchema],
+  ['profile', assertProfileSchema],
+  ['roles', assertRolesSchema],
+]
+
+// Runs every check in order, stopping at the first failure. The thrown error
+// carries the checks completed so far (including the failed one) for reports.
+export async function runSchemaChecks(pool, { onResult } = {}) {
+  const checks = []
+  for (const [name, check] of SCHEMA_CHECKS) {
+    try {
+      const summary = await check(pool)
+      const result = { name, ok: true, ...summary }
+      checks.push(result)
+      onResult?.(result)
+    } catch (error) {
+      const failed = { name, ok: false, error: error.message }
+      checks.push(failed)
+      onResult?.(failed)
+      error.checks = checks
+      throw error
+    }
+  }
+  return checks
+}
+
+export function formatSchemaChecks(checks) {
+  return checks
+    .map((check) => check.ok
+      ? `${check.name} ok (${check.table}${check.columns !== undefined ? `, ${check.columns} columns` : ''})`
+      : `${check.name} FAILED (${check.error})`)
+    .join('; ')
+}
+
+// Read-only snapshot of the public schema; callers should run it inside a
+// read-only transaction. Only metadata is captured, never row data.
+export async function captureSchemaSnapshot(pool) {
+  const { rows: columns } = await pool.query(`
+    SELECT table_name, column_name, data_type, udt_name, is_nullable, ordinal_position
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+    ORDER BY table_name, ordinal_position`)
+  const { rows: indexes } = await pool.query(`
+    SELECT tablename, indexname, indexdef
+    FROM pg_indexes
+    WHERE schemaname = 'public'
+    ORDER BY tablename, indexname`)
+  const tables = {}
+  for (const row of columns) {
+    if (!Object.hasOwn(tables, row.table_name)) tables[row.table_name] = []
+    tables[row.table_name].push({
+      name: row.column_name,
+      type: row.data_type,
+      udt: row.udt_name,
+      nullable: row.is_nullable === 'YES',
+      position: Number(row.ordinal_position),
+    })
+  }
+  const snapshot = {
+    schema: 'public',
+    tables,
+    indexes: indexes.map((row) => ({
+      table: row.tablename,
+      name: row.indexname,
+      definition: row.indexdef,
+    })),
+  }
+  const hash = createHash('sha256').update(JSON.stringify(snapshot)).digest('hex')
+  return {
+    snapshot,
+    hash,
+    tableCount: Object.keys(tables).length,
+    columnCount: columns.length,
+    indexCount: indexes.length,
+  }
+}

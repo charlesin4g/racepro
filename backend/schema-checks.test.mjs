@@ -1,0 +1,73 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { fixture } from './fixture.mjs'
+import {
+  assertProfileSchema,
+  assertRolesSchema,
+  runSchemaChecks,
+  captureSchemaSnapshot,
+  formatSchemaChecks,
+} from './schema-checks.mjs'
+
+test('shared schema checks report results, photos, profile and roles', async (t) => {
+  const database = await fixture()
+  t.after(() => database.close())
+  const checks = await runSchemaChecks(database)
+  assert.deepEqual(checks.map((check) => check.name), ['results', 'photos', 'profile', 'roles'])
+  assert.ok(checks.every((check) => check.ok))
+  assert.equal(checks.find((check) => check.name === 'results').table, 'public.race_results')
+  assert.equal(checks.find((check) => check.name === 'profile').table, 'public.racepro_profiles')
+  assert.equal(checks.find((check) => check.name === 'roles').table, 'public.users')
+  assert.match(formatSchemaChecks(checks), /results ok.*photos ok.*profile ok.*roles ok/s)
+})
+
+test('profile schema check rejects missing table/columns and wrong types', async (t) => {
+  const database = await fixture()
+  t.after(() => database.close())
+  await database.query('ALTER TABLE public.racepro_profiles DROP COLUMN itra_id')
+  await assert.rejects(() => assertProfileSchema(database), /Incompatible public\.racepro_profiles schema.*itra_id.*profile-up\.sql/s)
+  await database.query('DROP TABLE public.racepro_profiles')
+  await assert.rejects(() => assertProfileSchema(database), /Missing public\.racepro_profiles table\. Apply backend\/profile-up\.sql/)
+})
+
+test('roles schema check requires role columns and the case-insensitive username index', async (t) => {
+  const database = await fixture()
+  t.after(() => database.close())
+  await assertRolesSchema(database)
+  await database.query('DROP INDEX public.users_username_lower_key')
+  await assert.rejects(() => assertRolesSchema(database), /Missing public\.users_username_lower_key index.*roles-up\.sql/)
+  await database.query('ALTER TABLE public.users DROP COLUMN role')
+  await assert.rejects(() => assertRolesSchema(database), /Incompatible public\.users schema.*role.*users/)
+})
+
+test('runSchemaChecks stops at the first failure and attaches completed checks', async (t) => {
+  const database = await fixture()
+  t.after(() => database.close())
+  await database.query('DROP TABLE public.race_photos')
+  const seen = []
+  await assert.rejects(
+    () => runSchemaChecks(database, { onResult: (result) => seen.push(result) }),
+    (error) => {
+      assert.match(error.message, /Missing public\.race_photos table/)
+      assert.deepEqual(error.checks.map((check) => [check.name, check.ok]), [['results', true], ['photos', false]])
+      return true
+    },
+  )
+  assert.deepEqual(seen.map((check) => [check.name, check.ok]), [['results', true], ['photos', false]])
+})
+
+test('schema snapshot is metadata-only and deterministic for an unchanged schema', async (t) => {
+  const database = await fixture()
+  t.after(() => database.close())
+  const first = await captureSchemaSnapshot(database)
+  const second = await captureSchemaSnapshot(database)
+  assert.equal(first.hash, second.hash)
+  assert.match(first.hash, /^[a-f0-9]{64}$/)
+  assert.ok(first.tableCount > 0 && first.columnCount > 0)
+  assert.ok(first.snapshot.tables.race_results.some((column) => column.name === 'rank_overall_net'))
+  assert.ok(first.snapshot.indexes.some((index) => index.name === 'users_username_lower_key'))
+  assert.equal(JSON.stringify(first.snapshot).includes('rows'), false)
+  await database.query('ALTER TABLE public.race_results ADD COLUMN snapshot_marker text')
+  const changed = await captureSchemaSnapshot(database)
+  assert.notEqual(changed.hash, first.hash)
+})

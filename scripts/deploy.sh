@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Official quick deploy ("快速部署"): rebuild the current working tree and
-# replace the live home-rocky racepro-web-1 container.
+# Quick deploy ("快速部署"): rebuild the current working tree into a dev tag and
+# replace the live racepro-web-1 container. This is the working-tree staging
+# workflow; the official versioned release flow is documented in DEPLOY.md and
+# uses scripts/release.mjs + scripts/deploy.mjs.
 # Does not touch release.mjs, VERSION, or official deployment directories.
 # The default deployment does not run database migrations.
 set -euo pipefail
@@ -27,6 +29,9 @@ Commands:
   deploy             Rebuild the current working tree and replace racepro-web-1 (default)
   status             Show remote container, image, health and access URL
   rollback [tag]     Recreate racepro-web-1 with an existing local image; default 0.1.15
+  rollback --release <id>
+                     Read deployments/<id>/release.json and switch back to its
+                     previousImageId/previousVersion (database untouched)
   netcatty-plan      Print Netcatty terminal_execute commands for the active session
 
 Options:
@@ -34,6 +39,7 @@ Options:
   --db reset         Create a fresh race_intel_dev_<timestamp> database and point staging at it
   --db import        Backup race_intel, then insert-only import validated PGlite race rows;
                      PGlite must be exported on a machine with Node/pglite installed
+  --release <id>     With rollback: read previous image/tag from release.json
   --pglite-dir PATH  Source PGlite directory for --db import
   --pglite-sql PATH  Supply a pre-generated insert-only SQL file for --db import
   --yes              Required for --db reset or --db import
@@ -45,35 +51,46 @@ Examples:
   scripts/deploy.sh --dry-run
   scripts/deploy.sh status
   scripts/deploy.sh rollback 0.1.15
+  scripts/deploy.sh rollback --release prod-20261230-abcdef
   scripts/deploy.sh --db import --yes
   scripts/deploy.sh netcatty-plan
 
 scripts/deploy-test.sh is kept as a backward-compatible alias for scripts/deploy.sh.
 
-The default deployment does not run migrations. --db reset creates a database and
-applies its setup SQL; --db import explicitly inserts data. Container rollback
-leaves photo rows and their object-storage keys intact. Browser localStorage data
-is not included.
+This quick deploy workflow builds a dev-<timestamp> image for the working tree;
+it is separate from the official versioned release (DEPLOY.md, release.mjs,
+deploy.mjs). The default deployment does not run migrations. --db reset creates a
+database and applies its setup SQL; --db import explicitly inserts data and
+keeps its pre-import backup. Container rollback leaves photo rows, object-storage
+keys and the database intact. Browser localStorage data is not included.
 EOF
 }
 
 command_name=deploy
 rollback_tag=0.1.15
+release_id=""
 dry_run=0
 pglite_sql=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     deploy|status|rollback|netcatty-plan) command_name="$1"; shift ;;
     --db) DB_MODE="${2:-}"; shift 2 ;;
+    --release) release_id="${2:-}"; shift 2 ;;
     --pglite-dir) PGLITE_DIR="${2:-}"; shift 2 ;;
     --pglite-sql) pglite_sql="${2:-}"; shift 2 ;;
     --yes) YES=1; shift ;;
     --dry-run) dry_run=1; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) if [[ "$command_name" == rollback && "$rollback_tag" == 0.1.15 ]]; then rollback_tag="$1"; shift; else echo "Unknown argument: $1" >&2; usage >&2; exit 2; fi ;;
+    *) if [[ "$command_name" == rollback && "$rollback_tag" == 0.1.15 && -z "$release_id" ]]; then rollback_tag="$1"; shift; else echo "Unknown argument: $1" >&2; usage >&2; exit 2; fi ;;
   esac
 done
 
+if [[ "$command_name" != rollback && -n "$release_id" ]]; then
+  echo "--release is only valid with rollback" >&2; exit 2
+fi
+if [[ -n "$release_id" && ! "$release_id" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]]; then
+  echo "Invalid --release ID: $release_id" >&2; exit 2
+fi
 if [[ "$command_name" == rollback && "$rollback_tag" == 0.1.15 && $# -gt 0 ]]; then
   echo "Unknown argument: $1" >&2; exit 2
 fi
@@ -105,6 +122,7 @@ PUBLIC_HOST='$PUBLIC_HOST'
 DB_MODE='$DB_MODE'
 CMD='$command_name'
 ROLLBACK_TAG='$rollback_tag'
+RELEASE_ID='$release_id'
 SOURCE_LABEL='$source_label'
 SOURCE_SHA='$source_sha'
 mkdir -p "\$DIR"
@@ -121,7 +139,32 @@ fi
 
 if [[ "\$CMD" == rollback ]]; then
   test -f "\$DIR/.env" || cp "\$BASE_ENV" "\$DIR/.env"
-  docker image inspect "racepro:\$ROLLBACK_TAG" >/dev/null
+  PREV_IMAGE_ID=''
+  PREV_VERSION=''
+  PREV_SHA=''
+  if [[ -n "\$RELEASE_ID" ]]; then
+    RELEASE_JSON="\$ROOT/deployments/\$RELEASE_ID/release.json"
+    test -f "\$RELEASE_JSON"
+    PREV_IMAGE_ID=\$(node -e 'const r=require(process.argv[1]); if(!r.previousImageId) process.exit(3); process.stdout.write(r.previousImageId)' "\$RELEASE_JSON")
+    PREV_VERSION=\$(node -e 'const r=require(process.argv[1]); process.stdout.write(r.previousVersion||"")' "\$RELEASE_JSON")
+    PREV_SHA=\$(node -e 'const r=require(process.argv[1]); process.stdout.write(r.previousSha||"")' "\$RELEASE_JSON")
+    test -n "\$PREV_IMAGE_ID"
+    docker image inspect "\$PREV_IMAGE_ID" --format '{{.Id}}' >/dev/null
+    if [[ -n "\$PREV_VERSION" ]]; then
+      ROLLBACK_TAG="\$PREV_VERSION"
+      if ! docker image inspect "racepro:\$ROLLBACK_TAG" --format '{{.Id}}' 2>/dev/null | grep -Fxq "\$PREV_IMAGE_ID"; then
+        if docker image inspect "racepro:\$ROLLBACK_TAG" >/dev/null 2>&1; then
+          ROLLBACK_TAG="rollback-\$RELEASE_ID"
+        fi
+        docker tag "\$PREV_IMAGE_ID" "racepro:\$ROLLBACK_TAG"
+      fi
+    else
+      ROLLBACK_TAG="rollback-\$RELEASE_ID"
+      docker tag "\$PREV_IMAGE_ID" "racepro:\$ROLLBACK_TAG"
+    fi
+  else
+    docker image inspect "racepro:\$ROLLBACK_TAG" >/dev/null
+  fi
   cp "\$DIR/.env" "\$DIR/.env.rollback-bak"
   if [[ -f "\$DIR/.env.pre-dev" ]]; then
     sed -i "s/^VERSION=.*/VERSION=\$ROLLBACK_TAG/" "\$DIR/.env.pre-dev"
@@ -131,10 +174,22 @@ if [[ "\$CMD" == rollback ]]; then
   fi
   sed -i "s/^PUBLIC_HOST=.*/PUBLIC_HOST=\$PUBLIC_HOST/" "\$DIR/.env"
   docker compose -f "\$DIR/compose.yaml" --project-directory "\$DIR" --env-file "\$DIR/.env" up -d --no-build --pull never --wait --wait-timeout 90 web
+  if [[ -n "\$PREV_IMAGE_ID" ]]; then
+    RUNNING_ID=\$(docker inspect "\$CONTAINER" --format '{{.Image}}')
+    test "\$RUNNING_ID" = "\$PREV_IMAGE_ID"
+  fi
   docker inspect "\$CONTAINER" --format '{{.Config.Image}} {{.State.Health.Status}}'
   grep -E '^(VERSION|PUBLIC_HOST|WEB_PORT|RACEPRO_DB_NAME)=' "\$DIR/.env"
-  curl -fsS "https://\$PUBLIC_HOST/status.json" || true
-  printf '\n'
+  if [[ -f "\$DIR/acceptance.mjs" ]]; then
+    ACCEPT_ARGS=(--base-url "https://\$PUBLIC_HOST" --container "\$CONTAINER")
+    if [[ -n "\$PREV_VERSION" && -n "\$PREV_SHA" ]]; then
+      ACCEPT_ARGS+=(--expected-version "\$PREV_VERSION" --expected-sha "\$PREV_SHA")
+    fi
+    node "\$DIR/acceptance.mjs" "\${ACCEPT_ARGS[@]}"
+  else
+    curl -fsS "https://\$PUBLIC_HOST/status.json" || true
+    printf '\\n'
+  fi
   exit 0
 fi
 
@@ -213,21 +268,9 @@ if [[ "\$CMD" == deploy ]]; then
   HEALTH=\$(docker inspect "\$CONTAINER" --format '{{.State.Health.Status}}')
   test "\$RUNNING" = "racepro:\$DEV_TAG"
   test "\$HEALTH" = healthy
-  printf 'image=%s\\nhealth=%s\\npublic_host=%s\\nurl=https://%s/\\nadmin=https://%s/admin/\\nstatus=' "\$DEV_TAG" "\$HEALTH" "\$PUBLIC_HOST" "\$PUBLIC_HOST" "\$PUBLIC_HOST"
-  curl -fsS "https://\$PUBLIC_HOST/status.json"
-  printf '\\nhome='
-  curl -sS -o /dev/null -w '%{http_code}' "https://\$PUBLIC_HOST/"
-  printf '\\nadmin='
-  curl -sS -o /dev/null -w '%{http_code}' "https://\$PUBLIC_HOST/admin/"
-  printf '\\napi='
-  curl -sS -o /dev/null -w '%{http_code}' "https://\$PUBLIC_HOST/api/v1/races"
-  printf '\\nresults_api_unauth='
-  curl -sS -o /dev/null -w '%{http_code}' "https://\$PUBLIC_HOST/api/v1/results"
-  printf '\\nkey_api_unauth='
-  curl -sS -o /dev/null -w '%{http_code}' "https://\$PUBLIC_HOST/api/v1/admin/ai-import-keys"
-  printf '\\nwrite_unauth='
-  curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "https://\$PUBLIC_HOST/api/v1/admin/races"
-  printf '\\nbind=%s:%s\\n' "\$HOST_IP" "\$WEB_PORT"
+  printf 'image=%s\\nhealth=%s\\npublic_host=%s\\nurl=https://%s/\\nadmin=https://%s/admin/\\nmobile=https://%s/m/\\n' "\$DEV_TAG" "\$HEALTH" "\$PUBLIC_HOST" "\$PUBLIC_HOST" "\$PUBLIC_HOST" "\$PUBLIC_HOST"
+  node "\$SRC/scripts/acceptance.mjs" --base-url "https://\$PUBLIC_HOST" --expected-sha "\$SOURCE_SHA" --container "\$CONTAINER"
+  printf 'bind=%s:%s\\n' "\$HOST_IP" "\$WEB_PORT"
 fi
 REMOTE_EOF
 )
@@ -269,5 +312,8 @@ if [[ "$command_name" == deploy ]]; then
   ssh_cmd "bash -s" < "$remote_script_file"
   rm -f "$remote_script_file" "$source_archive"
 else
+  if [[ "$command_name" == rollback ]]; then
+    ssh_cmd "mkdir -p '$REMOTE_DIR' && cat > '$REMOTE_DIR/acceptance.mjs'" < "$REPO_ROOT/scripts/acceptance.mjs"
+  fi
   ssh_cmd "bash -s" <<< "$remote_script"
 fi
