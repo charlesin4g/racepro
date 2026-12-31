@@ -46,7 +46,7 @@ export default function AccountMenu() {
         { key: 'register', label: '注册跑者账号', to: '/#register' },
       ]),
   ]
-  // 主题切换已在「设置」页提供完整选项，个人菜单不再重复展示。
+  // 全站固定使用山野日历主题，菜单不再提供主题切换。
   const items = accountItems
 
   useEffect(() => {

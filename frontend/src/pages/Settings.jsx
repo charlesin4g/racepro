@@ -1,16 +1,11 @@
 import { Link } from 'react-router-dom'
-import { IconCheck, IconSettings, IconShield } from '../components/Icons'
+import { IconSettings, IconShield } from '../components/Icons'
 import { useApp } from '../context/AppContext'
 import ChangePasswordForm from '../components/ChangePasswordForm'
 
-const THEME_OPTIONS = [
-  { key: 'classic', label: '经典主题', desc: '默认的 RacePro 界面风格。' },
-  { key: 'trail', label: '山野日历', desc: '越野赛数据看板风格。' },
-]
-
-/** 独立的「设置」页面：外观主题切换与账号安全（修改密码）。 */
+/** 独立的「设置」页面：账号安全（修改密码）。全站固定使用山野日历主题，不再提供主题切换。 */
 export default function Settings() {
-  const { isLoggedIn, session, theme, setTheme, openLogin, passwordNotice, finishPasswordChange } = useApp()
+  const { isLoggedIn, session, openLogin, passwordNotice, finishPasswordChange } = useApp()
 
   if (session.loading) {
     return <section className="empty-state" role="status">正在检查登录状态…</section>
@@ -43,29 +38,7 @@ export default function Settings() {
         <div>
           <span className="eyebrow"><IconSettings size={12} /> 个人中心 · 设置</span>
           <h1>设置</h1>
-          <p>切换外观主题，立即生效并保存在当前浏览器。</p>
-        </div>
-      </section>
-
-      <section className="panel form-panel profile-section">
-        <h2><IconSettings size={16} /> 外观主题</h2>
-        <p className="form-section-desc">主题保存在当前浏览器，下次打开自动沿用。</p>
-        <div className="settings-theme-options">
-          {THEME_OPTIONS.map((option) => (
-            <button
-              key={option.key}
-              type="button"
-              className={`settings-theme-option${theme === option.key ? ' active' : ''}`}
-              aria-pressed={theme === option.key}
-              onClick={() => setTheme(option.key)}
-            >
-              <span className="settings-theme-option-label">
-                {option.label}
-                {theme === option.key && <IconCheck size={13} />}
-              </span>
-              <span className="settings-theme-option-desc">{option.desc}</span>
-            </button>
-          ))}
+          <p>管理账号安全，修改登录密码。</p>
         </div>
       </section>
 

@@ -5,8 +5,7 @@ import { IconLogo } from './Icons'
 import { useMobileAuth } from '../auth'
 
 export default function MobileHeader() {
-  const { theme } = useMobileAuth()
-  const tint = theme === 'trail' ? '#F3EFE5' : '#e8faff'
+  const tint = '#F3EFE5'
   return (
     <header className="mobile-header">
       <Glass variant="regular" tint={tint} className="mobile-header-glass">

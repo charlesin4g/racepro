@@ -6,15 +6,10 @@ import { useMobileAuth } from '../auth'
 import { DATA_MIGRATION_ROUTE, countLocalMyRaces } from '../myRaces'
 import { useMyRacesState } from '../myRacesStore'
 
-const MENU_ITEMS = [
-  { key: 'classic', label: '经典主题', theme: 'classic' },
-  { key: 'trail', label: '山野日历', theme: 'trail' },
-]
-
 const ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"]'
 
 function MobileAccountMenu() {
-  const { isLoggedIn, role, theme, setTheme, logout } = useMobileAuth()
+  const { isLoggedIn, role, logout } = useMobileAuth()
   const { migrationStatus } = useMyRacesState()
   const localCount = countLocalMyRaces()
   const showMigrationEntry = isLoggedIn && migrationStatus?.migrated !== true
@@ -90,7 +85,7 @@ function MobileAccountMenu() {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        aria-label="账号与主题菜单"
+        aria-label="账号菜单"
         onClick={() => setOpen((v) => !v)}
       >
         <span className="mobile-account-dot" aria-hidden="true" />
@@ -100,8 +95,8 @@ function MobileAccountMenu() {
         <div className="mobile-account-scrim" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setOpen(false)
         }}>
-          <div ref={panelRef} id={menuId} className="mobile-account-panel" role="menu" aria-label="账号与主题菜单">
-            <div className="mobile-account-panel-head">账号与主题</div>
+          <div ref={panelRef} id={menuId} className="mobile-account-panel" role="menu" aria-label="账号菜单">
+            <div className="mobile-account-panel-head">账号</div>
             {isLoggedIn ? (
               <>
                 {role === 'admin' && !isNative && (
@@ -146,20 +141,6 @@ function MobileAccountMenu() {
                 </button>
               </>
             )}
-            <div className="mobile-account-divider" role="separator" />
-            {MENU_ITEMS.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                role="menuitemradio"
-                aria-checked={theme === item.theme}
-                className="mobile-account-item"
-                onClick={() => choose(() => setTheme(item.theme), false)}
-              >
-                <span>{item.label}</span>
-                {theme === item.theme && <span aria-hidden="true">✓</span>}
-              </button>
-            ))}
           </div>
         </div>,
         document.body,

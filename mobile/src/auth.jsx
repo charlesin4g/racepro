@@ -3,28 +3,15 @@ import { request } from './api'
 import { ROLES } from './roles'
 import { validateRegistration } from './roles'
 
-const THEME_KEY = 'racepro-theme'
 const MobileAuthContext = createContext(null)
-
-function readTheme() {
-  try { return localStorage.getItem(THEME_KEY) === 'trail' ? 'trail' : 'classic' } catch { return 'classic' }
-}
 
 export function MobileAuthProvider({ children }) {
   const [session, setSession] = useState({ loading: true, username: null, role: null, setup: false, needsReset: false })
-  const [theme, setThemeState] = useState(readTheme)
+  // 全站固定使用山野日历主题，不再提供切换。
+  const theme = 'trail'
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    try { localStorage.setItem(THEME_KEY, theme) } catch { /* storage may be unavailable */ }
-  }, [theme])
-
-  useEffect(() => {
-    function sync(event) {
-      if (event.key === THEME_KEY || event.key === null) setThemeState(readTheme())
-    }
-    window.addEventListener('storage', sync)
-    return () => window.removeEventListener('storage', sync)
+    document.documentElement.dataset.theme = 'trail'
   }, [])
 
   async function refresh() {
@@ -44,7 +31,7 @@ export function MobileAuthProvider({ children }) {
 
   useEffect(() => { refresh() }, [])
 
-  function setTheme(next) { setThemeState(next === 'trail' ? 'trail' : 'classic') }
+  function setTheme() {}
 
   async function login(username, password) {
     const data = await request('auth/login', { method: 'POST', data: { username, password } })

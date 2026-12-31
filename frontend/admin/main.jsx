@@ -5,11 +5,8 @@ import '../src/glass.css'
 import '../src/theme.css'
 import AdminApp from '../src/admin/AdminApp'
 
-// The public account menu can change the palette while this tab is open.
-window.addEventListener('storage', (event) => {
-  if (event.key === 'racepro-theme' || event.key === null)
-    document.documentElement.dataset.theme = event.newValue === 'trail' ? 'trail' : 'classic'
-})
+// 全站固定使用山野日历主题（admin/index.html 已在首屏设置 data-theme）。
+document.documentElement.dataset.theme = 'trail'
 
 createRoot(document.getElementById('root')).render(
   <BrowserRouter>

@@ -1,4 +1,4 @@
-/* The theme changes shared tokens; classic remains the existing root palette. */
+/* 全站固定山野日历主题：根令牌覆盖（原经典色板不再启用）。 */
 :root[data-theme="trail"] {
   --paper: #F3EFE5; --card: #FBF8F1; --ink: #14201A; --line: #DCD6C6;
   --forest: #163E2E; --forest-2: #2A6B50; --moss: #9DB38F; --sage: #E5EBDD;

@@ -65,23 +65,11 @@ export function AppProvider({ children }) {
   const [passwordNotice, setPasswordNotice] = useState('')
   const [registerTransition, setRegisterTransition] = useState(false)
   const clearRegisterTransition = useCallback(() => setRegisterTransition(false), [])
-  const [theme, setThemeState] = useState(() => document.documentElement.dataset.theme === 'trail' ? 'trail' : 'classic')
-  function setTheme(next) {
-    const value = next === 'trail' ? 'trail' : 'classic'
-    document.documentElement.dataset.theme = value
-    setThemeState(value)
-    try { window.localStorage.setItem('racepro-theme', value) } catch { /* storage may be unavailable */ }
-  }
+  // 全站固定使用山野日历主题，不再提供切换（theme/setTheme 仅为兼容旧调用保留）。
+  const theme = 'trail'
+  const setTheme = () => {}
   useEffect(() => {
-    function syncTheme(event) {
-      if (event.key === 'racepro-theme' || event.key === null) {
-        const value = event.newValue === 'trail' ? 'trail' : 'classic'
-        document.documentElement.dataset.theme = value
-        setThemeState(value)
-      }
-    }
-    window.addEventListener('storage', syncTheme)
-    return () => window.removeEventListener('storage', syncTheme)
+    document.documentElement.dataset.theme = 'trail'
   }, [])
 
   useEffect(() => {
