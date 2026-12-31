@@ -19,11 +19,22 @@ const API_BASE = import.meta.env.VITE_API_BASE || ''
 //   注意后端 multipart 字段名以 backend/server.mjs 为准：头像 `avatar`、赛事照片 `photo`、GPX `track`。
 //   `field` 默认 'file'，调用方需按接口传入正确字段名。
 //   成功返回解析后的 JSON；失败抛出带 status（与后端 code，如有）的 Error，非 JSON 响应走 nonJsonErrorMessage。
-function apiError(message, status, code) {
+function apiError(message, status, code, body) {
   const error = Error(message)
   if (status !== undefined) error.status = status
   if (code !== undefined && code !== null) error.code = code
+  if (body && typeof body === 'object') {
+    if (body.current !== undefined) error.current = body.current
+    if (body.retryAfterSeconds !== undefined) error.retryAfterSeconds = body.retryAfterSeconds
+  }
   return error
+}
+
+function bodyErrorMessage(value, fallback) {
+  const raw = value?.error
+  if (typeof raw === 'string' && raw.trim()) return raw.trim()
+  if (typeof raw?.message === 'string' && raw.message.trim()) return raw.message.trim()
+  return fallback
 }
 
 function isRaceListPath(path) {
@@ -43,7 +54,7 @@ function parseNativeJsonResponse(response, path) {
   // 旧版后端忽略 limit 参数、直接返回赛事数组；兼容成统一的分页结构。
   if (Array.isArray(value) && isRaceListPath(path)) value = { races: value, hasMore: false }
   if (response.status < 200 || response.status >= 300)
-    throw apiError(value?.error || '加载失败，请重试。', response.status, value?.code)
+    throw apiError(bodyErrorMessage(value, '加载失败，请重试。'), response.status, value?.code, value)
   return value
 }
 
@@ -80,7 +91,7 @@ export async function request(path, { method = 'GET', data, signal } = {}) {
   if (!response.headers.get('content-type')?.includes('application/json'))
     throw apiError(nonJsonErrorMessage(response.status), response.status)
   const value = await response.json()
-  if (!response.ok) throw apiError(value?.error || '加载失败，请重试。', response.status, value?.code)
+  if (!response.ok) throw apiError(bodyErrorMessage(value, '加载失败，请重试。'), response.status, value?.code, value)
   return value
 }
 
@@ -155,7 +166,7 @@ export async function requestMultipart(path, { method = 'POST', file, field = 'f
   if (!response.headers.get('content-type')?.includes('application/json'))
     throw apiError(nonJsonErrorMessage(response.status), response.status)
   const value = await response.json()
-  if (!response.ok) throw apiError(value?.error || '上传失败，请重试。', response.status, value?.code)
+  if (!response.ok) throw apiError(bodyErrorMessage(value, '上传失败，请重试。'), response.status, value?.code, value)
   return value
 }
 

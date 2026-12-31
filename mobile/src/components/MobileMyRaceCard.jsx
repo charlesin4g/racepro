@@ -2,7 +2,7 @@ import { IconCalendar, IconChevronDown, IconPin } from './Icons'
 import MobileGroupRow from './MobileGroupRow'
 import MobileRaceStatus from './MobileRaceStatus'
 import { formatTimestamp } from '../myRaces'
-import { cardLocation } from '../../../frontend/src/data/raceLocation.js'
+import { cardLocation } from '../../../shared/raceLocation.js'
 
 // 「我的赛事」中的服务端个人赛事卡片：组别逐项勾选实际参加，改动自动保存。
 // 赛事详情补全失败时降级为 raceId + 已选组别卡片，仍可移出/取消勾选，不会消失。
@@ -42,7 +42,16 @@ export default function MobileMyRaceCard({
     >
       <div className="mobile-card-top">
         <div className="mobile-myrace-title-wrap">
-          <h2 className="mobile-card-title">{title}</h2>
+          <h2 className="mobile-card-title">
+            <button
+              type="button"
+              className="mobile-card-title-btn"
+              onClick={() => onOpenDetail(record.raceId)}
+              aria-label={`查看详情：${title}`}
+            >
+              {title}
+            </button>
+          </h2>
           {title !== record.raceId && (
             <p className="mobile-myrace-id">赛事 ID：{record.raceId}</p>
           )}
@@ -159,15 +168,13 @@ export default function MobileMyRaceCard({
       )}
 
       <div className="mobile-card-foot mobile-myrace-foot">
-        {race && (
-          <button
-            type="button"
-            className="mobile-detail-btn"
-            onClick={() => onOpenDetail(record.raceId)}
-          >
-            查看详情
-          </button>
-        )}
+        <button
+          type="button"
+          className="mobile-detail-btn"
+          onClick={() => onOpenDetail(record.raceId)}
+        >
+          查看详情
+        </button>
         <button
           type="button"
           className="mobile-btn is-danger mobile-myrace-remove"

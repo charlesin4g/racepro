@@ -41,7 +41,7 @@ export default function MobileMyRaces() {
   const localNames = localSnapshotNames(localRaw)
 
   function openDetail(id) {
-    navigate(`/races/${encodeURIComponent(id)}`, { state: { fromRaceList: true, fromSaved: true } })
+    navigate(`/my-races/${encodeURIComponent(id)}`)
   }
 
   function handleTab(value) {

@@ -1,0 +1,1441 @@
+/* ============================================================
+   移动端个人赛事详情（/my-races/:raceId）
+   仅本页使用的样式；类名统一 mobile-* / mobile-race-*。
+   ============================================================ */
+
+.mobile-race-detail-page {
+  padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
+}
+
+.mobile-race-detail-page select,
+.mobile-race-detail-page textarea {
+  font-family: inherit;
+}
+
+.mobile-race-detail-page button:focus-visible,
+.mobile-race-detail-page a:focus-visible,
+.mobile-race-detail-page input:focus-visible,
+.mobile-race-detail-page select:focus-visible,
+.mobile-race-detail-page textarea:focus-visible,
+.mobile-race-detail-page [tabindex]:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+
+.mobile-race-detail-page .mobile-btn {
+  min-height: 44px;
+}
+
+.mobile-race-detail-page .mobile-retry-btn {
+  min-height: 44px;
+}
+
+/* ---------- Hero ---------- */
+
+.mobile-race-hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.mobile-race-hero-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.mobile-race-hero-eyebrow,
+.mobile-race-panel-eyebrow {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--primary);
+  text-transform: uppercase;
+}
+
+.mobile-race-hero-meta {
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.mobile-race-hero-status {
+  margin-top: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.mobile-race-degraded {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border);
+  background: var(--slate-bg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--dim);
+  line-height: 1.6;
+}
+
+.mobile-race-degraded-error {
+  color: var(--red);
+}
+
+.mobile-race-degraded .mobile-retry-btn {
+  align-self: flex-start;
+}
+
+.mobile-race-hero-actions {
+  margin-top: var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.mobile-race-hero-actions .mobile-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: var(--text-sm);
+}
+
+.mobile-race-groups {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px dashed rgba(15, 23, 42, 0.12);
+}
+
+.mobile-race-selected-groups {
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+.mobile-race-group-list {
+  border-top: none;
+  margin-top: var(--space-2);
+  padding-top: 0;
+}
+
+/* ---------- 通用面板 ---------- */
+
+.mobile-race-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.mobile-race-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.mobile-race-panel-title {
+  margin-top: 2px;
+  font-size: var(--text-xl);
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.35;
+}
+
+.mobile-race-panel-desc {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.mobile-race-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.mobile-race-panel-actions .mobile-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: var(--text-sm);
+}
+
+.mobile-race-empty,
+.mobile-race-status-text {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.mobile-race-notice {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--green-bg);
+  color: var(--green);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.mobile-race-error-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--red-bg);
+  color: var(--red);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+/* ---------- 状态 / 徽标 ---------- */
+
+.mobile-result-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+  background: var(--slate-bg);
+  color: var(--dim);
+}
+
+.mobile-result-pill.tone-g {
+  background: var(--green-bg);
+  color: var(--green);
+}
+
+.mobile-result-pill.tone-a {
+  background: var(--cta-bg);
+  color: var(--cta);
+}
+
+.mobile-result-pill.tone-s {
+  background: var(--slate-bg);
+  color: var(--dim);
+}
+
+.mobile-result-pill.tone-r {
+  background: var(--red-bg);
+  color: var(--red);
+}
+
+/* ---------- 个人最佳（PB） ---------- */
+
+.mobile-pb {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--slate-bg);
+}
+
+.mobile-pb-title {
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.mobile-pb-desc {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.mobile-pb-note {
+  font-size: var(--text-xs);
+  color: var(--cta);
+  line-height: 1.5;
+}
+
+.mobile-pb-empty {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.mobile-pb-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mobile-pb-item {
+  min-width: 0;
+}
+
+.mobile-pb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  min-height: 44px;
+}
+
+.mobile-pb-group {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--primary-light);
+  color: var(--primary);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.mobile-pb-race {
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.mobile-pb-meta {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.mobile-pb-time {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.mobile-pb-time strong {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-pb-time span {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.mobile-pb-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.mobile-pb-public-link {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- 成绩表单 ---------- */
+
+.mobile-result-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.mobile-result-card {
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.mobile-result-card.is-editing {
+  border-color: var(--primary-border);
+  background: var(--primary-light);
+}
+
+.mobile-result-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--primary-border);
+  background: var(--surface);
+}
+
+.mobile-result-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.mobile-result-form-meta {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.mobile-result-form-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px dashed rgba(15, 23, 42, 0.12);
+}
+
+.mobile-result-form-section:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.mobile-result-form-title {
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.mobile-result-form-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mobile-race-detail-page .mobile-field {
+  margin-bottom: 0;
+}
+
+.mobile-race-detail-page .mobile-field select,
+.mobile-race-detail-page .mobile-field input:not([type="checkbox"]):not([type="radio"]),
+.mobile-race-detail-page .mobile-field textarea {
+  width: 100%;
+  min-height: 44px;
+  font-size: 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.mobile-race-detail-page .mobile-field select {
+  appearance: auto;
+}
+
+.mobile-race-detail-page .mobile-field textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.mobile-race-detail-page .mobile-field [aria-invalid="true"] {
+  border-color: var(--red);
+  background: var(--red-bg);
+}
+
+.mobile-field-hint {
+  margin-top: 5px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.mobile-result-official-hint {
+  margin-top: 4px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.mobile-result-rank-heading {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--dim);
+  margin-bottom: 4px;
+}
+
+.mobile-result-rank-group {
+  margin-bottom: var(--space-2);
+}
+
+.mobile-result-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: flex-end;
+  padding-top: var(--space-2);
+  border-top: 1px dashed rgba(15, 23, 42, 0.12);
+}
+
+/* ---------- 时间选择器 ---------- */
+
+.mobile-time-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mobile-time-label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.mobile-time-units {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.mobile-time-unit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.mobile-time-unit input {
+  width: 100%;
+  min-height: 44px;
+  font-size: 16px;
+  text-align: center;
+  padding: 0 8px;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-time-unit input[aria-invalid="true"] {
+  border-color: var(--red);
+  background: var(--red-bg);
+}
+
+/* ---------- 成绩卡片（查看态） ---------- */
+
+.mobile-result-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.mobile-result-title {
+  min-width: 0;
+}
+
+.mobile-result-title h3 {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.mobile-result-meta {
+  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mobile-result-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.mobile-result-edit-btn {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: var(--text-sm);
+}
+
+.mobile-result-gear,
+.mobile-result-notes {
+  font-size: var(--text-sm);
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+.mobile-result-notes {
+  line-height: 1.6;
+}
+
+.mobile-result-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px dashed rgba(15, 23, 42, 0.12);
+}
+
+.mobile-result-section-title {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.mobile-result-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.mobile-result-fields > div {
+  min-width: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--slate-bg);
+}
+
+.mobile-result-fields dt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.mobile-result-fields dd {
+  margin-top: 2px;
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-result-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.mobile-result-source-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+.mobile-result-source-text,
+.mobile-result-source-note {
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 从成绩页导入 ---------- */
+
+.mobile-import-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--primary-border);
+  background: var(--primary-light);
+}
+
+.mobile-import-title {
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.mobile-import-desc {
+  font-size: var(--text-xs);
+  color: var(--dim);
+  line-height: 1.6;
+}
+
+.mobile-import-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mobile-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.mobile-import-actions .mobile-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: var(--text-sm);
+}
+
+.mobile-import-status {
+  font-size: var(--text-sm);
+  color: var(--dim);
+  line-height: 1.5;
+}
+
+.mobile-import-candidates {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.mobile-import-candidate {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.mobile-import-candidate input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+}
+
+.mobile-import-candidate-label {
+  color: var(--dim);
+  flex-shrink: 0;
+}
+
+.mobile-import-candidate-value {
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.mobile-import-ignored {
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.mobile-import-ignored-title {
+  font-weight: 600;
+  color: var(--dim);
+}
+
+.mobile-import-ignored-list {
+  margin-top: 4px;
+  padding-left: 18px;
+  line-height: 1.6;
+}
+
+/* ---------- GPX 轨迹卡片 ---------- */
+
+.mobile-gpx-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--slate-bg);
+}
+
+.mobile-gpx-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.mobile-gpx-title {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.mobile-gpx-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.mobile-gpx-head .mobile-btn {
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: var(--text-xs);
+}
+
+.mobile-gpx-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mobile-gpx-message {
+  font-size: var(--text-xs);
+  color: var(--dim);
+  line-height: 1.5;
+}
+
+.mobile-gpx-upload {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--control-border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  font-size: var(--text-sm);
+}
+
+.mobile-gpx-upload:disabled {
+  opacity: 0.6;
+}
+
+.mobile-gpx-file-state {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.mobile-gpx-drop-hint {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.mobile-gpx-map {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  overflow: hidden;
+  min-height: 88px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mobile-gpx-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.mobile-gpx-status {
+  padding: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.mobile-gpx-meta {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.mobile-gpx-download {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: var(--text-sm);
+}
+
+.mobile-splits {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mobile-splits-title {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.mobile-splits-unavailable {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.mobile-splits-wrap {
+  overflow-x: auto;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.mobile-splits-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mobile-splits-table th,
+.mobile-splits-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+.mobile-splits-table thead th {
+  color: var(--muted);
+  font-weight: 600;
+  background: var(--slate-bg);
+}
+
+.mobile-splits-table tbody tr:last-child th,
+.mobile-splits-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* ---------- 强制装备清单 ---------- */
+
+.mobile-checklist-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--slate-bg);
+}
+
+.mobile-checklist-group-title {
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.mobile-checklist-loading,
+.mobile-checklist-empty,
+.mobile-checklist-hint {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.mobile-checklist-progress {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--dim);
+}
+
+.mobile-checklist-bar {
+  margin-top: 4px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.mobile-checklist-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+}
+
+.mobile-checklist-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.mobile-checklist-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: var(--text-sm);
+  color: var(--text);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.mobile-checklist-label input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+}
+
+.mobile-checklist-saving {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.mobile-checklist-raw {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mobile-checklist-raw h4 {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.mobile-checklist-raw-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: var(--text-sm);
+  color: var(--dim);
+  line-height: 1.6;
+}
+
+/* ---------- 赛前 4 周训练 ---------- */
+
+.mobile-prep-range {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.mobile-prep-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.mobile-prep-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--slate-bg);
+}
+
+.mobile-prep-stat strong {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.mobile-prep-stat span {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+/* ---------- 赛事照片 ---------- */
+
+.mobile-photo-grid {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.mobile-photo-cell {
+  min-width: 0;
+}
+
+.mobile-photo-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--slate-bg);
+}
+
+.mobile-photo-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mobile-photo-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 6px;
+  text-align: center;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.mobile-photo-upload-label {
+  position: relative;
+  cursor: pointer;
+}
+
+.mobile-photo-upload-label.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.mobile-photo-upload-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.mobile-photo-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-scrim);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: calc(var(--space-4) + env(safe-area-inset-top, 0px)) var(--space-3)
+    calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+  background: rgba(15, 23, 42, 0.92);
+  color: #ffffff;
+}
+
+.mobile-photo-lightbox-close {
+  position: absolute;
+  top: calc(var(--space-3) + env(safe-area-inset-top, 0px));
+  right: var(--space-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.6);
+  color: #ffffff;
+}
+
+.mobile-photo-lightbox-image {
+  max-width: 100%;
+  max-height: 62vh;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+
+.mobile-photo-lightbox .mobile-photo-placeholder {
+  min-width: 200px;
+  min-height: 160px;
+  color: #ffffff;
+}
+
+.mobile-photo-lightbox-actions {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mobile-photo-lightbox-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-photo-lightbox .mobile-btn {
+  min-height: 44px;
+}
+
+.mobile-photo-lightbox-error {
+  font-size: var(--text-xs);
+  color: #fecaca;
+  text-align: center;
+}
+
+/* ---------- 完赛心得 ---------- */
+
+.mobile-review-current {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--slate-bg);
+}
+
+.mobile-review-stars {
+  font-size: var(--text-xl);
+  letter-spacing: 2px;
+  color: var(--cta);
+}
+
+.mobile-review-content {
+  font-size: var(--text-sm);
+  color: var(--dim);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mobile-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.mobile-review-actions .mobile-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: var(--text-sm);
+}
+
+.mobile-review-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mobile-review-rating {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.mobile-review-rating legend {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
+.mobile-review-rating-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.mobile-star {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--text-xl);
+  line-height: 1;
+}
+
+.mobile-star.is-on {
+  color: var(--cta);
+  border-color: var(--cta);
+  background: var(--cta-bg);
+}
+
+.mobile-review-rating-text {
+  margin-left: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.mobile-review-count {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.mobile-review-textarea {
+  width: 100%;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.mobile-review-hint {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+/* ---------- 同场成绩分布 ---------- */
+
+.mobile-stats-lead {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.mobile-stats-me {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--primary-border);
+  background: var(--primary-light);
+}
+
+.mobile-stats-me-label {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.mobile-stats-me-value {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.mobile-stats-me-basis,
+.mobile-stats-me-time {
+  font-size: var(--text-xs);
+  color: var(--dim);
+}
+
+.mobile-stats-quartiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.mobile-stats-quartiles > div {
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--slate-bg);
+  min-width: 0;
+}
+
+.mobile-stats-quartiles dt {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.mobile-stats-quartiles dd {
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.mobile-stats-buckets {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mobile-stats-bucket {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--dim);
+}
+
+.mobile-stats-bucket-bar {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.mobile-stats-bucket-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+}
+
+.mobile-stats-bucket-count {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 补充：面板与表单细节 ---------- */
+
+.mobile-race-detail-page a.mobile-btn {
+  text-decoration: none;
+}
+
+.mobile-review-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px dashed rgba(15, 23, 42, 0.12);
+}
+
+.mobile-review-meta {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.mobile-result-rank-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.mobile-checklist-progress-text {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--dim);
+}

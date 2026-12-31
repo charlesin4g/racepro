@@ -4,6 +4,7 @@ import MobileLayout from './components/MobileLayout'
 import MobileRaceList from './pages/MobileRaceList'
 import MobileRaceDetail from './pages/MobileRaceDetail'
 import MobileMyRaces from './pages/MobileMyRaces'
+import MobileMyRaceDetail from './pages/MobileMyRaceDetail'
 import MobileDataMigration from './pages/MobileDataMigration'
 import MobileRegisterPage from './pages/MobileRegisterPage'
 import MobileLoginPage from './pages/MobileLoginPage'
@@ -11,16 +12,6 @@ import MobileProfile from './pages/MobileProfile'
 import MobileSettings from './pages/MobileSettings'
 import MobileChangePassword from './pages/MobileChangePassword'
 import MobileTraining from './pages/MobileTraining'
-
-// 占位页：M2/P1 页面交付后，在文件顶部加一行 import 并替换对应 Route 的 element。
-function MobileMyRaceDetailPlaceholder() {
-  return (
-    <section className="mobile-empty-state" role="status" aria-label="个人赛事详情">
-      <h1>个人赛事详情</h1>
-      <p>功能建设中…</p>
-    </section>
-  )
-}
 
 function MobileGearPlaceholder() {
   return (
@@ -59,7 +50,7 @@ export default function App() {
         <Route path="/register" element={<MobileRegisterPage />} />
         <Route path="/login" element={<MobileLoginPage />} />
         <Route path="/my-races" element={<MobileMyRaces />} />
-        <Route path="/my-races/:raceId" element={<MobileMyRaceDetailPlaceholder />} />
+        <Route path="/my-races/:raceId" element={<MobileMyRaceDetail />} />
         <Route path="/training" element={<MobileTraining />} />
         <Route path="/data-migration" element={<MobileDataMigration />} />
         <Route path="/races/:id" element={<MobileRaceDetail />} />
