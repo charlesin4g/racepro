@@ -10,6 +10,13 @@ import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativ
 import { buildProfileUpdate, maskIdCard } from './profile.mjs'
 import { buildResultInput } from './results.mjs'
 import { buildTrainingInput } from './trainings.mjs'
+import {
+  buildMyRaceCreate,
+  buildMyRaceUpdate,
+  dryRunMyRaceMigration,
+  normalizeRaceId,
+  validateMigrationItems,
+} from './race-my-races.mjs'
 import { parseGpx, analyzeGpx } from './gpx-stats.mjs'
 import { createPrivateAiImportServer, requireAiImportCredential } from './private-ai-import.mjs'
 import { raceIdentityKey, normalizeUniformGroupFees, normalizeUniformGroupSchedule, cleanGroupDescription, cleanPoints } from './ai-import.mjs'
@@ -257,6 +264,14 @@ async function body(req, maxBytes = 262144) {
 const MAX_UPLOAD_BYTES = MAX_AVATAR_BYTES + 8192
 const MAX_PHOTO_UPLOAD_BYTES = MAX_PHOTO_BYTES + 8192
 const MAX_TRACK_UPLOAD_BYTES = MAX_TRACK_BYTES + 8192
+const MIGRATION_BODY_LIMIT = 2 * 1024 * 1024
+function decodeRaceId(value) {
+  try {
+    return normalizeRaceId(decodeURIComponent(value))
+  } catch {
+    return null
+  }
+}
 async function multipartFile(req, { field, maxBytes, emptyMessage, oversizeMessage }) {
   const contentType = req.headers['content-type'] || ''
   const match = /^multipart\/form-data;\s*boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(contentType)
@@ -493,6 +508,59 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
       return { deleted: true }
     }
     fail(405, 'Method not allowed')
+  }
+  // 个人赛事（阶段 01）：按账号保存在服务端，登录用户以会话 user.id 归属，仅本人可见；
+  // 忽略客户端传入的 userId/user_id（body 与 query 都不读取）。路径族 /api/v1/me/races。
+  // migrate/dry-run、migrate/apply、migration-status 必须优先于 /:raceId 匹配。
+  if (url.pathname === '/api/v1/me/races') {
+    const user = await auth.requireUser(req)
+    if (req.method === 'GET') return db.listMyRaces(user.id)
+    if (req.method === 'POST') {
+      const data = await body(req)
+      const input = buildMyRaceCreate(data)
+      const { record, created } = await db.addMyRace(user.id, input)
+      res.statusCode = created ? 201 : 200
+      return record
+    }
+    fail(405, 'Method not allowed')
+  }
+  if (url.pathname === '/api/v1/me/races/migrate/dry-run') {
+    const user = await auth.requireUser(req)
+    if (req.method !== 'POST') fail(405, 'Method not allowed')
+    const data = await body(req, MIGRATION_BODY_LIMIT)
+    const items = validateMigrationItems(data.items)
+    const existing = await db.listMyRaces(user.id)
+    return dryRunMyRaceMigration(items, existing)
+  }
+  if (url.pathname === '/api/v1/me/races/migrate/apply') {
+    const user = await auth.requireUser(req)
+    if (req.method !== 'POST') fail(405, 'Method not allowed')
+    const data = await body(req, MIGRATION_BODY_LIMIT)
+    const items = validateMigrationItems(data.items)
+    return db.applyMigration(user.id, items)
+  }
+  if (url.pathname === '/api/v1/me/races/migration-status') {
+    const user = await auth.requireUser(req)
+    if (req.method !== 'GET') fail(405, 'Method not allowed')
+    return db.getMigrationStatus(user.id)
+  }
+  const myRaceMatch = /^\/api\/v1\/me\/races\/(.+)$/.exec(url.pathname)
+  if (myRaceMatch) {
+    const user = await auth.requireUser(req)
+    if (req.method !== 'PUT' && req.method !== 'DELETE') fail(405, 'Method not allowed')
+    const raceId = decodeRaceId(myRaceMatch[1])
+    if (req.method === 'PUT') {
+      if (!raceId) fail(422, '赛事 ID 无效。')
+      const data = await body(req)
+      const input = buildMyRaceUpdate(data, raceId)
+      const updated = await db.updateMyRaceGroups(user.id, raceId, input.selectedGroups)
+      if (!updated) fail(404, '未找到该个人赛事')
+      return updated
+    }
+    if (!raceId) fail(404, '未找到该个人赛事')
+    const deleted = await db.deleteMyRace(user.id, raceId)
+    if (!deleted) fail(404, '未找到该个人赛事')
+    return { deleted: true }
   }
   const resultTrackMatch = /^\/api\/v1\/results\/(\d+)\/track(?:\/(file|delete|splits))?$/.exec(url.pathname)
   if (resultTrackMatch) {
@@ -879,16 +947,20 @@ const server = createServer(async (req, res) => {
         fail(403, '来源不匹配')
       req.headers.host = requestHost
       const result = await api(req, url, res, false, requestHost)
-      res.statusCode =
-        req.method === 'POST' &&
-        (url.pathname.endsWith('/races') ||
-          url.pathname.endsWith('/races/ai-import') ||
-          url.pathname === '/api/v1/auth/register' ||
-          url.pathname === '/api/v1/admin/ai-import-keys' ||
-          url.pathname === '/api/v1/results' ||
-          url.pathname === '/api/v1/trainings')
-          ? 201
-          : 200
+      if (url.pathname === '/api/v1/me/races' && req.method === 'POST') {
+        // POST 个人赛事由路由按新建/已存在分别设置 201/200。
+      } else {
+        res.statusCode =
+          req.method === 'POST' &&
+          (url.pathname.endsWith('/races') ||
+            url.pathname.endsWith('/races/ai-import') ||
+            url.pathname === '/api/v1/auth/register' ||
+            url.pathname === '/api/v1/admin/ai-import-keys' ||
+            url.pathname === '/api/v1/results' ||
+            url.pathname === '/api/v1/trainings')
+            ? 201
+            : 200
+      }
       res.end(JSON.stringify(result))
       return
     }

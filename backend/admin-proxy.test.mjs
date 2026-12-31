@@ -545,3 +545,85 @@ test('results track routes allow only upload POST, file GET, splits GET and dele
   // Only the four unauthenticated probes and six authenticated calls reached the backend.
   assert.equal(upstreamCalls.length, 10)
 })
+
+test('personal race routes reach the authenticated backend with strict paths and methods', async t => {
+  const upstreamCalls = []
+  const upstream = createServer((req, res) => {
+    const chunks = []
+    req.on('data', chunk => chunks.push(chunk))
+    req.on('end', () => {
+      upstreamCalls.push({ method: req.method, path: req.url, cookie: req.headers.cookie || '' })
+      res.setHeader('Content-Type', 'application/json')
+      if (req.headers.cookie !== 'racepro_session=valid-runner-session') {
+        res.statusCode = 401
+        return res.end(JSON.stringify({ error: '请先登录' }))
+      }
+      res.end(JSON.stringify({ ok: true, method: req.method, path: req.url.split('?')[0] }))
+    })
+  })
+  const publicPort = await listen(upstream)
+  t.after(() => close(upstream))
+
+  const proxy = createAdminProxy({
+    host: 'www.racepro.run',
+    origins: new Set(['http://www.racepro.run', 'https://www.racepro.run']),
+    publicPort,
+    privatePort: publicPort,
+    lanEnabled: false,
+    lanClients: [],
+  })
+  const port = await listen(proxy)
+  t.after(() => close(proxy))
+
+  const call = (path, method, { cookie = '', origin = 'https://www.racepro.run' } = {}) =>
+    new Promise((resolve, reject) => {
+      const headers = {
+        host: 'www.racepro.run',
+        ...(origin ? { origin } : {}),
+        'content-type': 'application/json',
+        ...(cookie ? { cookie } : {}),
+      }
+      const req = httpRequest({ hostname: '127.0.0.1', port, path, method, headers }, res => {
+        const chunks = []
+        res.on('data', chunk => chunks.push(chunk))
+        res.on('end', () => resolve({
+          status: res.statusCode,
+          body: Buffer.concat(chunks).toString() ? JSON.parse(Buffer.concat(chunks).toString()) : undefined,
+        }))
+      })
+      req.on('error', reject)
+      if (method === 'GET' || method === 'DELETE') req.end()
+      else req.end(JSON.stringify({ raceId: 'utmb-2027' }))
+    })
+
+  const auth = { cookie: 'racepro_session=valid-runner-session' }
+  const allowed = [
+    ['/api/v1/me/races', 'GET'],
+    ['/api/v1/me/races', 'POST'],
+    ['/api/v1/me/races/utmb-2027', 'PUT'],
+    ['/api/v1/me/races/utmb-2027', 'DELETE'],
+    ['/api/v1/me/races/race%2Fwith%20space', 'PUT'],
+    ['/api/v1/me/races/migrate/dry-run', 'POST'],
+    ['/api/v1/me/races/migrate/apply', 'POST'],
+    ['/api/v1/me/races/migration-status', 'GET'],
+  ]
+  for (const [path, method] of allowed) {
+    const unauth = await call(path, method)
+    assert.equal(unauth.status, 401, `${method} ${path}`)
+    const result = await call(path, method, auth)
+    assert.equal(result.status, 200, `${method} ${path}`)
+    assert.equal(result.body.ok, true)
+  }
+  assert.equal((await call('/api/v1/me/races', 'POST', { ...auth, origin: 'https://evil.example' })).status, 403)
+  assert.equal((await call('/api/v1/me/races', 'POST', { ...auth, origin: null })).status, 403)
+  for (const [path, method] of [
+    ['/api/v1/me/races/', 'GET'],
+    ['/api/v1/me/races/a/b/c', 'GET'],
+    ['/api/v1/me/races/migrate/other', 'POST'],
+    ['/api/v1/me/races/migration-status/extra', 'GET'],
+  ]) {
+    const missing = await call(path, method, auth)
+    assert.equal(missing.status, 404, `${method} ${path}`)
+  }
+  assert.equal(upstreamCalls.length, allowed.length * 2)
+})

@@ -191,6 +191,67 @@ export async function assertTrainingsSchema(pool) {
   }
 }
 
+const MY_RACES_REQUIRED_TYPES = {
+  id: 'bigint',
+  user_id: 'uuid',
+  race_id: 'text',
+  selected_groups: 'jsonb',
+  added_at: 'timestamp with time zone',
+  updated_at: 'timestamp with time zone',
+}
+
+const MY_RACES_MIGRATION_REQUIRED_TYPES = {
+  user_id: 'uuid',
+  migrated_at: 'timestamp with time zone',
+}
+
+// 个人赛事表（public.race_my_races）与迁移完成标记表（public.race_user_migrations）：
+// 生产库可能已存在同名空表，迁移 SQL 只用 IF NOT EXISTS 补齐；这里核对列类型与索引/唯一约束。
+export async function assertMyRacesSchema(pool) {
+  const rows = await fetchColumns(pool, 'race_my_races')
+  if (!rows.length) {
+    throw Error('Missing public.race_my_races table. Apply backend/race-my-races-up.sql to the target database.')
+  }
+  const { missing, incompatible } = describeTypeMismatches(rows, MY_RACES_REQUIRED_TYPES)
+  if (missing.length || incompatible.length) {
+    throw Error('Incompatible public.race_my_races schema (missing columns: ' +
+      (missing.length ? missing.join(', ') : 'none') + '; incompatible types: ' +
+      (incompatible.length ? incompatible.join(', ') : 'none') + '). ' +
+      'Apply backend/race-my-races-up.sql after resolving the existing race_my_races table.')
+  }
+  const { rows: indexes } = await pool.query(`
+    SELECT c.relname AS name, i.indisunique AS unique
+    FROM pg_index i
+    JOIN pg_class c ON c.oid = i.indexrelid
+    JOIN pg_class t ON t.oid = i.indrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'public' AND t.relname = 'race_my_races'`)
+  const indexMap = new Map(indexes.map((row) => [row.name, Boolean(row.unique)]))
+  if (indexMap.get('race_my_races_user_race_idx') !== true) {
+    throw Error('Missing unique public.race_my_races_user_race_idx index. Apply backend/race-my-races-up.sql to the target database.')
+  }
+  if (!indexMap.has('race_my_races_user_idx')) {
+    throw Error('Missing public.race_my_races_user_idx index. Apply backend/race-my-races-up.sql to the target database.')
+  }
+  const markerRows = await fetchColumns(pool, 'race_user_migrations')
+  if (!markerRows.length) {
+    throw Error('Missing public.race_user_migrations table. Apply backend/race-my-races-up.sql to the target database.')
+  }
+  const marker = describeTypeMismatches(markerRows, MY_RACES_MIGRATION_REQUIRED_TYPES)
+  if (marker.missing.length || marker.incompatible.length) {
+    throw Error('Incompatible public.race_user_migrations schema (missing columns: ' +
+      (marker.missing.length ? marker.missing.join(', ') : 'none') + '; incompatible types: ' +
+      (marker.incompatible.length ? marker.incompatible.join(', ') : 'none') + '). ' +
+      'Apply backend/race-my-races-up.sql after resolving the existing race_user_migrations table.')
+  }
+  return {
+    table: 'public.race_my_races',
+    columns: rows.length,
+    indexes: ['race_my_races_user_race_idx', 'race_my_races_user_idx'],
+    migrationTable: 'public.race_user_migrations',
+  }
+}
+
 export async function assertProfileSchema(pool) {
   const rows = await fetchColumns(pool, 'racepro_profiles')
   if (!rows.length) {
@@ -243,6 +304,7 @@ const SCHEMA_CHECKS = [
   ['profile', assertProfileSchema],
   ['roles', assertRolesSchema],
   ['trainings', assertTrainingsSchema],
+  ['my-races', assertMyRacesSchema],
 ]
 
 // Runs every check in order, stopping at the first failure. The thrown error

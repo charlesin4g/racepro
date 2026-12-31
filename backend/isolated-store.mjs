@@ -1,6 +1,7 @@
 import { timingSafeEqual, randomUUID } from 'node:crypto'
 import { mergeScrapedForm, nonEmptyFields, observedFields, hasSourceConflict, carryGroupCodes, planGroupCodes, cleanGroupDescription, cleanPoints, groupPointsFromDescription } from './ai-import.mjs'
 import { AI_IMPORT_KEY_PATTERN, AI_IMPORT_SCOPE, generateAiImportKey, hashAiImportKey } from './ai-import-keys.mjs'
+import { planMyRaceMigration, sameSelectedGroups } from './race-my-races.mjs'
 
 export const encode = (salt, digest) => ['racepro-scrypt-v1',salt.toString('hex'),digest.toString('hex')].join('$')
 const DUPLICATE_RACE_MESSAGE = '该赛事已有成绩记录，请直接修正已有成绩'
@@ -28,6 +29,21 @@ async function withTransaction(pool, fn) {
   }
 }
 const status = value => value === 'soon' ? 'upcoming' : value
+function isoTime(value) {
+  if (value === null || value === undefined) return null
+  const date = value instanceof Date ? value : new Date(value)
+  return Number.isFinite(date.getTime()) ? date.toISOString() : String(value)
+}
+const MY_RACE_COLUMNS = `race_id AS "raceId",selected_groups AS "selectedGroups",
+  added_at AS "addedAt",updated_at AS "updatedAt"`
+function myRaceRecord(row) {
+  return {
+    raceId: row.raceId,
+    addedAt: isoTime(row.addedAt),
+    selectedGroups: Array.isArray(row.selectedGroups) ? row.selectedGroups : [],
+    updatedAt: isoTime(row.updatedAt),
+  }
+}
 function parseAccount(user) {
   if (!/^racepro-scrypt-v1\$[a-f0-9]{32}\$[a-f0-9]{128}$/.test(user.password_hash)) return null
   const [,salt,digest] = user.password_hash.split('$')
@@ -268,6 +284,16 @@ export function isolatedStore(pool, reads, allowSetup) {
     } finally {
       client.release()
     }
+  }
+  async function listMyRaceRows(userId) {
+    const { rows } = await pool.query(`SELECT ${MY_RACE_COLUMNS}
+      FROM public.race_my_races WHERE user_id=$1 ORDER BY added_at DESC, id DESC`, [userId])
+    return rows.map(myRaceRecord)
+  }
+  async function findMyRaceRow(userId, raceId) {
+    const { rows } = await pool.query(`SELECT ${MY_RACE_COLUMNS}
+      FROM public.race_my_races WHERE user_id=$1 AND race_id=$2`, [userId, raceId])
+    return rows[0] ? myRaceRecord(rows[0]) : null
   }
   return {
     ...reads, allowSetup,
@@ -580,6 +606,83 @@ export function isolatedStore(pool, reads, allowSetup) {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id))) return false
       const result = await pool.query('DELETE FROM public.race_photos WHERE id=$1::uuid AND user_id=$2', [id, userId])
       return result.rowCount > 0
+    },
+    // 个人赛事（阶段 01）：按账号保存在服务端，仅本人可见；归属只取会话 user.id。
+    // 同一用户同一赛事唯一；POST 幂等 upsert：已存在返回已有记录（created:false），不修改组别。
+    listMyRaces: listMyRaceRows,
+    getMyRace: findMyRaceRow,
+    async addMyRace(userId, { raceId, selectedGroups }) {
+      const existing = await findMyRaceRow(userId, raceId)
+      if (existing) return { record: existing, created: false }
+      try {
+        const { rows } = await pool.query(`INSERT INTO public.race_my_races(user_id,race_id,selected_groups)
+            VALUES($1,$2,$3::jsonb)
+            RETURNING ${MY_RACE_COLUMNS}`, [userId, raceId, JSON.stringify(selectedGroups)])
+        return { record: myRaceRecord(rows[0]), created: true }
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error
+        // 并发插入撞唯一约束时回读已有记录，仍按幂等返回已有记录。
+        const current = await findMyRaceRow(userId, raceId)
+        if (current) return { record: current, created: false }
+        throw error
+      }
+    },
+    async updateMyRaceGroups(userId, raceId, selectedGroups) {
+      const { rows } = await pool.query(`UPDATE public.race_my_races
+          SET selected_groups=$3::jsonb,
+            updated_at=GREATEST(date_trunc('milliseconds', clock_timestamp()), date_trunc('milliseconds', updated_at) + interval '1 millisecond')
+          WHERE user_id=$1 AND race_id=$2
+          RETURNING ${MY_RACE_COLUMNS}`, [userId, raceId, JSON.stringify(selectedGroups)])
+      return rows[0] ? myRaceRecord(rows[0]) : null
+    },
+    // 只删除 race_my_races 行，绝不触碰 race_results / race_photos / race_trainings。
+    async deleteMyRace(userId, raceId) {
+      const result = await pool.query('DELETE FROM public.race_my_races WHERE user_id=$1 AND race_id=$2', [userId, raceId])
+      return result.rowCount > 0
+    },
+    async getMigrationStatus(userId) {
+      const { rows } = await pool.query(
+        'SELECT migrated_at AS "migratedAt" FROM public.race_user_migrations WHERE user_id=$1', [userId])
+      if (!rows.length) return { migrated: false, migratedAt: null }
+      return { migrated: true, migratedAt: isoTime(rows[0].migratedAt) }
+    },
+    // 本地数据迁移：逐条独立执行，某条失败不影响其它条目。
+    // overwrite 以服务端为准，不修改服务端已有记录，仅计数 overwritten。
+    // 仅当 failed 为空且提交的 items 非空时写入迁移完成标记（保留首次 migrated_at，重复写入幂等）。
+    async applyMigration(userId, items) {
+      const existing = await listMyRaceRows(userId)
+      const plans = planMyRaceMigration(items, existing)
+      const result = { inserted: 0, same: 0, overwritten: 0, skipped: 0, failed: [] }
+      for (const plan of plans) {
+        if (plan.action === 'invalid') { result.skipped += 1; continue }
+        if (plan.action === 'same') { result.same += 1; continue }
+        if (plan.action === 'overwrite') { result.overwritten += 1; continue }
+        try {
+          const inserted = await pool.query(`INSERT INTO public.race_my_races(user_id,race_id,selected_groups,added_at,updated_at)
+              VALUES($1,$2,$3::jsonb,COALESCE($4::timestamptz, now()), now())
+              ON CONFLICT (user_id, race_id) DO NOTHING
+              RETURNING id`,
+          [userId, plan.normalizedRaceId, JSON.stringify(plan.local.selectedGroups), plan.local.addedAt || null])
+          if (inserted.rowCount > 0) { result.inserted += 1; continue }
+          // 并发写入已存在记录时按当前服务端值重新判定（服务端权威，不覆盖组别）。
+          const current = await findMyRaceRow(userId, plan.normalizedRaceId)
+          if (!current) {
+            result.failed.push({ raceId: plan.raceId, reason: '写入失败，请稍后重试。' })
+          } else if (sameSelectedGroups(plan.local.selectedGroups, current.selectedGroups)) {
+            result.same += 1
+          } else {
+            result.overwritten += 1
+          }
+        } catch (error) {
+          console.error('my-races migration item failed:', error?.message || error)
+          result.failed.push({ raceId: plan.raceId, reason: '写入失败，请稍后重试。' })
+        }
+      }
+      if (result.failed.length === 0 && items.length > 0) {
+        await pool.query(`INSERT INTO public.race_user_migrations(user_id, migrated_at)
+            VALUES($1, now()) ON CONFLICT (user_id) DO NOTHING`, [userId])
+      }
+      return result
     },
     // 训练打卡（阶段 03 首版）：仅手动打卡，与成绩同口径按 user_id 归属、仅本人可见。
     async listTrainings(userId, range = {}) {

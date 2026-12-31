@@ -9,7 +9,7 @@ export function createAdminProxy({ host, lanHost, origins, publicPort, privatePo
   if (lanHost) allowedOrigins.add('http://' + lanHost)
   const trustedClients = new Set(lanClients.map(normalizeIp))
   const pages = /^\/(?:status\.json|assets\/[\w.-]+\.(?:js|css)|races(?:\/[\w-]+)?|profile\/?|m(?:\/(?:assets\/[\w.-]+\.(?:js|css)|races(?:\/[\w-]+)?)?)?|admin(?:\/?|\/(?:password|races\/new|assets\/[\w.-]+\.(?:js|css))))?$/
-  const api = /^\/api\/v1\/(?:(?:admin\/)?races(?:\/[\w-]+)?(?:\/import-evidence)?|admin\/races\/ai-import|admin\/ai-import-keys?(?:\/[\w-]+)?|auth\/(?:session|login|logout|password|register)|profile(?:\/avatar)?|results(?:\/\d+)?|trainings(?:\/\d+)?|avatars\/[0-9a-f-]+\/[0-9a-f-]+\.(?:png|jpg|webp|gif))$/
+  const api = /^\/api\/v1\/(?:(?:admin\/)?races(?:\/[\w-]+)?(?:\/import-evidence)?|admin\/races\/ai-import|admin\/ai-import-keys?(?:\/[\w-]+)?|auth\/(?:session|login|logout|password|register)|profile(?:\/avatar)?|results(?:\/\d+)?|trainings(?:\/\d+)?|me\/races(?:\/(?:migrate\/(?:dry-run|apply)|migration-status|[^/]+))?|avatars\/[0-9a-f-]+\/[0-9a-f-]+\.(?:png|jpg|webp|gif))$/
   const photosCollection = /^\/api\/v1\/race-photos$/
   const photoFile = /^\/api\/v1\/race-photos\/[0-9a-f-]{36}\/file$/
   const photoDelete = /^\/api\/v1\/race-photos\/[0-9a-f-]{36}$/
