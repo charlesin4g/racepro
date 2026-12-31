@@ -52,6 +52,7 @@ function cleanEnv(extra = {}) {
   }
   delete env.RACEPRO_DEPLOY_ENV_FILE
   delete env.RACEPRO_DEPLOY_ROOT
+  delete env.RACEPRO_LAST_RELEASE_JSON
   return { ...env, ...extra }
 }
 
@@ -410,8 +411,8 @@ exit 0
   assert.ok(!result.stdout.includes(forwardedKey) && !result.stderr.includes(forwardedKey))
   assert.ok(!result.stdout.includes(forwardedSecurity) && !result.stderr.includes(forwardedSecurity))
 
-  // 1) source tar upload, 2) restricted override upload, 3) remote script on stdin.
-  const uploadArchive = readFileSync(join(capture, 'stdin-1.bin'))
+  // 1) last-release read (no record), 2) source tar upload, 3) restricted override upload, 4) remote script on stdin.
+  const uploadArchive = readFileSync(join(capture, 'stdin-2.bin'))
   const archivePath = join(dir, 'uploaded.tar.gz')
   writeFileSync(archivePath, uploadArchive)
   const listing = spawnSync('tar', ['-tzf', archivePath], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
@@ -423,12 +424,12 @@ exit 0
   assert.equal(archiveText.stdout.includes(forwardedKey), false, 'source tar must not contain forwarded key')
   assert.equal(archiveText.stdout.includes(forwardedSecurity), false, 'source tar must not contain forwarded security code')
 
-  const override = readFileSync(join(capture, 'stdin-2.bin'), 'utf8')
+  const override = readFileSync(join(capture, 'stdin-3.bin'), 'utf8')
   assert.match(override, new RegExp(`^AMAP_WEB_JS_KEY=${forwardedKey}$`, 'm'))
   assert.match(override, new RegExp(`^AMAP_WEB_SECURITY_JS_CODE=${forwardedSecurity}$`, 'm'))
   assert.match(override, /^VITE_TRACK_MAP_PROVIDER=amap$/m)
 
-  const remoteScript = readFileSync(join(capture, 'stdin-3.bin'), 'utf8')
+  const remoteScript = readFileSync(join(capture, 'stdin-4.bin'), 'utf8')
   assert.match(remoteScript, /write-vite-env/)
   assert.equal(remoteScript.includes(forwardedKey), false, 'remote script must not contain forwarded key')
   assert.equal(remoteScript.includes(forwardedSecurity), false, 'remote script must not contain forwarded security code')

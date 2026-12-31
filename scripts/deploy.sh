@@ -37,9 +37,14 @@ Examples:
 scripts/deploy-test.sh is kept as a backward-compatible alias for scripts/deploy.sh.
 
 Each deployment fetches origin/main and builds that tree (local worktree changes
-are not included). The release version is v<VERSION>-<YYYYMMDD>-<4-char-sha>
-from origin/main's VERSION file, for example v0.1.17-20261229-abcd; status.json
-is written with that version and the full source SHA. Database migrations are
+are not included). The release version is v<base>-<YYYYMMDD>-<4-char-sha>, for
+example v0.1.18-20261229-abcd. <base> is the larger of origin/main's VERSION and
+the previous release's base version, plus one patch per feat commit since the
+previous release recorded in remote staging-dev/last-release.json (merge commits
+are ignored; breaking feat commits still only add a patch). Without a last
+release record or when the comparison fails, <base> falls back without bumping
+and the reason is written to the deployment log. status.json is written with
+that version and the full source SHA. Database migrations are
 checked and applied in place from backend/*.sql. The database must already
 contain the base tables (users, races and race_groups) and the legacy
 public.ai_import_keys table required by editor-details.sql. Builds use Node.js
@@ -63,8 +68,24 @@ ssh_cmd() {
   ssh -o BatchMode=yes -o ConnectTimeout=10 -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" "$@"
 }
 
+# Return 0 when the X.Y.Z version $1 is numerically greater than $2.
+semver_gt() {
+  local IFS=.
+  local a1 a2 a3 b1 b2 b3
+  read -r a1 a2 a3 <<< "$1"
+  read -r b1 b2 b3 <<< "$2"
+  if (( 10#$a1 != 10#$b1 )); then
+    (( 10#$a1 > 10#$b1 ))
+  elif (( 10#$a2 != 10#$b2 )); then
+    (( 10#$a2 > 10#$b2 ))
+  else
+    (( 10#$a3 > 10#$b3 ))
+  fi
+}
+
 source_sha=""
 release_version=""
+version_note=""
 if [[ "$command_name" == deploy ]]; then
   if [[ $dry_run != 1 ]]; then
     git -C "$REPO_ROOT" fetch origin main
@@ -81,15 +102,69 @@ if [[ "$command_name" == deploy ]]; then
     echo "Invalid origin/main commit: $source_sha" >&2
     exit 1
   fi
-  base_version="$(git -C "$REPO_ROOT" show "$source_sha:VERSION" | tr -d '\r\n')"
-  if [[ ! "$base_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    echo "Invalid VERSION in origin/main: $base_version" >&2
+  repo_version="$(git -C "$REPO_ROOT" show "$source_sha:VERSION" | tr -d '\r\n')"
+  if [[ ! "$repo_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "Invalid VERSION in origin/main: $repo_version" >&2
     exit 1
   fi
   release_date="${RACEPRO_RELEASE_DATE:-$(date +%Y%m%d)}"
   if [[ ! "$release_date" =~ ^[0-9]{8}$ ]]; then
     echo "Invalid release date (expected YYYYMMDD): $release_date" >&2
     exit 1
+  fi
+
+  # Base version: use the larger of origin/main's VERSION and the previous
+  # release's base version, then add one patch per feat commit since that
+  # release. Any missing or unusable last-release record falls back to no bump.
+  base_version="$repo_version"
+  last_release_json=""
+  if [[ -n "${RACEPRO_LAST_RELEASE_JSON:-}" ]]; then
+    last_release_json="$RACEPRO_LAST_RELEASE_JSON"
+  elif [[ $dry_run != 1 ]]; then
+    last_release_json="$(ssh_cmd "cat '$REMOTE_DIR/last-release.json' 2>/dev/null || true" < /dev/null 2>/dev/null || true)"
+  fi
+  last_release_json="$(printf '%s' "$last_release_json" | tr -d '\r\n')"
+  if [[ -z "$last_release_json" ]]; then
+    if [[ $dry_run == 1 ]]; then
+      version_note="no bump: dry-run did not read remote last-release.json; base ${base_version} from VERSION"
+    else
+      version_note="no bump: no last-release.json record; base ${base_version} from VERSION"
+    fi
+  else
+    last_release_version="$(printf '%s' "$last_release_json" | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+    last_release_sha="$(printf '%s' "$last_release_json" | sed -n 's/.*"sha"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+    last_version_re='^v?[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9._-]+)?$'
+    last_sha_re='^[0-9a-f]{40}$'
+    if [[ ! "$last_release_version" =~ $last_version_re ]]; then
+      version_note="no bump: last-release.json has an invalid version; base ${base_version} from VERSION"
+    else
+      last_release_base="${last_release_version#v}"
+      last_release_base="${last_release_base%%-*}"
+      if semver_gt "$last_release_base" "$base_version"; then
+        base_version="$last_release_base"
+      fi
+      base_floor="max(last release ${last_release_base}, VERSION ${repo_version})"
+      if [[ ! "$last_release_sha" =~ $last_sha_re ]]; then
+        version_note="no bump: last-release.json has an invalid sha; base ${base_version} = ${base_floor}"
+      elif ! git -C "$REPO_ROOT" cat-file -e "${last_release_sha}^{commit}" 2>/dev/null; then
+        version_note="no bump: last release commit ${last_release_sha} is not in local history; base ${base_version} = ${base_floor}"
+      elif ! git -C "$REPO_ROOT" merge-base --is-ancestor "$last_release_sha" "$source_sha" 2>/dev/null; then
+        version_note="no bump: last release commit ${last_release_sha} is not an ancestor of origin/main; base ${base_version} = ${base_floor}"
+      else
+        feat_count="$(git -C "$REPO_ROOT" log --no-merges --format='%s' "${last_release_sha}..${source_sha}" | grep -ciE '^feat(\([^)]*\))?!?:' || true)"
+        if [[ ! "$feat_count" =~ ^[0-9]+$ ]]; then
+          feat_count=0
+        fi
+        if (( feat_count > 0 )); then
+          base_before_bump="$base_version"
+          IFS=. read -r base_major base_minor base_patch <<< "$base_version"
+          base_version="${base_major}.${base_minor}.$(( 10#$base_patch + feat_count ))"
+          version_note="bump: ${feat_count} feat commit(s) since ${last_release_sha:0:7} (${last_release_version}); ${base_before_bump} -> ${base_version}"
+        else
+          version_note="no bump: 0 feat commits since ${last_release_sha:0:7} (${last_release_version}); base ${base_version} = ${base_floor}"
+        fi
+      fi
+    fi
   fi
   release_version="v${base_version}-${release_date}-${source_sha:0:4}"
 fi
@@ -103,6 +178,7 @@ PUBLIC_HOST='$PUBLIC_HOST'
 CMD='$command_name'
 SOURCE_SHA='$source_sha'
 RELEASE_VERSION='$release_version'
+VERSION_NOTE='$version_note'
 EOF
 )
 
@@ -148,6 +224,7 @@ test -d "$DIR/source"
 SRC="$DIR/source"
 
 log "Deploy start version=$RELEASE_VERSION sha=$SOURCE_SHA startedAt=$DEPLOY_STARTED_AT"
+log "Version selection: $VERSION_NOTE"
 log "Log file: $LOG_FILE"
 
 BUILD_NODE_BIN="${RACEPRO_BUILD_NODE_BIN:-$ROOT/tools/node24/bin/node}"

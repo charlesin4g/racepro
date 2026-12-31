@@ -30,7 +30,8 @@ function cleanEnv(extra = {}) {
   const env = { ...process.env }
   for (const key of Object.keys(env)) {
     if (/^(?:VITE_)?AMAP_/.test(key) || key === 'VITE_TRACK_MAP_PROVIDER' ||
-        key === 'RACEPRO_DEPLOY_ENV_FILE' || key === 'RACEPRO_DEPLOY_ROOT') {
+        key === 'RACEPRO_DEPLOY_ENV_FILE' || key === 'RACEPRO_DEPLOY_ROOT' ||
+        key === 'RACEPRO_LAST_RELEASE_JSON') {
       delete env[key]
     }
   }
@@ -212,13 +213,15 @@ exit 0
   assert.equal(result.status, 0, result.stderr)
   assert.ok(!result.stdout.includes(key) && !result.stderr.includes(key))
   assert.ok(!result.stdout.includes(security) && !result.stderr.includes(security))
-  const remoteScript = readFileSync(join(capture, 'stdin-3.bin'), 'utf8')
+  const remoteScript = readFileSync(join(capture, 'stdin-4.bin'), 'utf8')
   assert.match(remoteScript, new RegExp(`SOURCE_SHA='${originSha}'`))
   assert.match(remoteScript, new RegExp(`RELEASE_VERSION='v0\\.1\\.17-20261229-${originSha.slice(0, 4)}'`))
+  assert.match(remoteScript, /VERSION_NOTE='no bump: no last-release\.json record; base 0\.1\.17 from VERSION'/)
+  assert.match(remoteScript, /log "Version selection: \$VERSION_NOTE"/)
   assert.ok(!remoteScript.includes(key) && !remoteScript.includes(security))
 
   const archive = join(dir, 'source.tar.gz')
-  writeFileSync(archive, readFileSync(join(capture, 'stdin-1.bin')))
+  writeFileSync(archive, readFileSync(join(capture, 'stdin-2.bin')))
   const extract = join(dir, 'extract')
   mkdirSync(extract)
   const untar = spawnSync('tar', ['-xzf', archive, '-C', extract], { encoding: 'utf8' })
@@ -229,11 +232,12 @@ exit 0
   assert.equal(existsSync(join(extract, 'dirty.txt')), false)
   assert.equal(existsSync(join(extract, '.env.local')), false)
 
-  const override = readFileSync(join(capture, 'stdin-2.bin'), 'utf8')
+  const override = readFileSync(join(capture, 'stdin-3.bin'), 'utf8')
   assert.match(override, new RegExp(`^AMAP_WEB_JS_KEY=${key}$`, 'm'))
   assert.match(override, new RegExp(`^AMAP_WEB_SECURITY_JS_CODE=${security}$`, 'm'))
-  assert.match(readFileSync(join(capture, 'args-1.txt'), 'utf8'), /source\.new/)
-  for (const file of [1, 2, 3]) {
+  assert.match(readFileSync(join(capture, 'args-1.txt'), 'utf8'), /last-release\.json/)
+  assert.match(readFileSync(join(capture, 'args-2.txt'), 'utf8'), /source\.new/)
+  for (const file of [1, 2, 3, 4]) {
     const args = readFileSync(join(capture, `args-${file}.txt`), 'utf8')
     assert.ok(!args.includes(key) && !args.includes(security), 'secret must not enter ssh argv')
   }
@@ -347,4 +351,238 @@ test('remote cleanup prunes legacy artifacts while preserving current release da
   for (let index = 3; index <= 6; index += 1) {
     assert.equal(existsSync(join(remote, `deploy-old${index}.log`)), true, `recent log ${index} must be kept`)
   }
+})
+
+function runVersionScenario(t, {
+  repoVersion = '0.1.17',
+  commits = [],
+  mergeCommit = null,
+  lastRelease = null,
+  dryRun = false,
+} = {}) {
+  const dir = tempDir(t, 'racepro-version-bump-')
+  const bare = join(dir, 'origin.git')
+  const upstream = join(dir, 'upstream')
+  const work = join(dir, 'work')
+  const bin = join(dir, 'bin')
+  const capture = join(dir, 'capture')
+  mkdirSync(bare)
+  mkdirSync(bin)
+  mkdirSync(capture)
+  git(bare, 'init', '--bare', '-b', 'main')
+  git(dir, 'clone', bare, upstream)
+  git(upstream, 'config', 'user.name', 'Testing')
+  git(upstream, 'config', 'user.email', 'test@example.org')
+  writeFileSync(join(upstream, 'VERSION'), `${repoVersion}\n`)
+  mkdirSync(join(upstream, 'backend'), { recursive: true })
+  writeFileSync(join(upstream, 'backend', 'status.json'), JSON.stringify({
+    open: { label: '报名中' }, soon: { label: '即将开放' },
+    closed: { label: '已截止' }, full: { label: '名额已满' },
+  }))
+  writeFileSync(join(upstream, '.gitignore'), '.env.local\n')
+  git(upstream, 'add', '.')
+  git(upstream, 'commit', '-m', 'chore: initial release')
+  git(upstream, 'push', '-u', 'origin', 'main')
+  const shas = [git(upstream, 'rev-parse', 'HEAD')]
+  for (const subject of commits) {
+    git(upstream, 'commit', '--allow-empty', '-m', subject)
+    shas.push(git(upstream, 'rev-parse', 'HEAD'))
+  }
+  if (mergeCommit) {
+    git(upstream, 'checkout', '-b', 'side')
+    for (const subject of mergeCommit.branchCommits) {
+      git(upstream, 'commit', '--allow-empty', '-m', subject)
+      shas.push(git(upstream, 'rev-parse', 'HEAD'))
+    }
+    git(upstream, 'checkout', 'main')
+    git(upstream, 'merge', '--no-ff', 'side', '-m', mergeCommit.subject)
+    shas.push(git(upstream, 'rev-parse', 'HEAD'))
+  }
+  if (commits.length > 0 || mergeCommit) git(upstream, 'push', 'origin', 'main')
+  const originSha = git(upstream, 'rev-parse', 'HEAD')
+
+  const lastReleaseFile = join(dir, 'last-release.json')
+  let lastReleaseJson = null
+  if (lastRelease) {
+    const sha = lastRelease.sha ?? shas[lastRelease.at ?? 0]
+    lastReleaseJson = JSON.stringify({
+      version: lastRelease.version,
+      sha,
+      image: `racepro:${lastRelease.version}`,
+      imageId: 'sha256:test',
+      deployedAt: '2026-12-30T00:00:00Z',
+    })
+    writeFileSync(lastReleaseFile, `${lastReleaseJson}\n`)
+  }
+
+  git(dir, 'clone', bare, work)
+  mkdirSync(join(work, 'scripts'), { recursive: true })
+  copyFileSync(deploySh, join(work, 'scripts', 'deploy.sh'))
+  chmodSync(join(work, 'scripts', 'deploy.sh'), 0o755)
+  const ssh = join(bin, 'ssh')
+  writeFileSync(ssh, `#!/usr/bin/env bash
+set -euo pipefail
+last=""
+for arg in "$@"; do last="$arg"; done
+if [[ "$last" == *last-release.json* ]]; then
+  if [[ -f "$SSH_LAST_RELEASE_FILE" ]]; then cat "$SSH_LAST_RELEASE_FILE"; fi
+  exit 0
+fi
+count_file="$SSH_CAPTURE_DIR/count"
+n=1
+if [[ -f "$count_file" ]]; then n=$(( $(cat "$count_file") + 1 )); fi
+printf '%s' "$n" > "$count_file"
+printf '%s\\n' "$@" > "$SSH_CAPTURE_DIR/args-$n.txt"
+cat > "$SSH_CAPTURE_DIR/stdin-$n.bin"
+exit 0
+`)
+  chmodSync(ssh, 0o755)
+
+  const env = cleanEnv({
+    SSH_CAPTURE_DIR: capture,
+    SSH_LAST_RELEASE_FILE: lastReleaseFile,
+    PATH: `${bin}:${process.env.PATH}`,
+    RACEPRO_RELEASE_DATE: '20261229',
+  })
+  const args = [join(work, 'scripts', 'deploy.sh')]
+  if (dryRun) {
+    args.push('--dry-run')
+    if (lastReleaseJson) env.RACEPRO_LAST_RELEASE_JSON = lastReleaseJson
+  }
+  const result = spawnSync('bash', args, { cwd: work, encoding: 'utf8', env })
+  const scriptFile = join(capture, 'stdin-3.bin')
+  const remoteScript = dryRun ? result.stdout : (existsSync(scriptFile) ? readFileSync(scriptFile, 'utf8') : '')
+  return { capture, result, remoteScript, originSha, shas }
+}
+
+function parseReleaseHeader(script) {
+  const read = (name) => script.match(new RegExp(`^${name}='([^']*)'$`, 'm'))?.[1] ?? ''
+  return { releaseVersion: read('RELEASE_VERSION'), versionNote: read('VERSION_NOTE') }
+}
+
+test('deploy.sh bumps the patch version once per feat commit since the last release', async (t) => {
+  const cases = [
+    {
+      name: 'no feat commits keeps the base version',
+      commits: ['fix(frontend): fix', 'docs: notes', 'docs+copy: wording'],
+      lastRelease: { version: 'v0.1.17-20261230-abcd', at: 0 },
+      expectedBase: '0.1.17',
+      note: /no bump: 0 feat commits/,
+    },
+    {
+      name: 'single feat commit adds one patch',
+      commits: ['feat(frontend): add thing'],
+      lastRelease: { version: 'v0.1.17-20261230-abcd', at: 0 },
+      expectedBase: '0.1.18',
+      note: /bump: 1 feat commit\(s\) since [0-9a-f]{7} \(v0\.1\.17-20261230-abcd\); 0\.1\.17 -> 0\.1\.18/,
+    },
+    {
+      name: 'multiple feat commits accumulate patches and match case-insensitively',
+      commits: ['feat: one', 'fix: middle', 'FEAT(api): two'],
+      lastRelease: { version: 'v0.1.17-20261230-abcd', at: 0 },
+      expectedBase: '0.1.19',
+      note: /bump: 2 feat commit\(s\)/,
+    },
+    {
+      name: 'breaking feat commits only add a patch and never bump major',
+      commits: ['feat!: remove legacy endpoint', 'feat(api)!: change response'],
+      lastRelease: { version: 'v0.1.17-20261230-abcd', at: 0 },
+      expectedBase: '0.1.19',
+      note: /bump: 2 feat commit\(s\)/,
+    },
+    {
+      name: 'only commits after the last release commit are counted',
+      commits: ['feat: before release', 'fix: before release', 'feat: since release'],
+      lastRelease: { version: 'v0.1.17-20261230-abcd', at: 2 },
+      expectedBase: '0.1.18',
+      note: /bump: 1 feat commit\(s\)/,
+    },
+    {
+      name: 'no last-release record keeps VERSION without bumping',
+      commits: ['feat: new feature'],
+      lastRelease: null,
+      expectedBase: '0.1.17',
+      note: /no bump: no last-release\.json record/,
+    },
+    {
+      name: 'higher last release base version is kept',
+      commits: ['fix: patch only'],
+      lastRelease: { version: 'v0.1.19-20261230-abcd', at: 0 },
+      expectedBase: '0.1.19',
+      note: /no bump: 0 feat commits/,
+    },
+    {
+      name: 'higher last release base version still receives feat bumps',
+      commits: ['feat: next'],
+      lastRelease: { version: 'v0.1.19-20261230-abcd', at: 0 },
+      expectedBase: '0.1.20',
+      note: /bump: 1 feat commit\(s\).*0\.1\.19 -> 0\.1\.20/,
+    },
+    {
+      name: 'higher repository VERSION wins with numeric SemVer comparison',
+      repoVersion: '0.1.10',
+      commits: ['feat: next'],
+      lastRelease: { version: 'v0.1.9-20261230-abcd', at: 0 },
+      expectedBase: '0.1.11',
+      note: /bump: 1 feat commit\(s\).*0\.1\.10 -> 0\.1\.11/,
+    },
+    {
+      name: 'last release commit missing from local history falls back without bump',
+      commits: ['feat: not counted'],
+      lastRelease: { version: 'v0.1.17-20261230-abcd', sha: 'f'.repeat(40) },
+      expectedBase: '0.1.17',
+      note: /no bump: last release commit f{40} is not in local history/,
+    },
+    {
+      name: 'invalid last-release record falls back without bump',
+      commits: ['feat: not counted'],
+      lastRelease: { version: 'not-a-version', at: 0 },
+      expectedBase: '0.1.17',
+      note: /no bump: last-release\.json has an invalid version/,
+    },
+    {
+      name: 'merge commits are ignored even with a feat title',
+      commits: [],
+      mergeCommit: { subject: 'feat: merge side branch', branchCommits: ['fix: side work'] },
+      lastRelease: { version: 'v0.1.17-20261230-abcd', at: 0 },
+      expectedBase: '0.1.17',
+      note: /no bump: 0 feat commits/,
+    },
+  ]
+  for (const scenario of cases) {
+    await t.test(scenario.name, (subtest) => {
+      const run = runVersionScenario(subtest, scenario)
+      assert.equal(run.result.status, 0, run.result.stderr)
+      const { releaseVersion, versionNote } = parseReleaseHeader(run.remoteScript)
+      const expectedVersion = `v${scenario.expectedBase}-20261229-${run.originSha.slice(0, 4)}`
+      assert.equal(releaseVersion, expectedVersion)
+      assert.match(versionNote, scenario.note)
+      assert.doesNotMatch(versionNote, /'/)
+      assert.match(run.remoteScript, /log "Version selection: \$VERSION_NOTE"/)
+    })
+  }
+})
+
+test('deploy.sh dry-run previews auto-bump from RACEPRO_LAST_RELEASE_JSON without calling ssh', (t) => {
+  const bumped = runVersionScenario(t, {
+    commits: ['feat: preview feature'],
+    lastRelease: { version: 'v0.1.17-20261230-abcd', at: 0 },
+    dryRun: true,
+  })
+  assert.equal(bumped.result.status, 0, bumped.result.stderr)
+  const bumpedHeader = parseReleaseHeader(bumped.result.stdout)
+  assert.equal(bumpedHeader.releaseVersion, `v0.1.18-20261229-${bumped.originSha.slice(0, 4)}`)
+  assert.match(bumpedHeader.versionNote, /bump: 1 feat commit/)
+  assert.equal(existsSync(join(bumped.capture, 'count')), false, 'dry-run must not call ssh')
+
+  const fallback = runVersionScenario(t, {
+    commits: ['feat: preview feature'],
+    lastRelease: null,
+    dryRun: true,
+  })
+  assert.equal(fallback.result.status, 0, fallback.result.stderr)
+  const fallbackHeader = parseReleaseHeader(fallback.result.stdout)
+  assert.equal(fallbackHeader.releaseVersion, `v0.1.17-20261229-${fallback.originSha.slice(0, 4)}`)
+  assert.match(fallbackHeader.versionNote, /no bump: dry-run did not read remote last-release\.json/)
+  assert.equal(existsSync(join(fallback.capture, 'count')), false, 'dry-run must not call ssh')
 })
