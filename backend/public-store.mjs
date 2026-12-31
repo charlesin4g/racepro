@@ -1,6 +1,13 @@
+import { reviewAuthor } from './reviews.mjs'
+
 const statusKey = value => ({ upcoming: 'soon', not_started: 'soon', pending: 'soon' })[value] || value
 const text = value => typeof value === 'string' ? value : ''
 const firstText = (...values) => values.find(value => text(value) !== '') || ''
+function isoTime(value) {
+  if (value === null || value === undefined) return null
+  const date = value instanceof Date ? value : new Date(value)
+  return Number.isFinite(date.getTime()) ? date.toISOString() : String(value)
+}
 
 // 历史数据曾将 ITRA 积分写入 requirements.itra，而页面和导入逻辑读取 editor_options.itraPoints。
 // 仅在新字段为空时回退旧字段，不改变已迁移或有明确新值的数据。
@@ -126,13 +133,29 @@ function publicFilters(page, idx = { type: 2, status: 3, keyword: 4, dateFrom: 7
         FROM race_groups g WHERE g.race_id=r.id))), $${idx.keyword}) > 0)`
 }
 
+// 运营看板口径：每个指标一条 SQL 条件，qualitySummary() 与 admin/races?quality= 共用，
+// 保证「看板计数 = 列表筛选 total」由同一条件保证。
+const QUALITY_CONDITIONS = [
+  ['no_groups', 'NOT EXISTS (SELECT 1 FROM race_groups g WHERE g.race_id=r.id)'],
+  ['expired_unhidden', "r.event_date < (now() AT TIME ZONE 'Asia/Shanghai')::date AND e.hidden IS NOT TRUE"],
+  ['missing_deadline', 'r.deadline IS NULL'],
+  ['missing_url', "COALESCE(btrim(e.official_url),'') = '' AND COALESCE(btrim(e.source_url),'') = ''"],
+  ['empty_description', "COALESCE(btrim(r.description),'') = ''"],
+  ['pending_evidence', 'EXISTS (SELECT 1 FROM race_import_evidence ev WHERE ev.race_id=r.id AND ev.accepted = false)'],
+]
+const QUALITY_WHERE = Object.fromEntries(QUALITY_CONDITIONS)
+export const ADMIN_QUALITY_FILTERS = QUALITY_CONDITIONS.map(([key]) => key)
+const QUALITY_FILTER_SQL = `($6 = '' OR (${QUALITY_CONDITIONS
+  .map(([key, sql]) => `($6 = '${key}' AND ${sql})`).join(' OR ')}))`
+
 function adminFilters() {
   return `
     AND ($1 = '' OR r.race_type::text = $1)
     AND ($2 = '' OR ${statusFilterSql('$2')})
     AND ($3 = '' OR strpos(lower(concat_ws(' ',r.name,r.location,r.region,r.source_name)), $3) > 0)
     AND ($4 = '' OR COALESCE(e.review_status,'unreviewed') = $4)
-    AND ($5 = '' OR r.source_name = $5)`
+    AND ($5 = '' OR r.source_name = $5)
+    AND ${QUALITY_FILTER_SQL}`
 }
 
 export async function publicStore(pool, statusMap, { logSource = true } = {}) {
@@ -160,18 +183,21 @@ export async function publicStore(pool, statusMap, { logSource = true } = {}) {
     return rows.map(row => publicRecord(row, statusMap))
   }
   async function adminPage(page) {
+    if (page.quality && !Object.hasOwn(QUALITY_WHERE, page.quality))
+      throw Object.assign(Error('筛选条件无效'), { status: 422 })
     const params = [page.type || '', page.status || '', page.keyword || '',
-      page.reviewStatus || '', page.sourceType || '', page.limit + 1, page.offset]
+      page.reviewStatus || '', page.sourceType || '', page.quality || '',
+      page.limit + 1, page.offset]
     const where = 'FROM races r LEFT JOIN race_editor e ON e.race_id=r.id WHERE 1=1'
     // publishedCount/hiddenCount 是全局统计（供 hero 使用），不受本次筛选条件影响，
     // 因此单独查询，不拼接 adminFilters()。
     const [{ rows: [{ total }] }, { rows: [{ publishedCount, hiddenCount }] }, { rows }] = await Promise.all([
-      pool.query(`SELECT count(*)::int AS total ${where} ${adminFilters()}`, params.slice(0, 5)),
+      pool.query(`SELECT count(*)::int AS total ${where} ${adminFilters()}`, params.slice(0, 6)),
       pool.query(`SELECT count(*) FILTER (WHERE e.hidden IS NOT TRUE)::int AS "publishedCount",
         count(*) FILTER (WHERE e.hidden IS TRUE)::int AS "hiddenCount"
         ${where}`),
       pool.query(`SELECT ${selectColumns(true)} ${where} ${adminFilters()}
-        ORDER BY r.created_at DESC,r.id LIMIT $6 OFFSET $7`, params),
+        ORDER BY r.created_at DESC,r.id LIMIT $7 OFFSET $8`, params),
     ])
     return {
       rows: rows.map(row => publicRecord(row, statusMap)),
@@ -179,6 +205,37 @@ export async function publicStore(pool, statusMap, { logSource = true } = {}) {
       hasMore: rows.length > page.limit,
       publishedCount,
       hiddenCount,
+    }
+  }
+  async function qualitySummary() {
+    const filter = (sql) => `count(*) FILTER (WHERE ${sql})::int`
+    const review = (status) => `COALESCE(e.review_status,'unreviewed') = '${status}'`
+    const { rows: [row] } = await pool.query(`
+      SELECT
+        ${filter(review('needs_review'))} AS "needsReview",
+        ${filter(review('unreviewed'))} AS "unreviewed",
+        ${filter(review('auto_fetched'))} AS "autoFetched",
+        ${filter(review('reviewed'))} AS "reviewed",
+        ${QUALITY_CONDITIONS.map(([key, sql]) =>
+          `${filter(sql)} AS "${key.replace(/_([a-z])/g, (_, c) => c.toUpperCase())}"`).join(',\n        ')},
+        count(*)::int AS total,
+        to_char((now() AT TIME ZONE 'Asia/Shanghai')::date, 'YYYY-MM-DD') AS today
+      FROM races r LEFT JOIN race_editor e ON e.race_id=r.id`)
+    return {
+      reviewStatus: {
+        needs_review: row.needsReview,
+        unreviewed: row.unreviewed,
+        auto_fetched: row.autoFetched,
+        reviewed: row.reviewed,
+      },
+      noGroups: row.noGroups,
+      expiredUnhidden: row.expiredUnhidden,
+      missingDeadline: row.missingDeadline,
+      missingUrl: row.missingUrl,
+      emptyDescription: row.emptyDescription,
+      pendingEvidence: row.pendingEvidence,
+      total: row.total,
+      today: row.today,
     }
   }
   async function openNow(page, client = pool) {
@@ -199,10 +256,76 @@ export async function publicStore(pool, statusMap, { logSource = true } = {}) {
       hasMore: rows.length > page.limit,
     }
   }
+  // 赛事口碑公开读：只读 published；作者名脱敏或昵称；不返回 userId 等隐私字段。
+  async function reviewPage(raceId, { limit, offset, viewerId = null }) {
+    const [{ rows: counts }, { rows }] = await Promise.all([
+      pool.query(`SELECT rating, count(*)::int AS n FROM public.race_reviews
+        WHERE race_id=$1 AND status='published' GROUP BY rating`, [raceId]),
+      pool.query(`SELECT rv.id, rv.rating, rv.content, rv.created_at AS "createdAt",
+          rv.updated_at AS "updatedAt", rv.user_id::text AS "userId", u.username,
+          COALESCE(NULLIF(btrim(p.nickname),''), NULLIF(btrim(u.display_name),'')) AS nickname
+        FROM public.race_reviews rv
+        JOIN public.users u ON u.id=rv.user_id
+        LEFT JOIN public.racepro_profiles p ON p.user_id=u.id
+        WHERE rv.race_id=$1 AND rv.status='published'
+        ORDER BY rv.created_at DESC, rv.id DESC
+        LIMIT $2 OFFSET $3`, [raceId, limit, offset]),
+    ])
+    const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
+    for (const row of counts)
+      if (row.rating >= 1 && row.rating <= 5) distribution[row.rating] = row.n
+    let total = 0
+    let ratingSum = 0
+    for (const rating of [1, 2, 3, 4, 5]) {
+      total += distribution[rating]
+      ratingSum += rating * distribution[rating]
+    }
+    return {
+      summary: {
+        average: total ? Math.round((ratingSum * 10) / total) / 10 : null,
+        count: total,
+        distribution,
+      },
+      total,
+      reviews: rows.map(row => ({
+        id: Number(row.id),
+        rating: row.rating,
+        content: row.content,
+        author: reviewAuthor(row.nickname, row.username),
+        createdAt: isoTime(row.createdAt),
+        updatedAt: isoTime(row.updatedAt),
+        mine: Boolean(viewerId && row.userId === viewerId),
+      })),
+    }
+  }
+  async function myReview(raceId, userId) {
+    if (!userId) return null
+    const { rows } = await pool.query(`SELECT id, rating, content, status,
+        created_at AS "createdAt", updated_at AS "updatedAt"
+      FROM public.race_reviews WHERE race_id=$1 AND user_id=$2`, [raceId, userId])
+    const row = rows[0]
+    if (!row) return null
+    return {
+      id: Number(row.id),
+      rating: row.rating,
+      content: row.content,
+      status: row.status,
+      createdAt: isoTime(row.createdAt),
+      updatedAt: isoTime(row.updatedAt),
+    }
+  }
   return {
     list,
     listPage: (page) => list(false, null, pool, page),
     adminPage,
+    qualitySummary,
+    raceExists: async (id) => {
+      if (typeof id !== 'string' || !id) return false
+      const { rows } = await pool.query('SELECT 1 FROM races WHERE id=$1', [id])
+      return rows.length > 0
+    },
+    reviewPage,
+    myReview,
     countPage: async (page) => {
       const { rows: [{ total }] } = await pool.query(
         `SELECT count(*)::int AS total FROM races r LEFT JOIN race_editor e ON e.race_id=r.id

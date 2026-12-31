@@ -176,6 +176,9 @@ export async function runAcceptanceChecks({
   })
   await request('trainings_api_unauth', '/api/v1/trainings', { expectedStatus: 401 })
   await request('my_races_api_unauth', '/api/v1/me/races', { expectedStatus: 401 })
+  await request('result_stats_api_unauth', '/api/v1/races/__missing__/result-stats', { expectedStatus: 401 })
+  await request('quality_summary_api_unauth', '/api/v1/admin/quality-summary', { expectedStatus: 401 })
+  await request('reviews_api_missing', '/api/v1/races/__missing__/reviews', { expectedStatus: 404 })
   await request('key_api_unauth', '/api/v1/admin/ai-import-keys', { expectedStatus: 401 })
   await request('write_unauth', '/api/v1/admin/races', {
     method: 'POST',
@@ -226,6 +229,9 @@ const CLI_LABELS = {
   import_url_unauth: 'import_url_unauth',
   trainings_api_unauth: 'trainings_api_unauth',
   my_races_api_unauth: 'my_races_api_unauth',
+  result_stats_api_unauth: 'result_stats_api_unauth',
+  quality_summary_api_unauth: 'quality_summary_api_unauth',
+  reviews_api_missing: 'reviews_api_missing',
   key_api_unauth: 'key_api_unauth',
   write_unauth: 'write_unauth',
   logs: 'logs',

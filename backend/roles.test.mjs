@@ -71,7 +71,7 @@ test('跑者自助注册、加盐哈希、角色固定与管理员严格隔离',
   // Host-provisioned admin still bootstraps via setup.
   const adminPassword = 'AdminPassphrase-2026!'
   await admin.call('/auth/session').then(s => assert.deepEqual(s, {
-    setup: true, needsReset: false, username: null, role: null,
+    setup: true, needsReset: false, username: null, role: null, mustChangePassword: false,
   }))
   assert.equal((await admin.call('/auth/setup', 'POST', { username: 'raceadmin', password: adminPassword })).role, 'admin')
   assert.equal((await admin.call('/auth/session')).role, 'admin')
@@ -131,11 +131,11 @@ test('跑者自助注册、加盐哈希、角色固定与管理员严格隔离',
   const cookieBefore = runner.state.cookie
   await runner.call('/auth/logout', 'POST', {})
   assert.deepEqual(await runner.call('/auth/session'), {
-    setup: false, needsReset: false, username: null, role: null,
+    setup: false, needsReset: false, username: null, role: null, mustChangePassword: false,
   })
   runner.state.cookie = cookieBefore
   assert.deepEqual(await runner.call('/auth/session'), {
-    setup: false, needsReset: false, username: null, role: null,
+    setup: false, needsReset: false, username: null, role: null, mustChangePassword: false,
   })
   await runner.call('/auth/login', 'POST', { username: 'trailrunner', password: runnerPassword })
   assert.equal((await runner.call('/auth/session')).role, 'runner')

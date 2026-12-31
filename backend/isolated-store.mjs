@@ -1,7 +1,8 @@
-import { timingSafeEqual, randomUUID } from 'node:crypto'
+import { timingSafeEqual, randomUUID, createHash } from 'node:crypto'
 import { mergeScrapedForm, nonEmptyFields, observedFields, hasSourceConflict, carryGroupCodes, planGroupCodes, cleanGroupDescription, cleanPoints, groupPointsFromDescription } from './ai-import.mjs'
 import { AI_IMPORT_KEY_PATTERN, AI_IMPORT_SCOPE, generateAiImportKey, hashAiImportKey } from './ai-import-keys.mjs'
 import { planMyRaceMigration, sameSelectedGroups } from './race-my-races.mjs'
+import { reviewAuthor } from './reviews.mjs'
 
 export const encode = (salt, digest) => ['racepro-scrypt-v1',salt.toString('hex'),digest.toString('hex')].join('$')
 const DUPLICATE_RACE_MESSAGE = '该赛事已有成绩记录，请直接修正已有成绩'
@@ -44,10 +45,41 @@ function myRaceRecord(row) {
     updatedAt: isoTime(row.updatedAt),
   }
 }
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const passwordStamp = value => createHash('sha256').update(String(value)).digest()
 function parseAccount(user) {
-  if (!/^racepro-scrypt-v1\$[a-f0-9]{32}\$[a-f0-9]{128}$/.test(user.password_hash)) return null
+  if (!user || !/^racepro-scrypt-v1\$[a-f0-9]{32}\$[a-f0-9]{128}$/.test(user.password_hash)) return null
   const [,salt,digest] = user.password_hash.split('$')
-  return {id:user.id,username:user.username,role:user.role,salt:Buffer.from(salt,'hex'),digest:Buffer.from(digest,'hex')}
+  return {
+    id:user.id,username:user.username,role:user.role,salt:Buffer.from(salt,'hex'),digest:Buffer.from(digest,'hex'),
+    mustChangePassword:Boolean(user.must_change_password),passwordStamp:passwordStamp(user.password_hash),
+  }
+}
+function reviewRecord(row) {
+  return {
+    id: Number(row.id),
+    raceId: row.raceId,
+    rating: row.rating,
+    content: row.content,
+    status: row.status,
+    createdAt: isoTime(row.createdAt),
+    updatedAt: isoTime(row.updatedAt),
+  }
+}
+function adminReviewRecord(row) {
+  return {
+    id: Number(row.id),
+    raceId: row.raceId,
+    raceName: row.raceName,
+    userId: row.userId,
+    username: row.username,
+    author: reviewAuthor(row.nickname, row.username),
+    rating: row.rating,
+    content: row.content,
+    status: row.status,
+    createdAt: isoTime(row.createdAt),
+    updatedAt: isoTime(row.updatedAt),
+  }
 }
 
 async function save(client, id, payload, create, options = {}) {
@@ -747,22 +779,22 @@ export function isolatedStore(pool, reads, allowSetup) {
       return result.rowCount > 0
     },
     async accountById(id) {
-      if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null
+      if (!id || !UUID_PATTERN.test(id)) return null
       const { rows } = await pool.query(
-        "SELECT id,username,role,password_hash FROM users WHERE role IN ('admin','runner') AND id=$1",
+        "SELECT id,username,role,password_hash,must_change_password FROM users WHERE role IN ('admin','runner') AND id=$1",
         [id],
       )
       return rows.length ? parseAccount(rows[0]) : null
     },
     async findAccount(username) {
       const { rows } = await pool.query(
-        "SELECT id,username,role,password_hash FROM users WHERE lower(username)=lower($1) ORDER BY CASE WHEN role='admin' THEN 0 ELSE 1 END, id LIMIT 1",
+        "SELECT id,username,role,password_hash,must_change_password FROM users WHERE lower(username)=lower($1) ORDER BY CASE WHEN role='admin' THEN 0 ELSE 1 END, id LIMIT 1",
         [username],
       )
       return rows.length ? parseAccount(rows[0]) : null
     },
     async account() {
-      const { rows } = await pool.query("SELECT id,username,role,password_hash FROM users WHERE role='admin'")
+      const { rows } = await pool.query("SELECT id,username,role,password_hash,must_change_password FROM users WHERE role='admin'")
       return rows.length === 1 ? parseAccount(rows[0]) : null
     },
     async hasAdmin() {
@@ -775,8 +807,221 @@ export function isolatedStore(pool, reads, allowSetup) {
         VALUES($1,$1,'test@example.invalid','admin',$2) ON CONFLICT DO NOTHING`,[name,encode(salt,digest)])).rowCount
     },
     async change(salt,digest,previous) {
-      return (await pool.query(`UPDATE users SET password_hash=$1
-        WHERE role IN ('admin','runner') AND id=$3 AND password_hash=$2`,[encode(salt,digest),encode(previous.salt,previous.digest),previous.id])).rowCount
+      return withTransaction(pool, async client => {
+        const result = await client.query(`UPDATE users SET password_hash=$1,must_change_password=false
+          WHERE role IN ('admin','runner') AND id=$3 AND password_hash=$2`,
+          [encode(salt,digest),encode(previous.salt,previous.digest),previous.id])
+        if (!result.rowCount) return 0
+        await client.query('DELETE FROM public.user_sessions WHERE user_id=$1', [previous.id])
+        return result.rowCount
+      })
+    },
+    // 会话持久化：DB 只存 token 的 sha256 与密码指纹，校验时比对当前 users.password_hash。
+    async createSession({ tokenHash, userId, expiresAt, passwordStamp: stamp }) {
+      await pool.query('DELETE FROM public.user_sessions WHERE expires_at <= now()')
+      await pool.query(`INSERT INTO public.user_sessions(token_hash,user_id,expires_at,password_stamp)
+        VALUES($1,$2,$3,$4)`, [tokenHash, userId, new Date(expiresAt), stamp])
+    },
+    async findSession(tokenHash) {
+      const { rows } = await pool.query(`SELECT s.user_id::text AS "userId", s.expires_at AS "expiresAt",
+          s.password_stamp AS "passwordStamp", u.username, u.role,
+          u.password_hash AS "passwordHash", u.must_change_password AS "mustChangePassword"
+        FROM public.user_sessions s JOIN public.users u ON u.id=s.user_id
+        WHERE s.token_hash=$1 AND s.expires_at > now() AND u.role IN ('admin','runner')`, [tokenHash])
+      return rows[0] || null
+    },
+    async deleteSession(tokenHash) {
+      await pool.query('DELETE FROM public.user_sessions WHERE token_hash=$1', [tokenHash])
+    },
+    async deleteUserSessions(userId) {
+      return (await pool.query('DELETE FROM public.user_sessions WHERE user_id=$1', [userId])).rowCount
+    },
+    // 限流持久化：auth_attempts 按 (kind, key, at) 统计窗口内次数。
+    async countAttempts(kind, key, windowMs) {
+      const { rows } = await pool.query(`SELECT count(*)::int AS n FROM public.auth_attempts
+        WHERE kind=$1 AND key=$2 AND at > now() - ($3::double precision * interval '1 millisecond')`,
+        [kind, key, windowMs])
+      return rows[0].n
+    },
+    async recordAttempt(kind, key) {
+      await pool.query('INSERT INTO public.auth_attempts(kind,key) VALUES($1,$2)', [kind, key])
+    },
+    async clearAttempts(kind, key) {
+      await pool.query('DELETE FROM public.auth_attempts WHERE kind=$1 AND key=$2', [kind, key])
+    },
+    async listRunnerAccounts() {
+      const { rows } = await pool.query(`SELECT u.id::text AS id, u.username,
+          COALESCE(NULLIF(btrim(p.nickname),''), NULLIF(btrim(u.display_name),''), u.username) AS nickname,
+          u.created_at AS "createdAt", u.must_change_password AS "mustChangePassword"
+        FROM public.users u LEFT JOIN public.racepro_profiles p ON p.user_id=u.id
+        WHERE u.role='runner'
+        ORDER BY u.created_at DESC, u.username`)
+      return rows.map(row => ({
+        id: row.id,
+        username: row.username,
+        nickname: row.nickname || row.username,
+        role: 'runner',
+        createdAt: isoTime(row.createdAt),
+        mustChangePassword: Boolean(row.mustChangePassword),
+      }))
+    },
+    async findRunnerAccount(userId) {
+      if (!UUID_PATTERN.test(String(userId))) return null
+      const { rows } = await pool.query(
+        "SELECT id::text AS id, username FROM public.users WHERE id=$1 AND role='runner'", [userId])
+      return rows[0] || null
+    },
+    async resetRunnerPassword(userId, passwordHash, actor) {
+      if (!UUID_PATTERN.test(String(userId))) return null
+      return withTransaction(pool, async client => {
+        const { rows } = await client.query(
+          "SELECT id::text AS id, username FROM public.users WHERE id=$1 AND role='runner' FOR UPDATE",
+          [userId])
+        const target = rows[0]
+        if (!target) return null
+        await client.query('UPDATE public.users SET password_hash=$2, must_change_password=true WHERE id=$1',
+          [userId, passwordHash])
+        await client.query('DELETE FROM public.user_sessions WHERE user_id=$1', [userId])
+        await client.query(`INSERT INTO public.admin_audit_log(actor,action,target_user_id,target_username,detail)
+          VALUES($1,'password_reset',$2,$3,$4::jsonb)`,
+          [actor, userId, target.username, JSON.stringify({ mustChangePassword: true })])
+        return { userId: target.id, username: target.username }
+      })
+    },
+    async listAuditLog({ limit, offset }) {
+      const [{ rows: [{ total }] }, { rows }] = await Promise.all([
+        pool.query('SELECT count(*)::int AS total FROM public.admin_audit_log'),
+        pool.query(`SELECT id, actor, action, target_user_id::text AS "targetUserId",
+            target_username AS "targetUsername", detail, created_at AS "createdAt"
+          FROM public.admin_audit_log ORDER BY created_at DESC, id DESC LIMIT $1 OFFSET $2`,
+          [limit, offset]),
+      ])
+      return {
+        entries: rows.map(row => ({
+          id: Number(row.id),
+          actor: row.actor,
+          action: row.action,
+          targetUserId: row.targetUserId,
+          targetUsername: row.targetUsername,
+          detail: row.detail ?? null,
+          createdAt: isoTime(row.createdAt),
+        })),
+        total,
+        limit,
+        offset,
+      }
+    },
+    async hasFinishedResult(userId, raceId) {
+      const { rows } = await pool.query(`SELECT 1 FROM public.race_results
+        WHERE user_id=$1 AND race_id=$2 AND status='finished' LIMIT 1`, [userId, raceId])
+      return rows.length > 0
+    },
+    async saveReview(userId, raceId, { rating, content }) {
+      const returning = `id, race_id AS "raceId", rating, content, status,
+        created_at AS "createdAt", updated_at AS "updatedAt"`
+      try {
+        return await withTransaction(pool, async client => {
+          const { rows: existing } = await client.query(
+            'SELECT id FROM public.race_reviews WHERE user_id=$1 AND race_id=$2 FOR UPDATE',
+            [userId, raceId])
+          if (existing.length) {
+            const { rows } = await client.query(`UPDATE public.race_reviews
+              SET rating=$3, content=$4, updated_at=now()
+              WHERE user_id=$1 AND race_id=$2 RETURNING ${returning}`, [userId, raceId, rating, content])
+            return { review: reviewRecord(rows[0]), created: false }
+          }
+          const { rows } = await client.query(`INSERT INTO public.race_reviews(user_id,race_id,rating,content)
+            VALUES($1,$2,$3,$4) RETURNING ${returning}`, [userId, raceId, rating, content])
+          return { review: reviewRecord(rows[0]), created: true }
+        })
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error
+        const { rows } = await pool.query(`UPDATE public.race_reviews
+          SET rating=$3, content=$4, updated_at=now()
+          WHERE user_id=$1 AND race_id=$2 RETURNING ${returning}`, [userId, raceId, rating, content])
+        return { review: reviewRecord(rows[0]), created: false }
+      }
+    },
+    async deleteReview(userId, raceId) {
+      const result = await pool.query(
+        'DELETE FROM public.race_reviews WHERE user_id=$1 AND race_id=$2', [userId, raceId])
+      return result.rowCount > 0
+    },
+    async adminReviewPage({ status = '', raceId = '', limit, offset }) {
+      const [{ rows: [{ total }] }, { rows: [{ publishedCount, hiddenCount }] }, { rows }] = await Promise.all([
+        pool.query(`SELECT count(*)::int AS total FROM public.race_reviews
+          WHERE ($1 = '' OR status = $1) AND ($2 = '' OR race_id = $2)`, [status, raceId]),
+        pool.query(`SELECT count(*) FILTER (WHERE status='published')::int AS "publishedCount",
+          count(*) FILTER (WHERE status='hidden')::int AS "hiddenCount" FROM public.race_reviews`),
+        pool.query(`SELECT rv.id, rv.race_id AS "raceId", r.name AS "raceName",
+            rv.user_id::text AS "userId", u.username,
+            COALESCE(NULLIF(btrim(p.nickname),''), NULLIF(btrim(u.display_name),'')) AS nickname,
+            rv.rating, rv.content, rv.status,
+            rv.created_at AS "createdAt", rv.updated_at AS "updatedAt"
+          FROM public.race_reviews rv
+          JOIN public.users u ON u.id=rv.user_id
+          JOIN public.races r ON r.id=rv.race_id
+          LEFT JOIN public.racepro_profiles p ON p.user_id=u.id
+          WHERE ($1 = '' OR rv.status = $1) AND ($2 = '' OR rv.race_id = $2)
+          ORDER BY rv.updated_at DESC, rv.id DESC
+          LIMIT $3 OFFSET $4`, [status, raceId, limit, offset]),
+      ])
+      return { reviews: rows.map(adminReviewRecord), total, publishedCount, hiddenCount }
+    },
+    async setReviewHidden(id, hidden, actor) {
+      if (!/^\d+$/.test(String(id))) return null
+      const status = hidden ? 'hidden' : 'published'
+      return withTransaction(pool, async client => {
+        const { rows: updated } = await client.query(`UPDATE public.race_reviews
+          SET status=$2, updated_at=now() WHERE id=$1
+          RETURNING id, race_id AS "raceId", user_id::text AS "userId", rating, content, status,
+            created_at AS "createdAt", updated_at AS "updatedAt"`, [id, status])
+        const row = updated[0]
+        if (!row) return null
+        const { rows: owner } = await client.query(`SELECT u.username,
+            COALESCE(NULLIF(btrim(p.nickname),''), NULLIF(btrim(u.display_name),'')) AS nickname
+          FROM public.users u LEFT JOIN public.racepro_profiles p ON p.user_id=u.id
+          WHERE u.id=$1`, [row.userId])
+        const username = owner[0]?.username || ''
+        const nickname = owner[0]?.nickname || ''
+        await client.query(`INSERT INTO public.admin_audit_log(actor,action,target_user_id,target_username,detail)
+          VALUES($1,$2,$3,$4,$5::jsonb)`,
+          [actor, hidden ? 'review_hide' : 'review_restore', row.userId, username || null,
+            JSON.stringify({ reviewId: Number(row.id), raceId: row.raceId })])
+        return {
+          id: Number(row.id),
+          raceId: row.raceId,
+          userId: row.userId,
+          username,
+          author: reviewAuthor(nickname, username),
+          rating: row.rating,
+          content: row.content,
+          status: row.status,
+          createdAt: isoTime(row.createdAt),
+          updatedAt: isoTime(row.updatedAt),
+        }
+      })
+    },
+    // 同场成绩分布原始样本（仅净成绩秒数），不查询任何用户标识或他人明细。
+    async resultStats(raceId, group, userId) {
+      const grouped = Boolean(group)
+      const sampleParams = grouped ? [raceId, group] : [raceId]
+      const { rows: sampleRows } = await pool.query(`SELECT extract(epoch FROM net_time)::double precision AS seconds
+        FROM public.race_results
+        WHERE race_id=$1 AND status='finished' AND net_time IS NOT NULL${grouped ? ' AND group_name=$2' : ''}
+        ORDER BY net_time ASC, id ASC`, sampleParams)
+      const meParams = grouped ? [userId, raceId, group] : [userId, raceId]
+      const { rows: meRows } = await pool.query(`SELECT extract(epoch FROM net_time)::double precision AS "netSeconds",
+          rank_overall AS "rankOverall", total_overall AS "totalOverall",
+          rank_gender AS "rankGender", total_gender AS "totalGender",
+          rank_group AS "rankGroup", total_group AS "totalGroup"
+        FROM public.race_results
+        WHERE user_id=$1 AND race_id=$2 AND status='finished' AND net_time IS NOT NULL${grouped ? ' AND group_name=$3' : ''}
+        ORDER BY id LIMIT 1`, meParams)
+      return {
+        sampleSeconds: sampleRows.map(row => Number(row.seconds)),
+        meRecord: meRows[0] || null,
+      }
     },
     async createRunner({ username, nickname, salt, digest }) {
       const { rows } = await pool.query(

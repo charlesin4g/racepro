@@ -5,7 +5,11 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createAuth } from './auth.mjs'
+import { createAuth, hashPassword } from './auth.mjs'
+import { generateTemporaryPassword } from './accounts.mjs'
+import { normalizeReviewInput, containsBlockedContent } from './reviews.mjs'
+import { buildResultStats } from './result-stats.mjs'
+import { ADMIN_QUALITY_FILTERS } from './public-store.mjs'
 import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES, uploadPhoto, readPhoto, deletePhoto, isPhotoKey, MAX_PHOTO_BYTES, uploadTrack, readTrack, deleteTrack, isTrackKey, MAX_TRACK_BYTES, GENERIC_TRACK_CONTENT_TYPES, normalizeTrackContentType } from './s3.mjs'
 import { buildProfileUpdate, maskIdCard } from './profile.mjs'
 import { buildResultInput, resolveResultSource } from './results.mjs'
@@ -69,8 +73,10 @@ function backfillResult(stats, previous, failed = false) {
   const count = Object.values(fields).filter(field => field.updated).length
   return { status: failed ? 'error' : count === 3 ? 'updated' : count ? 'partial' : 'none', fields, warnings }
 }
-function fail(status, message) {
-  throw Object.assign(new Error(message), { status })
+const REVIEW_WINDOW_MS = 10 * 60 * 1000
+const REVIEW_LIMIT = 20
+function fail(status, message, code) {
+  throw Object.assign(new Error(message), { status, ...(code ? { code } : {}) })
 }
 function check(ok, message) {
   if (!ok) fail(422, message)
@@ -797,6 +803,137 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     if (!result) fail(404, '来源证据不存在')
     return record(result, true)
   }
+  // A. 运营看板：管理端质量汇总（计数与 admin/races?quality= 共用同一 SQL 口径）。
+  if (url.pathname === '/api/v1/admin/quality-summary') {
+    await auth.requireAdmin(req)
+    if (req.method !== 'GET') fail(405, 'Method not allowed')
+    return db.qualitySummary()
+  }
+  // B2. 管理员账号管理：列出跑者、重置密码（一次性临时密码）、审计日志。
+  if (url.pathname === '/api/v1/admin/accounts') {
+    await auth.requireAdmin(req)
+    if (req.method !== 'GET') fail(405, 'Method not allowed')
+    return { accounts: await db.listRunnerAccounts() }
+  }
+  const resetPasswordMatch = /^\/api\/v1\/admin\/accounts\/([^/]+)\/reset-password$/.exec(url.pathname)
+  if (resetPasswordMatch) {
+    const actor = await auth.requireAdmin(req)
+    if (req.method !== 'POST') fail(405, 'Method not allowed')
+    const targetId = resetPasswordMatch[1]
+    const target = await db.findRunnerAccount(targetId)
+    if (!target) fail(404, '跑者账号不存在')
+    const temporaryPassword = generateTemporaryPassword(target.username)
+    const result = await db.resetRunnerPassword(
+      targetId, await hashPassword(temporaryPassword), actor)
+    if (!result) fail(404, '跑者账号不存在')
+    return {
+      userId: result.userId,
+      username: result.username,
+      temporaryPassword,
+      mustChangePassword: true,
+    }
+  }
+  if (url.pathname === '/api/v1/admin/audit-log') {
+    await auth.requireAdmin(req)
+    if (req.method !== 'GET') fail(405, 'Method not allowed')
+    const q = url.searchParams
+    const limit = q.has('limit') ? Number(q.get('limit')) : 20
+    const offset = q.has('offset') ? Number(q.get('offset')) : 0
+    check(Number.isInteger(limit) && limit >= 1 && limit <= 100, '每页条数必须在 1 到 100 之间')
+    check(Number.isSafeInteger(offset) && offset >= 0, '分页偏移无效')
+    return db.listAuditLog({ limit, offset })
+  }
+  // D. 管理端口碑列表与隐藏/恢复。
+  if (url.pathname === '/api/v1/admin/reviews') {
+    await auth.requireAdmin(req)
+    if (req.method !== 'GET') fail(405, 'Method not allowed')
+    const q = url.searchParams
+    const status = q.get('status') || ''
+    check(['', 'published', 'hidden'].includes(status), '筛选条件无效')
+    const limit = q.has('limit') ? Number(q.get('limit')) : 20
+    const offset = q.has('offset') ? Number(q.get('offset')) : 0
+    check(Number.isInteger(limit) && limit >= 1 && limit <= 100, '每页条数必须在 1 到 100 之间')
+    check(Number.isSafeInteger(offset) && offset >= 0, '分页偏移无效')
+    const raceId = (q.get('raceId') || '').trim()
+    const page = await db.adminReviewPage({ status, raceId, limit, offset })
+    return { ...page, limit, offset }
+  }
+  const reviewHideMatch = /^\/api\/v1\/admin\/reviews\/([^/]+)\/hide$/.exec(url.pathname)
+  if (reviewHideMatch) {
+    const actor = await auth.requireAdmin(req)
+    if (req.method !== 'POST') fail(405, 'Method not allowed')
+    const id = reviewHideMatch[1]
+    if (!/^\d+$/.test(id)) fail(404, '评价不存在')
+    const data = await body(req)
+    if (typeof data.hidden !== 'boolean') fail(422, '请指定隐藏状态')
+    const review = await db.setReviewHidden(id, data.hidden, actor)
+    if (!review) fail(404, '评价不存在')
+    return { review }
+  }
+  // C. 同场成绩分布 / 百分位（登录只读；不返回任何他人明细）。
+  const resultStatsMatch = /^\/api\/v1\/races\/([^/]+)\/result-stats$/.exec(url.pathname)
+  if (resultStatsMatch) {
+    const user = await auth.requireUser(req)
+    if (req.method !== 'GET') fail(405, 'Method not allowed')
+    const raceId = decodeRaceId(resultStatsMatch[1])
+    if (!raceId || !(await db.raceExists(raceId))) fail(404, '赛事不存在')
+    const group = (url.searchParams.get('group') || '').trim()
+    const { sampleSeconds, meRecord } = await db.resultStats(raceId, group, user.id)
+    return buildResultStats({ raceId, group, sampleSeconds, meRecord })
+  }
+  // D. 赛事口碑公开读（无需登录；软会话识别本人点评）。
+  const raceReviewsMatch = /^\/api\/v1\/races\/([^/]+)\/reviews$/.exec(url.pathname)
+  if (raceReviewsMatch) {
+    if (req.method !== 'GET') fail(405, 'Method not allowed')
+    const q = url.searchParams
+    const limit = q.has('limit') ? Number(q.get('limit')) : 10
+    const offset = q.has('offset') ? Number(q.get('offset')) : 0
+    check(Number.isInteger(limit) && limit >= 1 && limit <= 50, '每页条数必须在 1 到 50 之间')
+    check(Number.isSafeInteger(offset) && offset >= 0, '分页偏移无效')
+    const raceId = decodeRaceId(raceReviewsMatch[1])
+    if (!raceId || !(await db.raceExists(raceId))) fail(404, '赛事不存在')
+    const viewer = await auth.optionalUser(req)
+    const page = await db.reviewPage(raceId, { limit, offset, viewerId: viewer?.id || null })
+    const myReview = viewer ? await db.myReview(raceId, viewer.id) : null
+    return {
+      raceId,
+      summary: page.summary,
+      reviews: page.reviews,
+      myReview,
+      total: page.total,
+      limit,
+      offset,
+      hasMore: offset + page.reviews.length < page.total,
+    }
+  }
+  // D. 跑者点评创建/更新（一人一条）与删除。
+  const raceReviewMatch = /^\/api\/v1\/races\/([^/]+)\/review$/.exec(url.pathname)
+  if (raceReviewMatch) {
+    const user = await auth.requireUser(req)
+    if (req.method === 'DELETE') {
+      const raceId = decodeRaceId(raceReviewMatch[1])
+      if (!raceId) fail(404, '评价不存在')
+      const deleted = await db.deleteReview(user.id, raceId)
+      if (!deleted) fail(404, '评价不存在')
+      return { deleted: true }
+    }
+    if (req.method !== 'PUT') fail(405, 'Method not allowed')
+    const raceId = decodeRaceId(raceReviewMatch[1])
+    if (!raceId || !(await db.raceExists(raceId))) fail(404, '赛事不存在')
+    const data = await body(req)
+    const normalized = normalizeReviewInput(data)
+    if (normalized.error) fail(422, normalized.error)
+    const { rating, content } = normalized.value
+    if (containsBlockedContent(content)) fail(422, '内容包含不当用语，请修改后再提交。')
+    if (!(await db.hasFinishedResult(user.id, raceId)))
+      fail(422, '只有在该赛事有完赛成绩后才能评价。')
+    const reviewKey = `user:${user.id}`
+    if ((await db.countAttempts('review', reviewKey, REVIEW_WINDOW_MS)) >= REVIEW_LIMIT)
+      fail(429, '评价过于频繁，请稍后再试。')
+    const result = await db.saveReview(user.id, raceId, { rating, content })
+    await db.recordAttempt('review', reviewKey)
+    return result
+  }
   const match = /^\/api\/v1\/(admin\/)?races(?:\/([a-zA-Z0-9_-]+))?$/.exec(
     url.pathname,
   )
@@ -811,6 +948,8 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
       const offset = q.has('offset') ? Number(q.get('offset')) : 0
       check(Number.isInteger(limit) && limit >= 1 && limit <= 100, '每页条数必须在 1 到 100 之间')
       check(Number.isSafeInteger(offset) && offset >= 0, '分页偏移无效')
+      const quality = q.get('quality') || ''
+      check(!quality || ADMIN_QUALITY_FILTERS.includes(quality), '筛选条件无效')
       const result = await db.adminPage({
         limit,
         offset,
@@ -819,6 +958,7 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
         keyword: (q.get('q') || '').trim().toLowerCase(),
         reviewStatus: q.get('reviewStatus') || '',
         sourceType: q.get('sourceType') || '',
+        quality: q.get('quality') || '',
       })
       return {
         races: result.rows.slice(0, limit).map((row) => record(row, true)),
@@ -1047,6 +1187,7 @@ const server = createServer(async (req, res) => {
         ...(err.code === 'duplicate' ? { code: 'duplicate' } : {}),
         ...(err.exposeCode ? { code: err.code } : {}),
         ...(err.exposeCode && err.retryAfterSeconds ? { retryAfterSeconds: err.retryAfterSeconds } : {}),
+        ...(err.code === 'must_change_password' ? { code: 'must_change_password' } : {}),
         error: err.status ? err.message : '服务异常，请稍后重试。',
       }),
     )

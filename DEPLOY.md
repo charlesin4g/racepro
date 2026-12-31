@@ -102,8 +102,10 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 -p 6000 root@127.0.0.1 true
    - `backend/photos-up.sql`
    - `backend/trainings-up.sql`
    - `backend/race-my-races-up.sql`
+   - `backend/accounts-up.sql`
+   - `backend/reviews-up.sql`
 
-   其中 `backend/photos-up.sql`、`backend/trainings-up.sql` 与 `backend/race-my-races-up.sql` 已纳入每次发布的数据库同步步骤，照片表、训练打卡表与个人赛事表结构会随发布检查并补齐。`backend/race-my-races-up.sql` 沿用生产库已存在的空表 `public.race_my_races`，全部使用 `IF NOT EXISTS`（不 DROP/重建、不改动已有列），并新建账号维度的迁移完成标记表 `public.race_user_migrations`。`backend/editor-review-auto-import.sql` 现在只幂等维护审核状态触发器与函数，不再包含 `UPDATE race_editor`；历史记录的一次性回填 SQL 拆分为 `backend/editor-review-auto-import-backfill.sql`，仅作为受控的一次性维护任务手动执行，不在每次发布中自动重跑。
+   其中 `backend/photos-up.sql`、`backend/trainings-up.sql`、`backend/race-my-races-up.sql`、`backend/accounts-up.sql` 与 `backend/reviews-up.sql` 已纳入每次发布的数据库同步步骤，照片表、训练打卡表、个人赛事表、账号体系表（`user_sessions`/`auth_attempts`/`admin_audit_log` 与 `users.must_change_password`/`users.created_at`）及赛事口碑表（`race_reviews`）结构会随发布检查并补齐。`backend/race-my-races-up.sql` 沿用生产库已存在的空表 `public.race_my_races`，全部使用 `IF NOT EXISTS`（不 DROP/重建、不改动已有列），并新建账号维度的迁移完成标记表 `public.race_user_migrations`。`backend/editor-review-auto-import.sql` 现在只幂等维护审核状态触发器与函数，不再包含 `UPDATE race_editor`；历史记录的一次性回填 SQL 拆分为 `backend/editor-review-auto-import-backfill.sql`，仅作为受控的一次性维护任务手动执行，不在每次发布中自动重跑。
 5. 从远端 `.env` 读取 `RACEPRO_DB_HOST`、`RACEPRO_DB_PORT`、`RACEPRO_DB_NAME`、`RACEPRO_DB_USER` 与 `PGPASS_PATH`（如为容器内 `/run/secrets/pgpass` 会映射回宿主机路径），运行只读的 `scripts/schema-probe.mjs`，核对共享 schema 检查与公开/管理读取，并将结果写入 `<REMOTE_ROOT>/staging-dev/schema-probe.json`；结果不满足 `ok` 与 `readOnly` 时停止发布。探测过程不输出连接对象/主机端口信息；数据库连接通过显式异步密码函数读取 pgpass，避免 `pg@8` 的 pgpass 弃用警告。
 
 ### 4. 替换容器与验收

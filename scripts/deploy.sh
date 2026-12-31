@@ -440,7 +440,9 @@ for migration in \
   backend/results-up.sql \
   backend/photos-up.sql \
   backend/trainings-up.sql \
-  backend/race-my-races-up.sql
+  backend/race-my-races-up.sql \
+  backend/accounts-up.sql \
+  backend/reviews-up.sql
 do
   db_apply "$migration"
 done

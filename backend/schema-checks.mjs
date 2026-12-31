@@ -320,6 +320,131 @@ export async function assertRolesSchema(pool) {
   }
 }
 
+const USER_SESSIONS_REQUIRED_TYPES = {
+  token_hash: 'bytea',
+  user_id: 'uuid',
+  expires_at: 'timestamp with time zone',
+  created_at: 'timestamp with time zone',
+  password_stamp: 'bytea',
+}
+
+const AUTH_ATTEMPTS_REQUIRED_TYPES = {
+  kind: 'text',
+  key: 'text',
+  at: 'timestamp with time zone',
+}
+
+const ADMIN_AUDIT_LOG_REQUIRED_TYPES = {
+  id: 'bigint',
+  actor: 'text',
+  action: 'text',
+  target_user_id: 'uuid',
+  target_username: 'text',
+  detail: 'jsonb',
+  created_at: 'timestamp with time zone',
+}
+
+const USERS_ACCOUNT_REQUIRED_TYPES = {
+  must_change_password: 'boolean',
+  created_at: 'timestamp with time zone',
+}
+
+const ACCOUNTS_REQUIRED_INDEXES = [
+  'user_sessions_user_idx',
+  'user_sessions_expires_idx',
+  'auth_attempts_kind_key_at_idx',
+  'admin_audit_log_created_idx',
+]
+
+// 账号体系（会话持久化/限流/审计与 users 强制改密列）结构核对。
+export async function assertAccountsSchema(pool) {
+  const checks = [
+    ['user_sessions', USER_SESSIONS_REQUIRED_TYPES],
+    ['auth_attempts', AUTH_ATTEMPTS_REQUIRED_TYPES],
+    ['admin_audit_log', ADMIN_AUDIT_LOG_REQUIRED_TYPES],
+    ['users', USERS_ACCOUNT_REQUIRED_TYPES],
+  ]
+  let columns = 0
+  for (const [table, required] of checks) {
+    const rows = await fetchColumns(pool, table)
+    if (!rows.length) {
+      throw Error(`Missing public.${table} table. Apply backend/accounts-up.sql to the target database.`)
+    }
+    const { missing, incompatible } = describeTypeMismatches(rows, required)
+    if (missing.length || incompatible.length) {
+      throw Error('Incompatible public.' + table + ' schema (missing columns: ' +
+        (missing.length ? missing.join(', ') : 'none') + '; incompatible types: ' +
+        (incompatible.length ? incompatible.join(', ') : 'none') + '). ' +
+        'Apply backend/accounts-up.sql after resolving the existing ' + table + ' table.')
+    }
+    columns += rows.length
+  }
+  const { rows: indexes } = await pool.query(`
+    SELECT indexname FROM pg_indexes
+    WHERE schemaname = 'public'
+      AND indexname IN ('user_sessions_user_idx', 'user_sessions_expires_idx',
+        'auth_attempts_kind_key_at_idx', 'admin_audit_log_created_idx')`)
+  const found = new Set(indexes.map((row) => row.indexname))
+  const missingIndexes = ACCOUNTS_REQUIRED_INDEXES.filter((name) => !found.has(name))
+  if (missingIndexes.length) {
+    throw Error('Missing public accounts index(es): ' + missingIndexes.join(', ') +
+      '. Apply backend/accounts-up.sql to the target database.')
+  }
+  return {
+    table: 'public.user_sessions',
+    columns,
+    tables: checks.map(([table]) => `public.${table}`),
+    indexes: ACCOUNTS_REQUIRED_INDEXES,
+  }
+}
+
+const REVIEWS_REQUIRED_TYPES = {
+  id: 'bigint',
+  user_id: 'uuid',
+  race_id: 'text',
+  rating: 'smallint',
+  content: 'text',
+  status: 'text',
+  created_at: 'timestamp with time zone',
+  updated_at: 'timestamp with time zone',
+}
+
+// 赛事口碑表（public.race_reviews）：列类型 + (user_id, race_id) 唯一约束与索引。
+export async function assertReviewsSchema(pool) {
+  const rows = await fetchColumns(pool, 'race_reviews')
+  if (!rows.length) {
+    throw Error('Missing public.race_reviews table. Apply backend/reviews-up.sql to the target database.')
+  }
+  const { missing, incompatible } = describeTypeMismatches(rows, REVIEWS_REQUIRED_TYPES)
+  if (missing.length || incompatible.length) {
+    throw Error('Incompatible public.race_reviews schema (missing columns: ' +
+      (missing.length ? missing.join(', ') : 'none') + '; incompatible types: ' +
+      (incompatible.length ? incompatible.join(', ') : 'none') + '). ' +
+      'Apply backend/reviews-up.sql after resolving the existing race_reviews table.')
+  }
+  const { rows: indexes } = await pool.query(`
+    SELECT c.relname AS name, i.indisunique AS unique
+    FROM pg_index i
+    JOIN pg_class c ON c.oid = i.indexrelid
+    JOIN pg_class t ON t.oid = i.indrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'public' AND t.relname = 'race_reviews'`)
+  const indexMap = new Map(indexes.map((row) => [row.name, Boolean(row.unique)]))
+  if (indexMap.get('race_reviews_user_race_key') !== true) {
+    throw Error('Missing unique public.race_reviews_user_race_key constraint. Apply backend/reviews-up.sql to the target database.')
+  }
+  for (const name of ['race_reviews_race_status_idx', 'race_reviews_user_idx']) {
+    if (!indexMap.has(name)) {
+      throw Error(`Missing public.${name} index. Apply backend/reviews-up.sql to the target database.`)
+    }
+  }
+  return {
+    table: 'public.race_reviews',
+    columns: rows.length,
+    indexes: ['race_reviews_user_race_key', 'race_reviews_race_status_idx', 'race_reviews_user_idx'],
+  }
+}
+
 const SCHEMA_CHECKS = [
   ['results', assertResultsSchema],
   ['photos', assertPhotosSchema],
@@ -327,6 +452,8 @@ const SCHEMA_CHECKS = [
   ['roles', assertRolesSchema],
   ['trainings', assertTrainingsSchema],
   ['my-races', assertMyRacesSchema],
+  ['accounts', assertAccountsSchema],
+  ['reviews', assertReviewsSchema],
 ]
 
 // Runs every check in order, stopping at the first failure. The thrown error

@@ -471,9 +471,14 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   assert.ok((await call('/races')).some(row => row.id === r.id))
   await stop()
   await boot()
+  // 会话持久化：重启后旧 cookie 仍有效，无需重新登录；未携带 cookie 仍 401。
+  assert.ok((await call(path)).races.some(row => row.id === r.id))
+  const persisted = cookie
+  cookie = ''
   await call(path, 'GET', undefined, 401)
   await call(admin, 'PATCH', { hidden: true, version: 4 }, 401)
   await call(admin, 'PUT', input, 401)
+  cookie = persisted
   await call('/auth/login', 'POST', auth)
   const first = cookie
   cookie = ''

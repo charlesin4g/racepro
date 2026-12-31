@@ -54,6 +54,8 @@ const EXPECTED_MIGRATIONS = [
   'backend/photos-up.sql',
   'backend/trainings-up.sql',
   'backend/race-my-races-up.sql',
+  'backend/accounts-up.sql',
+  'backend/reviews-up.sql',
 ]
 
 test('unified deploy.sh dry-run documents version, origin/main source, build and DB sync without old gates', () => {

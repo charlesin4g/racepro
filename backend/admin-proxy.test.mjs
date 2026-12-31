@@ -714,3 +714,155 @@ test('results import-url route is allowlisted through the gateway for POST only,
   }
   assert.equal(upstreamCalls.length, 3)
 })
+
+test('community ops routes allow only documented paths and methods and admin pages', async t => {
+  const upstreamCalls = []
+  const upstream = createServer((req, res) => {
+    const chunks = []
+    req.on('data', chunk => chunks.push(chunk))
+    req.on('end', () => {
+      upstreamCalls.push({
+        method: req.method,
+        path: req.url,
+        cookie: req.headers.cookie || '',
+        origin: req.headers.origin || '',
+        body: Buffer.concat(chunks).toString(),
+      })
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({ ok: true, method: req.method, path: req.url }))
+    })
+  })
+  const publicPort = await listen(upstream)
+  t.after(() => close(upstream))
+  const proxy = createAdminProxy({
+    host: 'www.racepro.run',
+    origins: new Set(['http://www.racepro.run', 'https://www.racepro.run']),
+    publicPort,
+    privatePort: publicPort,
+    lanEnabled: false,
+    lanClients: [],
+  })
+  const port = await listen(proxy)
+  t.after(() => close(proxy))
+
+  const call = (path, method = 'GET', { cookie = 'racepro_session=valid-admin-session', origin = 'https://www.racepro.run' } = {}) =>
+    new Promise((resolve, reject) => {
+      const headers = {
+        host: 'www.racepro.run',
+        ...(origin !== null ? { origin } : {}),
+        'content-type': 'application/json',
+        ...(cookie ? { cookie } : {}),
+      }
+      const req = httpRequest({ hostname: '127.0.0.1', port, path, method, headers }, res => {
+        const chunks = []
+        res.on('data', chunk => chunks.push(chunk))
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString()
+          resolve({ status: res.statusCode, text, body: text ? JSON.parse(text) : undefined })
+        })
+      })
+      req.on('error', reject)
+      if (method === 'GET' || method === 'DELETE') req.end()
+      else req.end(JSON.stringify({}))
+    })
+
+  const uuid = '00000000-0000-4000-8000-000000000000'
+  const allowed = [
+    ['/api/v1/races/utmb-2027/result-stats', 'GET'],
+    ['/api/v1/races/utmb-2027/result-stats?group=A', 'GET'],
+    ['/api/v1/races/utmb-2027/reviews', 'GET'],
+    ['/api/v1/races/utmb-2027/reviews?limit=10&offset=0', 'GET'],
+    ['/api/v1/races/utmb-2027/review', 'PUT'],
+    ['/api/v1/races/utmb-2027/review', 'DELETE'],
+    ['/api/v1/admin/quality-summary', 'GET'],
+    ['/api/v1/admin/accounts', 'GET'],
+    [`/api/v1/admin/accounts/${uuid}/reset-password`, 'POST'],
+    ['/api/v1/admin/audit-log', 'GET'],
+    ['/api/v1/admin/audit-log?limit=20&offset=0', 'GET'],
+    ['/api/v1/admin/reviews', 'GET'],
+    ['/api/v1/admin/reviews?status=hidden&limit=20&raceId=utmb-2027', 'GET'],
+    ['/api/v1/admin/reviews/12/hide', 'POST'],
+  ]
+  for (const [path, method] of allowed) {
+    const result = await call(path, method)
+    assert.equal(result.status, 200, `${method} ${path}: ${result.text}`)
+    assert.equal(result.body.ok, true)
+    assert.equal(result.body.method, method)
+    assert.equal(result.body.path, path)
+    const forwarded = upstreamCalls.at(-1)
+    assert.equal(forwarded.cookie, 'racepro_session=valid-admin-session')
+    assert.equal(forwarded.origin, 'https://www.racepro.run')
+    if (method !== 'GET' && method !== 'DELETE') assert.equal(forwarded.body, '{}')
+  }
+  assert.equal(upstreamCalls.length, allowed.length)
+
+  // Unauthenticated requests still reach the backend (backend decides 401/403, not gateway 404).
+  await call('/api/v1/admin/accounts', 'GET', { cookie: '' })
+  assert.equal(upstreamCalls.length, allowed.length + 1)
+  await call('/api/v1/admin/accounts', 'GET', { cookie: 'racepro_session=valid-admin-session' })
+  assert.equal(upstreamCalls.length, allowed.length + 2)
+
+  for (const [path, method] of [
+    ['/api/v1/races/utmb-2027/result-stats', 'POST'],
+    ['/api/v1/races/utmb-2027/result-stats', 'PUT'],
+    ['/api/v1/races/utmb-2027/reviews', 'POST'],
+    ['/api/v1/races/utmb-2027/reviews', 'DELETE'],
+    ['/api/v1/races/utmb-2027/review', 'GET'],
+    ['/api/v1/races/utmb-2027/review', 'POST'],
+    ['/api/v1/admin/quality-summary', 'POST'],
+    ['/api/v1/admin/accounts', 'POST'],
+    [`/api/v1/admin/accounts/${uuid}/reset-password`, 'GET'],
+    [`/api/v1/admin/accounts/${uuid}/reset-password`, 'PUT'],
+    ['/api/v1/admin/audit-log', 'POST'],
+    ['/api/v1/admin/reviews', 'POST'],
+    ['/api/v1/admin/reviews/12/hide', 'GET'],
+    ['/api/v1/admin/reviews/12/hide', 'PUT'],
+  ]) {
+    const denied = await call(path, method)
+    assert.equal(denied.status, 405, `${method} ${path}`)
+    assert.equal(denied.text, '')
+  }
+  for (const [path, method] of [
+    ['/api/v1/races/utmb-2027/result-stats/extra', 'GET'],
+    ['/api/v1/races/utmb-2027/result-stats/', 'GET'],
+    ['/api/v1/races/utmb-2027/reviews/extra', 'GET'],
+    ['/api/v1/races/utmb-2027/review/extra', 'PUT'],
+    ['/api/v1/races//result-stats', 'GET'],
+    ['/api/v1/admin/quality-summary/', 'GET'],
+    ['/api/v1/admin/accounts/extra', 'GET'],
+    ['/api/v1/admin/accounts/not-a-uuid/reset-password', 'POST'],
+    [`/api/v1/admin/accounts/${uuid}/reset-password/extra`, 'POST'],
+    ['/api/v1/admin/audit-log/extra', 'GET'],
+    ['/api/v1/admin/reviews/abc/hide', 'POST'],
+    ['/api/v1/admin/reviews/12/hide/extra', 'POST'],
+    ['/api/v1/admin/reviews-extra', 'GET'],
+  ]) {
+    const missing = await call(path, method)
+    assert.equal(missing.status, 404, `${method} ${path}`)
+    assert.equal(missing.text, '')
+  }
+  for (const [path, method, options] of [
+    ['/api/v1/admin/quality-summary', 'GET', { origin: 'https://evil.example' }],
+    ['/api/v1/admin/reviews/12/hide', 'POST', { origin: null }],
+    ['/api/v1/races/utmb-2027/review', 'PUT', { origin: 'https://evil.example' }],
+    ['/api/v1/admin/accounts', 'GET', { cookie: '', origin: 'https://evil.example' }],
+  ]) {
+    const forbidden = await call(path, method, options)
+    assert.equal(forbidden.status, 403, `${method} ${path}`)
+  }
+  assert.equal(upstreamCalls.length, allowed.length + 2)
+
+  // Admin pages (with/without trailing slash) are allowed for GET only.
+  for (const path of ['/admin/accounts', '/admin/accounts/', '/admin/reviews', '/admin/reviews/']) {
+    const page = await call(path, 'GET')
+    assert.equal(page.status, 200, path)
+    assert.equal(page.body.ok, true)
+  }
+  assert.equal(upstreamCalls.length, allowed.length + 6)
+  for (const path of ['/admin/accounts/extra', '/admin/reviews/extra', '/admin/reviews/12']) {
+    const missing = await call(path, 'GET')
+    assert.equal(missing.status, 404, path)
+  }
+  assert.equal((await call('/admin/reviews', 'POST')).status, 404)
+  assert.equal(upstreamCalls.length, allowed.length + 6)
+})

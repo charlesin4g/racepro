@@ -8,7 +8,7 @@ export function createAdminProxy({ host, lanHost, origins, publicPort, privatePo
   const allowedOrigins = new Set(origins)
   if (lanHost) allowedOrigins.add('http://' + lanHost)
   const trustedClients = new Set(lanClients.map(normalizeIp))
-  const pages = /^\/(?:status\.json|assets\/[\w.-]+\.(?:js|css)|races(?:\/[\w-]+)?|profile\/?|m(?:\/(?:assets\/[\w.-]+\.(?:js|css)|races(?:\/[\w-]+)?)?)?|admin(?:\/?|\/(?:password|races\/new|assets\/[\w.-]+\.(?:js|css))))?$/
+  const pages = /^\/(?:status\.json|assets\/[\w.-]+\.(?:js|css)|races(?:\/[\w-]+)?|profile\/?|m(?:\/(?:assets\/[\w.-]+\.(?:js|css)|races(?:\/[\w-]+)?)?)?|admin(?:\/?|\/(?:password|races\/new|accounts\/?|reviews\/?|assets\/[\w.-]+\.(?:js|css))))?$/
   const api = /^\/api\/v1\/(?:(?:admin\/)?races(?:\/[\w-]+)?(?:\/import-evidence)?|admin\/races\/ai-import|admin\/ai-import-keys?(?:\/[\w-]+)?|auth\/(?:session|login|logout|password|register)|profile(?:\/avatar)?|results(?:\/(?:\d+|import-url))?|trainings(?:\/\d+)?|me\/races(?:\/(?:migrate\/(?:dry-run|apply)|migration-status|[^/]+))?|avatars\/[0-9a-f-]+\/[0-9a-f-]+\.(?:png|jpg|webp|gif))$/
   const photosCollection = /^\/api\/v1\/race-photos$/
   const photoFile = /^\/api\/v1\/race-photos\/[0-9a-f-]{36}\/file$/
@@ -17,6 +17,18 @@ export function createAdminProxy({ host, lanHost, origins, publicPort, privatePo
   const trackFile = /^\/api\/v1\/results\/\d+\/track\/file$/
   const trackDelete = /^\/api\/v1\/results\/\d+\/track\/delete$/
   const trackSplits = /^\/api\/v1\/results\/\d+\/track\/splits$/
+  // 运营/账号/成绩分布/口碑路由：每条路径绑定允许的方法，未授权方法 405、路径 404。
+  const communityRoutes = [
+    { pattern: /^\/api\/v1\/races\/[\w-]+\/result-stats$/, methods: ['GET'] },
+    { pattern: /^\/api\/v1\/races\/[\w-]+\/reviews$/, methods: ['GET'] },
+    { pattern: /^\/api\/v1\/races\/[\w-]+\/review$/, methods: ['PUT', 'DELETE'] },
+    { pattern: /^\/api\/v1\/admin\/quality-summary$/, methods: ['GET'] },
+    { pattern: /^\/api\/v1\/admin\/accounts$/, methods: ['GET'] },
+    { pattern: /^\/api\/v1\/admin\/accounts\/[0-9a-fA-F-]{36}\/reset-password$/, methods: ['POST'] },
+    { pattern: /^\/api\/v1\/admin\/audit-log$/, methods: ['GET'] },
+    { pattern: /^\/api\/v1\/admin\/reviews$/, methods: ['GET'] },
+    { pattern: /^\/api\/v1\/admin\/reviews\/\d+\/hide$/, methods: ['POST'] },
+  ]
 
   return createServer((req, res) => {
     const deny = code => res.writeHead(code).end()
@@ -33,11 +45,15 @@ export function createAdminProxy({ host, lanHost, origins, publicPort, privatePo
         ? req.method === 'GET'
         : trackDelete.test(path) && req.method === 'DELETE'
     const health = req.headers.host === '127.0.0.1:8080' && read && path === '/api/v1/races'
+    const communityMatches = communityRoutes.filter(route => route.pattern.test(path))
+    const communityRoute = communityMatches.length > 0
+    const communityMethodAllowed = communityMatches.some(route => route.methods.includes(req.method))
     if (!health && !allowedHosts.has(req.headers.host)) return deny(403)
     if ((!read || req.headers.origin !== undefined) && !allowedOrigins.has(req.headers.origin))
       return deny(403)
-    if ((photoRoute && !photoMethodAllowed) || (trackRoute && !trackMethodAllowed)) return deny(405)
-    if (!photoRoute && !trackRoute && !api.test(path) && !(read && pages.test(path))) return deny(404)
+    if ((photoRoute && !photoMethodAllowed) || (trackRoute && !trackMethodAllowed) ||
+      (communityRoute && !communityMethodAllowed)) return deny(405)
+    if (!photoRoute && !trackRoute && !communityRoute && !api.test(path) && !(read && pages.test(path))) return deny(404)
     if (!['GET','POST','PUT','PATCH','DELETE'].includes(req.method)) return deny(405)
 
     const privateImport = lanEnabled && req.headers.host === lanHost &&

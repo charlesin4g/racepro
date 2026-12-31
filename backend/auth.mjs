@@ -1,9 +1,11 @@
-import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 const derive = promisify(scrypt)
 const ttl = 8 * 3600
 const cookie = 'racepro_session'
 const USERNAME_PATTERN = /^[A-Za-z0-9_-]{3,64}$/
+const TOKEN_PATTERN = /^[a-f0-9]{64}$/
+const HASH_PATTERN = /^racepro-scrypt-v1\$([a-f0-9]{32})\$([a-f0-9]{128})$/
 const WINDOW_MS = 60 * 1000
 const LOGIN_LIMIT = 5
 const REGISTER_IP_LIMIT = 5
@@ -12,28 +14,38 @@ const normalizeIp = value => value?.startsWith('::ffff:') ? value.slice(7) : val
 
 export const hash = (password, salt) =>
   derive(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 })
+export const encode = (salt, digest) =>
+  ['racepro-scrypt-v1', salt.toString('hex'), digest.toString('hex')].join('$')
+export async function hashPassword(password) {
+  const salt = randomBytes(16)
+  return encode(salt, await hash(password, salt))
+}
+
+const tokenHash = token => createHash('sha256').update(token).digest()
+const passwordStampOf = value => createHash('sha256').update(String(value)).digest()
+function parseHash(value) {
+  const match = HASH_PATTERN.exec(typeof value === 'string' ? value : '')
+  return match
+    ? { salt: Buffer.from(match[1], 'hex'), digest: Buffer.from(match[2], 'hex') }
+    : null
+}
+// IP 提取与历史注册限流完全一致：只信任可信网关的 x-forwarded-for 第一段，
+// 否则使用 socket peer（::ffff: 前缀归一）；直接回环请求伪造的 X-Forwarded-For 被忽略。
+function requestIp(req) {
+  const forwarded = req.trustedGateway && typeof req.headers['x-forwarded-for'] === 'string'
+    ? req.headers['x-forwarded-for'].split(',')[0].trim() : ''
+  const peer = normalizeIp(req.socket?.remoteAddress)
+  return /^[a-zA-Z0-9._:-]{1,64}$/.test(forwarded) ? forwarded : peer || 'unknown'
+}
+const hasSessionStore = db => typeof db.findSession === 'function' && typeof db.createSession === 'function'
 
 export function createAuth(db, fail, body) {
-  const sessions = new Map()
-  let attempts = []
-  let registrations = []
-  let registerNames = []
+  const sessionStoreReady = () => hasSessionStore(db)
   function token(req) {
     return req.headers.cookie
       ?.split(/;\s*/)
       .find((s) => s.startsWith(cookie + '='))
       ?.slice(cookie.length + 1)
-  }
-  function current(req) {
-    const now = Date.now()
-    for (const [key, s] of sessions) if (s.expires <= now) sessions.delete(key)
-    return sessions.get(token(req))
-  }
-  function valid(req, user) {
-    const session = current(req)
-    return session && user && session.id === user.id &&
-      session.username === user.username && session.role === user.role &&
-      timingSafeEqual(user.digest, session.digest) ? session : null
   }
   function setCookie(res, value, seconds) {
     res.setHeader(
@@ -45,37 +57,71 @@ export function createAuth(db, fail, body) {
         seconds,
     )
   }
-  function establish(req, res, user) {
-    sessions.delete(token(req))
+  // 会话持久化在 user_sessions：cookie 明文 token 仅存于浏览器，DB 只存 sha256(token)。
+  // 校验时 JOIN users 并比对 password_stamp 与当前 password_hash 的哈希，不一致即失效删除。
+  // 没有 cookie 时不访问 db；只读部署（publicStore 无会话方法）一律视为未登录。
+  async function sessionUser(req) {
+    const value = token(req)
+    if (!value || !TOKEN_PATTERN.test(value)) return null
+    if (!sessionStoreReady()) return null
+    const digest = tokenHash(value)
+    const row = await db.findSession(digest)
+    if (!row) return null
+    const currentStamp = passwordStampOf(row.passwordHash)
+    const stored = row.passwordStamp ? Buffer.from(row.passwordStamp) : null
+    if (!stored || stored.length !== currentStamp.length || !timingSafeEqual(stored, currentStamp)) {
+      await db.deleteSession(digest)
+      return null
+    }
+    const parsed = parseHash(row.passwordHash)
+    if (!parsed) {
+      await db.deleteSession(digest)
+      return null
+    }
+    return {
+      id: row.userId,
+      username: row.username,
+      role: row.role,
+      salt: parsed.salt,
+      digest: parsed.digest,
+      mustChangePassword: Boolean(row.mustChangePassword),
+      expires: new Date(row.expiresAt).getTime(),
+      passwordStamp: currentStamp,
+    }
+  }
+  async function establish(req, res, user) {
+    const previous = token(req)
+    if (previous && TOKEN_PATTERN.test(previous) && typeof db.deleteSession === 'function')
+      await db.deleteSession(tokenHash(previous))
     const key = randomBytes(32).toString('hex')
-    const session = {
+    const expires = Date.now() + ttl * 1000
+    await db.createSession({
+      tokenHash: tokenHash(key),
+      userId: user.id,
+      expiresAt: expires,
+      passwordStamp: user.passwordStamp,
+    })
+    setCookie(res, key, ttl)
+    return {
       username: user.username,
       role: user.role,
-      expires: Date.now() + ttl * 1000,
+      expires,
+      mustChangePassword: Boolean(user.mustChangePassword),
     }
-    sessions.set(key, { ...session, id: user.id, digest: user.digest })
-    setCookie(res, key, ttl)
-    return session
-  }
-  function checkRegistrationLimit(req, username) {
-    const now = Date.now()
-    registrations = registrations.filter((entry) => now - entry.at < WINDOW_MS)
-    registerNames = registerNames.filter((entry) => now - entry.at < WINDOW_MS)
-    const forwarded = req.trustedGateway && typeof req.headers['x-forwarded-for'] === 'string'
-      ? req.headers['x-forwarded-for'].split(',')[0].trim() : ''
-    const peer = normalizeIp(req.socket?.remoteAddress)
-    const ip = /^[a-zA-Z0-9._:-]{1,64}$/.test(forwarded) ? forwarded : peer || 'unknown'
-    const limited = registrations.filter((entry) => entry.ip === ip).length >= REGISTER_IP_LIMIT ||
-      registerNames.filter((entry) => entry.username === username.toLowerCase()).length >= REGISTER_NAME_LIMIT
-    if (limited) fail(429, '注册尝试过于频繁，请一分钟后重试。')
-    registrations.push({ ip, at: now })
-    registerNames.push({ username: username.toLowerCase(), at: now })
   }
   return {
+    // 软识别当前用户：无会话或会话失效返回 null，从不抛 401，供公开接口标记「我的」内容。
+    async optionalUser(req) {
+      try {
+        return await sessionUser(req)
+      } catch {
+        return null
+      }
+    },
     async requireUser(req) {
-      const session = current(req)
-      const user = session ? await db.accountById(session.id) : null
-      if (!valid(req, user)) fail(401, '登录已失效，请重新登录。')
+      const user = await sessionUser(req)
+      if (!user) fail(401, '登录已失效，请重新登录。')
+      if (user.mustChangePassword) fail(403, '请先修改初始密码。', 'must_change_password')
       return user
     },
     async requireAdmin(req) {
@@ -90,26 +136,25 @@ export function createAuth(db, fail, body) {
       return user
     },
     async handle(req, res, path) {
-      const admin = await db.account()
-      const active = valid(req, admin)
-      const hasAdmin = await db.hasAdmin()
+      const canCheckAdmin = typeof db.hasAdmin === 'function'
+      const hasAdmin = canCheckAdmin ? await db.hasAdmin() : false
       if (path === 'session' && req.method === 'GET') {
-        const sessionUser = current(req)
-          ? await db.accountById(current(req).id)
-          : null
-        const session = valid(req, sessionUser) ? sessionUser : null
+        const session = await sessionUser(req)
         return {
-          setup: db.allowSetup && !hasAdmin,
-          needsReset: !db.allowSetup && !hasAdmin,
+          setup: canCheckAdmin && Boolean(db.allowSetup) && !hasAdmin,
+          needsReset: canCheckAdmin && !db.allowSetup && !hasAdmin,
           username: session?.username || null,
           role: session?.role || null,
           expires: session?.expires,
+          mustChangePassword: Boolean(session?.mustChangePassword),
         }
       }
       if (req.method !== 'POST') fail(405, '请使用 POST')
+      if (!sessionStoreReady()) fail(403, '当前为只读模式，暂不支持账号操作。')
       const data = await body(req)
       if (path === 'logout') {
-        sessions.delete(token(req))
+        const value = token(req)
+        if (value && TOKEN_PATTERN.test(value)) await db.deleteSession(tokenHash(value))
         setCookie(res, '', 0)
         return { username: null, role: null }
       }
@@ -129,7 +174,18 @@ export function createAuth(db, fail, body) {
         if (typeof nicknameRaw !== 'string' || nicknameRaw.trim().length > 32)
           fail(422, '昵称需为 1 至 32 个字符。')
         const nickname = nicknameRaw.trim() || username
-        checkRegistrationLimit(req, username)
+        // 注册限流：IP 5 次 / 60s（kind=register, key=ip:<ip>）；
+        // 同用户名 3 次 / 60s（kind=register, key=user:<lowercase username>）。
+        const ipKey = 'ip:' + requestIp(req)
+        const nameKey = 'user:' + username.toLowerCase()
+        const [ipCount, nameCount] = await Promise.all([
+          db.countAttempts('register', ipKey, WINDOW_MS),
+          db.countAttempts('register', nameKey, WINDOW_MS),
+        ])
+        if (ipCount >= REGISTER_IP_LIMIT || nameCount >= REGISTER_NAME_LIMIT)
+          fail(429, '注册尝试过于频繁，请一分钟后重试。')
+        await db.recordAttempt('register', ipKey)
+        await db.recordAttempt('register', nameKey)
         const salt = randomBytes(16)
         const digest = await hash(password, salt)
         // Registration never creates or modifies the admin account.
@@ -137,15 +193,11 @@ export function createAuth(db, fail, body) {
         if (!id) fail(409, '账号不可用或注册受限，请更换账号或稍后重试。')
         const runner = await db.accountById(id)
         if (!runner || runner.role !== 'runner') fail(500, '注册状态异常，请重试。')
-        attempts = []
         return establish(req, res, runner)
       }
       const changing = path === 'password'
       if (path === 'setup' && !db.allowSetup) fail(403, '禁止在线创建账号。')
-      const currentSession = current(req)
-        ? await db.accountById(current(req).id)
-        : null
-      const currentValid = valid(req, currentSession) ? currentSession : null
+      const currentValid = changing ? await sessionUser(req) : null
       if (changing && !currentValid) fail(401, '登录已失效，请重新登录。')
       if (!changing && !['setup', 'login'].includes(path))
         fail(404, '请求的接口不存在')
@@ -177,11 +229,15 @@ export function createAuth(db, fail, body) {
         fail(422, '请检查账号和密码格式。')
       if (!changing && path === 'setup' && password.trim().length < 12)
         fail(422, '密码至少需要 12 个字符。')
+      // 登录限流按 IP + 账号隔离（不再全局共用计数）；setup 同走登录限流。
+      let loginKey = null
+      if (!changing) {
+        loginKey = `ip:${requestIp(req)}|user:${username.toLowerCase()}`
+        const count = await db.countAttempts('login', loginKey, WINDOW_MS)
+        if (count >= LOGIN_LIMIT) fail(429, '尝试次数过多，请一分钟后再试。')
+        await db.recordAttempt('login', loginKey)
+      }
       const expected = changing ? null : await db.findAccount(username)
-      const now = Date.now()
-      attempts = attempts.filter((t) => now - t < WINDOW_MS)
-      if (attempts.length >= LOGIN_LIMIT) fail(429, '尝试次数过多，请一分钟后再试。')
-      attempts.push(now)
       const salt = changing ? currentValid.salt : expected?.salt || randomBytes(16)
       const digest = await hash(password, salt)
       if (changing) {
@@ -189,11 +245,9 @@ export function createAuth(db, fail, body) {
           fail(422, '当前密码错误。')
         const fresh = randomBytes(16)
         const updated = await hash(next, fresh)
-        if (!current(req)) fail(401, '登录已失效，请重新登录。')
+        if (!(await sessionUser(req))) fail(401, '登录已失效，请重新登录。')
         const result = await db.change(fresh, updated, currentValid)
         if (!result) fail(409, '密码已变更，请重新登录。')
-        sessions.clear()
-        attempts = []
         setCookie(res, '', 0)
         return { username: null, role: null }
       }
@@ -205,7 +259,7 @@ export function createAuth(db, fail, body) {
         const result = await db.setup(username, salt, digest)
         if (!result) fail(409, '管理员已创建，请重新登录。')
       }
-      attempts = []
+      if (loginKey) await db.clearAttempts('login', loginKey)
       const latest = await db.findAccount(username)
       if (!latest || latest.username.toLowerCase() !== username.toLowerCase() ||
           !timingSafeEqual(latest.digest, digest)) fail(401, '登录已失效，请重新登录。')

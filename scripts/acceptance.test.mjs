@@ -24,6 +24,9 @@ async function fixtureServer(t, overrides = {}) {
     if (url === '/api/v1/results/import-url' && req.method === 'POST') { res.writeHead(overrides.importUrlStatus ?? 401).end('{}'); return }
     if (url === '/api/v1/trainings') { res.writeHead(overrides.trainingsStatus ?? 401).end('{}'); return }
     if (url === '/api/v1/me/races') { res.writeHead(overrides.myRacesStatus ?? 401).end('{}'); return }
+    if (url === '/api/v1/races/__missing__/result-stats') { res.writeHead(overrides.resultStatsStatus ?? 401).end('{}'); return }
+    if (url === '/api/v1/admin/quality-summary') { res.writeHead(overrides.qualitySummaryStatus ?? 401).end('{}'); return }
+    if (url === '/api/v1/races/__missing__/reviews') { res.writeHead(overrides.reviewsMissingStatus ?? 404).end('{}'); return }
     if (url === '/api/v1/results/1/track/file') { res.writeHead(overrides.trackFileStatus ?? 401).end('{}'); return }
     if (url === '/api/v1/admin/ai-import-keys') { res.writeHead(overrides.keysStatus ?? 401).end('{}'); return }
     if (url === '/api/v1/races') { res.writeHead(overrides.racesStatus ?? 200, { 'Content-Type': 'application/json' }).end(JSON.stringify([])); return }
@@ -69,6 +72,9 @@ test('acceptance checks pass on a healthy host and send Origin on unauth write p
     ['import_url_unauth', true],
     ['trainings_api_unauth', true],
     ['my_races_api_unauth', true],
+    ['result_stats_api_unauth', true],
+    ['quality_summary_api_unauth', true],
+    ['reviews_api_missing', true],
     ['key_api_unauth', true],
     ['write_unauth', true],
     ['logs', true],
@@ -86,6 +92,9 @@ test('acceptance checks pass on a healthy host and send Origin on unauth write p
   assert.match(lines, /^import_url_unauth=401$/m)
   assert.match(lines, /^trainings_api_unauth=401$/m)
   assert.match(lines, /^my_races_api_unauth=401$/m)
+  assert.match(lines, /^result_stats_api_unauth=401$/m)
+  assert.match(lines, /^quality_summary_api_unauth=401$/m)
+  assert.match(lines, /^reviews_api_missing=404$/m)
   assert.match(lines, /^write_unauth=401$/m)
   assert.match(lines, /^logs=ok$/m)
 })

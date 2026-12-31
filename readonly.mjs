@@ -7,7 +7,9 @@ await import('./backend/server.mjs')
 
 // Leave the application's loopback and origin checks intact. Never forward
 // cookies, credentials, request bodies or caller-controlled upstream headers.
-const routes = /^\/(?:status\.json|assets\/[\w.-]+\.(?:js|css)|races(?:\/[\w-]+)?|m(?:\/(?:assets\/[\w.-]+\.(?:js|css)|races(?:\/[\w-]+)?)?)?|api\/v1\/(?:races(?:\/[\w-]+)?|results(?:\/\d+(?:\/track\/file)?)?|trainings(?:\/\d+)?|me\/races(?:\/(?:migrate\/(?:dry-run|apply)|migration-status|[^/]+))?|avatars\/[0-9a-f-]+\/[0-9a-f-]+\.(?:png|jpg|webp|gif)))?$/
+// GET-only whitelist; admin GET routes are forwarded but still require an
+// admin session (readonly deployments have no login POST, so they answer 401).
+const routes = /^\/(?:status\.json|assets\/[\w.-]+\.(?:js|css)|races(?:\/[\w-]+)?|m(?:\/(?:assets\/[\w.-]+\.(?:js|css)|races(?:\/[\w-]+)?)?)?|api\/v1\/(?:races(?:\/[\w-]+(?:\/(?:reviews|result-stats))?)?|results(?:\/\d+(?:\/track\/file)?)?|trainings(?:\/\d+)?|me\/races(?:\/(?:migrate\/(?:dry-run|apply)|migration-status|[^/]+))?|admin\/(?:quality-summary|accounts|audit-log|reviews)|avatars\/[0-9a-f-]+\/[0-9a-f-]+\.(?:png|jpg|webp|gif)))?$/
 createServer((req, res) => {
   const deny = (code) => res.writeHead(code).end()
   const host = req.headers.host
