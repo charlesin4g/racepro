@@ -6,7 +6,7 @@ import { IconCalendar, IconMountain, IconPin, IconRunner } from './Icons'
 import RecommendationRating from './RecommendationRating'
 import { FitSummary } from './CapabilityFitPanel.jsx'
 
-export default function RaceCard({ race, compareSelected = false, compareDisabled = false, onToggleCompare = null, fit = null }) {
+export default function RaceCard({ race, compareSelected = false, compareDisabled = false, compareMode = false, onToggleCompare = null, fit = null }) {
   const status = statusMap[race.status] || statusMap.closed
   const isTrail = race.type === 'trail'
   const eventText = [race.name, ...(race.groups || []).map((group) => group.name)]
@@ -36,7 +36,7 @@ export default function RaceCard({ race, compareSelected = false, compareDisable
           {race.status === 'open' && <span className="pulse" />}
           {status.label}
         </span>
-        {onToggleCompare && (
+        {compareMode && onToggleCompare && (
           <label
             className={`race-compare-check${compareSelected ? ' is-on' : ''}${(!compareSelected && compareDisabled) ? ' is-disabled' : ''}`}
             title={!compareSelected && compareDisabled ? '最多同时对比 4 场赛事，请先取消一场再添加' : '加入多赛事对比'}

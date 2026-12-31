@@ -28,6 +28,7 @@ import { compareLimitMessage, MAX_COMPARE_RACES } from '../data/raceCompare.js'
 import { FIT_DISCLAIMER, FIT_REFERENCE_NOTE, fitAvailability, fitSortKey, summarizeRaceFit } from '../data/raceFit.js'
 import RaceCompareBar from '../components/RaceCompareBar'
 import RaceCompareDialog from '../components/RaceCompareDialog'
+import CompareModeToggle from '../components/CompareModeToggle'
 
 const localDay = (d) => new Date(d).toLocaleDateString('sv-SE')
 const deadline = (r) =>
@@ -133,6 +134,8 @@ export default function RaceList() {
   const compareIds = useMemo(() => compareEntries.map((entry) => entry.raceId), [compareEntries])
   const [compareOpen, setCompareOpen] = useState(false)
   const [compareNotice, setCompareNotice] = useState('')
+  // 对比模式：默认关闭，卡片上的对比勾选框只在进入模式后出现；退出模式保留已选。
+  const [compareMode, setCompareMode] = useState(false)
 
   function handleCompareToggle(race) {
     setCompareNotice('')
@@ -392,6 +395,11 @@ export default function RaceList() {
             <span>按我的水平</span>
           </label>
         )}
+        <div className="fdiv" />
+        <CompareModeToggle
+          compareMode={compareMode}
+          onToggle={() => setCompareMode((value) => !value)}
+        />
       </section>
 
       {canUseFit && fitMode && (
@@ -452,6 +460,7 @@ export default function RaceList() {
                   key={race.id}
                   compareSelected={compareIds.includes(race.id)}
                   compareDisabled={compareIds.length >= MAX_COMPARE_RACES && !compareIds.includes(race.id)}
+                  compareMode={compareMode}
                   onToggleCompare={handleCompareToggle}
                   fit={fitEnabled && fitState === 'ready' && fitByRace ? fitByRace.get(race.id) : null}
                 />

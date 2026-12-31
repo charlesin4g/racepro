@@ -2775,6 +2775,12 @@ button.training-chart-col.on { background: var(--primary-light); box-shadow: ins
 .fit-toggle input { accent-color: var(--primary); }
 .fit-toggle.on { border-color: var(--primary); background: var(--primary-light); color: var(--primary); }
 .fit-toggle:focus-within { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+.compare-mode-toggle {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 10px;
+  border: 1px solid var(--control-border); background: var(--surface); font-size: var(--text-xs); font-weight: 700; color: var(--dim); cursor: pointer;
+}
+.compare-mode-toggle.on { border-color: var(--primary); background: var(--primary-light); color: var(--primary); }
+.compare-mode-toggle:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
 .fit-mode-bar { margin: 0 0 var(--space-3); padding: 8px 12px; border: 1px solid var(--primary-border); border-radius: var(--radius-sm); background: var(--primary-light); color: var(--dim); font-size: var(--text-xs); line-height: 1.5; }
 .fit-mode-empty { display: grid; gap: var(--space-2); }
 .fit-mode-empty p { margin: 0; }

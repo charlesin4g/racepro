@@ -11,6 +11,9 @@ import * as compareExports from '../src/data/raceCompare.js'
 import * as fitExports from '../src/data/raceFit.js'
 import * as profileExports from '../src/data/trailProfile.js'
 import * as gpxExports from '../src/data/gpx.js'
+import * as statusExports from '../src/data/status.js'
+import * as groupCodeExports from '../src/data/groupCode.js'
+import * as raceLocationExports from '../src/data/raceLocation.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -91,6 +94,21 @@ const RaceCompareBar = new Function(
   'React', 'useCompareEntries', 'IconCheck', 'IconX', 'MAX_COMPARE_RACES', 'MIN_COMPARE_RACES',
   `${compile('components/RaceCompareBar.jsx', ['RaceCompareBar'])}; return RaceCompareBar`,
 )(React, () => [], Icon, Icon, 4, 2)
+
+// /races 对比模式：筛选栏入口按钮（真实组件）+ 由 compareMode 门控勾选框的 RaceCard（真实组件）
+const CompareModeToggle = new Function(
+  'React',
+  `${compile('components/CompareModeToggle.jsx', ['CompareModeToggle'])}; return CompareModeToggle`,
+)(React)
+
+const RaceCard = new Function(
+  'React', 'Link', 'statusMap', 'groupCode', 'cardLocation', 'IconCalendar', 'IconMountain', 'IconPin', 'IconRunner',
+  'RecommendationRating', 'FitSummary',
+  `${compile('components/RaceCard.jsx', ['RaceCard'])}; return RaceCard`,
+)(
+  React, LinkStub, statusExports.statusMap, groupCodeExports.groupCode, raceLocationExports.cardLocation,
+  Icon, Icon, Icon, Icon, Icon, Icon,
+)
 
 const TrailProfileChart = new Function(
   'React', 'useEffect', 'useMemo', 'useState', 'fetchGpxTrack', 'parseGpxAsync', 'buildElevationProfile',
@@ -301,7 +319,7 @@ test('RaceCompareDialog：Esc 关闭、关闭归还焦点、Tab 圈闭在弹层�
   assert.equal(document.activeElement, outside, '关闭后焦点归还触发按钮')
 })
 
-test('RaceCompareBar：少于 2 场禁用开始对比，达 4 场提示上限并可清空/移除', async (t) => {
+test('RaceCompareBar：少于 2 场禁用查看对比，达 4 场提示上限并可清空/移除', async (t) => {
   await setupDom(t)
   const entries = []
   const Bar = new Function(
@@ -314,13 +332,13 @@ test('RaceCompareBar：少于 2 场禁用开始对比，达 4 场提示上限并
   entries.push({ raceId: 'a', race: { id: 'a', name: '赛事A' } })
   await act(async () => root.render(React.createElement(Bar, { onStart: () => { started += 1 }, onClear: (id) => cleared.push(id ?? null) })))
   assert.match(document.querySelector('.compare-bar-count').textContent, /已选 1 场/)
-  assert.equal(buttonByText('开始对比').disabled, true)
+  assert.equal(buttonByText('查看对比').disabled, true)
   assert.match(document.querySelector('.compare-bar-hint').textContent, /再选 1 场/)
   // 2 场可开始
   entries.push({ raceId: 'b', race: { id: 'b', name: '赛事B' } })
   await act(async () => root.render(React.createElement(Bar, { onStart: () => { started += 1 }, onClear: (id) => cleared.push(id ?? null) })))
-  assert.equal(buttonByText('开始对比').disabled, false)
-  await click(buttonByText('开始对比'))
+  assert.equal(buttonByText('查看对比').disabled, false)
+  await click(buttonByText('查看对比'))
   assert.equal(started, 1)
   // 移除单个
   await click(document.querySelector('.compare-bar-remove'))
@@ -336,6 +354,91 @@ test('RaceCompareBar：少于 2 场禁用开始对比，达 4 场提示上限并
   await act(async () => root2.render(React.createElement(Bar, { onStart: () => {}, onClear: () => {} })))
   assert.equal(document.querySelector('.compare-bar'), null)
   await act(async () => root2.unmount())
+})
+
+test('对比模式：默认关闭不显示卡片勾选框，点筛选栏按钮进入/退出，退出不清空已选', async (t) => {
+  await setupDom(t, 'http://localhost/races')
+  // 模拟 compareStore：已选留在 store，对比模式是页面局部状态，两者解耦
+  let store = []
+  const listeners = new Set()
+  const emit = () => { for (const listener of [...listeners]) listener() }
+  const useStore = () => React.useSyncExternalStore(
+    (listener) => { listeners.add(listener); return () => listeners.delete(listener) },
+    () => store,
+    () => store,
+  )
+
+  // 页面局部状态与 RaceList 的渲染结构一致：compareMode 控入口按钮与是否传 compareMode 给卡片
+  function CompareModeList({ races }) {
+    const [compareMode, setCompareMode] = useState(false)
+    const compareEntries = useStore()
+    const compareIds = compareEntries.map((entry) => entry.raceId)
+    function handleCompareToggle(race) {
+      if (compareIds.includes(race.id)) store = store.filter((entry) => entry.raceId !== race.id)
+      else if (store.length < 4) store = [...store, { raceId: race.id, race }]
+      emit()
+    }
+    return React.createElement(
+      'div',
+      null,
+      React.createElement(CompareModeToggle, {
+        compareMode,
+        onToggle: () => setCompareMode((value) => !value),
+      }),
+      races.map((race) => React.createElement(RaceCard, {
+        key: race.id,
+        race,
+        compareMode,
+        compareSelected: compareIds.includes(race.id),
+        compareDisabled: compareIds.length >= 4 && !compareIds.includes(race.id),
+        onToggleCompare: handleCompareToggle,
+      })),
+    )
+  }
+
+  const root = createRoot(document.getElementById('root'))
+  await act(async () => root.render(React.createElement(CompareModeList, { races: [raceA, raceB] })))
+
+  // 默认：模式关闭，按钮为「开始对比」，卡片上不存在勾选框
+  const startButton = buttonByText('开始对比')
+  assert.ok(startButton, '筛选栏应有「开始对比」按钮')
+  assert.equal(startButton.getAttribute('type'), 'button')
+  assert.equal(startButton.getAttribute('aria-pressed'), 'false')
+  assert.equal(startButton.classList.contains('on'), false)
+  assert.equal(document.querySelectorAll('.race-compare-check').length, 0, '默认 DOM 不渲染对比勾选框')
+  assert.equal(buttonByText('退出对比'), undefined)
+
+  // 进入对比模式：文案切换、aria-pressed=true、.on，每张卡片出现勾选框
+  await click(startButton)
+  const exitButton = buttonByText('退出对比')
+  assert.ok(exitButton, '进入模式后按钮文案变为「退出对比」')
+  assert.equal(exitButton.getAttribute('aria-pressed'), 'true')
+  assert.equal(exitButton.classList.contains('on'), true)
+  assert.equal(document.querySelectorAll('.race-compare-check').length, 2)
+  assert.deepEqual(
+    [...document.querySelectorAll('.race-compare-check input')].map((input) => input.getAttribute('aria-label')),
+    [`对比「${raceA.name}」`, `对比「${raceB.name}」`],
+  )
+
+  // 勾选一场
+  await click(document.querySelector('.race-compare-check input'))
+  assert.deepEqual(store.map((entry) => entry.raceId), [raceA.id])
+  assert.equal(document.querySelector('.race-compare-check').classList.contains('is-on'), true)
+
+  // 退出模式：按钮回「开始对比」，勾选框消失，但已选保留
+  await click(exitButton)
+  assert.equal(buttonByText('开始对比').getAttribute('aria-pressed'), 'false')
+  assert.equal(document.querySelectorAll('.race-compare-check').length, 0)
+  assert.deepEqual(store.map((entry) => entry.raceId), [raceA.id], '退出对比模式不清空已选')
+
+  // 再次进入：已选勾选态保留，可继续选
+  await click(buttonByText('开始对比'))
+  assert.equal(document.querySelectorAll('.race-compare-check').length, 2)
+  assert.equal(document.querySelector('.race-compare-check input').checked, true)
+  await click(document.querySelectorAll('.race-compare-check input')[1])
+  assert.deepEqual(store.map((entry) => entry.raceId), [raceA.id, raceB.id])
+
+  await act(async () => root.unmount())
 })
 
 // ---------- 越野指标与个人剖面 ----------
@@ -535,24 +638,44 @@ test('页面接入：我的赛事导出按钮与倒计时、详情加入日历�
   assert.match(raceList, /to="\/profile"/)
   assert.match(raceList, /<RaceCompareBar/)
   assert.match(raceList, /<RaceCompareDialog/)
+  // 对比模式：默认关闭，勾选框渲染由 compareMode 门控（RaceCard 侧 compareMode && onToggleCompare）
+  assert.match(raceList, /const \[compareMode, setCompareMode\] = useState\(false\)/)
+  assert.match(raceList, /<CompareModeToggle/)
+  assert.match(raceList, /compareMode=\{compareMode\}/)
+  assert.match(raceList, /onToggle=\{\(\) => setCompareMode\(\(value\) => !value\)\}/)
   assert.match(raceList, /onToggleCompare=\{handleCompareToggle\}/)
   assert.match(raceList, /compareDisabled=\{/)
+  // 退出对比模式只切换模式，不清空已选（compareStore）
+  const modeAt = raceList.indexOf('setCompareMode((value) => !value)')
+  assert.ok(modeAt > 0)
+  assert.doesNotMatch(raceList.slice(modeAt, modeAt + 160), /clearCompare/)
+
+  const modeToggle = read('components/CompareModeToggle.jsx')
+  assert.match(modeToggle, /<button/)
+  assert.match(modeToggle, /type="button"/)
+  assert.match(modeToggle, /aria-pressed=\{compareMode\}/)
+  assert.match(modeToggle, /compare-mode-toggle\$\{compareMode \? ' on' : ''\}/)
+  assert.match(modeToggle, /\{compareMode \? '退出对比' : '开始对比'\}/)
 
   const card = read('components/RaceCard.jsx')
   assert.match(card, /<FitSummary result=\{fit\} compact \/>/)
   assert.match(card, /aria-label={`对比「\$\{race\.name\}」`}/)
   assert.doesNotMatch(card, /race\.countdown/)
+  // 勾选框只在对比模式下渲染，默认不出现
+  assert.match(card, /compareMode = false/)
+  assert.match(card, /\{compareMode && onToggleCompare && \(/)
 })
 
 test('双主题：新样式在 classic 与 trail 都存在，且不新增移动端断点', () => {
   const css = read('styles.css')
   const theme = read('theme.css')
-  for (const cls of ['.compare-bar', '.decision-dialog', '.compare-table', '.fit-panel', '.fit-badge', '.trail-metrics', '.trail-bars-table', '.trail-profile', '.trail-profile-svg', '.race-compare-check', '.fit-toggle', '.ics-item-list']) {
+  for (const cls of ['.compare-bar', '.decision-dialog', '.compare-table', '.fit-panel', '.fit-badge', '.trail-metrics', '.trail-bars-table', '.trail-profile', '.trail-profile-svg', '.race-compare-check', '.fit-toggle', '.compare-mode-toggle', '.ics-item-list']) {
     assert.ok(css.includes(cls), `classic 缺少 ${cls}`)
   }
-  for (const cls of ['.compare-bar', '.decision-dialog', '.compare-table', '.trail-profile', '.race-compare-check', '.fit-toggle', '.fit-tier-recommended', '.trail-bar-fill']) {
+  for (const cls of ['.compare-bar', '.decision-dialog', '.compare-table', '.trail-profile', '.race-compare-check', '.fit-toggle', '.compare-mode-toggle', '.fit-tier-recommended', '.trail-bar-fill']) {
     assert.ok(theme.includes(`[data-theme="trail"] ${cls}`), `trail 缺少 ${cls}`)
   }
+  assert.ok(theme.includes('[data-theme="trail"] .compare-mode-toggle.on'), 'trail 缺少对比模式开启态')
   // 新功能样式块不得包含移动端断点（阶段 02 标记之后）
   const marker = '/* ---------- 阶段 02：发现与报名决策'
   const block = css.slice(css.indexOf(marker))

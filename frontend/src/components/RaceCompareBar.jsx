@@ -34,7 +34,7 @@ export default function RaceCompareBar({ onStart, onClear, hidden = false }) {
         <button type="button" className="btn" onClick={() => onClear?.()}>清空选择</button>
         <button type="button" className="btn primary" disabled={!canStart} onClick={() => onStart?.()}>
           <IconCheck size={14} aria-hidden="true" />
-          开始对比
+          查看对比
         </button>
       </div>
     </div>

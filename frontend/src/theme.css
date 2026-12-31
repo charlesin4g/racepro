@@ -316,6 +316,12 @@
 [data-theme="trail"] .fit-toggle.on {
   background: var(--sage); border-color: var(--forest); color: var(--forest);
 }
+[data-theme="trail"] .compare-mode-toggle {
+  background: var(--card); border-color: var(--line); color: var(--ink);
+}
+[data-theme="trail"] .compare-mode-toggle.on {
+  background: var(--sage); border-color: var(--forest); color: var(--forest);
+}
 [data-theme="trail"] .fit-mode-bar,
 [data-theme="trail"] .decision-result.is-ok {
   background: var(--sage); border-color: var(--line); color: var(--forest);
