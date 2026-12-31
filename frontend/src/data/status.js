@@ -1,18 +1,2 @@
-export const statusMap = {
-  "open": {
-    "label": "报名中",
-    "cls": "open"
-  },
-  "soon": {
-    "label": "即将开放",
-    "cls": "soon"
-  },
-  "closed": {
-    "label": "已截止",
-    "cls": "closed"
-  },
-  "full": {
-    "label": "名额已满",
-    "cls": "full"
-  }
-}
+// 实现位于仓库根 shared/status.js（PC 与移动端单一来源），此处仅作兼容 re-export。
+export * from '../../../shared/status.js'

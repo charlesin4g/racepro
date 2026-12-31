@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -26,7 +27,8 @@ export default defineConfig(({ mode }) => ({
 
   server: {
     port: mode === 'admin' ? 5174 : 5173,
-    fs: { allow: [process.cwd()] },
+    // 与移动端共用仓库根 shared/ 的纯规则模块。
+    fs: { allow: [process.cwd(), fileURLToPath(new URL('..', import.meta.url))] },
     proxy,
     open: true,
   },

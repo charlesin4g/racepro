@@ -1,4 +1,4 @@
-import { parseGpxPoints } from './gpx.js'
+import { parseGpxPoints } from '../../../shared/gpx.js'
 
 self.onmessage = (event) => {
   const { id, xml, maxPoints } = event.data || {}

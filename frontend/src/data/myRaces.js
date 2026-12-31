@@ -1,8 +1,9 @@
 // 阶段 01：个人赛事（我的赛事）服务端读写 + 本地旧数据迁移辅助。
-// 与 mobile/src/myRaces.js 保持同步：除 localStorage 键与展示文案外的纯逻辑需两处一并修改。
+// 组别归一化与比较来自仓库根 shared/myRaces.js（与移动端单一来源）；其余迁移/存储逻辑因两端形状不同各自保留。
 // 接口路径族：/api/v1/me/races（GET/POST/PUT/DELETE）、/migrate/dry-run、/migrate/apply、/migration-status。
 // 归属只由服务端会话决定，前端不传 userId。raceId 可含任意文本，路径中做 URL 编码。
 import { request } from '../apiClient.js'
+import { normalizeGroups } from '../../../shared/myRaces.js'
 
 export const MY_RACES_API = 'me/races'
 export const MY_RACES_LOCAL_KEY = 'race-assistant-my-races-v1'
@@ -175,18 +176,9 @@ export function getMyRaceMigrationStatus() {
 
 // ---------- 记录与结果归一化 ----------
 
+// 组别归一化与移动端共用 shared/myRaces.js 的同一实现。
 export function normalizeSelectedGroups(value) {
-  if (!Array.isArray(value)) return []
-  const seen = new Set()
-  const groups = []
-  for (const raw of value) {
-    if (typeof raw !== 'string') continue
-    const text = raw.trim()
-    if (!text || seen.has(text)) continue
-    seen.add(text)
-    groups.push(text)
-  }
-  return groups
+  return normalizeGroups(value)
 }
 
 export function normalizeMyRaceRecord(record) {

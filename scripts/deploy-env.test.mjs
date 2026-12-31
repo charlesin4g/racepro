@@ -453,6 +453,8 @@ test('stage-style Vite build injects mapped map env only when configured', {
   for (const entry of ['index.html', 'package.json', 'vite.config.js', 'src', 'admin']) {
     cpSync(join(frontendDir, entry), join(ui, entry), { recursive: true })
   }
+  // 仓库根 shared/ 是 frontend 源码的共享依赖（构建期由 Vite 解析）。
+  cpSync(join(repo, 'shared'), join(dir, 'shared'), { recursive: true })
   try {
     symlinkSync(join(frontendDir, 'node_modules'), join(ui, 'node_modules'), 'dir')
   } catch (error) {

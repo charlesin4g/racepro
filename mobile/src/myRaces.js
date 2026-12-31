@@ -1,7 +1,10 @@
 // 阶段 01：移动端「我的赛事」服务端化与本地旧数据迁移的纯逻辑（可被 node --test 直接测试）。
-// 与 frontend/src/data/myRaces.js 保持同步：除 localStorage 键与展示文案外的纯逻辑需两处一并修改。
+// 组别归一化与比较来自仓库根 shared/myRaces.js（与 PC 端单一来源）；其余迁移/存储逻辑与 PC 端形状不同，各自保留。
 // 服务端接口归属只取会话：GET/POST /api/v1/me/races，
 // PUT/DELETE /api/v1/me/races/:raceId，migrate/(dry-run|apply) 与 migration-status。
+import { normalizeGroups, sameGroups } from '../../shared/myRaces.js'
+
+export { normalizeGroups, sameGroups } from '../../shared/myRaces.js'
 
 export const MY_RACES_LOCAL_KEY = 'racepro:my-races:v1'
 export const MY_RACES_BACKUP_KEY = 'racepro:my-races-backup-v1'
@@ -33,28 +36,6 @@ export const MIGRATION_CHANGED_FIELD_LABELS = {
 
 function defaultStorage() {
   return typeof window !== 'undefined' ? window.localStorage : null
-}
-
-export function normalizeGroups(value) {
-  if (!Array.isArray(value)) return []
-  const seen = new Set()
-  const groups = []
-  for (const raw of value) {
-    if (typeof raw !== 'string') continue
-    const text = raw.trim()
-    if (!text || seen.has(text)) continue
-    seen.add(text)
-    groups.push(text)
-  }
-  return groups
-}
-
-export function sameGroups(a, b) {
-  const left = normalizeGroups(a)
-  const right = normalizeGroups(b)
-  if (left.length !== right.length) return false
-  const set = new Set(left)
-  return right.every((item) => set.has(item))
 }
 
 export function toggleGroupSelection(selectedGroups, groupName, checked) {

@@ -1,6 +1,7 @@
 // B：账号体系数据层——管理端跑者列表 / 一次性临时密码重置 / 审计记录，以及跑者改密。
 import { request } from '../apiClient.js'
-import { PASSWORD_MIN, PASSWORD_MAX } from './roles.js'
+
+export { validatePasswordChange } from '../../../shared/roles.js'
 
 export const AUDIT_DEFAULT_LIMIT = 20
 
@@ -72,19 +73,6 @@ export function formatAccountCreated(value) {
   if (Number.isNaN(date.getTime())) return text
   const pad = (n) => String(n).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-// 跑者端改密表单校验：与后端 PASSWORD_MIN 规则一致，并在本地先给出字段级提示。
-export function validatePasswordChange({ currentPassword, newPassword, confirmPassword }) {
-  const errors = {}
-  const next = String(newPassword ?? '')
-  if (!currentPassword) errors.currentPassword = '请输入当前密码。'
-  if (next.length < PASSWORD_MIN || next.length > PASSWORD_MAX)
-    errors.newPassword = `新密码需为 ${PASSWORD_MIN} 至 ${PASSWORD_MAX} 个字符。`
-  else if (next === currentPassword)
-    errors.newPassword = '新密码不能与当前密码相同。'
-  if (String(confirmPassword ?? '') !== next) errors.confirmPassword = '两次输入的新密码不一致。'
-  return errors
 }
 
 export async function changePassword({ currentPassword, newPassword }) {
