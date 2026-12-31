@@ -101,8 +101,9 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 -p 6000 root@127.0.0.1 true
    - `backend/results-up.sql`
    - `backend/photos-up.sql`
    - `backend/trainings-up.sql`
+   - `backend/my-races-up.sql`
 
-   其中 `backend/photos-up.sql` 与 `backend/trainings-up.sql` 已恢复纳入每次发布的数据库同步步骤，照片表与训练打卡表结构会随发布检查并补齐。`backend/editor-review-auto-import.sql` 现在只幂等维护审核状态触发器与函数，不再包含 `UPDATE race_editor`；历史记录的一次性回填 SQL 拆分为 `backend/editor-review-auto-import-backfill.sql`，仅作为受控的一次性维护任务手动执行，不在每次发布中自动重跑。
+   其中 `backend/photos-up.sql` 与 `backend/trainings-up.sql` 已恢复纳入每次发布的数据库同步步骤，照片表、训练打卡表与个人赛事表结构会随发布检查并补齐。`backend/editor-review-auto-import.sql` 现在只幂等维护审核状态触发器与函数，不再包含 `UPDATE race_editor`；历史记录的一次性回填 SQL 拆分为 `backend/editor-review-auto-import-backfill.sql`，仅作为受控的一次性维护任务手动执行，不在每次发布中自动重跑。
 5. 从远端 `.env` 读取 `RACEPRO_DB_HOST`、`RACEPRO_DB_PORT`、`RACEPRO_DB_NAME`、`RACEPRO_DB_USER` 与 `PGPASS_PATH`（如为容器内 `/run/secrets/pgpass` 会映射回宿主机路径），运行只读的 `scripts/schema-probe.mjs`，核对共享 schema 检查与公开/管理读取，并将结果写入 `<REMOTE_ROOT>/staging-dev/schema-probe.json`；结果不满足 `ok` 与 `readOnly` 时停止发布。探测过程不输出连接对象/主机端口信息；数据库连接通过显式异步密码函数读取 pgpass，避免 `pg@8` 的 pgpass 弃用警告。
 
 ### 4. 替换容器与验收
@@ -118,7 +119,7 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 -p 6000 root@127.0.0.1 true
    ```
 
 3. 核对运行中的 `racepro-web-1` 镜像为 `racepro:<发布版本>` 且健康状态为 `healthy`。
-4. 运行 `scripts/acceptance.mjs`，检查线上首页 `/`、管理端 `/admin/`、移动端 `/m/`、公开赛事接口 `/api/v1/races`、`/status.json` 的版本与完整 SHA、未登录敏感/写接口（含匿名 `GET /api/v1/results/1/track/file`、`GET /api/v1/trainings`）返回 401，以及容器日志无数据库/结构错误；同时输出高德构建摘要（仅变量名与资产路径，不包含任何密钥值）。
+4. 运行 `scripts/acceptance.mjs`，检查线上首页 `/`、管理端 `/admin/`、移动端 `/m/`、公开赛事接口 `/api/v1/races`、`/status.json` 的版本与完整 SHA、未登录敏感/写接口（含匿名 `GET /api/v1/results/1/track/file`、`GET /api/v1/trainings`、`GET /api/v1/my-races`）返回 401，以及容器日志无数据库/结构错误；同时输出高德构建摘要（仅变量名与资产路径，不包含任何密钥值）。
 5. 成功后先把更新后的版本说明历史原子写入 `<REMOTE_ROOT>/staging-dev/release-history.json`（跨发布保留版本时间线，不随清理删除），再写入 `<REMOTE_ROOT>/staging-dev/last-release.json`（包含 `version`、`sha`、`image`、`imageId`、`deployedAt`），并输出访问地址与端口绑定摘要；下一次发布会用它们确定上次发布提交、基础版本基线与版本说明历史。
 6. 发布成功后自动清理 `<REMOTE_ROOT>/staging-dev` 中旧产物：删除 `build-dev-*`、`incoming-*`、`source-before-*`、`source-prev-*`、旧 tar 归档、旧 deploy/rollback 脚本与 `last-dev-image.txt`；保留当前发布构建与上一发布构建、当前及最近 4 份部署日志（共 5 份）、当前 `source`、`secrets`、`.env`、`compose.yaml`、`last-release.json`、`release-history.json`、`schema-probe.json` 与 `amap-build-summary.txt`。
 
