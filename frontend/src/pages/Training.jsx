@@ -12,6 +12,7 @@ import {
 } from '../components/Icons'
 import ConfirmDialog from '../components/ConfirmDialog'
 import TrainingDrawer from '../components/TrainingDrawer'
+import TrainingStatsPanel from '../components/TrainingStatsPanel'
 import {
   TRAINING_TYPES,
   createTraining,
@@ -190,19 +191,22 @@ function TrainingList({ items, loading, onEdit, onDelete }) {
   )
 }
 
-function TrainingWeeks({ items, loading }) {
+function TrainingWeeks({ items, loading, statsItems }) {
   const weeks = groupByWeek(items)
+  const stats = <TrainingStatsPanel items={statsItems ?? items} />
   if (!weeks.length) {
     return (
       <section className="panel training-panel" aria-label="训练周汇总">
         <div className="empty-list">
           <p>{loading ? '正在加载训练…' : '还没有训练记录，先手动打卡一次吧。'}</p>
         </div>
+        {stats}
       </section>
     )
   }
   return (
     <section className="panel training-panel" aria-label="训练周汇总">
+      {stats}
       <ul className="training-week-list" role="list">
         {weeks.map(({ info, items: weekItems }) => {
           const summary = summarizeTrainings(weekItems)
@@ -429,7 +433,7 @@ export default function Training() {
       ) : view === 'list' ? (
         <TrainingList items={filtered} loading={loading} onEdit={openEdit} onDelete={setPendingDelete} />
       ) : (
-        <TrainingWeeks items={filtered} loading={loading} />
+        <TrainingWeeks items={filtered} loading={loading} statsItems={items.filter((item) => type === 'all' || item.type === type)} />
       )}
 
       <TrainingDrawer

@@ -182,3 +182,11 @@
 @media (prefers-reduced-motion:reduce) {
   .training-chip, .training-day-add, .training-delete-btn { transition: none !important; }
 }
+
+/* 训练统计（山野日历主题） */
+[data-theme="trail"] .training-chart-bar { background: var(--forest-2); }
+[data-theme="trail"] .training-chart-avg { border-top-color: var(--hero-highlight); }
+[data-theme="trail"] .training-load-bar { background: var(--forest); }
+[data-theme="trail"] .training-load-note { background: var(--amber-2); color: var(--cta); border-color: var(--line); }
+[data-theme="trail"] .training-load-card { background: var(--card); border-color: var(--line); }
+[data-theme="trail"] .training-table thead th { background: var(--paper); }
