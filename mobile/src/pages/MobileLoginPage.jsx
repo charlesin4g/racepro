@@ -27,8 +27,13 @@ export default function MobileLoginPage() {
     try {
       const data = await login(username.trim(), password)
       setPassword('')
-      navigate('/')
+      navigate(data?.mustChangePassword ? '/change-password' : '/', { replace: true })
     } catch (err) {
+      if (err?.code === 'must_change_password') {
+        setPassword('')
+        navigate('/change-password', { replace: true })
+        return
+      }
       setError(err.message || '登录失败，请重试。')
       setErrorSeq((value) => value + 1)
     } finally {
@@ -86,6 +91,7 @@ export default function MobileLoginPage() {
           />
         </div>
         {error && <p id="m-login-error" className="mobile-auth-error" role="alert">{error}</p>}
+        <p className="mobile-auth-forgot">忘记密码？请联系管理员</p>
         <button type="submit" className="mobile-auth-submit" disabled={busy} aria-busy={busy}>
           {busy ? '登录中…' : '登录'}
         </button>

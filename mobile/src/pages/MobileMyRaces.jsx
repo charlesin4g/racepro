@@ -46,6 +46,10 @@ export default function MobileMyRaces() {
 
   function handleTab(value) {
     if (value === 'saved') return
+    if (value === 'training') {
+      navigate('/training')
+      return
+    }
     navigate(value === 'trail' ? '/' : '/?type=marathon')
   }
 

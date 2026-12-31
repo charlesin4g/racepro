@@ -418,9 +418,10 @@ test('迁移页：备份门禁、dry-run 展示、默认不清理、显式勾选
   assert.match(app, /MobileDataMigration/)
   assert.doesNotMatch(app, /RunnerOnly/)
 
-  // 底部导航保持原样：不新增 tab、不改导航结构。
+  // 底部导航 4 项（新增「训练」tab），不加入迁移入口。
   const bottomBar = readSource('components/MobileBottomBar.jsx')
-  assert.equal((bottomBar.match(/\{ value: '/g) || []).length, 3)
+  assert.equal((bottomBar.match(/\{ value: '/g) || []).length, 4)
+  assert.match(bottomBar, /label: '训练'/)
   assert.match(bottomBar, /label: '我的赛事'/)
   assert.doesNotMatch(bottomBar, /迁移|data-migration/)
 

@@ -5,8 +5,24 @@ import { validateRegistration } from './roles'
 
 const MobileAuthContext = createContext(null)
 
+const LOGGED_OUT_SESSION = {
+  loading: false,
+  username: null,
+  role: null,
+  setup: false,
+  needsReset: false,
+  mustChangePassword: false,
+}
+
 export function MobileAuthProvider({ children }) {
-  const [session, setSession] = useState({ loading: true, username: null, role: null, setup: false, needsReset: false })
+  const [session, setSession] = useState({
+    loading: true,
+    username: null,
+    role: null,
+    setup: false,
+    needsReset: false,
+    mustChangePassword: false,
+  })
   // 全站固定使用山野日历主题，不再提供切换。
   const theme = 'trail'
 
@@ -23,9 +39,10 @@ export function MobileAuthProvider({ children }) {
         role: data.role || null,
         setup: !!data.setup,
         needsReset: !!data.needsReset,
+        mustChangePassword: data.mustChangePassword === true,
       })
     } catch {
-      setSession({ loading: false, username: null, role: null, setup: false, needsReset: false })
+      setSession({ ...LOGGED_OUT_SESSION })
     }
   }
 
@@ -34,15 +51,31 @@ export function MobileAuthProvider({ children }) {
   function setTheme() {}
 
   async function login(username, password) {
-    const data = await request('auth/login', { method: 'POST', data: { username, password } })
-    setSession({
-      loading: false,
-      username: data.username || null,
-      role: data.role || null,
-      setup: false,
-      needsReset: false,
-    })
-    return data
+    try {
+      const data = await request('auth/login', { method: 'POST', data: { username, password } })
+      setSession({
+        loading: false,
+        username: data.username || null,
+        role: data.role || null,
+        setup: false,
+        needsReset: false,
+        mustChangePassword: data.mustChangePassword === true,
+      })
+      return data
+    } catch (error) {
+      // 兼容旧版/网关在登录直接返回 403 must_change_password 的契约：标记强制改密并抛出带 code 的错误。
+      if (error?.status === 403 && error?.code === 'must_change_password') {
+        setSession({
+          loading: false,
+          username: username || null,
+          role: null,
+          setup: false,
+          needsReset: false,
+          mustChangePassword: true,
+        })
+      }
+      throw error
+    }
   }
 
   async function register(values) {
@@ -66,13 +99,34 @@ export function MobileAuthProvider({ children }) {
       role: data.role || null,
       setup: false,
       needsReset: false,
+      mustChangePassword: data.mustChangePassword === true,
     })
     return data
   }
 
   async function logout() {
     await request('auth/logout', { method: 'POST', data: {} })
-    setSession({ loading: false, username: null, role: null, setup: false, needsReset: false })
+    setSession({ ...LOGGED_OUT_SESSION })
+  }
+
+  // 修改密码：POST auth/password 成功后后端会删除全部会话并清除 Cookie，
+  // 因此用当前账号 + 新密码自动重新登录；自动登录失败则退回未登录态（由页面引导去 /login）。
+  async function changePassword(currentPassword, newPassword) {
+    await request('auth/password', {
+      method: 'POST',
+      data: { currentPassword, newPassword },
+    })
+    const username = session.username
+    if (username) {
+      try {
+        await login(username, newPassword)
+        return { reloggedIn: true }
+      } catch {
+        // 落入下方未登录兜底
+      }
+    }
+    setSession({ ...LOGGED_OUT_SESSION })
+    return { reloggedIn: false }
   }
 
   const isLoggedIn = Boolean(session.username)
@@ -82,7 +136,7 @@ export function MobileAuthProvider({ children }) {
       session, theme, setTheme, isLoggedIn, role,
       isRunner: role === ROLES.RUNNER,
       isAdmin: role === ROLES.ADMIN,
-      refresh, login, register, logout,
+      refresh, login, register, logout, changePassword,
     }}>
       {children}
     </MobileAuthContext.Provider>

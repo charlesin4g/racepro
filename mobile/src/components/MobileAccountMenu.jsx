@@ -111,6 +111,22 @@ function MobileAccountMenu() {
                     赛事管理
                   </a>
                 )}
+                <button type="button" role="menuitem" className="mobile-account-item"
+                  onClick={() => choose(() => navigate('/profile'))}>
+                  个人资料
+                </button>
+                <button type="button" role="menuitem" className="mobile-account-item"
+                  onClick={() => choose(() => navigate('/gear'))}>
+                  装备管理
+                </button>
+                <button type="button" role="menuitem" className="mobile-account-item"
+                  onClick={() => choose(() => navigate('/settings'))}>
+                  设置
+                </button>
+                <button type="button" role="menuitem" className="mobile-account-item"
+                  onClick={() => choose(() => navigate('/releases'))}>
+                  版本说明
+                </button>
                 {showMigrationEntry && (
                   <button
                     type="button"

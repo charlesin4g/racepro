@@ -183,6 +183,7 @@ export default function MobileRegisterPage() {
           {busy ? '注册中…' : '注册并登录'}
         </button>
       </form>
+      <p className="mobile-auth-forgot">忘记密码？请联系管理员</p>
       <div className="mobile-auth-foot">
         <button type="button" className="mobile-auth-link" onClick={() => navigate('/login')}>已有账号？返回登录</button>
         <Link to="/" className="mobile-auth-link">先浏览赛事广场</Link>

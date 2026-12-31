@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Outlet, useLocation } from 'react-router-dom'
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useMobileAuth } from '../auth'
 import { syncSession } from '../myRacesStore'
 import MobileHeader from './MobileHeader'
@@ -29,6 +29,15 @@ export default function MobileLayout() {
     if (!main) return
     main.focus({ preventScroll: true })
     if (typeof main.scrollIntoView === 'function') main.scrollIntoView({ block: 'start' })
+  }
+
+  // 管理员重置密码后（mustChangePassword）必须先完成改密；除改密页与登录页外所有路由重定向。
+  if (
+    session.mustChangePassword === true &&
+    pathname !== '/change-password' &&
+    pathname !== '/login'
+  ) {
+    return <Navigate to="/change-password" replace />
   }
 
   return (

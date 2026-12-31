@@ -47,6 +47,17 @@ export function IconRunningShoe() {
   )
 }
 
+export function IconTraining() {
+  return base(
+    undefined,
+    1.9,
+    <>
+      <path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11" />
+      <path d="M9.5 8.5v7M14.5 8.5v7" />
+    </>,
+  )
+}
+
 export function IconBookmark({ filled = false }) {
   return base(
     undefined,

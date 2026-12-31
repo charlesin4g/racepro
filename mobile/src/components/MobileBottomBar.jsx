@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { TabBar } from 'glisse'
-import { IconBookmark, IconRunningShoe, IconSearch, IconTrail, IconX } from './Icons'
+import { IconBookmark, IconRunningShoe, IconSearch, IconTrail, IconTraining, IconX } from './Icons'
 
-const ITEMS = [
+export const ITEMS = [
   { value: 'trail', label: '越野赛', icon: <IconTrail /> },
   { value: 'marathon', label: '马拉松', icon: <IconRunningShoe /> },
+  { value: 'training', label: '训练', icon: <IconTraining /> },
   { value: 'saved', label: '我的赛事', icon: <IconBookmark /> },
 ]
 

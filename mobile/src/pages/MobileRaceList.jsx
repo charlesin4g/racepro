@@ -132,6 +132,7 @@ export default function MobileRaceList({ snapshotRef }) {
 
   function handleTab(value) {
     if (value === 'saved') navigate('/my-races')
+    else if (value === 'training') navigate('/training')
     else setFilter('type', value, 'trail')
   }
 
