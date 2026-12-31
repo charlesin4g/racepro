@@ -29,6 +29,8 @@
 !backend/results-schema.mjs
 !backend/trainings.mjs
 !backend/trainings-schema.mjs
+!backend/my-races.mjs
+!backend/my-races-schema.mjs
 !backend/profile.mjs
 !backend/photos-schema.mjs
 !backend/schema-checks.mjs

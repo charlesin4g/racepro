@@ -581,6 +581,35 @@ export function isolatedStore(pool, reads, allowSetup) {
       const result = await pool.query('DELETE FROM public.race_photos WHERE id=$1::uuid AND user_id=$2', [id, userId])
       return result.rowCount > 0
     },
+    // 个人赛事（阶段 01）：按账号保存，仅本人可见；同一用户同一赛事唯一。
+    async listMyRaces(userId) {
+      const { rows } = await pool.query(`SELECT race_id AS "raceId",selected_groups AS "selectedGroups",
+          to_char(added_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS "addedAt",
+          added_at AS "addedAtTs",updated_at AS "updatedAt"
+        FROM public.race_my_races WHERE user_id=$1 ORDER BY added_at DESC, id DESC`, [userId])
+      return rows
+    },
+    async findMyRace(userId, raceId) {
+      const { rows } = await pool.query(`SELECT race_id AS "raceId",selected_groups AS "selectedGroups",
+          to_char(added_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS "addedAt",
+          added_at AS "addedAtTs",updated_at AS "updatedAt"
+        FROM public.race_my_races WHERE user_id=$1 AND race_id=$2`, [userId, raceId])
+      return rows[0] || null
+    },
+    async upsertMyRace(userId, raceId, selectedGroups) {
+      const { rows } = await pool.query(`INSERT INTO public.race_my_races(user_id,race_id,selected_groups)
+        VALUES($1,$2,$3::jsonb)
+        ON CONFLICT(user_id,race_id) DO UPDATE SET selected_groups=EXCLUDED.selected_groups,updated_at=now()
+        RETURNING race_id AS "raceId",selected_groups AS "selectedGroups",
+          to_char(added_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS "addedAt",
+          added_at AS "addedAtTs",updated_at AS "updatedAt"`,
+        [userId, raceId, JSON.stringify(selectedGroups)])
+      return rows[0]
+    },
+    async deleteMyRace(userId, raceId) {
+      const result = await pool.query('DELETE FROM public.race_my_races WHERE user_id=$1 AND race_id=$2', [userId, raceId])
+      return result.rowCount > 0
+    },
     // 训练打卡（阶段 03 首版）：仅手动打卡，与成绩同口径按 user_id 归属、仅本人可见。
     async listTrainings(userId, range = {}) {
       const from = typeof range.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(range.from) ? range.from : null
