@@ -1,10 +1,27 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Combobox, SearchField, Spinner } from 'glisse'
+import '../mobile-race-fit.css'
 import MobileRaceCard from '../components/MobileRaceCard'
 import MobileBottomBar from '../components/MobileBottomBar'
 import MobileRaceDateFilter from '../components/MobileRaceDateFilter'
 import { request } from '../api'
+import { useMobileAuth } from '../auth'
+import {
+  FIT_DISCLAIMER,
+  FIT_EMPTY_LINKS,
+  FIT_LOADING_TEXT,
+  FIT_REFERENCE_NOTE,
+  FIT_SORTED_TEXT,
+  FIT_TOGGLE_LABEL,
+  FIT_TOGGLE_TITLE,
+  applyFitOrder,
+  buildFitMap,
+  fitAvailability,
+  fitErrorNotice,
+  fitListState,
+} from '../raceFitUi'
+import useFitInputs from '../useFitInputs'
 import { useDocumentTitle } from '../useDocumentTitle'
 
 const PAGE_SIZE = 20
@@ -36,6 +53,31 @@ export default function MobileRaceList({ snapshotRef }) {
   searchParamsRef.current = searchParams
   const debounceRef = useRef(0)
   const composingRef = useRef(false)
+
+  // 适配度「按我的水平」：仅登录跑者可用；开启时才请求 GET profile 与 GET results 各一次。
+  const { isLoggedIn, role } = useMobileAuth()
+  const canUseFit = isLoggedIn && role === 'runner'
+  const [fitMode, setFitMode] = useState(false)
+  const fitEnabled = fitMode && canUseFit
+  const fitInputs = useFitInputs(fitEnabled)
+  const fitAvailabilityInfo = useMemo(
+    () => fitAvailability({ loggedIn: canUseFit, profile: fitInputs.profile, results: fitInputs.results }),
+    [canUseFit, fitInputs.profile, fitInputs.results],
+  )
+  const fitState = fitListState({
+    enabled: fitEnabled,
+    loading: fitInputs.loading,
+    error: fitInputs.error,
+    availability: fitAvailabilityInfo,
+  })
+  const fitErrorText = fitInputs.error
+    ? fitErrorNotice({ resultsError: fitInputs.resultsError, profileError: fitInputs.profileError })
+    : ''
+  const fitStatusText = fitState === 'loading'
+    ? FIT_LOADING_TEXT
+    : fitState === 'error'
+      ? fitErrorText
+      : `${FIT_SORTED_TEXT}${FIT_DISCLAIMER}${FIT_REFERENCE_NOTE}`
 
   useEffect(() => {
     setDraftQuery(query)
@@ -170,6 +212,44 @@ export default function MobileRaceList({ snapshotRef }) {
         />
       </div>
 
+      {canUseFit && (
+        <div className="mobile-fit-control">
+          <button
+            type="button"
+            className={`mobile-fit-toggle${fitMode ? ' is-on' : ''}`}
+            aria-pressed={fitMode}
+            title={FIT_TOGGLE_TITLE}
+            onClick={() => setFitMode((value) => !value)}
+          >
+            {FIT_TOGGLE_LABEL}
+          </button>
+        </div>
+      )}
+
+      {canUseFit && fitMode && (
+        fitState === 'empty' || fitState === 'limited' ? (
+          <div className="mobile-fit-mode-bar is-empty" role="note">
+            <p>{fitAvailabilityInfo.message}</p>
+            <div className="mobile-fit-links">
+              {fitAvailabilityInfo.showProfileLink && (
+                <Link className="mobile-btn" to="/profile">{FIT_EMPTY_LINKS.profile}</Link>
+              )}
+              {fitAvailabilityInfo.showMyRacesLink && (
+                <Link className="mobile-btn" to="/my-races">{FIT_EMPTY_LINKS.myRaces}</Link>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div
+            className="mobile-fit-mode-bar"
+            role={fitState === 'error' ? 'alert' : 'status'}
+            aria-live="polite"
+          >
+            <p>{fitStatusText}</p>
+          </div>
+        )
+      )}
+
       {/* Keep the current feed mounted while the next filter loads. */}
       {(switching ? [visible, requested] : [visible]).map((filter) => {
         const pending = filter.filterQuery !== visible.filterQuery
@@ -186,6 +266,10 @@ export default function MobileRaceList({ snapshotRef }) {
               snapshotRef={snapshotRef}
               onReady={pending ? showRequested : undefined}
               onClearSearch={() => setFilter('q', '')}
+              fitEnabled={fitEnabled}
+              fitState={fitState}
+              fitProfile={fitInputs.profile}
+              fitResults={fitInputs.results}
             />
           </div>
         )
@@ -203,7 +287,17 @@ export default function MobileRaceList({ snapshotRef }) {
   )
 }
 
-function RaceFeed({ snapshotRef, filter, visible, onReady, onClearSearch }) {
+function RaceFeed({
+  snapshotRef,
+  filter,
+  visible,
+  onReady,
+  onClearSearch,
+  fitEnabled = false,
+  fitState = 'off',
+  fitProfile = null,
+  fitResults = [],
+}) {
   const { filterQuery, typeLabel, statusLabel, query, hasDateRange } = filter
   const { key: locationKey } = useLocation()
   const navigate = useNavigate()
@@ -218,6 +312,17 @@ function RaceFeed({ snapshotRef, filter, visible, onReady, onClearSearch }) {
   const [result, setResult] = useState(snapshot?.result ?? { races: [] })
   const { races, hasMore, error } = result
   const loading = result.batch !== batch
+
+  // 「按我的水平」只对当前已加载集合做稳定排序（分页追加后新卡片同样参与）；
+  // 关闭开关或非 ready 状态时保持原顺序。
+  const fitByRace = useMemo(() => {
+    if (!fitEnabled || fitState !== 'ready') return null
+    return buildFitMap(races, { profile: fitProfile, results: fitResults })
+  }, [fitEnabled, fitState, races, fitProfile, fitResults])
+  const visibleRaces = useMemo(
+    () => (fitByRace ? applyFitOrder(races, fitByRace) : races),
+    [fitByRace, races],
+  )
 
   useLayoutEffect(() => {
     if (snapshot) window.scrollTo({ top: snapshot.scrollY, behavior: 'instant' })
@@ -280,13 +385,14 @@ function RaceFeed({ snapshotRef, filter, visible, onReady, onClearSearch }) {
 
       {races.length > 0 && (
         <div className="mobile-race-feed">
-          {races.map((race) => (
+          {visibleRaces.map((race) => (
             <MobileRaceCard
               key={race.id}
               race={race}
               expanded={expandedId === race.id}
               onToggle={(id) => setExpandedId((previous) => previous === id ? null : id)}
               onOpenDetail={openDetail}
+              fit={fitByRace ? fitByRace.get(race.id) : null}
             />
           ))}
         </div>

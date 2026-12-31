@@ -6,6 +6,14 @@ import MobileGroupRow from './MobileGroupRow'
 import MobileRaceStatus from './MobileRaceStatus'
 import { useMobileAuth } from '../auth'
 import { addMyRace, removeMyRace, useMyRacesState } from '../myRacesStore'
+import {
+  FIT_INSUFFICIENT_NOTE,
+  FIT_NO_TIER_TEXT,
+  FIT_REFERENCE_NOTE,
+  fitBadgeLabel,
+  fitReasonList,
+  fitTone,
+} from '../raceFitUi'
 import { toggleSavedRace, useIsRaceSaved } from '../savedRaces'
 import { cardLocation } from '../../../frontend/src/data/raceLocation.js'
 
@@ -15,8 +23,11 @@ export default function MobileRaceCard({
   onToggle,
   onOpenDetail,
   showType = false,
+  fit = null,
 }) {
   const { isLoggedIn } = useMobileAuth()
+  const fitBadge = fit ? fitBadgeLabel(fit) : ''
+  const fitReasons = fit ? fitReasonList(fit) : []
   const groups = race.groups || []
   const localSaved = useIsRaceSaved(race.id)
   const myRaces = useMyRacesState()
@@ -81,6 +92,23 @@ export default function MobileRaceCard({
           {cardLocation(race)}
         </span>
       </div>
+
+      {fit && (
+        <div className="mobile-card-fit">
+          {fitBadge ? (
+            <span className={`mobile-fit-badge tone-${fitTone(fit)}`}>{fitBadge}</span>
+          ) : (
+            <span className="mobile-fit-badge tone-s">{FIT_NO_TIER_TEXT}</span>
+          )}
+          {fitReasons.length > 0 && (
+            <ul className="mobile-card-fit-reasons">
+              {fitReasons.map((text, index) => <li key={index}>{text}</li>)}
+            </ul>
+          )}
+          {fit.insufficient && <p className="mobile-card-fit-note">{FIT_INSUFFICIENT_NOTE}</p>}
+          <p className="mobile-card-fit-note">{FIT_REFERENCE_NOTE}</p>
+        </div>
+      )}
 
       <button
         type="button"

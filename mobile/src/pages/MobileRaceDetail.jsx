@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Button } from 'glisse'
+import '../mobile-race-fit.css'
 import { Resource } from '../api'
 import {
   IconArrowLeft,
@@ -11,7 +12,11 @@ import {
 } from '../components/Icons'
 import MobileConfirmDialog from '../components/MobileConfirmDialog'
 import MobileGroupRow from '../components/MobileGroupRow'
+import MobileRaceFitPanel from '../components/MobileRaceFitPanel'
+import MobileRaceReviewsSection from '../components/MobileRaceReviewsSection'
+import MobileRaceStatsPanel from '../components/MobileRaceStatsPanel'
 import MobileRaceStatus from '../components/MobileRaceStatus'
+import MobileRaceTrailMetrics from '../components/MobileRaceTrailMetrics'
 import { useMobileAuth } from '../auth'
 import {
   addMyRace,
@@ -20,7 +25,15 @@ import {
   toggleMyRaceGroup,
   useMyRacesState,
 } from '../myRacesStore'
+import {
+  fitBadgeLabel,
+  fitErrorNotice,
+  fitTone,
+  raceFitFor,
+  selectedOfficialGroupName,
+} from '../raceFitUi'
 import { toggleSavedRace, useIsRaceSaved } from '../savedRaces'
+import useFitInputs from '../useFitInputs'
 import { useDocumentTitle } from '../useDocumentTitle'
 
 export default function MobileRaceDetail() {
@@ -64,6 +77,27 @@ function DetailView({ race }) {
   const hasOfficialUrl = Boolean(officialUrl && /^https?:\/\//i.test(officialUrl))
   const sourceUrl = race.form?.sourceUrl
   const sourceName = (race.source || '').replace(/^AI\s*抓取\s*·\s*/, '') || '赛事信息平台'
+
+  // 适配度输入只在登录时读取（GET profile + GET results）；未登录不发任何个人域请求。
+  const fitInputs = useFitInputs(isLoggedIn)
+  const fitGroupName = selectedOfficialGroupName(race, selectedGroups)
+  const fitResult = isLoggedIn && !fitInputs.loading
+    ? raceFitFor({
+        race,
+        groupName: fitGroupName,
+        profile: fitInputs.profile,
+        results: fitInputs.results,
+        loggedIn: true,
+      })
+    : null
+  const fitBadge = fitResult ? fitBadgeLabel(fitResult) : ''
+  const fitErrorText = fitInputs.error
+    ? fitErrorNotice({
+        resultsError: fitInputs.resultsError,
+        profileError: fitInputs.profileError,
+      })
+    : ''
+  const statsGroup = selectedGroups[0] || ''
 
   const saveLabel = isLoggedIn
     ? saved
@@ -129,6 +163,12 @@ function DetailView({ race }) {
           </span>
         </div>
 
+        {fitBadge && (
+          <div className="mobile-detail-fit-row">
+            <span className={`mobile-fit-badge tone-${fitTone(fitResult)}`}>{fitBadge}</span>
+          </div>
+        )}
+
         <div className="mobile-detail-facts">
           {race.form?.organizer && (
             <div className="mobile-fact-item">
@@ -158,6 +198,16 @@ function DetailView({ race }) {
           )}
         </div>
       </section>
+
+      <MobileRaceFitPanel
+        race={race}
+        groupName={fitGroupName}
+        profile={fitInputs.profile}
+        results={fitInputs.results}
+        loggedIn={isLoggedIn}
+        loading={isLoggedIn && fitInputs.loading}
+        errorNotice={fitErrorText}
+      />
 
       <section className="mobile-detail-card">
         <h2 className="mobile-section-title">赛事组别（{groups.length}）</h2>
@@ -225,6 +275,14 @@ function DetailView({ race }) {
           {race.description || '赛事说明待公布。'}
         </div>
       </section>
+
+      <MobileRaceTrailMetrics race={race} />
+
+      {isLoggedIn && (
+        <MobileRaceStatsPanel key={`stats-${race.id}`} raceId={race.id} group={statsGroup} />
+      )}
+
+      <MobileRaceReviewsSection key={`reviews-${race.id}`} raceId={race.id} loggedIn={isLoggedIn} />
 
       <div className="mobile-registration-bar">
         {hasOfficialUrl ? (
