@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { uniformPointsFromDescription, normalizeUniformGroupSchedule, cleanGroupDescription, applyLegacyGroupMigration, cleanPoints } from './ai-import.mjs'
-import { buildMigrationPlan } from '../scripts/migrate-legacy-group-itra.mjs'
+import { buildMigrationPlan, optionValue } from '../scripts/migrate-legacy-group-itra.mjs'
 
 test('uniform ITRA/UTMB points backfill only unambiguous single values and recognize ITRA积分', () => {
   assert.deepEqual(uniformPointsFromDescription('ITRA积分2分'), { itraPoints: '2', utmbPoints: '' })
@@ -9,6 +9,7 @@ test('uniform ITRA/UTMB points backfill only unambiguous single values and recog
   assert.deepEqual(uniformPointsFromDescription('ITRA积分1分，UTMB积分3分'), { itraPoints: '1', utmbPoints: '3' })
   assert.deepEqual(uniformPointsFromDescription('ITRA 2分，UTMB 3分'), { itraPoints: '2', utmbPoints: '3' })
   assert.deepEqual(uniformPointsFromDescription('ITRA 1-2分'), { itraPoints: '', utmbPoints: '' })
+  assert.deepEqual(uniformPointsFromDescription('ITRA 1分-2分'), { itraPoints: '', utmbPoints: '' })
   assert.deepEqual(uniformPointsFromDescription('ITRA拟1分，ITRA拟2分'), { itraPoints: '', utmbPoints: '' })
   assert.deepEqual(uniformPointsFromDescription('ITRA积分待定'), { itraPoints: '', utmbPoints: '' })
 })
@@ -53,6 +54,13 @@ test('group description cleanup removes duplicated structured details but keeps 
   assert.match(mixed, /须有30公里以上越野完赛经历/)
   assert.ok(!/比赛时间|实际距离|累计爬升|ITRA|41\.7km|2413米/.test(mixed))
   assert.equal(cleanGroupDescription('42K双峰连穿组：比赛时间2027年3月21日6:30-17:30（11小时），实际距离41.7km，累计爬升2413米，ITRA积分2分。请于各打卡点关门时间前通过'), '请于各打卡点关门时间前通过')
+  // 叙述句中的「距离 30km」不是字段摘要，不能被删除；明确的「距离：30km」摘要仍清理。
+  const narrative = cleanGroupDescription('距离 30km 处设补给站，须全程结伴')
+  assert.match(narrative, /距离 30km 处设补给站/)
+  assert.match(narrative, /须全程结伴/)
+  const distanceSummary = cleanGroupDescription('42K组：须全程结伴；距离：30km')
+  assert.ok(!/距离|30km/.test(distanceSummary))
+  assert.match(distanceSummary, /须全程结伴/)
 })
 
 test('applyLegacyGroupMigration is idempotent and does not overwrite itraPoints', () => {
@@ -75,6 +83,8 @@ test('applyLegacyGroupMigration is idempotent and does not overwrite itraPoints'
   assert.equal(first.groups[0].description, undefined)
   assert.equal(first.groups[1].itraPoints, '3')
   assert.equal(first.groups[1].description, '强制携带冲锋衣和头灯')
+  assert.equal(first.groups[0].requirements, undefined)
+  assert.deepEqual(first.groups[1].requirements, { description: '强制携带冲锋衣和头灯' })
   assert.deepEqual(applyLegacyGroupMigration(first), first, 'second pass must be a no-op')
   assert.equal(cleanPoints('2'), '2')
   assert.equal(cleanPoints('ITRA 2分'), '')
@@ -96,4 +106,12 @@ test('dry-run migration plan reports three groups of the target race without wri
     requirements: { description: g.description },
   })) })
   assert.deepEqual(buildMigrationPlan(applied).every(g => g.changes.length === 0), true)
+})
+
+test('migrate-legacy-group-itra CLI 参数解析不会把其余参数误当 env 文件路径', () => {
+  assert.equal(optionValue(['--race-id', 'abc'], '--race-id'), 'abc')
+  assert.equal(optionValue(['--race-id', '--env-file', '/tmp/.env'], '--race-id'), undefined)
+  assert.equal(optionValue(['--env-file', '/tmp/.env'], '--env-file'), '/tmp/.env')
+  assert.equal(optionValue(['--race-id'], '--race-id'), undefined)
+  assert.equal(optionValue([], '--env-file'), undefined)
 })

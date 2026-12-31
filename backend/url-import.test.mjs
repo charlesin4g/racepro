@@ -157,6 +157,8 @@ test('SSRF IP 分类：过滤私网、环回、链路本地、保留、组播与
   }
   for (const address of [
     '::', '::1', 'fc00::1', 'fd12:3456::1', 'fe80::1', 'febf::1', 'ff02::1',
+    'fec0::1', 'feff:ffff::1', '100::1', '2001:10::1', '2001:1f::1',
+    '2001:20::1', '2001:2f::1', '64:ff9b:1::1',
     '2001:db8::1', '::ffff:10.0.0.1', '::ffff:127.0.0.1', '::ffff:169.254.1.1',
     '::ffff:7f00:1', '::ffff:0:127.0.0.1', '64:ff9b::10.0.0.1', '64:ff9b::127.0.0.1',
     '2002:7f00:1::', '2002:0a00:1::',
@@ -436,6 +438,26 @@ test('robots 规则匹配：最长前缀优先、平局 Allow 优先、支持 * 
     isPathAllowedByRobots('# comment\r\nUser-agent: *\r\nDisallow: /x # trailing\r\n', '/x/1'),
     false,
   )
+})
+
+test('robots 通配匹配线性且限制模式复杂度，避免回溯卡死', () => {
+  const pattern = '/' + '*a'.repeat(8) + 'b'
+  const started = performance.now()
+  assert.equal(isPathAllowedByRobots(`User-agent: *\nDisallow: ${pattern}\n`, '/' + 'a'.repeat(60)), true)
+  assert.equal(isPathAllowedByRobots(`User-agent: *\nDisallow: ${pattern}\n`, '/' + 'a'.repeat(8) + 'b'), false)
+  assert.ok(performance.now() - started < 500)
+
+  // 连续 * 合并后按普通通配处理；多段 * 按顺序匹配，$ 锚定结尾。
+  assert.equal(isPathAllowedByRobots('User-agent: *\nDisallow: /a***b\n', '/axxxb'), false)
+  assert.equal(isPathAllowedByRobots('User-agent: *\nDisallow: /a***b\n', '/ab'), false)
+  assert.equal(isPathAllowedByRobots('User-agent: *\nDisallow: /a*b*c$\n', '/a/x/b/y/c'), false)
+  assert.equal(isPathAllowedByRobots('User-agent: *\nDisallow: /a*b*c$\n', '/a/x/b/y/c/d'), true)
+  assert.equal(isPathAllowedByRobots('User-agent: *\nDisallow: /a*b*c\n', '/a/x/b/y/c/d'), false)
+  assert.equal(isPathAllowedByRobots('User-agent: *\nDisallow: *\n', '/anything'), false)
+
+  // 超过通配符数量/模式长度上限的规则无法安全评估，保守按禁止访问处理（fail closed）。
+  assert.equal(isPathAllowedByRobots(`User-agent: *\nDisallow: /${'*a'.repeat(17)}\n`, '/public'), false)
+  assert.equal(isPathAllowedByRobots(`User-agent: *\nAllow: /${'a'.repeat(520)}\n`, '/public'), false)
 })
 
 test('重定向：最多 2 跳且每跳重新校验；第 3 跳、内网目标、非法端口均拒绝', async () => {
@@ -931,6 +953,69 @@ test('解析：忽略脚本/样式中的伪字段；英文标签与标题日期�
   assert.deepEqual(parseResultHtml(null), [])
 })
 
+test('解析：多行列表页带组别等页面级键值表时仍按列表页处理，不猜个人成绩', () => {
+  const candidates = parseResultHtml(`<html><head><title>2026 某某马拉松 成绩查询</title></head><body>
+  <table><tr><td>组别</td><td>半程马拉松</td></tr></table>
+  <p>冠军成绩 1:05:32。</p>
+  <table><tr><th>名次</th><th>姓名</th><th>枪声成绩</th><th>净成绩</th></tr>
+  <tr><td>1</td><td>张三</td><td>1:10:00</td><td>1:09:00</td></tr>
+  <tr><td>2</td><td>李四</td><td>1:11:00</td><td>1:10:00</td></tr></table></body></html>`)
+  const map = Object.fromEntries(candidates.map((c) => [c.field, c.value]))
+  assert.equal(map.raceName, '2026 某某马拉松')
+  assert.equal(map.groupName, '半程马拉松')
+  for (const field of ['gunTime', 'netTime', 'bibNo', 'rankOverall', 'rankGender', 'rankGroup']) {
+    assert.equal(field in map, false, field)
+  }
+  assert.equal(JSON.stringify(candidates).includes('01:05:32'), false)
+  assert.equal(JSON.stringify(candidates).includes('1:09:00'), false)
+})
+
+test('解析：自由文本组别只认明确标签，过滤导航与提示语', () => {
+  const prompt = parseResultHtml(`<html><head><title>2026上海马拉松成绩查询</title></head><body><p>请选择组别查询成绩</p><table><tr><th>姓名</th><th>净成绩</th></tr><tr><td>李四</td><td>01:00:00</td></tr><tr><td>王五</td><td>01:05:00</td></tr></table></body></html>`)
+  assert.equal(prompt.some((c) => c.field === 'groupName'), false)
+  const nav = parseResultHtml(`<html><head><title>2026上海马拉松</title></head><body><nav><a>项目介绍</a><a>赛事规程</a></nav><table><tr><th>姓名</th><th>净成绩</th></tr><tr><td>李四</td><td>01:00:00</td></tr><tr><td>王五</td><td>01:05:00</td></tr></table></body></html>`)
+  assert.equal(nav.some((c) => c.field === 'groupName'), false)
+  // 明确标签仍能提取
+  const explicit = parseResultHtml(htmlPage('2026上海马拉松', '<p>参赛组别：男子全程马拉松</p><p>净成绩：03:30:08</p>'))
+  assert.equal(explicit.find((c) => c.field === 'groupName')?.value, '男子全程马拉松')
+})
+
+test('解析：比赛日期不被报名起止日期抢占；仅报名日期时不产 eventDate', () => {
+  const page = (body) => parseResultHtml(`<html><head><title>2026城市马拉松</title></head><body>${body}</body></html>`)
+    .filter((c) => c.field === 'eventDate')
+  assert.deepEqual(page('<p>报名时间：2026-01-10 至 2026-02-20</p><p>比赛日期：2026-03-15</p>'),
+    [{ field: 'eventDate', label: '比赛日期', value: '2026-03-15' }])
+  assert.deepEqual(page('<p>报名时间：2026-01-10 至 2026-02-20</p>'), [])
+  assert.deepEqual(page('<p>报名截止：2026-01-10</p>'), [])
+  // 弱关键词「日期」与强关键词「比赛日期」并存时优先强关键词。
+  assert.deepEqual(page('<p>更新日期：2026-01-05</p><p>比赛日期：2026-03-15</p>'),
+    [{ field: 'eventDate', label: '比赛日期', value: '2026-03-15' }])
+})
+
+test('解析：大量未闭合/重复开始标签输入下线性返回', () => {
+  for (const snippet of ['<meta ', '<table>', '<script>', '<script ', '<!--']) {
+    const html = snippet.repeat(60_000)
+    const started = performance.now()
+    const result = parseResultHtml(html, {})
+    const elapsed = performance.now() - started
+    assert.ok(Array.isArray(result), snippet)
+    assert.ok(elapsed < 2000, `${snippet} parse took ${elapsed.toFixed(0)}ms`)
+  }
+})
+
+test('解析：实体解码后的标题/一级标题不残留标签与尖括号', () => {
+  const title = parseResultHtml('<html><head><title>&lt;script&gt;alert(1)&lt;/script&gt;2026马拉松</title></head><body></body></html>')
+  const titleMap = Object.fromEntries(title.map((c) => [c.field, c.value]))
+  assert.equal(/[<>]/.test(titleMap.raceName), false)
+  assert.equal(/script/i.test(titleMap.raceName), false)
+  assert.match(titleMap.raceName, /2026马拉松/)
+  const h1 = parseResultHtml('<html><body><h1>&lt;img src=x onerror=1&gt;2026马拉松</h1><p>参赛组别：男子全程</p></body></html>')
+  const h1Race = h1.find((c) => c.field === 'raceName')
+  assert.ok(h1Race)
+  assert.equal(/[<>]/.test(h1Race.value), false)
+  assert.match(h1Race.value, /2026马拉松/)
+})
+
 test('isChallengeShell：挑战页/空壳页判定不误伤正常成绩页', () => {
   assert.equal(isChallengeShell(htmlPage('2026上海马拉松', '<table><tr><th>净成绩</th><td>03:30:08</td></tr></table>')), false)
   assert.equal(isChallengeShell(RESULT_PAGE), false)
@@ -942,6 +1027,14 @@ test('isChallengeShell：挑战页/空壳页判定不误伤正常成绩页', () 
   // 明确验证特征但正文较长（>500 字）时不误判。
   const longText = '2026上海马拉松成绩公告。' + '选手成绩已公布。'.repeat(80) + ' verify your result at the desk.'
   assert.equal(isChallengeShell(htmlPage('2026上海马拉松', `<p>${longText}</p>`)), false)
+  // 弱特征 verify 不再单独把 1KB 内的正常英文成绩页判为挑战页。
+  const shortEnglish = htmlPage('2026 Shanghai Marathon Results', '<div>Please verify your result. Net Time 3:30:08</div>')
+  assert.ok(Buffer.byteLength(shortEnglish) < 1024)
+  assert.equal(isChallengeShell(shortEnglish), false)
+  const parsedShort = Object.fromEntries(parseResultHtml(shortEnglish).map((c) => [c.field, c.value]))
+  assert.equal(parsedShort.netTime, '03:30:08')
+  // 与 human/browser 等词共现时仍视为挑战页。
+  assert.equal(isChallengeShell('<html><body>Please verify your browser is supported</body></html>'), true)
 })
 
 test('服务端错误响应结构：所有拒绝错误带 exposeCode、status 与中文文案', async () => {
@@ -962,7 +1055,6 @@ test('服务端错误响应结构：所有拒绝错误带 exposeCode、status �
       assert.equal(message, '该来源暂不支持自动识别，请手动填写并附来源链接')
       continue
     }
-    if (code === 'invalid_request') continue
     assert.match(message, /^该来源/, code)
     assert.match(message, /手动填写/, code)
   }

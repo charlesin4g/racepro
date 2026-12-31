@@ -190,14 +190,22 @@ export function isBlockedIpv6(address) {
   if ((groups[0] & 0xfe00) === 0xfc00) return true
   // fe80::/10 链路本地
   if ((groups[0] & 0xffc0) === 0xfe80) return true
+  // fec0::/10 已废弃的 site-local，遗留内网可能仍在使用
+  if ((groups[0] & 0xffc0) === 0xfec0) return true
+  // 100::/64 discard-only
+  if (groups[0] === 0x0100 && groups[1] === 0 && groups[2] === 0 && groups[3] === 0) return true
   // ff00::/8 组播
   if ((groups[0] & 0xff00) === 0xff00) return true
   // 2001:db8::/32 文档保留
   if (groups[0] === 0x2001 && groups[1] === 0x0db8) return true
+  // 2001:10::/28 与 2001:20::/28（ORCHID / ORCHIDv2 保留段）
+  if (groups[0] === 0x2001 && ((groups[1] & 0xfff0) === 0x0010 || (groups[1] & 0xfff0) === 0x0020)) return true
   // 64:ff9b::/96 NAT64：按内嵌 IPv4 判断
   if (groups[0] === 0x0064 && groups[1] === 0xff9b && groups[2] === 0 && groups[3] === 0 && groups[4] === 0 && groups[5] === 0) {
     return isBlockedIpv4(`${groups[6] >> 8}.${groups[6] & 255}.${groups[7] >> 8}.${groups[7] & 255}`)
   }
+  // 64:ff9b:1::/48 本地 NAT64
+  if (groups[0] === 0x0064 && groups[1] === 0xff9b && groups[2] === 0x0001) return true
   return false
 }
 
@@ -248,18 +256,51 @@ export function parseRobotsGroups(text) {
   return groups
 }
 
-function robotsRuleRegex(pattern) {
-  let body = pattern
-  let anchoredEnd = false
-  if (body.endsWith('$')) {
-    anchoredEnd = true
-    body = body.slice(0, -1)
+const ROBOTS_MAX_PATTERN_LENGTH = 512
+const ROBOTS_MAX_WILDCARDS = 16
+
+// 把 robots 模式拆成按 * 分隔的字面段；合并连续 * 并限制长度与通配符数量。
+// 超过上限的模式返回 null，由调用方按保守拒绝（fail closed）处理。
+function parseRobotsPattern(pattern) {
+  if (pattern.length > ROBOTS_MAX_PATTERN_LENGTH) return null
+  const anchoredEnd = pattern.endsWith('$')
+  const body = pattern.slice(0, anchoredEnd ? -1 : undefined).replace(/\*+/g, '*')
+  let wildcards = 0
+  for (const ch of body) {
+    if (ch === '*') wildcards += 1
   }
-  const escaped = body
-    .split('*')
-    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-    .join('.*')
-  return new RegExp('^' + escaped + (anchoredEnd ? '$' : ''))
+  if (wildcards > ROBOTS_MAX_WILDCARDS) return null
+  return { anchoredEnd, parts: body.split('*') }
+}
+
+// 线性通配匹配（不使用回溯正则）：各字面段必须按顺序出现；
+// 模式不以 * 开头时首段锚定路径起点，以 $ 结尾时末段锚定路径终点，否则按前缀匹配。
+function robotsPatternMatches({ anchoredEnd, parts }, path) {
+  let pos = 0
+  let index = 0
+  if (parts[0] !== '') {
+    if (!path.startsWith(parts[0])) return false
+    pos = parts[0].length
+    index = 1
+  } else {
+    index = 1
+  }
+  const lastIndex = parts.length - 1
+  for (; index < lastIndex; index += 1) {
+    const part = parts[index]
+    if (!part) continue
+    const found = path.indexOf(part, pos)
+    if (found < 0) return false
+    pos = found + part.length
+  }
+  if (lastIndex === 0) return anchoredEnd ? path.length === pos : true
+  const last = parts[lastIndex]
+  if (anchoredEnd) {
+    if (!path.endsWith(last)) return false
+    return path.length - last.length >= pos
+  }
+  if (!last) return true
+  return path.indexOf(last, pos) >= 0
 }
 
 // 选择适用的 User-agent 组：优先更具体的产品标识（RacePro-ResultImport 胜过 RacePro），
@@ -292,13 +333,12 @@ function isPathAllowedByGroups(groups, path, userAgent = IMPORT_UA) {
   let matched = null
   for (const rule of rules) {
     if (!rule.pattern) continue // 空 Disallow 视为不限制；空 Allow 无实际路径
-    let regex
-    try {
-      regex = robotsRuleRegex(rule.pattern)
-    } catch {
-      continue
+    const parsed = parseRobotsPattern(rule.pattern)
+    if (!parsed) {
+      // 规则超过长度/通配符上限时无法安全评估，保守按禁止访问处理（fail closed）。
+      return false
     }
-    if (!regex.test(requestPath)) continue
+    if (!robotsPatternMatches(parsed, requestPath)) continue
     const length = rule.pattern.length
     if (!matched || length > matched.length || (length === matched.length && rule.allow && !matched.allow)) {
       matched = { length, allow: rule.allow }
@@ -360,33 +400,170 @@ function decodeEntities(text) {
   })
 }
 
-function stripTags(html) {
-  return collapse(decodeEntities(String(html ?? '').replace(/<[^>]*>/g, ' ')))
+// 线性去除完整标签：等价于 /<[^>]*>/g 的替换，但在大量未闭合的 `<` 上不会二次回扫。
+function removeTags(text) {
+  const source = String(text ?? '')
+  let out = ''
+  let pos = 0
+  let lt = source.indexOf('<', pos)
+  while (lt >= 0) {
+    const gt = source.indexOf('>', lt + 1)
+    if (gt < 0) break
+    out += source.slice(pos, lt) + ' '
+    pos = gt + 1
+    lt = source.indexOf('<', pos)
+  }
+  return out + source.slice(pos)
 }
 
+// 候选文本净化：去掉控制字符与残留尖括号/标签（实体解码后可能出现 <script> 之类文本）。
+function sanitizeText(text) {
+  return collapse(
+    removeTags(String(text ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' '))
+      .replace(/[<>]/g, ' '),
+  )
+}
+
+function stripTags(html) {
+  return sanitizeText(decodeEntities(removeTags(html)))
+}
+
+function isTagNameBoundary(ch) {
+  return ch === undefined || !/[a-z0-9_]/.test(ch)
+}
+
+// 线性扫描：查找下一个 <tag ...> 开始标签（不区分大小写，tag 为小写名称）。
+// 返回 { start, tagEnd, contentStart }；没有完整开始标签时返回 null。
+function findOpeningTag(lower, tag, from) {
+  const needle = '<' + tag
+  let index = lower.indexOf(needle, from)
+  while (index >= 0) {
+    if (isTagNameBoundary(lower[index + needle.length])) {
+      const tagEnd = lower.indexOf('>', index + needle.length)
+      if (tagEnd < 0) return null
+      return { start: index, tagEnd, contentStart: tagEnd + 1 }
+    }
+    index = lower.indexOf(needle, index + needle.length)
+  }
+  return null
+}
+
+// 查找 from 之后第一个 </tag\s*> 结束标签。
+function findClosingTag(lower, tag, from) {
+  const needle = '</' + tag
+  let index = lower.indexOf(needle, from)
+  while (index >= 0) {
+    let cursor = index + needle.length
+    if (!isTagNameBoundary(lower[cursor])) {
+      index = lower.indexOf(needle, cursor)
+      continue
+    }
+    while (cursor < lower.length && /\s/.test(lower[cursor])) cursor += 1
+    if (lower[cursor] === '>') return { start: index, end: cursor + 1 }
+    index = lower.indexOf(needle, cursor)
+  }
+  return null
+}
+
+function collectClosingTags(lower, tag) {
+  const positions = []
+  const needle = '</' + tag
+  let index = lower.indexOf(needle)
+  while (index >= 0) {
+    let cursor = index + needle.length
+    if (!isTagNameBoundary(lower[cursor])) {
+      index = lower.indexOf(needle, cursor)
+      continue
+    }
+    while (cursor < lower.length && /\s/.test(lower[cursor])) cursor += 1
+    if (lower[cursor] === '>') positions.push({ start: index, end: cursor + 1 })
+    index = lower.indexOf(needle, cursor)
+  }
+  return positions
+}
+
+function firstClosingAtOrAfter(positions, from) {
+  let low = 0
+  let high = positions.length
+  while (low < high) {
+    const mid = (low + high) >> 1
+    if (positions[mid].start >= from) high = mid
+    else low = mid + 1
+  }
+  return low < positions.length ? positions[low] : null
+}
+
+const NON_CONTENT_TAG_START = /<(script|style|noscript|template|svg)(?![a-z0-9_])/y
+
+// 线性移除注释与 script/style/noscript/template/svg 块；未闭合的块按延伸到末尾处理。
 function stripNonContent(html) {
-  return String(html ?? '')
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, ' ')
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, ' ')
-    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript\s*>/gi, ' ')
-    .replace(/<template\b[^>]*>[\s\S]*?<\/template\s*>/gi, ' ')
-    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg\s*>/gi, ' ')
+  const source = String(html ?? '')
+  if (!source.includes('<')) return source
+  const lower = source.toLowerCase()
+  let out = ''
+  let copyFrom = 0
+  let cursor = 0
+  while (cursor < source.length) {
+    const lt = source.indexOf('<', cursor)
+    if (lt < 0) break
+    if (lower.startsWith('<!--', lt)) {
+      const end = source.indexOf('-->', lt + 4)
+      out += source.slice(copyFrom, lt) + ' '
+      copyFrom = end < 0 ? source.length : end + 3
+      cursor = copyFrom
+      continue
+    }
+    NON_CONTENT_TAG_START.lastIndex = lt
+    const match = NON_CONTENT_TAG_START.exec(lower)
+    if (!match) {
+      cursor = lt + 1
+      continue
+    }
+    const tag = match[1]
+    const tagEnd = lower.indexOf('>', lt + 1)
+    if (tagEnd < 0) {
+      // 后面已没有任何 `>`，不可能再出现完整标签，剩余内容原样保留（保持线性）。
+      break
+    }
+    const close = findClosingTag(lower, tag, tagEnd + 1)
+    out += source.slice(copyFrom, lt) + ' '
+    copyFrom = close ? close.end : source.length
+    cursor = copyFrom
+  }
+  return out + source.slice(copyFrom)
 }
 
 function stripTables(html) {
-  return String(html ?? '').replace(/<table\b[^>]*>[\s\S]*?<\/table\s*>/gi, ' ')
+  const source = String(html ?? '')
+  if (!source.includes('<')) return source
+  const lower = source.toLowerCase()
+  const closes = collectClosingTags(lower, 'table')
+  let out = ''
+  let copyFrom = 0
+  let cursor = 0
+  for (;;) {
+    const open = findOpeningTag(lower, 'table', cursor)
+    if (!open) break
+    const close = firstClosingAtOrAfter(closes, open.contentStart)
+    if (!close) {
+      // 未闭合的 <table> 原样保留（与旧实现一致），只前进到开始标签之后避免回扫。
+      cursor = open.contentStart
+      continue
+    }
+    out += source.slice(copyFrom, open.start) + ' '
+    copyFrom = close.end
+    cursor = close.end
+  }
+  return out + source.slice(copyFrom)
 }
 
 // 保留块级/单元格边界的纯文本：单元格以 \t 分隔、行/块以 \n 分隔，便于按「标签→值」提取。
 function htmlToText(html) {
-  const text = decodeEntities(
-    stripNonContent(String(html ?? ''))
-      .replace(/<\s*br\s*\/?\s*>/gi, '\n')
-      .replace(/<\/\s*(?:td|th)\s*>/gi, '\t')
-      .replace(/<\/\s*(?:tr|p|div|li|ul|ol|dl|dt|dd|h[1-6]|table|section|article|header|footer|form|tbody|thead|tfoot)\s*>/gi, '\n')
-      .replace(/<[^>]*>/g, ' '),
-  )
+  const withBoundaries = stripNonContent(String(html ?? ''))
+    .replace(/<\s*br\s*\/?\s*>/gi, '\n')
+    .replace(/<\/\s*(?:td|th)\s*>/gi, '\t')
+    .replace(/<\/\s*(?:tr|p|div|li|ul|ol|dl|dt|dd|h[1-6]|table|section|article|header|footer|form|tbody|thead|tfoot)\s*>/gi, '\n')
+  const text = decodeEntities(removeTags(withBoundaries))
   return text
     .split(/\r?\n/)
     .map((line) => normalizePunctuation(line).replace(/[ \u00a0]+/g, ' ').replace(/\t+/g, '\t').trim())
@@ -404,32 +581,46 @@ function visibleText(html) {
 // 3) 可见正文 <16 字符且含 <script>/<noscript>/meta refresh 或验证特征（无正文文本的空壳页）。
 const CHALLENGE_STRONG = /captcha|challenge|cf-chl|__cf_chl|just a moment|verify you are human|human verification|enable javascript|javascript is required|请开启\s*javascript|请开启脚本|人机验证|安全验证|滑块验证|访问验证|验证码/i
 const CHALLENGE_WEAK = /\bverify\b/i
+// 弱特征 verify 仅在正文极短（<16 字符）或与这些词共现时才视为挑战页，避免误伤普通英文成绩页。
+const CHALLENGE_WEAK_CONTEXT = /human|browser|javascript|captcha|robot|cloudflare|challenge/i
 
 export function isChallengeShell(html, byteLength = Buffer.byteLength(String(html ?? ''))) {
   const raw = String(html ?? '')
   const lower = raw.toLowerCase()
   const text = visibleText(raw)
   const strong = CHALLENGE_STRONG.test(lower)
-  const weak = CHALLENGE_WEAK.test(lower)
+  const weakRaw = CHALLENGE_WEAK.test(lower)
+  const weak = weakRaw && CHALLENGE_WEAK_CONTEXT.test(lower)
   if (byteLength < 1024 && (strong || weak)) return true
   if (text.length < 500 && strong) return true
   if (text.length < 16 && (
     /<script\b/i.test(raw) || /<noscript\b/i.test(raw) ||
-    /http-equiv\s*=\s*["']?refresh/i.test(raw) || strong || weak
+    /http-equiv\s*=\s*["']?refresh/i.test(raw) || strong || weakRaw
   )) return true
   return false
 }
 
 function extractTag(html, tag) {
-  const match = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}\\s*>`, 'i').exec(html)
-  return match ? match[1] : ''
+  const source = String(html ?? '')
+  const lower = source.toLowerCase()
+  const open = findOpeningTag(lower, tag.toLowerCase(), 0)
+  if (!open) return ''
+  const close = findClosingTag(lower, tag.toLowerCase(), open.contentStart)
+  return close ? source.slice(open.contentStart, close.start) : ''
 }
 
 function extractMeta(html, property) {
-  const tags = String(html ?? '').match(/<meta\b[^>]*>/gi) || []
-  for (const tag of tags) {
+  const source = String(html ?? '')
+  const lower = source.toLowerCase()
+  const target = property.toLowerCase()
+  let cursor = 0
+  for (;;) {
+    const open = findOpeningTag(lower, 'meta', cursor)
+    if (!open) break
+    const tag = source.slice(open.start, open.tagEnd + 1)
+    cursor = open.contentStart
     const key = /\b(?:property|name)\s*=\s*["']?([^"'\s>]+)/i.exec(tag)?.[1]?.toLowerCase()
-    if (key !== property.toLowerCase()) continue
+    if (key !== target) continue
     const content = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag)
     const value = content ? (content[1] ?? content[2] ?? content[3] ?? '') : ''
     if (value) return stripTags(value)
@@ -489,7 +680,7 @@ function scoreRaceSegment(segment) {
 const RACE_QUERY_SUFFIX = '(?:个人成绩|成绩查询|成绩公布|成绩排名|成绩表|成绩单|成绩名单|成绩列表|赛事成绩|比赛成绩|成绩|查询|结果查询|比赛结果|赛事结果|results?\\s*list|results?)'
 
 function cleanRaceName(value) {
-  let text = normalizePunctuation(collapse(value))
+  let text = normalizePunctuation(sanitizeText(value))
   if (!text) return ''
   const segments = text
     .split(/\s*(?:\||｜|–|—| - |_|·|::)\s*/)
@@ -521,7 +712,7 @@ const OTHER_LABEL_ALT = [
 ].join('|')
 
 function cleanGroupValue(raw) {
-  let value = normalizePunctuation(collapse(raw))
+  let value = normalizePunctuation(sanitizeText(raw))
   if (!value) return ''
   const stop = new RegExp(`(?:${OTHER_LABEL_ALT})`, 'i')
   value = value.split(stop)[0]
@@ -531,6 +722,9 @@ function cleanGroupValue(raw) {
     .trim()
   if (!value || value.length > 50) return ''
   if (/^(?:全部|所有|不限|请选择|选择|group|category|all|any|无|—|-|--)$/i.test(value)) return ''
+  // 导航/筛选提示语（如「请选择组别查询成绩」「项目介绍」）不是组别。
+  if (/查询|选择|介绍|规程|公告|首页|登录|注册|导航|搜索|筛选|更多|详情|返回|须知|指南/.test(value)) return ''
+  if (/^请(?:选择|输入|填写|先)/.test(value)) return ''
   if (/^\d+$/.test(value)) return ''
   if (/^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$/.test(value)) return ''
   // 多个候选值并列（如「全马 半马 10K」「男子/女子」「A、B」）时无法确定主体，宁可少给。
@@ -645,24 +839,64 @@ function extractKvPairs(cells) {
   return pairs
 }
 
-function extractTables(html) {
-  const tables = []
-  const tableRegex = /<table\b[^>]*>([\s\S]*?)<\/table\s*>/gi
-  let tableMatch
-  while ((tableMatch = tableRegex.exec(html))) {
-    const rows = []
-    const rowRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/gi
-    let rowMatch
-    while ((rowMatch = rowRegex.exec(tableMatch[1]))) {
-      const cells = []
-      const cellRegex = /<t([dh])\b[^>]*>([\s\S]*?)<\/t\1\s*>/gi
-      let cellMatch
-      while ((cellMatch = cellRegex.exec(rowMatch[1]))) {
-        cells.push({ tag: cellMatch[1].toLowerCase(), text: stripTags(cellMatch[2]) })
-      }
-      if (cells.length) rows.push(cells)
+function extractCells(content) {
+  const lower = content.toLowerCase()
+  const closes = { d: collectClosingTags(lower, 'td'), h: collectClosingTags(lower, 'th') }
+  const exhausted = { d: false, h: false }
+  const cells = []
+  let cursor = 0
+  for (;;) {
+    let next = null
+    for (const [letter, tag] of [['d', 'td'], ['h', 'th']]) {
+      if (exhausted[letter]) continue
+      const open = findOpeningTag(lower, tag, cursor)
+      if (open && (!next || open.start < next.open.start)) next = { letter, tag, open }
     }
+    if (!next) break
+    const close = firstClosingAtOrAfter(closes[next.letter], next.open.contentStart)
+    if (!close) {
+      // 该标签类型在此后没有任何结束标签，跳过剩余同类型开始标签，保持线性。
+      exhausted[next.letter] = true
+      cursor = next.open.start + 1
+      continue
+    }
+    cells.push({ tag: next.letter, text: stripTags(content.slice(next.open.contentStart, close.start)) })
+    cursor = close.end
+  }
+  return cells
+}
+
+function extractTableRows(content) {
+  const lower = content.toLowerCase()
+  const closes = collectClosingTags(lower, 'tr')
+  const rows = []
+  let cursor = 0
+  for (;;) {
+    const open = findOpeningTag(lower, 'tr', cursor)
+    if (!open) break
+    const close = firstClosingAtOrAfter(closes, open.contentStart)
+    if (!close) break
+    const cells = extractCells(content.slice(open.contentStart, close.start))
+    if (cells.length) rows.push(cells)
+    cursor = close.end
+  }
+  return rows
+}
+
+function extractTables(html) {
+  const source = String(html ?? '')
+  const lower = source.toLowerCase()
+  const closes = collectClosingTags(lower, 'table')
+  const tables = []
+  let cursor = 0
+  for (;;) {
+    const open = findOpeningTag(lower, 'table', cursor)
+    if (!open) break
+    const close = firstClosingAtOrAfter(closes, open.contentStart)
+    if (!close) break
+    const rows = extractTableRows(source.slice(open.contentStart, close.start))
     if (rows.length) tables.push(rows)
+    cursor = close.end
   }
   return tables
 }
@@ -825,8 +1059,13 @@ function extractFreeText(tokens, flat, { allowPerson }) {
     }
   }
 
-  // 组别（正文标签邻近；多行列表页也允许，用于取页面级组别）
-  const groupRegex = /(?:参赛组别|竞赛组别|组别名称|组别|参赛项目|比赛项目|项目名称|项目|\bcategory\b|\bgroup\b)\s*(?:为|是)?\s*[:=]?\s*([^\t\n|,，;；。<>]{1,40})/gi
+  // 组别（正文标签邻近；多行列表页也允许，用于取页面级组别）。
+  // 标签需位于行首/分隔符之后，且必须后跟冒号/等号/为/是或空白，避免把「请选择组别查询成绩」等提示语当成组别；
+  // 捕获值再经 cleanGroupValue 过滤导航/UI 词。
+  const groupRegex = new RegExp(
+    `(?:^|(?<=[\\s\\t\\n|｜,，;；。:：=]))(?:参赛组别|竞赛组别|组别名称|组别|参赛项目|比赛项目|项目名称|项目|\\bcategory\\b|\\bgroup\\b)(?:\\s*[:：=]\\s*|\\s*(?:为|是)\\s*|\\s+)([^\\t\\n|,，;；。<>]{1,40})`,
+    'gi',
+  )
   let groupMatch
   while ((groupMatch = groupRegex.exec(flat))) {
     const value = cleanGroupValue(groupMatch[1])
@@ -878,7 +1117,9 @@ export function parseResultHtml(html, { url } = {}) {
   }
   const flat = tokens.join(' ')
 
-  const subjectFromKv = kvPairs.filter((pair) => pair.field && pair.field !== 'raceName' && pair.field !== 'eventDate').length > 0
+  // 页面级字段（赛事名称/日期/组别）不算个人成绩主体；只有枪声/净成绩/号码/名次/人数等个人字段才说明是个人成绩页。
+  const NON_PERSONAL_FIELDS = new Set(['raceName', 'eventDate', 'groupName'])
+  const subjectFromKv = kvPairs.some((pair) => pair.field && !NON_PERSONAL_FIELDS.has(pair.field))
   const subjectFromSingle = Boolean(singleRow)
   const listPage = multiRow && !subjectFromKv && !subjectFromSingle
   const allowPerson = !listPage
@@ -950,23 +1191,40 @@ export function parseResultHtml(html, { url } = {}) {
   }
   if (bestRace) final.set('raceName', bestRace.value)
 
-  // 比赛日期：显式标签 > 标题/og/h1 > 正文（日期关键词附近优先）
+  // 比赛日期：显式标签 > 标题/og/h1 > 正文（标签一侧强/弱关键词优先）。
+  // 正文用保留换行的文本，便于按行/子句判断标签归属。
+  const dateBodyText = tokens.join('\n')
   const dateSources = []
   const kvDate = kvPairs.find((pair) => pair.field === 'eventDate')
   if (kvDate) dateSources.push({ text: kvDate.value, base: 60 })
   if (ogTitle) dateSources.push({ text: ogTitle, base: 45 })
   if (title) dateSources.push({ text: title, base: 42 })
   if (h1) dateSources.push({ text: h1, base: 38 })
-  dateSources.push({ text: flat, base: 10 })
+  dateSources.push({ text: dateBodyText, base: 10 })
+  const DATE_STRONG = /比赛日期|赛事日期|比赛时间|赛事时间|开赛|举办|比赛日|赛事日|举办时间|举办日期/i
+  const DATE_WEAK = /日期|date/i
+  const DATE_REGISTRATION = /报名|registration|截止|起止|截至/i
+  const DATE_CLAUSE_BREAK = /[\n。；;，,]/
   const dateCandidates = []
   let dateOrder = 0
   for (const source of dateSources) {
-    for (const item of collectDates(source.text)) {
+    const sourceDates = collectDates(source.text)
+    for (const item of sourceDates) {
       const before = source.text.slice(Math.max(0, item.index - 12), item.index)
       const after = source.text.slice(item.index + item.length, item.index + item.length + 12)
       if (/出生|birth/i.test(before + after)) continue
+      // 子句起点：向前回溯到最近的换行/句读分隔符，用于识别报名起止等非比赛日期语境。
+      let clauseStart = 0
+      for (let i = item.index - 1; i >= 0; i -= 1) {
+        if (DATE_CLAUSE_BREAK.test(source.text[i])) { clauseStart = i + 1; break }
+      }
+      const clauseBefore = source.text.slice(clauseStart, item.index)
+      if (DATE_REGISTRATION.test(clauseBefore) || DATE_REGISTRATION.test(after)) continue
       let score = source.base
-      if (/日期|date|开赛|举办|比赛日|赛事日|比赛时间|赛事时间|举办时间/i.test(before + after)) score += 15
+      if (DATE_STRONG.test(before)) score += 20
+      else if (DATE_WEAK.test(before)) score += 8
+      // 「开始/结束」语境下的日期降权（除非没有其他候选日期）。
+      if (/(?:开始|结束)/.test(before + ' ' + after) && !DATE_STRONG.test(before)) score -= 15
       const validated = validateCandidate('eventDate', item.value)
       if (!validated) continue
       dateCandidates.push({ value: validated, score, order: dateOrder++ })

@@ -111,13 +111,19 @@ test('uniform fee from description or race level backfills only empty group fees
   assert.equal(uniformFeeFromDescription('报名费100元、报名费120元', 2), '')
   assert.equal(uniformFeeFromDescription('报名费268元', 2), '')
   assert.equal(uniformFeeFromDescription('各组报名费均为100元', 2), '100')
+  // 押金、摆渡车等非报名「费用」不能被当作报名费（单组场景同样要求报名/参赛语境）。
+  assert.equal(uniformFeeFromDescription('芯片押金费用 100 元，完赛退还', 1), '')
+  assert.equal(uniformFeeFromDescription('摆渡车费用（往返）30 元', 1), '')
+  assert.equal(uniformFeeFromDescription('费用 100 元', 1), '')
 
   const single = { fee: '268', description: '报名费268元', groups: [{ name: '22公里组', fee: '' }] }
   assert.deepEqual(normalizeUniformGroupFees(single).groups.map(g => g.fee), ['268'])
   const two = { fee: '100', groups: [{ name: 'A', fee: '' }, { name: 'B', fee: '' }] }
   assert.deepEqual(normalizeUniformGroupFees(two).groups.map(g => g.fee), ['100', '100'])
   const partial = { groups: [{ name: 'A', fee: '100' }, { name: 'B', fee: '' }] }
-  assert.deepEqual(normalizeUniformGroupFees(partial).groups.map(g => g.fee), ['100', '100'])
+  assert.deepEqual(normalizeUniformGroupFees(partial).groups.map(g => g.fee), ['100', ''])
+  const partialDesc = { description: '芯片押金费用 100 元，完赛退还', groups: [{ name: '22K', fee: '' }] }
+  assert.deepEqual(normalizeUniformGroupFees(partialDesc).groups.map(g => g.fee), [''])
   const mixed = { fee: '100', groups: [{ name: 'A', fee: '80' }, { name: 'B', fee: '' }] }
   assert.deepEqual(normalizeUniformGroupFees(mixed).groups.map(g => g.fee), ['80', ''])
   const conflicting = { fee: '300', description: '报名费268元', groups: [{ name: 'A', fee: '' }] }
@@ -141,6 +147,14 @@ test('uniform schedule from description backfills only empty group fields', () =
     { startTime: '', cutoff: '', elevation: '' })
   assert.deepEqual(uniformScheduleFromDescription('9:00发枪，10:30发枪，15:00关门（6小时）'),
     { startTime: '', cutoff: '6', elevation: '' })
+  // 括号内的任意时长与非起跑语境的时刻不提取。
+  assert.deepEqual(uniformScheduleFromDescription('领物摆渡（2小时），9:00在起点集结'),
+    { startTime: '', cutoff: '', elevation: '' })
+  const awards = {
+    description: '完赛颁奖（3小时）',
+    groups: [{ name: 'A', cutoff: '' }],
+  }
+  assert.equal(normalizeUniformGroupSchedule(awards).groups[0].cutoff, '')
 
   const detailed = {
     description: '累计爬升1233米，9:00发枪，15:00关门（6小时）',
@@ -171,6 +185,7 @@ test('uniform ITRA/UTMB points backfill only unambiguous single values', () => {
   assert.deepEqual(uniformPointsFromDescription('ITRA拟1分'), { itraPoints: '1', utmbPoints: '' })
   assert.deepEqual(uniformPointsFromDescription('ITRA 2分，UTMB 3分'), { itraPoints: '2', utmbPoints: '3' })
   assert.deepEqual(uniformPointsFromDescription('ITRA 1-2分'), { itraPoints: '', utmbPoints: '' })
+  assert.deepEqual(uniformPointsFromDescription('ITRA 1分-2分'), { itraPoints: '', utmbPoints: '' })
   assert.deepEqual(uniformPointsFromDescription('ITRA拟1分，ITRA拟2分'), { itraPoints: '', utmbPoints: '' })
   assert.deepEqual(uniformPointsFromDescription('ITRA积分待定'), { itraPoints: '', utmbPoints: '' })
 

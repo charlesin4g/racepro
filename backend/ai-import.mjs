@@ -135,15 +135,16 @@ export function carryGroupCodes(currentGroups = [], incomingGroups = []) {
 }
 
 // 说明文字中只提取无歧义的统一报名费；「X元起」、多个不同金额均不视为统一费用。
+// 只认明确的报名/参赛费标签，避免把押金、摆渡车等其他「费用」当成报名费。
 export function uniformFeeFromDescription(description, groupCount = 1) {
   const text = String(description || '').normalize('NFKC')
   if (/元起|起价|不等|另议|详见/.test(text)) return ''
   const amounts = new Set()
-  const pattern = /(?:报名费|参赛费|报名费用|费用|报名价|参赛价)[^\d\n]{0,8}(\d+(?:\.\d+)?)\s*元/g
+  const pattern = /(?:报名费用|报名费|参赛费|报名价|参赛价)[^\d\n]{0,8}(\d+(?:\.\d+)?)\s*元/g
   for (const match of text.matchAll(pattern)) amounts.add(match[1])
   if (amounts.size !== 1) return ''
   const amount = [...amounts][0]
-  if (groupCount === 1 || /(?:统一|均为|所有组别|各组(?:别)?|全程)(?:报名费|参赛费|费用)?(?:为|是|均)?\s*\d+(?:\.\d+)?\s*元/.test(text))
+  if (groupCount === 1 || /(?:统一|均为|所有组别|各组(?:别)?|全程)[^。；;\n]{0,8}(?:报名费用|报名费|参赛费|报名价|参赛价)[^\d\n]{0,8}\d+(?:\.\d+)?\s*元/.test(text))
     return amount
   return ''
 }
@@ -154,7 +155,8 @@ export function normalizeUniformGroupFees(form) {
   const groups = form.groups
   const filled = groups.map(group => String(group?.fee || '').trim()).filter(Boolean)
   if (filled.length === groups.length) return form
-  const candidates = new Set(filled)
+  // 只把顶层 fee 与说明文字当作统一费用来源；已有组别费用不复制给其他空白组，仅用于冲突检测。
+  const candidates = new Set()
   const topFee = String(form.fee || '').trim()
   if (/^\d+(\.\d+)?$/.test(topFee)) candidates.add(topFee)
   const fromDescription = uniformFeeFromDescription(form.description, groups.length)
@@ -162,6 +164,7 @@ export function normalizeUniformGroupFees(form) {
   if (candidates.size !== 1) return form
   const [uniform] = candidates
   if (!/^\d+(\.\d+)?$/.test(uniform)) return form
+  if (filled.some(fee => fee !== uniform)) return form
   return {
     ...form,
     groups: groups.map(group => String(group?.fee || '').trim()
@@ -183,9 +186,14 @@ export function uniformScheduleFromDescription(description) {
   if (/分波次|分批起跑|多个发车|不同时间|待公布|另行通知/.test(text))
     return { startTime: '', cutoff: '', elevation: '' }
   const hour = (value) => /^([01]?\d|2[0-3]):([0-5]\d)$/.test(value) ? value : ''
-  const start = uniqueMatch(text, /(?:\d{1,2}月\d{1,2}日\s*)?(\d{1,2}:\d{2})(?=\s*(?:发枪|起跑|开跑|出发|鸣枪|在))/g)
-  // 关门以「X小时」为准；「15:00关门」若同时写了（6小时）可换算，否则不把时刻当作时长。
-  const duration = uniqueMatch(text, /(?:关门[^\d\n]{0,8}|[（(]\s*)(\d+(?:\.\d+)?)\s*小时/g)
+  // 发枪/起跑时间必须处于起跑语境：「9:00发枪」或「8:00在…起跑」，不接受「9:00在起点集结」。
+  const start = uniqueMatch(
+    text,
+    /(?:\d{1,2}月\d{1,2}日\s*)?(\d{1,2}:\d{2})(?=\s*(?:发枪|起跑|开跑|出发|鸣枪)|\s*在[^，,。；;\n]{0,24}?(?:发枪|起跑|开跑|出发|鸣枪))/g,
+  )
+  // 关门以明确的「关门…N小时」为准；「15:00关门」若同时写了唯一发枪时间可换算。
+  // 括号内的任意时长（如「领物摆渡（2小时）」「颁奖（3小时）」）不视为关门时长。
+  const duration = uniqueMatch(text, /关门[^\d\n]{0,8}(\d+(?:\.\d+)?)\s*小时/g)
   const clock = uniqueMatch(text, /(\d{1,2}:\d{2})\s*关门/g)
   const elevation = uniqueMatch(text, /累计爬升\s*(\d+(?:\.\d+)?)\s*米/g)
   let cutoff = duration || ''
@@ -205,9 +213,10 @@ export function uniformScheduleFromDescription(description) {
 }
 
 // 说明文字中提取无歧义的统一 ITRA / UTMB 积分；多个不同值或区间一律跳过。
+const POINTS_SUFFIX = '(?!\\s*(?:[-–—~～至到]|to)\\s*\\d)'
 const POINTS_PATTERNS = {
-  itraPoints: /ITRA\s*(?:积分|表现分|分)?\s*[:：]?\s*(?:拟|预估|约|暂定)?\s*(\d+(?:\.\d+)?)\s*分/gi,
-  utmbPoints: /UTMB\s*(?:积分|表现分|分)?\s*[:：]?\s*(?:拟|预估|约|暂定)?\s*(\d+(?:\.\d+)?)\s*分/gi,
+  itraPoints: new RegExp(`ITRA\\s*(?:积分|表现分|分)?\\s*[:：]?\\s*(?:拟|预估|约|暂定)?\\s*(\\d+(?:\\.\\d+)?)\\s*分${POINTS_SUFFIX}`, 'gi'),
+  utmbPoints: new RegExp(`UTMB\\s*(?:积分|表现分|分)?\\s*[:：]?\\s*(?:拟|预估|约|暂定)?\\s*(\\d+(?:\\.\\d+)?)\\s*分${POINTS_SUFFIX}`, 'gi'),
 }
 
 const firstUniqueMatch = (text, pattern) => uniqueMatch(String(text || '').normalize('NFKC'), pattern)
@@ -237,9 +246,10 @@ export function groupPointsFromDescription(group, field = 'itraPoints') {
 // 剔除组别说明中与独立字段重复的比赛时间、实际/标称距离、累计爬升和 ITRA/UTMB 积分表述。
 const CLEANUP_PATTERNS = [
   /(?:比赛时间|赛事时间|发枪时间|起跑时间|开跑时间|开赛时间)\s*[:：]?\s*\d{4}[-年]\d{1,2}[-月]\d{1,2}日?\s*\d{1,2}:\d{2}\s*[-~至]\s*\d{1,2}:\d{2}\s*(?:[（(]\s*\d+(?:\.\d+)?\s*小时\s*[）)])?/g,
-  /(?:实际距离|赛道距离|全程距离|距离)\s*[:：]?\s*\d+(?:\.\d+)?\s*(?:km|公里|米|m)(?![a-z])/gi,
+  // 裸「距离」只在明确的字段摘要形式（「距离：30km」）下清理，不删改「距离 30km 处设补给站」等叙述句。
+  /(?:(?:实际距离|赛道距离|全程距离)\s*[:：]?\s*|距离\s*[:：]\s*)\d+(?:\.\d+)?\s*(?:km|公里|米|m)(?![a-z])/gi,
   /(?:累计爬升|爬升|累计下降|下降|爬升下降)\s*[:：]?\s*[-+]?\d+(?:\.\d+)?\s*(?:米|m)(?![a-z])/gi,
-  /(?:ITRA|UTMB)\s*(?:积分|表现分|分)\s*[:：]?\s*(?:拟|预估|约|暂定)?\s*\d+(?:\.\d+)?\s*分/gi,
+  /(?:ITRA|UTMB)\s*(?:积分|表现分|分)\s*[:：]?\s*(?:拟|预估|约|暂定)?\s*\d+(?:\.\d+)?\s*分(?:\s*[-–—~～至到]\s*\d+(?:\.\d+)?\s*分)?/gi,
   /关门(?:时间|时长)?\s*[:：]?\s*\d{1,2}:\d{2}\s*[-~至]\s*\d{1,2}:\d{2}\s*(?:[（(]\s*\d+(?:\.\d+)?\s*小时\s*[）)])?/g,
   /关门(?:时间|时长)?\s*[:：]?\s*\d+(?:\.\d+)?\s*小时/g,
 ]
@@ -342,6 +352,9 @@ export function applyLegacyGroupMigration(form) {
   const groups = form.groups.map(group => {
     const plan = planLegacyGroupMigration(group)
     const next = { ...group, ...plan.requirements, ...plan.options }
+    // 不把旧的 requirements 对象（含已迁移/已清理字段）原样留存。
+    if (Object.keys(plan.requirements).length) next.requirements = { ...plan.requirements }
+    else delete next.requirements
     delete next.itra
     return next
   })
