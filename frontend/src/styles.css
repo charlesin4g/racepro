@@ -530,6 +530,10 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 .my-race-groups-toggle:hover { background: var(--primary-light); color: var(--primary) }
 .my-race-groups-toggle:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; box-shadow: 0 0 0 3px var(--focus-ring) }
 .my-race-remove-btn { min-width: 44px; min-height: 44px }
+/* 整卡链接 .card-link::after 覆盖整张卡片时，卡片内的交互控件必须叠在其上方（可点击/可聚焦）。 */
+.my-race-card .card-foot,
+.my-race-card .my-race-groups-toggle,
+.my-race-card .my-race-load-error { position: relative; z-index: 1 }
 .my-race-joined { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-size: var(--text-xs); font-weight: 600; color: var(--primary) }
 .my-race-actions { display: flex; gap: 7px; flex-wrap: wrap }
 .my-race-actions .btn { padding: 5px 9px; font-size: var(--text-xs) }

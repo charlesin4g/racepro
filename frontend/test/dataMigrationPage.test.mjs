@@ -797,6 +797,12 @@ test('静态契约：data-migration 路由、角色守卫、标题与各入口�
   assert.match(raceDetail, /组别保存失败，未同步，已恢复为上次保存的组别/)
   assert.match(raceDetail, /重试保存组别/)
   assert.match(raceDetail, /role="alert"/)
+  // 移出个人赛事必须二次确认，且文案说明成绩/照片/训练不会删除。
+  assert.match(raceDetail, /import ConfirmDialog from '\.\.\/components\/ConfirmDialog'/)
+  assert.match(raceDetail, /removeConfirmOpen/)
+  assert.match(raceDetail, /仅移除个人赛事记录，已填写的成绩记录不会被删除，赛事照片与训练记录也会保留/)
+  assert.match(raceDetail, /confirmLabel="确认移除"/)
+  assert.match(raceDetail, /onConfirm=\{confirmRemoveMyRace\}/)
 
   const myRaceDetail = readSrc('pages/MyRaceDetail.jsx')
   assert.match(myRaceDetail, /正在加载我的赛事…/)

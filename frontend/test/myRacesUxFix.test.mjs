@@ -333,4 +333,6 @@ test('MyRaces 样式：状态提示、移除与展开按钮可触达并适配林
   assert.match(source, /aria-expanded=\{expanded\}/)
   assert.match(source, /className="btn sm danger my-race-remove-btn"/)
   assert.doesNotMatch(css, /\.my-race-remove-btn\s*\{[^}]*display:\s*none/)
+  // 整卡链接（.card-link::after）不得遮挡卡片内的移除/展开/重试控件。
+  assert.match(css, /\.my-race-card \.card-foot,\s*\.my-race-card \.my-race-groups-toggle,\s*\.my-race-card \.my-race-load-error \{ position: relative; z-index: 1 \}/)
 })

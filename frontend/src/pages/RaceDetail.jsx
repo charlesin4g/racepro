@@ -4,6 +4,7 @@ import { IconCalendar, IconCheck, IconClock, IconMountain, IconPin, IconUsers, I
 import { Resource, Official } from '../api'
 import { groupDistance, badgeItraPoints, requirementText } from './race-detail-utils.mjs'
 import RecommendationRating from '../components/RecommendationRating'
+import ConfirmDialog from '../components/ConfirmDialog'
 import { useApp } from '../context/AppContext'
 
 // 数值缺少单位时补上，已有字母或中文单位的原样保留
@@ -74,10 +75,27 @@ function Detail({ race }) {
   const [joinError, setJoinError] = useState('')
   const [groupError, setGroupError] = useState('')
   const [groupRetry, setGroupRetry] = useState(null)
+  const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false)
   const shareTimerRef = useRef(null)
   const shareInputRef = useRef(null)
   const { myRaces, isMyRace, toggleMyRace, setMyRaceGroups, isLoggedIn, openLogin } = useApp()
   const joined = isMyRace(race.id)
+
+  // 已加入时先二次确认（说明成绩/照片/训练不会删除）；未登录时点击引导登录。
+  function handleMyRaceButton() {
+    if (joined) {
+      if (joinBusy) return
+      setJoinError('')
+      setRemoveConfirmOpen(true)
+      return
+    }
+    handleToggleMyRace()
+  }
+
+  function confirmRemoveMyRace() {
+    setRemoveConfirmOpen(false)
+    handleToggleMyRace()
+  }
 
   async function handleToggleMyRace() {
     if (!isLoggedIn) {
@@ -269,7 +287,7 @@ function Detail({ race }) {
             aria-pressed={joined}
             aria-busy={joinBusy || undefined}
             disabled={joinBusy}
-            onClick={handleToggleMyRace}
+            onClick={handleMyRaceButton}
           >
             {joined ? <><IconCheck size={13} /> 已加入 · 移出我的赛事</> : <><IconPlus size={13} /> 加入我的赛事</>}
           </button>
@@ -426,6 +444,17 @@ function Detail({ race }) {
           </div>
         </section>
       </div>
+      <ConfirmDialog
+        open={removeConfirmOpen}
+        id="race-detail-remove-my-race"
+        title="移除我的赛事"
+        description={`确定从「我的赛事」移除「${race.name}」吗？仅移除个人赛事记录，已填写的成绩记录不会被删除，赛事照片与训练记录也会保留。`}
+        confirmLabel="确认移除"
+        cancelLabel="取消"
+        danger
+        onConfirm={confirmRemoveMyRace}
+        onCancel={() => setRemoveConfirmOpen(false)}
+      />
     </>
   )
 }

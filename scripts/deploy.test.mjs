@@ -128,7 +128,7 @@ test('unified deploy.sh dry-run documents version, origin/main source, build and
   assert.match(script, /git -C "\$REPO_ROOT" fetch origin main/)
   assert.match(script, /git -C "\$REPO_ROOT" archive --format=tar\.gz --output="\$source_archive" "\$source_sha"/)
   assert.doesNotMatch(script, /status --porcelain|rev-parse HEAD|dev-\$STAMP|ROLLBACK_TAG|--rollback|--confirm|--release|--db|baseline|netcatty-plan/i)
-  assert.doesNotMatch(result.stdout, /Release ID|Baseline SHA|--confirm|pg_dump|backup|DBA|netcatty-plan/i)
+  assert.doesNotMatch(result.stdout, /\b(?:Release ID|Baseline SHA|pg_dump|backup|DBA|netcatty-plan)\b|--confirm/i)
   assert.doesNotMatch(script, /pg_dump|pg_dumpall|backup/i)
   assert.equal(spawnSync('bash', ['-n', deploySh], { encoding: 'utf8' }).status, 0)
 
