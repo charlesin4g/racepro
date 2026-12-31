@@ -31,7 +31,9 @@ export function ReleaseTimeline({ releases = [], currentVersion = '' }) {
     )
   }
   return (
-    <ol className="release-timeline" aria-label="版本时间线">
+    // role="list" keeps list semantics in Safari/VoiceOver, which drops them
+    // when list-style: none removes the marker.
+    <ol className="release-timeline" role="list" aria-label="版本时间线">
       {releases.map((release) => {
         const isCurrent = Boolean(currentBase && release.version === currentBase)
         const groups = groupReleaseItems(release.items)
@@ -49,7 +51,7 @@ export function ReleaseTimeline({ releases = [], currentVersion = '' }) {
                   {groups.map((group) => (
                     <section key={group.type} className={`release-group release-group-${group.type}`}>
                       <h3 className="release-group-title">{group.label}</h3>
-                      <ul className="release-items">
+                      <ul className="release-items" role="list">
                         {group.items.map((item, index) => (
                           <li key={`${group.type}-${index}`} className="release-item">{item.text}</li>
                         ))}

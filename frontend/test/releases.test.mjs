@@ -164,7 +164,8 @@ test('发布数据归一：按基础版本从新到旧、同基础版本合并�
   const releases = normalizeReleases(RAW)
   assert.deepEqual(releases.map((release) => release.version), ['0.1.22', '0.1.17', '0.1.12', '0.1.5'])
   const v17 = releases.find((release) => release.version === '0.1.17')
-  assert.equal(v17.date, '2026-12-31')
+  // 与生成器一致：合并同基础版本取最早（首次发布）日期
+  assert.equal(v17.date, '2026-12-30')
   assert.deepEqual(v17.items.map((item) => item.text), ['页脚版本号可点击查看版本说明', '修复窄屏下时间线溢出', '每日构建项'])
   assert.equal(releases[0].items.length, 0)
   assert.equal(releases.find((release) => release.version === '0.1.5').items[0].type, 'other')
@@ -179,11 +180,14 @@ test('发布数据归一：按基础版本从新到旧、同基础版本合并�
   assert.deepEqual(normalizeReleases('{"releases":[{"version":"0.3.0","date":"2027-02-01","items":[]}]}').map((r) => r.version), ['0.3.0'])
 })
 
-test('条目归一：feat/fix 保留，未知类型降级为 other，去重并过滤空文本', () => {
+test('条目归一：feat/fix 保留，未知类型降级为 other，按 text 去重并过滤空文本', () => {
   assert.deepEqual(normalizeReleaseItems([
     { type: 'feat', text: ' 新功能 ' },
     { type: 'feat', text: '新功能' },
+    // 与生成器一致：按 text 去重，跨类型同样以首次出现为准
+    { type: 'fix', text: '新功能' },
     { type: 'fix', text: '修复' },
+    { type: 'feat', text: '修复' },
     { type: 'chore', text: '杂项' },
     { type: 'feat', text: '   ' },
     null,
@@ -194,7 +198,51 @@ test('条目归一：feat/fix 保留，未知类型降级为 other，去重并�
     { type: 'other', text: '杂项' },
     { type: 'other', text: '纯文本' },
   ])
+  assert.deepEqual(normalizeReleaseItems([{ type: 'fix', text: '同文' }, { type: 'feat', text: '同文' }]), [{ type: 'fix', text: '同文' }])
   assert.deepEqual(normalizeReleaseItems(null), [])
+})
+
+test('合并重复基础版本：按生成器规则取最早日期，按 text 去重且保留最早出现', () => {
+  const releases = normalizeReleases({
+    schemaVersion: 1,
+    releases: [
+      // 生成器输出为新到旧；后两条是同一基础版本的每日构建
+      { version: '0.2.0', date: '2027-03-10', items: [
+        { type: 'fix', text: '相同文本' },
+        { type: 'feat', text: '较新条目' },
+        { type: 'fix', text: '重复文本' },
+      ] },
+      { version: '0.2.0', date: '2027-03-01', items: [
+        { type: 'feat', text: '相同文本' },
+        { type: 'feat', text: '较早条目' },
+        { type: 'fix', text: '重复文本' },
+      ] },
+      { version: '0.1.9', date: '2027-02-01', items: [] },
+      // 同日重复条目保持输入顺序
+      { version: '0.1.8', date: '2027-01-15', items: [{ type: 'feat', text: '甲' }] },
+      { version: '0.1.8', date: '2027-01-15', items: [{ type: 'fix', text: '乙' }] },
+    ],
+  })
+  assert.deepEqual(releases.map((release) => release.version), ['0.2.0', '0.1.9', '0.1.8'])
+  const v20 = releases.find((release) => release.version === '0.2.0')
+  assert.equal(v20.date, '2027-03-01')
+  assert.deepEqual(v20.items, [
+    { type: 'feat', text: '相同文本' },
+    { type: 'feat', text: '较早条目' },
+    { type: 'fix', text: '重复文本' },
+    { type: 'feat', text: '较新条目' },
+  ])
+  const v18 = releases.find((release) => release.version === '0.1.8')
+  assert.equal(v18.date, '2027-01-15')
+  assert.deepEqual(v18.items, [{ type: 'feat', text: '甲' }, { type: 'fix', text: '乙' }])
+  // 重复条目中较晚日期先出现时，仍取最早日期
+  const reversed = normalizeReleases({
+    releases: [
+      { version: '0.3.0', date: '2027-04-20', items: [] },
+      { version: '0.3.0', date: '2027-04-01', items: [] },
+    ],
+  })
+  assert.equal(reversed[0].date, '2027-04-01')
 })
 
 test('数据文件缺失时 loadReleases 在 Node 环境降级为空数组且不抛错', () => {
@@ -227,11 +275,12 @@ test('时间线 SSR：语义化列表/标题/时间、按基础版本倒序、�
     makeReleasesModule().ReleaseTimeline,
     { releases, currentVersion: 'v0.1.17-20261231-f75c' },
   ))
-  assert.match(html, /<ol[^>]*aria-label="版本时间线"/)
+  assert.match(html, /<ol[^>]*role="list"[^>]*aria-label="版本时间线"/)
   assert.match(html, /<article[^>]*aria-labelledby="release-version-0-1-17"/)
   // 全局 header 样式是 sticky 导航栏，页面内再用 <header> 会在长列表滚动时吸顶遮挡内容
   assert.doesNotMatch(html, /<header[\s>]/, 'timeline must not render <header> elements')
-  assert.match(html, /<time[^>]*(?:dateTime|datetime)="2026-12-31"[^>]*>2026-12-31<\/time>/)
+  assert.match(html, /<time[^>]*(?:dateTime|datetime)="2026-12-30"[^>]*>2026-12-30<\/time>/)
+  assert.match(html, /<ul[^>]*class="release-items"[^>]*role="list"|<ul[^>]*role="list"[^>]*class="release-items"/)
   assert.doesNotMatch(html, /0\.1\.17-\d{8}/)
   assert.doesNotMatch(html, /0\.1\.99|0\.1\.5-|release-version-0-1-99/)
 
@@ -244,12 +293,18 @@ test('时间线 SSR：语义化列表/标题/时间、按基础版本倒序、�
   )
   assert.deepEqual(
     entries.map((entry) => entry.querySelector('time').getAttribute('datetime')),
-    ['2027-01-05', '2026-12-31', '2026-12-20', '2026-12-01'],
+    ['2027-01-05', '2026-12-30', '2026-12-20', '2026-12-01'],
   )
   assert.deepEqual(
     entries.map((entry) => entry.querySelector('time').textContent),
-    ['2027-01-05', '2026-12-31', '2026-12-20', '2026-12-01'],
+    ['2027-01-05', '2026-12-30', '2026-12-20', '2026-12-01'],
   )
+  // Safari/VoiceOver: list-style: none 的列表必须显式带 role="list"
+  const lists = [...doc.querySelectorAll('ol, ul')]
+  assert.ok(lists.length >= 4)
+  assert.ok(lists.every((list) => list.getAttribute('role') === 'list'), 'all timeline lists must expose role="list"')
+  assert.equal(doc.querySelector('ol.release-timeline').getAttribute('role'), 'list')
+  assert.ok([...doc.querySelectorAll('ul.release-items')].every((list) => list.getAttribute('role') === 'list'))
   const current = entries.filter((entry) => entry.classList.contains('is-current'))
   assert.equal(current.length, 1)
   assert.equal(current[0].querySelector('.release-version').textContent, 'v0.1.17')
@@ -322,6 +377,11 @@ test('Releases 页面读取 /status.json 高亮当前版本，取不到时静默
     assert.equal(document.querySelectorAll('ol.release-timeline > li.release-entry').length, releases.length)
     assert.equal(document.querySelectorAll('header').length, 0, 'releases page must not render <header> elements')
     assert.ok(document.querySelector('section.releases-hero'), 'hero must be a section, not sticky header')
+    const lists = [...document.querySelectorAll('ol, ul')]
+    assert.ok(lists.length > 0)
+    assert.ok(lists.every((list) => list.getAttribute('role') === 'list'), 'every list on the releases page must have role="list"')
+    assert.equal(document.querySelector('ol.release-timeline[role="list"]')?.getAttribute('aria-label'), '版本时间线')
+    assert.equal(document.querySelectorAll('ul.release-items[role="list"]').length, 4)
   }
   {
     const { Releases } = makeReleasesModule({ releases, fetchStatus: () => Promise.resolve(null) })
@@ -403,6 +463,11 @@ test('路由与标题：/#releases 分发到版本说明页并设置文档标题
   assert.match(releasesPageSource, /loadReleases\(\)/)
   assert.match(layoutSource, /to="\/#releases"/)
   assert.doesNotMatch(releasesPageSource, /<header[\s>]/, 'global header CSS is sticky; page hero/card headers must not use <header>')
+  assert.match(releasesPageSource, /<ol[^>]*role="list"/)
+  assert.match(releasesPageSource, /<ul[^>]*role="list"/)
+  assert.doesNotMatch(releasesPageSource, /<(ol|ul)(?![^>]*role="list")[^>]*>/, 'all lists in Releases page must carry role="list"')
+  assert.match(styles, /\.release-timeline \{[^}]*list-style: none/)
+  assert.match(styles, /\.release-items \{[^}]*list-style: none/)
   assert.match(styles, /^header \{\n  background: var\(--surface\);\n  border-bottom: 1px solid var\(--border\);\n  position: sticky;/m)
 })
 

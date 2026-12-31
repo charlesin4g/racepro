@@ -32,6 +32,8 @@ function isValidDate(value) {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
 }
 
+// Mirrors scripts/generate-releases.mjs: duplicate texts within a base version
+// are dropped by `text` alone (regardless of type), keeping the first one.
 export function normalizeReleaseItems(items) {
   if (!Array.isArray(items)) return []
   const seen = new Set()
@@ -41,9 +43,8 @@ export function normalizeReleaseItems(items) {
     if (!text) continue
     const rawType = item && typeof item === 'object' ? String(item.type || '').toLowerCase() : ''
     const type = ITEM_TYPES.has(rawType) ? rawType : 'other'
-    const key = `${type}\u0000${text}`
-    if (seen.has(key)) continue
-    seen.add(key)
+    if (seen.has(text)) continue
+    seen.add(text)
     normalized.push({ type, text })
   }
   return normalized
@@ -53,6 +54,9 @@ export function normalizeReleaseItems(items) {
  * Sanitize generated release data: keep only base X.Y.Z entries with a valid
  * date, merge duplicate base versions (e.g. daily builds collapsed in the UI
  * as a second line of defense), and sort newest base version first.
+ * Like the generator, duplicate base versions are merged in chronological
+ * order: the entry keeps the earliest date and duplicate item texts keep the
+ * earliest occurrence.
  */
 export function normalizeReleases(raw) {
   let data = raw
@@ -66,16 +70,26 @@ export function normalizeReleases(raw) {
     const version = parseBaseVersion(entry.version)
     const date = typeof entry.date === 'string' ? entry.date.trim() : ''
     if (!version || !isValidDate(date)) continue
-    const items = normalizeReleaseItems(entry.items)
-    const existing = byVersion.get(version)
-    if (existing) {
-      if (date > existing.date) existing.date = date
-      existing.items = normalizeReleaseItems([...existing.items, ...items])
-      continue
-    }
-    byVersion.set(version, { version, date, items })
+    const part = { date, items: normalizeReleaseItems(entry.items) }
+    const group = byVersion.get(version)
+    if (group) group.push(part)
+    else byVersion.set(version, [part])
   }
-  return [...byVersion.values()].sort((a, b) =>
+  const releases = []
+  for (const [version, group] of byVersion) {
+    group.sort((a, b) => a.date.localeCompare(b.date))
+    const merged = { version, date: group[0].date, items: [] }
+    const seen = new Set()
+    for (const part of group) {
+      for (const item of part.items) {
+        if (seen.has(item.text)) continue
+        seen.add(item.text)
+        merged.items.push(item)
+      }
+    }
+    releases.push(merged)
+  }
+  return releases.sort((a, b) =>
     compareBaseVersions(b.version, a.version) || b.date.localeCompare(a.date))
 }
 
