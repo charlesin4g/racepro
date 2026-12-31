@@ -135,6 +135,7 @@ Q1 与 Q6 已显著超出纯 UI 设计范围，本文**只定义其页面表面�
 | **P1-2** | 02 | 详情 / 录入编辑页 | `/#results/new`、`/#results/:id` | runner | P1-1、P0-1 个人赛事详情 |
 | **P2-1** | 03 | 独立页（日历 + 列表 + 周汇总） | `/#training` | runner | 主导航「训练管理」、AccountMenu |
 | **P2-2** | 03 | 手动打卡抽屉 | P2-1 内抽屉（或 `/#training/new`、`/#training/:id`） | runner | P2-1 日历/列表/周汇总 |
+| **P2-3** | 03 | 独立页 + 详情/编辑抽屉 | `/#gear`（`?detail=<id>`、`?edit=<id>`） | runner / admin（当前实现） | AccountMenu「装备管理」、个人赛事详情强制装备清单、成绩/训练装备链接 |
 | **P3-B** | 04-A | 嵌入模块 | `/#results#trend`（周跑量 + 4 周滚动均值）、PB 卡片与 PB 标记 | runner | 成绩列表 tab、成绩详情 |
 | **P3-C** | 04-A | 嵌入模块 | `/#training#load`、`/#my-race/:id#prep` | runner | 训练页「周汇总/负荷」区、个人赛事详情 |
 | **P3-A** | 04-B | 独立核对工作台（管理端） | `/admin/result-reviews` | admin | `/admin` 导航「成绩来源核对」 |
@@ -156,6 +157,7 @@ Q1 与 Q6 已显著超出纯 UI 设计范围，本文**只定义其页面表面�
 | `/#results` | `P1-1` | runner |
 | `/#results/new`、`/#results/:id` | `P1-2` | runner |
 | `/#training` | `P2-1` | runner |
+| `/#gear`（`?detail=<id>`、`?edit=<id>`） | 装备管理（列表 + 详情/编辑抽屉） | runner / admin（当前实现） |
 | `/profile` | `Profile` | 已登录（runner / admin 按角色显示字段） |
 | `/admin/*` | 管理端独立 bundle | admin |
 
