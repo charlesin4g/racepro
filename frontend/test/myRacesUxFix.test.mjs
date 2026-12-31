@@ -35,10 +35,11 @@ function deferred() {
   return { promise, resolve, reject }
 }
 
-async function setup(t, { races = [], query = '', requestImpl, setQuery } = {}) {
+async function setup(t, { races = [], query = '', requestImpl, setQuery, app, sessionBannerDismissed = false } = {}) {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost/#my-races' })
   globalThis.window = dom.window
   globalThis.document = dom.window.document
+  if (sessionBannerDismissed) dom.window.sessionStorage.setItem('racepro-migration-banner-dismissed', '1')
   if (!createRoot) createRoot = (await import('react-dom/client')).createRoot
   const state = { races, calls: [], removed: [], queries: [] }
   const request = (...args) => {
@@ -48,6 +49,7 @@ async function setup(t, { races = [], query = '', requestImpl, setQuery } = {}) 
   const useApp = () => ({
     myRaces: state.races,
     removeMyRace: (raceId) => state.removed.push(raceId),
+    ...(typeof app === 'function' ? app(state) : (app || {})),
   })
   const useOutletContext = () => ({
     myRacesQuery: query,
@@ -207,6 +209,119 @@ test('MyRaces 提供可见移除按钮并经确认对话框后移除', async (t)
   assert.equal(document.querySelector('[role="alertdialog"]'), null)
   const notice = document.querySelector('.my-races-notice')
   assert.equal(notice.getAttribute('role'), 'status')
+  assert.match(notice.textContent, /已从我的赛事移除「比赛A」/)
+})
+
+test('MyRaces 加载态：展示加载提示且不显示账号空态', async (t) => {
+  await setup(t, {
+    races: [],
+    app: { myRacesLoading: true, myRacesError: '', localLegacyCount: 0, migrationStatus: null },
+  })
+  const sync = document.querySelector('p.my-races-sync[role="status"]')
+  assert.ok(sync)
+  assert.match(sync.textContent, /正在加载我的赛事…/)
+  assert.equal(document.querySelector('.empty-list'), null, '加载中不显示账号空态')
+})
+
+test('MyRaces 加载错误：role=alert、可重新加载，已有赛事不被清空', async (t) => {
+  let reloads = 0
+  const ui = await setup(t, {
+    races: [{ raceId: 'a', name: '比赛A', date: '2026-01-02', selectedGroups: [] }],
+    app: {
+      myRacesLoading: false,
+      myRacesError: '服务不可用',
+      reloadMyRaces: () => { reloads += 1; return Promise.resolve({ ok: true }) },
+    },
+  })
+  const alert = document.querySelector('.my-races-load-error[role="alert"]')
+  assert.ok(alert)
+  assert.match(alert.textContent, /加载我的赛事失败：服务不可用/)
+  assert.ok(ui.card('比赛A'), '加载失败时已有列表仍然展示')
+  assert.equal(document.querySelector('.empty-list'), null)
+  await act(async () => { ui.button('重新加载').click() })
+  assert.equal(reloads, 1)
+})
+
+test('MyRaces 空错误：错误态不显示账号空态，仅提示错误与重新加载', async (t) => {
+  await setup(t, {
+    races: [],
+    app: { myRacesLoading: false, myRacesError: '网络不可用', reloadMyRaces: () => Promise.resolve({ ok: true }) },
+  })
+  assert.ok(document.querySelector('.my-races-load-error[role="alert"]'))
+  assert.match(document.querySelector('.my-races-load-error[role="alert"]').textContent, /网络不可用/)
+  assert.equal(document.querySelector('.empty-list'), null, '登录账号无记录时的空态不应在加载失败时出现')
+  assert.equal(document.querySelector('.my-races-sync'), null)
+})
+
+test('MyRaces 迁移提示条：本地旧键非空且未迁移时显示，可进入迁移页或本次会话稍后关闭', async (t) => {
+  const ui = await setup(t, {
+    races: [],
+    app: { localLegacyCount: 2, migrationStatus: { migrated: false, migratedAt: null } },
+  })
+  const banner = document.querySelector('.migration-banner')
+  assert.ok(banner)
+  assert.match(banner.textContent, /有\s*2\s*条本地旧记录/)
+  const migrateLink = [...banner.querySelectorAll('a')].find((node) => node.textContent.trim() === '查看并迁移')
+  assert.equal(migrateLink.getAttribute('href'), '/#data-migration')
+  await act(async () => { ui.button('稍后').click() })
+  assert.equal(document.querySelector('.migration-banner'), null)
+  assert.equal(globalThis.window.sessionStorage.getItem('racepro-migration-banner-dismissed'), '1')
+})
+
+test('MyRaces 迁移提示条：已迁移时不显示', async (t) => {
+  await setup(t, {
+    races: [],
+    app: { localLegacyCount: 3, migrationStatus: { migrated: true, migratedAt: '2026-12-30T00:00:00.000Z' } },
+  })
+  assert.equal(document.querySelector('.migration-banner'), null)
+})
+
+test('MyRaces 迁移提示条：未迁移但本地无旧数据时不显示', async (t) => {
+  await setup(t, {
+    races: [],
+    app: { localLegacyCount: 0, migrationStatus: { migrated: false, migratedAt: null } },
+  })
+  assert.equal(document.querySelector('.migration-banner'), null)
+})
+
+test('MyRaces 迁移提示条：sessionStorage 已记录稍后关闭则不再显示', async (t) => {
+  await setup(t, {
+    races: [],
+    app: { localLegacyCount: 1, migrationStatus: { migrated: false, migratedAt: null } },
+    sessionBannerDismissed: true,
+  })
+  assert.equal(document.querySelector('.migration-banner'), null)
+})
+
+test('MyRaces 移出失败：展示未同步错误与重试移除，重试成功才提示已移除', async (t) => {
+  const attempts = []
+  const ui = await setup(t, {
+    races: [{ raceId: 'a', name: '比赛A', date: '2026-01-02', selectedGroups: [] }],
+    app: {
+      removeMyRace: async (raceId) => {
+        attempts.push(raceId)
+        return attempts.length === 1
+          ? { ok: false, error: '服务繁忙' }
+          : { ok: true }
+      },
+    },
+  })
+  await act(async () => { ui.button('移除').click() })
+  await act(async () => { ui.button('确认移除').click() })
+  await ui.flush()
+  await ui.flush()
+  const alert = document.querySelector('.my-races-action-error[role="alert"]')
+  assert.ok(alert)
+  assert.match(alert.textContent, /移出失败，未同步：服务繁忙/)
+  assert.equal(document.querySelector('.my-races-notice'), null, '失败时不提示已移除')
+  assert.deepEqual(attempts, ['a'])
+  await act(async () => { ui.button('重试移除').click() })
+  await ui.flush()
+  await ui.flush()
+  assert.deepEqual(attempts, ['a', 'a'])
+  assert.equal(document.querySelector('.my-races-action-error'), null)
+  const notice = document.querySelector('.my-races-notice[role="status"]')
+  assert.ok(notice)
   assert.match(notice.textContent, /已从我的赛事移除「比赛A」/)
 })
 

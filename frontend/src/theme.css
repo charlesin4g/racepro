@@ -190,3 +190,47 @@
 [data-theme="trail"] .training-load-note { background: var(--amber-2); color: var(--cta); border-color: var(--line); }
 [data-theme="trail"] .training-load-card { background: var(--card); border-color: var(--line); }
 [data-theme="trail"] .training-table thead th { background: var(--paper); }
+
+/* 阶段 01：个人赛事迁移向导（山野日历主题） */
+[data-theme="trail"] .migration-banner {
+  background: var(--paper); border-color: var(--line); border-left-color: var(--forest);
+}
+[data-theme="trail"] .migration-banner .btn.primary { background: var(--forest); border-color: var(--forest); color: #fff; }
+[data-theme="trail"] .migration-banner .btn.primary:hover { background: var(--forest-2); border-color: var(--forest-2); color: #fff; }
+[data-theme="trail"] .migration-banner .btn:not(.primary):hover { color: var(--cta); border-color: var(--cta); }
+[data-theme="trail"] .migration-step { background: var(--card); border-color: var(--line); color: var(--muted); }
+[data-theme="trail"] .migration-step-num { background: var(--paper); color: var(--dim); }
+[data-theme="trail"] .migration-step.current { background: var(--sage); border-color: var(--forest); color: var(--forest); }
+[data-theme="trail"] .migration-step.current .migration-step-num { background: var(--forest); color: #fff; }
+[data-theme="trail"] .migration-step.done { background: var(--green-bg); border-color: var(--forest-2); color: var(--forest); }
+[data-theme="trail"] .migration-step.done .migration-step-num { background: var(--forest-2); color: #fff; }
+[data-theme="trail"] .migration-panel { background: var(--card); border-color: var(--line); }
+[data-theme="trail"] .migration-panel h2 { color: var(--ink); }
+[data-theme="trail"] .migration-panel p { color: var(--dim); }
+[data-theme="trail"] .migration-panel code { background: var(--paper); color: var(--ink); }
+[data-theme="trail"] .migration-panel .btn.primary { background: var(--forest); border-color: var(--forest); color: #fff; }
+[data-theme="trail"] .migration-panel .btn.primary:hover:not(:disabled) { background: var(--forest-2); border-color: var(--forest-2); color: #fff; }
+[data-theme="trail"] .migration-panel .btn:not(.primary) { background: var(--surface); border-color: var(--line); color: var(--ink); }
+[data-theme="trail"] .migration-panel .btn:not(.primary):hover:not(:disabled) { background: var(--sage); border-color: var(--forest); color: var(--forest); }
+[data-theme="trail"] .migration-note { background: var(--amber-2); border-color: var(--line); border-left-color: var(--cta); color: var(--cta) !important; }
+[data-theme="trail"] .migration-table thead th { background: var(--paper); color: var(--dim); border-color: var(--line); }
+[data-theme="trail"] .migration-table th,
+[data-theme="trail"] .migration-table td { border-color: var(--line); }
+[data-theme="trail"] .migration-table tbody th { color: var(--ink); }
+[data-theme="trail"] .migration-row-overwrite { background: var(--amber-2); }
+[data-theme="trail"] .migration-row-invalid { background: var(--paper); color: var(--muted); }
+[data-theme="trail"] .migration-race-name { color: var(--ink); }
+[data-theme="trail"] .migration-race-id { color: var(--muted); }
+[data-theme="trail"] .migration-detail { color: var(--muted) !important; }
+[data-theme="trail"] .migration-clean { background: var(--paper); border-color: var(--line); color: var(--ink); }
+[data-theme="trail"] .migration-clean input { accent-color: var(--forest); }
+[data-theme="trail"] .migration-failed {
+  background: var(--trail-status-red-bg); border-color: var(--trail-status-red); border-left-color: var(--trail-status-red);
+}
+[data-theme="trail"] .migration-failed .field-error,
+[data-theme="trail"] .migration-failed ul { color: var(--trail-status-red); }
+[data-theme="trail"] .profile-migration { background: var(--card); border-color: var(--line); }
+[data-theme="trail"] .profile-migration h3 { color: var(--ink); }
+[data-theme="trail"] .profile-migration p { color: var(--dim); }
+[data-theme="trail"] .profile-migration .btn { background: var(--surface); border-color: var(--forest); color: var(--forest); }
+[data-theme="trail"] .profile-migration .btn:hover { background: var(--sage); color: var(--forest); }

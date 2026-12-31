@@ -36,16 +36,38 @@ import {
 } from '../data/photos'
 
 export default function MyRaceDetail({ raceId }) {
-  const { myRaces } = useApp()
+  const { myRaces, myRacesLoading = false, myRacesError = '', reloadMyRaces, session } = useApp()
   const item = myRaces.find((race) => race.raceId === raceId)
-  if (!item) return (
-    <section className="empty-state">
-      <h1>未找到这场赛事</h1>
-      <p>这场赛事还没有加入「我的赛事」。请先在赛事详情页点击「加入我的赛事」。</p>
-      <Link className="btn primary" to="/#my-races">返回我的赛事</Link>{' '}
-      <Link className="btn" to={`/races/${encodeURIComponent(raceId)}`}>查看公共赛事详情</Link>
-    </section>
-  )
+  if (!item) {
+    if (session?.loading || myRacesLoading) {
+      return (
+        <section className="empty-state" role="status" aria-live="polite">
+          <h1>正在加载我的赛事…</h1>
+          <p>正在从账号读取你加入的赛事。</p>
+        </section>
+      )
+    }
+    if (myRacesError) {
+      return (
+        <section className="empty-state" role="alert">
+          <h1>我的赛事加载失败</h1>
+          <p>{myRacesError}</p>
+          <div className="empty-state-actions">
+            <button type="button" className="btn primary" onClick={() => { reloadMyRaces?.() }}>重新加载</button>
+            <Link className="btn" to="/#my-races">返回我的赛事</Link>
+          </div>
+        </section>
+      )
+    }
+    return (
+      <section className="empty-state">
+        <h1>未找到这场赛事</h1>
+        <p>这场赛事还没有加入「我的赛事」。请先在赛事详情页点击「加入我的赛事」。</p>
+        <Link className="btn primary" to="/#my-races">返回我的赛事</Link>{' '}
+        <Link className="btn" to={`/races/${encodeURIComponent(raceId)}`}>查看公共赛事详情</Link>
+      </section>
+    )
+  }
   return <PersonalRace item={item} key={raceId} />
 }
 

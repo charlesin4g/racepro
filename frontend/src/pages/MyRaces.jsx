@@ -15,18 +15,55 @@ import { request } from '../api'
 import { cardLocation } from '../data/raceLocation'
 
 const GROUP_PREVIEW_COUNT = 6
+const MIGRATION_BANNER_DISMISS_KEY = 'racepro-migration-banner-dismissed'
+
+function addedAtLabel(value) {
+  const text = String(value || '').trim()
+  if (!text) return '已加入'
+  const date = /^(\d{4}-\d{2}-\d{2})/.exec(text)
+  return `加入于 ${date ? date[1] : text}`
+}
+
+function readBannerDismissed() {
+  try {
+    return typeof window !== 'undefined' && window.sessionStorage.getItem(MIGRATION_BANNER_DISMISS_KEY) === '1'
+  } catch {
+    return false
+  }
+}
 
 export default function MyRaces() {
-  const { myRaces, removeMyRace } = useApp()
+  const {
+    myRaces,
+    removeMyRace,
+    myRacesLoading = false,
+    myRacesError = '',
+    reloadMyRaces,
+    localLegacyCount = 0,
+    migrationStatus = null,
+  } = useApp()
   const [live, setLive] = useState({})
   const [expandedGroups, setExpandedGroups] = useState({})
   const [pendingRemove, setPendingRemove] = useState(null)
   const [removeNotice, setRemoveNotice] = useState('')
+  const [removeFailure, setRemoveFailure] = useState(null)
+  const [bannerDismissed, setBannerDismissed] = useState(readBannerDismissed)
   const liveRef = useRef(live)
   const requestSeqRef = useRef({})
   const mountedRef = useRef(true)
   liveRef.current = live
   const { myRacesQuery: query, setMyRacesQuery: setQuery } = useOutletContext()
+  const showMigrationBanner = localLegacyCount > 0 && migrationStatus?.migrated !== true && !bannerDismissed
+
+  function dismissMigrationBanner() {
+    setBannerDismissed(true)
+    try { window.sessionStorage.setItem(MIGRATION_BANNER_DISMISS_KEY, '1') } catch { /* 忽略存储失败 */ }
+  }
+
+  function reloadRaces() {
+    if (!reloadMyRaces) return
+    Promise.resolve(reloadMyRaces()).catch(() => {})
+  }
 
   useEffect(() => {
     mountedRef.current = true
@@ -115,12 +152,38 @@ export default function MyRaces() {
     setExpandedGroups((prev) => ({ ...prev, [raceId]: !prev[raceId] }))
   }
 
+  async function removeWithFeedback(pending) {
+    if (!pending) return
+    setRemoveNotice('')
+    setRemoveFailure(null)
+    let result
+    try {
+      result = await removeMyRace(pending.raceId)
+    } catch (error) {
+      result = { ok: false, error: error?.message || '移出失败，请稍后重试。' }
+    }
+    if (result?.ok === false) {
+      setRemoveFailure({ raceId: pending.raceId, name: pending.name, error: result.error || '移出失败，请稍后重试。' })
+      return
+    }
+    setRemoveNotice(`已从我的赛事移除「${pending.name}」。`)
+  }
+
   function confirmRemove() {
     const pending = pendingRemove
     setPendingRemove(null)
-    if (!pending) return
-    removeMyRace(pending.raceId)
-    setRemoveNotice(`已从我的赛事移除「${pending.name}」。`)
+    return removeWithFeedback(pending)
+  }
+
+  function retryRemove() {
+    const pending = removeFailure
+    if (!pending) return undefined
+    return removeWithFeedback(pending)
+  }
+
+  function openRemoveConfirm(item) {
+    setRemoveFailure(null)
+    setPendingRemove({ raceId: item.raceId, name: item.name })
   }
 
   return (
@@ -140,6 +203,36 @@ export default function MyRaces() {
           </div>
         </div>
       </section>
+
+      {showMigrationBanner && (
+        <section className="panel migration-banner" aria-label="本地数据迁移提示">
+          <p>
+            检测到当前浏览器有 <strong>{localLegacyCount}</strong> 条本地旧记录，尚未迁移到当前账号。迁移前会先下载备份，并以服务端最新数据为准展示差异预览。
+          </p>
+          <div className="migration-banner-actions">
+            <Link className="btn primary" to="/#data-migration">查看并迁移</Link>
+            <button type="button" className="btn" onClick={dismissMigrationBanner}>稍后</button>
+          </div>
+        </section>
+      )}
+
+      {myRacesLoading && (
+        <p className="my-races-sync" role="status" aria-live="polite">正在加载我的赛事…</p>
+      )}
+
+      {myRacesError && (
+        <div className="my-race-load-error my-races-load-error" role="alert">
+          <span>加载我的赛事失败：{myRacesError}</span>
+          <button type="button" className="btn sm" onClick={reloadRaces}>重新加载</button>
+        </div>
+      )}
+
+      {removeFailure && (
+        <div className="my-race-load-error my-races-action-error" role="alert">
+          <span>移出失败，未同步：{removeFailure.error}</span>
+          <button type="button" className="btn sm" onClick={retryRemove}>重试移除</button>
+        </div>
+      )}
 
       <section id="race-results" aria-labelledby="my-races-list-heading">
         <h2 id="my-races-list-heading" className="visually-hidden">赛事列表</h2>
@@ -176,7 +269,7 @@ export default function MyRaces() {
                       )}
                       {item.type === 'trail' ? '越野' : '马拉松'}
                     </span>
-                    <span className="my-race-joined" title={`加入于 ${item.addedAt}`}>
+                    <span className="my-race-joined" title={addedAtLabel(item.addedAt)}>
                       <IconCheck size={11} /> 已加入
                     </span>
                   </div>
@@ -246,7 +339,7 @@ export default function MyRaces() {
                       type="button"
                       className="btn sm danger my-race-remove-btn"
                       aria-label={`移除「${item.name}」`}
-                      onClick={() => setPendingRemove({ raceId: item.raceId, name: item.name })}
+                      onClick={() => openRemoveConfirm(item)}
                     >
                       移除
                     </button>
@@ -255,12 +348,12 @@ export default function MyRaces() {
               )
             })}
           </div>
-        ) : (
+        ) : myRacesLoading || myRacesError ? null : (
           <div className="empty-list">
             <p>
               {joinedCount
                 ? '没有符合搜索条件的赛事。'
-                : '还没有加入任何赛事。在赛事广场或赛事详情页点击「加入我的赛事」即可添加。'}
+                : '当前账号下还没有加入任何赛事。在赛事广场或赛事详情页点击「加入我的赛事」即可添加。'}
             </p>
             {joinedCount ? (
               <button className="btn primary" onClick={() => setQuery('')}>
@@ -276,7 +369,7 @@ export default function MyRaces() {
         open={Boolean(pendingRemove)}
         id="my-race-remove-confirm"
         title="移除我的赛事"
-        description={pendingRemove ? `确定从「我的赛事」移除「${pendingRemove.name}」吗？已填写的成绩记录不会被删除。` : ''}
+        description={pendingRemove ? `确定从「我的赛事」移除「${pendingRemove.name}」吗？仅移除个人赛事记录，已填写的成绩记录不会被删除，赛事照片与训练记录也会保留。` : ''}
         confirmLabel="确认移除"
         cancelLabel="取消"
         danger

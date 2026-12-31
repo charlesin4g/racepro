@@ -369,7 +369,7 @@ test('可用性与错误恢复：筛选、详情、概览、Resource 与壳层�
   assert.match(layout, /window\.scrollTo\(\{ top: 0, left: 0, behavior: 'instant' \}\)/)
   assert.match(layout, /mainRef\.current\?\.focus\(\{ preventScroll: true \}\)/)
   assert.match(layout, /location\.hash === '#register'/)
-  for (const title of ['赛事总览 · 赛事助手', '注册 · 赛事助手', '我的赛事 · 赛事助手', '我的赛事详情 · 赛事助手', '训练管理 · 赛事助手', '赛事广场 · 赛事助手', '赛事详情 · 赛事助手', '个人中心 · 赛事助手', '设置 · 赛事助手', '赛事管理 · 赛事助手', '页面不存在 · 赛事助手']) {
+  for (const title of ['赛事总览 · 赛事助手', '注册 · 赛事助手', '我的赛事 · 赛事助手', '我的赛事详情 · 赛事助手', '训练管理 · 赛事助手', '本地数据迁移 · 赛事助手', '赛事广场 · 赛事助手', '赛事详情 · 赛事助手', '个人中心 · 赛事助手', '设置 · 赛事助手', '赛事管理 · 赛事助手', '页面不存在 · 赛事助手']) {
     assert.ok(layout.includes(title), `document title mapping includes ${title}`)
   }
   assert.match(layout, /resolveHashRoute\(location\.hash\)\.name === 'home'/)

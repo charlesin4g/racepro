@@ -16,6 +16,7 @@ export function documentTitleFor(location) {
       case 'my-races': return '我的赛事 · 赛事助手'
       case 'my-race-detail': return '我的赛事详情 · 赛事助手'
       case 'training': return '训练管理 · 赛事助手'
+      case 'data-migration': return '本地数据迁移 · 赛事助手'
       case 'releases': return '版本说明 · 赛事助手'
       default: return '页面不存在 · 赛事助手'
     }

@@ -1006,6 +1006,12 @@ export default function Profile() {
               <li>紧急联系人信息仅用于赛事安全联络，请提前告知联系人。</li>
             </ul>
           </section>
+
+          <section className="panel profile-migration">
+            <h3><IconInfo size={14} /> 本地数据迁移</h3>
+            <p>查看当前浏览器是否有需要迁移的本地旧记录，先下载备份，再按差异预览迁移到账号。</p>
+            <Link className="btn sm" to="/#data-migration">本地数据迁移</Link>
+          </section>
         </aside>
       </div>
 

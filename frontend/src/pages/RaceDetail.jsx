@@ -70,10 +70,61 @@ export default function RaceDetail() {
 }
 function Detail({ race }) {
   const [shareStatus, setShareStatus] = useState({ state: 'idle', message: '' })
+  const [joinBusy, setJoinBusy] = useState(false)
+  const [joinError, setJoinError] = useState('')
+  const [groupError, setGroupError] = useState('')
+  const [groupRetry, setGroupRetry] = useState(null)
   const shareTimerRef = useRef(null)
   const shareInputRef = useRef(null)
   const { myRaces, isMyRace, toggleMyRace, setMyRaceGroups, isLoggedIn, openLogin } = useApp()
   const joined = isMyRace(race.id)
+
+  async function handleToggleMyRace() {
+    if (!isLoggedIn) {
+      openLogin()
+      return
+    }
+    if (joinBusy) return
+    setJoinBusy(true)
+    setJoinError('')
+    try {
+      const result = await toggleMyRace(race)
+      if (result?.ok === false) {
+        setJoinError(result.error || (joined ? '移出我的赛事失败，请稍后重试。' : '加入我的赛事失败，请稍后重试。'))
+      }
+    } catch (error) {
+      setJoinError(error?.message || '保存失败，未同步，请稍后重试。')
+    } finally {
+      setJoinBusy(false)
+    }
+  }
+
+  async function saveGroups(nextGroups) {
+    setGroupError('')
+    setGroupRetry(null)
+    try {
+      const result = await setMyRaceGroups(race.id, nextGroups)
+      if (result?.ok === false) {
+        setGroupError(result.error || '组别保存失败，请稍后重试。')
+        setGroupRetry(nextGroups)
+      }
+    } catch (error) {
+      setGroupError(error?.message || '组别保存失败，请稍后重试。')
+      setGroupRetry(nextGroups)
+    }
+  }
+
+  function handleGroupToggle(name, checked) {
+    const nextGroups = checked
+      ? [...selectedGroups, name]
+      : selectedGroups.filter((group) => group !== name)
+    saveGroups(nextGroups)
+  }
+
+  function retryGroups() {
+    if (!groupRetry) return
+    saveGroups(groupRetry)
+  }
 
   useEffect(() => {
     if (race.name) document.title = `${race.name} · 赛事助手`
@@ -216,18 +267,34 @@ function Detail({ race }) {
             type="button"
             className={`btn my-race-btn${joined ? ' joined' : ''}`}
             aria-pressed={joined}
-            onClick={() => isLoggedIn ? toggleMyRace(race) : openLogin()}
+            aria-busy={joinBusy || undefined}
+            disabled={joinBusy}
+            onClick={handleToggleMyRace}
           >
             {joined ? <><IconCheck size={13} /> 已加入 · 移出我的赛事</> : <><IconPlus size={13} /> 加入我的赛事</>}
           </button>
           <Official race={race} />
         </div>
+        {joinError && (
+          <div className="field-error my-race-action-error" role="alert">
+            <span>{joined ? '移出失败，未同步' : '加入失败，未同步'}：{joinError}</span>
+            <button type="button" className="btn sm" onClick={handleToggleMyRace} disabled={joinBusy}>重试</button>
+          </div>
+        )}
       </section>
 
       {joined && isLoggedIn && (
         <section className="panel" id="participation-groups">
           <h2>我参加的组别</h2>
           <p>请选择你实际参加的组别，勾选后自动保存。</p>
+          {groupError && (
+            <div className="my-race-load-error" role="alert">
+              <span>组别保存失败，未同步，已恢复为上次保存的组别：{groupError}</span>
+              {groupRetry && (
+                <button type="button" className="btn sm" onClick={retryGroups}>重试保存组别</button>
+              )}
+            </div>
+          )}
           {groupNames.length ? (
             <div className="participation-groups">
               {[...new Set([...groupNames, ...selectedGroups])].map((name) => (
@@ -235,16 +302,14 @@ function Detail({ race }) {
                   <input
                     type="checkbox"
                     checked={selectedGroups.includes(name)}
-                    onChange={(event) => setMyRaceGroups(race.id, event.target.checked
-                      ? [...selectedGroups, name]
-                      : selectedGroups.filter((group) => group !== name))}
+                    onChange={(event) => handleGroupToggle(name, event.target.checked)}
                   />{' '}{name}{!groupNames.includes(name) && '（赛事当前未列出）'}
                 </label>
               ))}
             </div>
           ) : selectedGroups.length ? (
             <div className="participation-groups">
-              {selectedGroups.map((name) => <label key={name}><input type="checkbox" checked onChange={() => setMyRaceGroups(race.id, selectedGroups.filter((group) => group !== name))} /> {name}（赛事当前未列出）</label>)}
+              {selectedGroups.map((name) => <label key={name}><input type="checkbox" checked onChange={() => saveGroups(selectedGroups.filter((group) => group !== name))} /> {name}（赛事当前未列出）</label>)}
             </div>
           ) : <p>赛事暂未公布组别，请稍后回来选择。</p>}
         </section>
