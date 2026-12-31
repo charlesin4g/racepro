@@ -130,6 +130,12 @@
 [data-theme="trail"] .track-card-actions .track-card-delete:hover:not(:disabled) {
   color: var(--trail-status-red); background: var(--trail-status-red-bg); border-color: var(--trail-status-red);
 }
+[data-theme="trail"] .personal-result-form .personal-result-actions .btn.personal-result-delete-icon {
+  background: var(--trail-status-red-bg); border-color: var(--trail-status-red); color: var(--trail-status-red);
+}
+[data-theme="trail"] .personal-result-form .personal-result-actions .btn.personal-result-delete-icon:hover:not(:disabled) {
+  background: var(--trail-status-red); border-color: var(--trail-status-red); color: var(--surface);
+}
 [data-theme="trail"] .personal-result-form .field-block :is(input, textarea, select)[aria-invalid="true"] {
   border-color: var(--trail-status-red); background: var(--trail-status-red-bg);
   box-shadow: 0 0 0 3px var(--trail-status-red-bg);

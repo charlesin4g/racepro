@@ -37,15 +37,19 @@ export function parseOfficialElevation(value) {
   return { gain: single ? normalizeNumber(single[1]) : '', loss: '' }
 }
 
-export function officialStatsForGroup(race, groupName = '') {
+// 仅当 groupName 能匹配到 race.groups 中的官方组别时才返回该组别数据。
+// 查看态使用 requireGroup: true，无组别或匹配不到时不回退赛事级，返回空值。
+export function officialStatsForGroup(race, groupName = '', { requireGroup = false } = {}) {
+  const empty = { distanceKm: '', elevationGainM: '', elevationLossM: '', groupName: '' }
   const groups = Array.isArray(race?.groups) ? race.groups : []
   const wanted = String(groupName ?? '').trim().toLowerCase()
   const group = wanted
     ? groups.find((item) => String(item?.name ?? '').trim().toLowerCase() === wanted)
     : null
+  if (requireGroup && (!wanted || !group)) return empty
   // 选定组别时只展示该组别的官方数据，避免把赛事级（通常为最长组别）数据张冠李戴。
   if (wanted && groups.length && !group) {
-    return { distanceKm: '', elevationGainM: '', elevationLossM: '', groupName: '' }
+    return empty
   }
   const distanceText = group ? (group.actualDistance || group.distance) : race?.distance
   const elevationText = group ? group.elevation : race?.elevation

@@ -671,9 +671,9 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 .personal-result-title { min-width: 0 }
 .personal-result-title h3 { font-size: var(--text-lg); font-weight: 700; color: var(--text); margin: 0; line-height: 1.45; overflow-wrap: anywhere }
 .personal-result-card-head .pill { flex-shrink: 0 }
-.personal-result-meta { display: flex; flex-wrap: wrap; gap: 4px var(--space-3); margin-top: var(--space-1); font-size: var(--text-xs); color: var(--muted) }
-.personal-result-meta span { display: inline-flex; align-items: center; gap: 4px }
-.personal-result-meta svg { color: var(--dim) }
+.personal-result-meta { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-2); min-width: 0; margin-top: var(--space-1); font-size: var(--text-xs); color: var(--muted) }
+.personal-result-meta .personal-result-date-tag { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap }
+.personal-result-meta .personal-result-date-tag svg { color: var(--dim) }
 .personal-result-group {
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2);
   padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
@@ -701,18 +701,12 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 .personal-result-metric-label svg { color: var(--dim) }
 .personal-result-metric-value { font-size: var(--text-base); font-weight: 700; color: var(--text); font-family: var(--font-mono); overflow-wrap: anywhere }
 .personal-result-notes-text { font-size: var(--text-xs); color: var(--muted); line-height: 1.6; overflow-wrap: anywhere }
-.personal-result-item-actions { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding-top: var(--space-2); border-top: 1px dashed var(--border) }
 .personal-result-card > .personal-result-card-head + .personal-result-section { padding-top: 0; border-top: none }
 .personal-result-card .personal-result-group { grid-column: 1 / -1; min-height: 52px }
 .personal-result-card .personal-result-metrics,
 .personal-result-card .personal-result-trail-metrics,
 .personal-result-card .personal-result-trail-metrics-five { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)) }
 .personal-result-card .personal-result-track-status { grid-column: 1 / -1 }
-.personal-result-item-actions .btn { background: var(--surface); border-color: var(--border); color: var(--text); box-shadow: none }
-.personal-result-item-actions .btn:hover { border-color: var(--primary); color: var(--primary) }
-.personal-result-item-actions .btn.danger:hover { border-color: var(--red); background: var(--red-bg); color: var(--red) }
-[data-theme="trail"] .personal-result-item-actions .btn:hover { color: var(--primary) }
-[data-theme="trail"] .personal-result-item-actions .btn.danger:hover { color: var(--trail-status-red); background: var(--trail-status-red-bg); border-color: var(--trail-status-red) }
 .personal-result-empty { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-xs); color: var(--muted) }
 
 /* 赛事照片（个人相册）卡片 */
@@ -1187,8 +1181,6 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   .personal-result-metrics, .personal-result-trail-metrics, .personal-result-trail-metrics-five,
   .personal-result-card .personal-result-metrics, .personal-result-card .personal-result-trail-metrics,
   .personal-result-card .personal-result-trail-metrics-five { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-  .personal-result-item-actions { justify-content: stretch }
-  .personal-result-item-actions .btn { flex: 1 1 auto; justify-content: center }
   .callout { padding: 14px }
   .releases-hero { padding: var(--space-6) 0 var(--space-4) }
   .release-timeline { gap: var(--space-4); padding-left: 22px }
@@ -1237,7 +1229,6 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   select, textarea { font-size: 16px }
   .field input, .field select, .field-block input, .field-block select,
   .search input, .personal-result-form input, .personal-result-form select { min-height: 44px }
-  .personal-result-item-actions .btn { min-height: 44px; padding: 8px var(--space-3) }
   .dropdown-menu, .account-menu-panel { max-height: min(55vh, 440px) }
 }
 
@@ -1823,6 +1814,19 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
 .personal-result-form .personal-result-actions .btn {
   min-height: 44px; padding: 0 var(--space-5); border-radius: var(--radius-sm); font-size: var(--text-sm);
 }
+/* 编辑已有成绩：保存成绩右侧紧邻的删除成绩图标（危险语义、44px 触控目标） */
+.personal-result-form .personal-result-actions .btn.personal-result-delete-icon {
+  flex: 0 0 44px; width: 44px; min-width: 44px; padding: 0;
+  display: inline-grid; place-items: center;
+  border: 1px solid var(--border); background: var(--surface); color: var(--red);
+}
+.personal-result-form .personal-result-actions .btn.personal-result-delete-icon:hover:not(:disabled) {
+  border-color: var(--red); background: var(--red-bg); color: var(--red);
+}
+.personal-result-form .personal-result-actions .btn.personal-result-delete-icon:focus-visible {
+  outline: 2px solid var(--focus-color); outline-offset: 2px; box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.personal-result-form .personal-result-actions .btn.personal-result-delete-icon:disabled { opacity: .55; cursor: not-allowed }
 
 /* 查看态：有秩序的指标网格、等宽表格数字与克制的悬停反馈 */
 .personal-result-list { gap: var(--space-5); margin-top: var(--space-5) }
@@ -1847,9 +1851,11 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
 }
 .personal-result-meta { gap: var(--space-2); margin-top: var(--space-2) }
-.personal-result-meta span {
+/* 日期胶囊与状态 pill 同一行紧邻（日期在前、状态在后），窄屏也不拆散 */
+.personal-result-meta .personal-result-date-tag {
   padding: 2px var(--space-2); border: 1px solid var(--border);
   border-radius: 999px; background: var(--bg); color: var(--dim); font-size: var(--text-xs);
+  line-height: 1.45;
 }
 .personal-result-card .personal-result-group {
   min-height: 56px; padding: var(--space-3) var(--space-4); gap: var(--space-3);
@@ -1876,13 +1882,8 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: var(--bg);
   color: var(--dim); font-size: var(--text-sm); line-height: 1.7; white-space: pre-wrap;
 }
-.personal-result-item-actions {
-  gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border);
-}
-.personal-result-item-actions .btn {
-  min-height: 44px; padding: 0 var(--space-4); border-radius: var(--radius-sm);
-  font-size: var(--text-sm); box-shadow: none;
-}
+/* 查看态指标单元格内的官方对比胶囊（与编辑表单 OfficialHint 同一文案格式） */
+.personal-result-metric > .personal-result-official-hint { margin-top: 0; padding: 2px var(--space-2); }
 
 /* GPX 轨迹合并卡片：唯一标题/边框容器，头部容纳状态、provider 徽标与操作（展开/下载/删除） */
 .personal-result-track-status { background: var(--surface) }
@@ -1898,9 +1899,6 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   font-size: var(--text-sm); font-weight: 700; color: var(--dim); letter-spacing: .02em;
 }
 .track-card-title svg { color: var(--primary) }
-.track-card-file {
-  min-width: 0; font-size: var(--text-xs); color: var(--dim); overflow-wrap: anywhere;
-}
 .track-card-actions {
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-left: auto;
 }
@@ -1917,10 +1915,10 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
 .track-card-actions :is(a, button):focus-visible {
   outline: 2px solid var(--focus-color); outline-offset: 2px; box-shadow: 0 0 0 3px var(--focus-ring);
 }
-.track-card-actions .track-card-expand {
+.track-card-actions .track-card-toggle {
   border-color: var(--primary-border); background: var(--primary-light); color: var(--primary);
 }
-.track-card-actions .track-card-expand:hover:not(:disabled) {
+.track-card-actions .track-card-toggle:hover:not(:disabled) {
   border-color: var(--primary); background: var(--primary-light); color: var(--primary);
 }
 .track-card-actions .track-card-delete {
@@ -1930,6 +1928,8 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   border-color: var(--red); background: var(--red-bg); color: var(--red);
 }
 .track-card-actions :is(a, button):disabled { opacity: .55; cursor: not-allowed }
+.track-card-collapsible { display: grid; gap: var(--space-3); min-width: 0 }
+.track-card-collapsible[hidden] { display: none }
 .track-card-upload-row { display: flex; min-width: 0 }
 /* 隐藏文件选择框：提高优先级覆盖表单输入框的 100% 宽度/44px 高度，避免不可见溢出让页面出现横向滚动。 */
 .personal-result-form .track-card-upload-row input.track-card-file-input {
@@ -1965,7 +1965,31 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4);
   align-items: start; min-width: 0;
 }
-.track-card-map-pane { min-width: 0; display: grid; min-height: 0 }
+.track-card-map-pane { position: relative; min-width: 0; display: grid; min-height: 0 }
+/* 地图右上角悬浮图标：容器不拦截地图拖动/缩放，仅图标本身接收指针事件 */
+.track-card-map-overlay {
+  position: absolute; top: calc(var(--space-3) + var(--space-2)); right: calc(var(--space-3) + var(--space-2));
+  z-index: 2; display: flex; align-items: center; gap: var(--space-2);
+  pointer-events: none;
+}
+.track-card-map-overlay[hidden] { display: none }
+.track-card-map-icon {
+  pointer-events: auto;
+  display: inline-grid; place-items: center;
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0;
+  border: 1px solid var(--control-border); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, .28), 0 1px 2px rgba(15, 23, 42, .2);
+  text-decoration: none; cursor: pointer;
+  transition: border-color var(--motion-fast), background-color var(--motion-fast), color var(--motion-fast);
+}
+.track-card-map-icon:hover {
+  border-color: var(--primary); background: var(--primary-light); color: var(--primary);
+}
+.track-card-map-icon:focus-visible {
+  outline: 2px solid var(--focus-color); outline-offset: 2px;
+  box-shadow: 0 0 0 3px var(--focus-ring), 0 2px 10px rgba(15, 23, 42, .28);
+}
 .personal-result-track-status .personal-result-splits {
   grid-column: auto; margin-top: 0; padding-top: 0; border-top: 0; min-width: 0;
 }
@@ -1981,17 +2005,34 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
 .track-map-body { padding: var(--space-3); gap: var(--space-2) }
 .track-map-canvas, .track-map-svg { height: 280px }
 @media (min-width: 1025px) {
-  .track-card-body:has(.personal-result-splits-table) {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  }
-  .track-card-body:has(.personal-result-splits-table) .personal-result-splits-scroll {
-    max-height: 380px; overflow-y: auto;
-  }
   .track-card-map-pane .track-map-canvas,
   .track-card-map-pane .track-map-svg { height: 300px; }
+  /* 宽屏并排且存在分段表时地图与分段整体等高：分段按行数撑开，地图跟随铺满容器 */
+  .track-card-body:has(.personal-result-splits-table) {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .track-card-body:has(.personal-result-splits-table) .track-card-map-pane {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .track-card-body:has(.personal-result-splits-table) .track-card-map-pane .track-map-body {
+    height: 100%; min-height: 0;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .track-card-body:has(.personal-result-splits-table) .track-card-map-pane .track-map-note { align-self: center; }
+  .track-card-body:has(.personal-result-splits-table) .track-card-map-pane .track-map-viewport {
+    min-height: 0; height: 100%;
+  }
+  .track-card-body:has(.personal-result-splits-table) .track-card-map-pane .track-map-canvas,
+  .track-card-body:has(.personal-result-splits-table) .track-card-map-pane .track-map-svg {
+    height: 100%; min-height: 280px;
+  }
+  .track-card-body:has(.personal-result-splits-table) .personal-result-splits {
+    align-content: start;
+  }
 }
 @media (max-width: 1024px) {
-  .track-card-body { grid-template-columns: minmax(0, 1fr); }
+  .track-card-body { grid-template-columns: minmax(0, 1fr); align-items: start; }
 }
 
 /* 地图全屏弹窗（portal 到 body，焦点陷阱、Esc/遮罩关闭与滚动锁在组件内实现） */
@@ -2151,7 +2192,7 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   .personal-result-card, .personal-panel .btn, .personal-photo-cell,
   .personal-photo-thumb img, .personal-result-form .field-block :is(input, textarea, select),
   .personal-result-form .personal-result-actions, .personal-result-form .track-card-upload-trigger,
-  .track-card-actions :is(a, button), .track-map-dialog-close,
+  .track-card-actions :is(a, button), .track-card-map-icon, .track-map-dialog-close,
   .personal-result-form .field-block.personal-result-track-status { transition: none }
 }
 
@@ -2197,28 +2238,23 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   padding: 0 var(--space-3);
   font-size: var(--text-xs);
 }
-.personal-result-splits-scroll {
+/* 分段表无内部滚动：按行数自然撑开，容器宽度自适应，不出现纵向/横向滚动条 */
+.personal-result-splits-wrap {
   max-width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
 }
-.personal-result-splits-scroll:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
 .personal-result-splits-table {
   width: 100%;
-  min-width: 460px;
   border-collapse: collapse;
   font-size: var(--text-xs);
   color: var(--text);
 }
 .personal-result-splits-table th,
 .personal-result-splits-table td {
-  padding: 8px var(--space-3);
+  padding: 8px var(--space-2);
   text-align: right;
   white-space: nowrap;
   border-bottom: 1px solid var(--border);
@@ -2229,27 +2265,28 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   color: var(--dim);
   font-weight: 700;
   letter-spacing: .02em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
 }
 .personal-result-splits-table tbody th {
   font-weight: 600;
   color: var(--text);
   text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-.personal-result-splits-table th:first-child {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  text-align: left;
-  background: var(--surface);
-}
-.personal-result-splits-table thead th:first-child { background: var(--bg); }
+.personal-result-splits-table th:first-child { text-align: left; }
 .personal-result-splits-table tbody tr:last-child th,
 .personal-result-splits-table tbody tr:last-child td { border-bottom: 0; }
 .personal-result-splits-table tbody tr:hover th,
 .personal-result-splits-table tbody tr:hover td { background: var(--primary-light); }
 .personal-result-card .personal-result-splits { margin-top: 0; }
 @media (max-width: 680px) {
-  .personal-result-splits-table { min-width: 420px; }
   .personal-result-splits-table th,
-  .personal-result-splits-table td { padding: 8px 10px; }
+  .personal-result-splits-table td { padding: 7px 6px; }
+}
+@media (max-width: 420px) {
+  .personal-result-splits-table th,
+  .personal-result-splits-table td { padding: 6px 4px; }
 }

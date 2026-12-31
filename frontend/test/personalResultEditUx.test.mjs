@@ -75,16 +75,16 @@ async function setup(t, initial = [base]) {
     ) : null
   )
   const names = [
-    'React', 'useEffect', 'useRef', 'useState', 'useApp',
+    'React', 'useEffect', 'useId', 'useRef', 'useState', 'useApp',
     'createResult', 'deleteResult', 'deleteResultTrack', 'emptyResultForm', 'fetchResultTrackSplits', 'fetchResults',
     'resultStatusMeta', 'resultFormFromRecord', 'trackFileUrl', 'updateResult', 'uploadResultTrack', 'TRACK_ACCEPT',
     'TRACK_CONTENT_TYPES', 'trackMapUrl', 'hasResultValue', 'rankMetrics', 'ROAD_RANK_GROUPS', 'TRAIL_RANK_GROUPS', 'validateRankFields',
     'officialStatsForGroup', 'TRACK_FIELDS', 'backfillMessage', 'creationPayload', 'dirtyPayload', 'mergeConflict',
     'Dropdown', 'ResultTimePicker', 'TrackMap', 'TrackSplits', 'ConfirmDialog',
-    'IconAlert', 'IconCalendar', 'IconClock', 'IconDownload', 'IconEdit', 'IconExpand', 'IconInfo', 'IconMountain', 'IconPlus', 'IconRoute', 'IconTrash',
+    'IconAlert', 'IconCalendar', 'IconChevronDown', 'IconChevronRight', 'IconClock', 'IconDownload', 'IconEdit', 'IconExpand', 'IconInfo', 'IconMountain', 'IconPlus', 'IconRoute', 'IconTrash',
   ]
   const vals = [
-    React, React.useEffect, React.useRef, React.useState, () => ({ openLogin() {}, isLoggedIn: api.logged, session: { loading: false } }),
+    React, React.useEffect, React.useId, React.useRef, React.useState, () => ({ openLogin() {}, isLoggedIn: api.logged, session: { loading: false } }),
     (...args) => api.create(...args), (...args) => api.remove(...args), (...args) => api.removeTrack(...args),
     results.emptyResultForm, (...args) => api.fetchSplits(...args), (...args) => api.list(...args), results.resultStatusMeta, results.resultFormFromRecord,
     results.trackFileUrl, (...args) => api.update(...args), (...args) => api.upload(...args), results.TRACK_ACCEPT,
@@ -92,7 +92,7 @@ async function setup(t, initial = [base]) {
     presentation.TRAIL_RANK_GROUPS, presentation.validateRankFields, () => ({}),
     draft.TRACK_FIELDS, draft.backfillMessage, draft.creationPayload, draft.dirtyPayload, draft.mergeConflict,
     () => null, ResultTimePicker, () => null, () => null, ConfirmDialog,
-    ...Array(11).fill(Icon),
+    ...Array(13).fill(Icon),
   ]
   const RaceResults = new Function(...names, `${code}; return RaceResults`)(...vals)
   const root = createRoot(document.getElementById('root'))
@@ -160,7 +160,7 @@ test('表单头：移除编辑/新建标题与胶囊，仅保留赛事信息；�
 
 test('表单焦点：编辑与新建聚焦表单容器且不聚焦输入框，取消后焦点归还触发按钮', async (t) => {
   const ui = await setup(t)
-  const editTrigger = document.querySelector('[data-result-edit-id="1"]')
+  const editTrigger = document.querySelector('[data-result-top-edit]')
   assert.ok(editTrigger)
   editTrigger.focus()
   await ui.click(editTrigger)
@@ -178,7 +178,7 @@ test('表单焦点：编辑与新建聚焦表单容器且不聚焦输入框，�
   await ui.click(ui.button('取消'))
   await ui.flush()
   assert.equal(document.querySelector('form.personal-result-form'), null)
-  assert.equal(document.activeElement, document.querySelector('[data-result-edit-id="1"]'))
+  assert.equal(document.activeElement, document.querySelector('[data-result-top-edit]'))
 })
 
 test('新建表单：无标题与胶囊，初始焦点落在表单容器且不聚焦输入框，取消后聚焦顶部记录成绩按钮', async (t) => {
@@ -204,7 +204,7 @@ test('新建表单：无标题与胶囊，初始焦点落在表单容器且不�
 
 test('时间不完整提交：错误汇总可聚焦并可跳转到对应时间字段，time picker 标记 aria-invalid', async (t) => {
   const ui = await setup(t)
-  await ui.click(document.querySelector('[data-result-edit-id="1"]'))
+  await ui.click(document.querySelector('[data-result-top-edit]'))
   const hour = document.getElementById('result-gun-time')
   await act(async () => { setInputValue(hour, '1') })
   await submitForm()
@@ -232,7 +232,7 @@ test('时间不完整提交：错误汇总可聚焦并可跳转到对应时间�
 
 test('ITRA 与名次校验：错误汇总、aria-invalid/aria-describedby 与提交后焦点', async (t) => {
   const ui = await setup(t)
-  await ui.click(document.querySelector('[data-result-edit-id="1"]'))
+  await ui.click(document.querySelector('[data-result-top-edit]'))
   await act(async () => { setInputValue(document.getElementById('result-itra-score'), '1.5') })
   await submitForm()
   let summary = document.querySelector('.personal-result-error-summary')
@@ -263,7 +263,7 @@ test('ITRA 与名次校验：错误汇总、aria-invalid/aria-describedby 与提
 
 test('名次非首项出错：仅真正出错字段 invalid，汇总定位到对应字段', async (t) => {
   const ui = await setup(t)
-  await ui.click(document.querySelector('[data-result-edit-id="1"]'))
+  await ui.click(document.querySelector('[data-result-top-edit]'))
   await act(async () => { setInputValue(document.getElementById('result-itra-score'), '88') })
   await act(async () => { setInputValue(document.getElementById('result-rankOverall'), '5') })
   await act(async () => { setInputValue(document.getElementById('result-rankGender'), '0') })
@@ -305,7 +305,7 @@ test('validateRankFields 返回具体出错字段、标签与提示（含道路�
 
 test('净成绩不完整：三个子输入指向净成绩专属错误 id，枪声字段不受影响', async (t) => {
   const ui = await setup(t)
-  await ui.click(document.querySelector('[data-result-edit-id="1"]'))
+  await ui.click(document.querySelector('[data-result-top-edit]'))
   await act(async () => { setInputValue(document.getElementById('result-net-time'), '1') })
   await submitForm()
   const summary = document.querySelector('.personal-result-error-summary')
@@ -326,7 +326,7 @@ test('净成绩不完整：三个子输入指向净成绩专属错误 id，枪�
 
 test('时间错误在用户编辑对应字段后清除', async (t) => {
   const ui = await setup(t)
-  await ui.click(document.querySelector('[data-result-edit-id="1"]'))
+  await ui.click(document.querySelector('[data-result-top-edit]'))
   await act(async () => { setInputValue(document.getElementById('result-gun-time'), '1') })
   await submitForm()
   assert.ok(document.querySelector('.personal-result-error-summary'))
@@ -337,7 +337,9 @@ test('时间错误在用户编辑对应字段后清除', async (t) => {
 
 test('GPX 拖放区：拖入高亮 data-dragging，离开清除，拖放仍调用上传', async (t) => {
   const ui = await setup(t)
-  await ui.click(document.querySelector('[data-result-edit-id="1"]'))
+  await ui.click(document.querySelector('[data-result-top-edit]'))
+  // 卡片默认收起：先展开卡片再检查拖入提示文案
+  await ui.click(document.querySelector('.track-card-toggle'))
   const zone = document.querySelector('.personal-result-track-status')
   const dragEnter = new window.Event('dragenter', { bubbles: true, cancelable: true })
   Object.defineProperty(dragEnter, 'dataTransfer', { value: { types: ['Files'] } })

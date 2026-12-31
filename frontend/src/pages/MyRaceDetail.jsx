@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { request } from '../api.jsx'
 import { useApp } from '../context/AppContext'
-import { IconAlert, IconCamera, IconCalendar, IconClock, IconDownload, IconEdit, IconExpand, IconImage, IconMountain, IconPlus, IconRoute, IconTrash, IconX } from '../components/Icons'
+import { IconAlert, IconCalendar, IconCamera, IconChevronDown, IconChevronRight, IconClock, IconDownload, IconEdit, IconExpand, IconImage, IconMountain, IconPlus, IconRoute, IconTrash, IconX } from '../components/Icons'
 import ResultTimePicker from '../components/ResultTimePicker'
 import Dropdown from '../components/Dropdown'
 import TrackMap from '../components/TrackMap'
@@ -125,11 +125,14 @@ function ResultForm({
   onFieldChange,
   onSubmit,
   onCancel,
+  onDelete = null,
   onTrackFile,
   onDeleteTrack = null,
+  actionError = '',
   trackMessage,
   splits = null,
   onSplitsRetry = null,
+  autoExpand = false,
   editing = false,
   timeErrorField = '',
   errorFocusKey = 0,
@@ -424,6 +427,7 @@ function ResultForm({
               trackMessage={trackMessage}
               splits={splits}
               onSplitsRetry={onSplitsRetry}
+              autoExpand={autoExpand}
             />
           </div>
         </section>
@@ -463,9 +467,23 @@ function ResultForm({
       </section>
 
       {formError && !hasFieldTimeError && <p id="result-form-error" tabIndex={-1} className="field-error" role="alert">{formError}</p>}
+      {actionError && actionError !== formError && <p id="result-action-error" className="field-error" role="alert">{actionError}</p>}
       <div className="personal-result-actions">
         <button type="button" className="btn" onClick={onCancel} disabled={saving}>取消</button>
         <button type="submit" className="btn primary" disabled={saving}>{saving ? '保存中…' : '保存成绩'}</button>
+        {editing && onDelete && (
+          <button
+            type="button"
+            className="btn personal-result-delete-icon"
+            onClick={onDelete}
+            disabled={saving}
+            aria-label="删除成绩"
+            title="删除成绩"
+            data-result-delete=""
+          >
+            <IconTrash size={18} aria-hidden="true" />
+          </button>
+        )}
       </div>
       </fieldset>
     </form>
@@ -487,29 +505,42 @@ function TrackCard({
   onSplitsRetry = null,
   downloadUrl = '',
   downloadName = '',
+  autoExpand = false,
 }) {
   const edit = mode === 'edit'
-  const [expanded, setExpanded] = useState(false)
+  // 卡片默认收起，只显示标题行；展开/收起只影响卡片内容，全屏地图弹窗（mapExpanded）相互独立。
+  const [open, setOpen] = useState(false)
+  const [mapExpanded, setMapExpanded] = useState(false)
   const [mapState, setMapState] = useState({ loading: Boolean(trackUrl), error: '', track: null, provider: '' })
   const expandRef = useRef(null)
   const fileInputRef = useRef(null)
+  const previousTrackUrl = useRef(trackUrl)
+  const contentId = useId()
   const canExpand = Boolean(mapState.track) && !mapState.error
-  const provider = mapState.provider
-  const providerLabel = provider === 'amap' ? '高德地图' : '轨迹预览'
 
   useEffect(() => {
-    setExpanded(false)
+    const previous = previousTrackUrl.current
+    previousTrackUrl.current = trackUrl
+    setMapExpanded(false)
     setMapState({ loading: Boolean(trackUrl), error: '', track: null, provider: '' })
+    // 首次挂载保持收起；上传/替换得到新轨迹后自动展开，保留“上传后直接看到地图”的体验。
+    if (trackUrl && trackUrl !== previous) setOpen(true)
   }, [trackUrl])
 
   useEffect(() => {
-    if (expanded && !canExpand) setExpanded(false)
-  }, [expanded, canExpand])
+    if (autoExpand) setOpen(true)
+  }, [autoExpand])
+
+  useEffect(() => {
+    if (mapExpanded && !canExpand) setMapExpanded(false)
+  }, [mapExpanded, canExpand])
 
   function openFilePicker() {
     if (saving) return
     fileInputRef.current?.click()
   }
+
+  const hasOverlayIcons = canExpand || (!edit && Boolean(downloadUrl))
 
   return (
     <div
@@ -517,14 +548,11 @@ function TrackCard({
       {...(edit && dragProps ? dragProps : {})}
       data-dragging={!saving && dragging ? 'true' : undefined}
       data-uploaded={hasTrack ? 'true' : undefined}
+      data-open={open ? 'true' : 'false'}
     >
       <div className="track-card-head">
         <div className="track-card-heading">
           <span className="track-card-title"><IconRoute size={15} aria-hidden="true" /> GPX 轨迹</span>
-          {provider && (
-            <span className={`track-map-provider${provider === 'amap' ? ' is-amap' : ' is-preview'}`}>{providerLabel}</span>
-          )}
-          {!edit && <span className="track-card-file">{trackName || '已上传轨迹'}</span>}
         </div>
         <div className="track-card-actions">
           {edit && hasTrack && onDeleteTrack && (
@@ -538,76 +566,99 @@ function TrackCard({
               <IconTrash size={14} aria-hidden="true" /> 删除轨迹
             </button>
           )}
-          {!edit && downloadUrl && (
-            <a
-              className="track-card-download"
-              href={downloadUrl}
-              download={downloadName || 'track.gpx'}
-              onClick={(event) => event.stopPropagation()}
-            >
-              <IconDownload size={14} aria-hidden="true" /> 下载轨迹
-            </a>
-          )}
-          {canExpand && (
-            <button
-              ref={expandRef}
-              type="button"
-              className="track-card-expand"
-              onClick={() => setExpanded(true)}
-              aria-label="展开地图"
-            >
-              <IconExpand size={15} aria-hidden="true" /> <span>展开</span>
-            </button>
-          )}
-        </div>
-      </div>
-      {edit && (
-        <div className="track-card-upload-row">
           <button
             type="button"
-            className="track-card-upload-trigger"
-            onClick={openFilePicker}
-            disabled={saving}
+            className="track-card-toggle"
+            onClick={(event) => { event.stopPropagation(); setOpen((value) => !value) }}
+            aria-expanded={open}
+            aria-controls={contentId}
           >
-            <span className="track-card-file-state">
-              {hasTrack ? (trackName ? `已上传：${trackName}` : '已上传轨迹') : '尚未上传轨迹'}
-            </span>
-            <span className="track-card-drop-hint">
-              {saving ? '处理中…' : dragging ? '松开以上传 GPX 文件' : hasTrack ? '点击或拖拽 GPX 文件替换' : '点击或拖拽 GPX 文件上传'}
-            </span>
+            {open ? <IconChevronDown size={15} aria-hidden="true" /> : <IconChevronRight size={15} aria-hidden="true" />}
+            <span>{open ? '收起' : '展开'}</span>
           </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept={TRACK_ACCEPT}
-            className="track-card-file-input visually-hidden"
-            tabIndex={-1}
-            disabled={saving}
-            aria-label="选择 GPX 轨迹文件"
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
-              onTrackFile?.(file)
-            }}
-          />
         </div>
-      )}
+      </div>
       {trackMessage && <p role="status" className="personal-result-track-message">{trackMessage}</p>}
-      {trackUrl && (
-        <div className="track-card-body">
-          <div className="track-card-map-pane">
-            <TrackMap
-              trackUrl={trackUrl}
-              trackName={trackName}
-              expanded={expanded}
-              onClose={() => setExpanded(false)}
-              onStateChange={setMapState}
-              returnFocusRef={expandRef}
-            />
-          </div>
-          <TrackSplits state={splits} onRetry={onSplitsRetry} />
-        </div>
-      )}
+      <div id={contentId} className="track-card-collapsible" hidden={!open}>
+        {open && (
+          <>
+            {edit && (
+              <div className="track-card-upload-row">
+                <button
+                  type="button"
+                  className="track-card-upload-trigger"
+                  onClick={openFilePicker}
+                  disabled={saving}
+                >
+                  <span className="track-card-file-state">
+                    {hasTrack ? (trackName ? `已上传：${trackName}` : '已上传轨迹') : '尚未上传轨迹'}
+                  </span>
+                  <span className="track-card-drop-hint">
+                    {saving ? '处理中…' : dragging ? '松开以上传 GPX 文件' : hasTrack ? '点击或拖拽 GPX 文件替换' : '点击或拖拽 GPX 文件上传'}
+                  </span>
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept={TRACK_ACCEPT}
+                  className="track-card-file-input visually-hidden"
+                  tabIndex={-1}
+                  disabled={saving}
+                  aria-label="选择 GPX 轨迹文件"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    event.target.value = ''
+                    onTrackFile?.(file)
+                  }}
+                />
+              </div>
+            )}
+            {trackUrl && (
+              <div className="track-card-body">
+                <div className="track-card-map-pane">
+                  <TrackMap
+                    trackUrl={trackUrl}
+                    trackName={trackName}
+                    expanded={mapExpanded}
+                    onClose={() => setMapExpanded(false)}
+                    onStateChange={setMapState}
+                    returnFocusRef={expandRef}
+                  />
+                  {hasOverlayIcons && (
+                    <div className="track-card-map-overlay" hidden={mapExpanded}>
+                      {!edit && downloadUrl && (
+                        <a
+                          className="track-card-map-icon track-card-download"
+                          href={downloadUrl}
+                          download={downloadName || 'track.gpx'}
+                          aria-label="下载轨迹"
+                          title="下载轨迹"
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <IconDownload size={18} aria-hidden="true" />
+                        </a>
+                      )}
+                      {canExpand && (
+                        <button
+                          ref={expandRef}
+                          type="button"
+                          className="track-card-map-icon track-card-expand"
+                          onClick={(event) => { event.stopPropagation(); setMapExpanded(true) }}
+                          aria-label="展开地图"
+                          title="展开地图"
+                        >
+                          <IconExpand size={18} aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <TrackSplits state={splits} onRetry={onSplitsRetry} />
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </div>
   )
 }
@@ -629,6 +680,8 @@ function RaceResults({ item, liveRace, groups }) {
   const [errorFocusNonce, setErrorFocusNonce] = useState(0)
   const [deleteConfirm, setDeleteConfirm] = useState(null)
   const [splitsByResult, setSplitsByResult] = useState({})
+  // 本次编辑会话中刚上传成功的轨迹所属成绩：卡片挂载/更新后自动展开，显示地图与分段。
+  const [autoExpandTrackId, setAutoExpandTrackId] = useState('')
   const creationBlocked = useRef(false)
   const createdHere = useRef(false)
   const baseline = useRef(null)
@@ -703,16 +756,23 @@ function RaceResults({ item, liveRace, groups }) {
     const pending = pendingFocus.current
     if (!pending || state.loading || typeof document === 'undefined') return
     let target = null
+    const topAction = document.querySelector('[data-result-top-edit]')
+    const createAction = document.querySelector('[data-result-create-trigger]')
+    const heading = document.getElementById('personal-results-heading')
     if (pending.kind === 'edit') {
       target = [...document.querySelectorAll('[data-result-edit-id]')].find((node) => node.getAttribute('data-result-edit-id') === String(pending.id))
+        || topAction || createAction || heading
+    } else if (pending.kind === 'delete') {
+      if (saving) return
+      target = document.querySelector('[data-result-delete]') || topAction || createAction || heading
     } else if (pending.kind === 'top') {
-      target = document.querySelector('[data-result-top-edit]')
+      target = topAction || createAction || heading
     } else {
-      target = document.querySelector('[data-result-create-trigger]')
+      target = createAction || topAction || heading
     }
     pendingFocus.current = null
     if (target && typeof target.focus === 'function') target.focus()
-  }, [state.loading, state.results, formOpen, editingId])
+  }, [state.loading, state.results, formOpen, editingId, saving, actionError])
   const raceTypeFallback = liveRace?.type || item.type || ''
   const isTrail = raceTypeFallback === 'trail'
 
@@ -791,6 +851,7 @@ function RaceResults({ item, liveRace, groups }) {
     activeId.current = null
     baseline.current = null
     dirty.current = new Set(groups[0] ? ['groupName'] : [])
+    setAutoExpandTrackId('')
     setTrackMessage('')
     setIncompleteTimes({})
     setEditingId(null)
@@ -816,6 +877,7 @@ function RaceResults({ item, liveRace, groups }) {
     activeId.current = record.id
     baseline.current = record
     dirty.current = new Set()
+    setAutoExpandTrackId('')
     setTrackMessage('')
     setFormOpen(false)
     setEditingId(record.id)
@@ -837,6 +899,7 @@ function RaceResults({ item, liveRace, groups }) {
     returnFocus.current = null
     setFormOpen(false)
     setEditingId(null)
+    setAutoExpandTrackId('')
     setIncompleteTimes({})
     setFormError('')
     setRankError(null)
@@ -906,6 +969,11 @@ function RaceResults({ item, liveRace, groups }) {
         setState((prev) => ({ ...prev, results: prev.results.map((entry) => entry.id === error.current.id ? error.current : entry) }))
         setFormError('这条成绩已在其他窗口被修改。已保留你的内容，核对后请再次保存。')
         setErrorFocusNonce((value) => value + 1)
+      } else if (!activeId.current && error.status === 409) {
+        // 同一赛事仅允许一条成绩：停顿在表单错误位置提示并保留已填内容，刷新列表让已有成绩可见。
+        setFormError(error.message || '该赛事已有成绩记录，请直接修正已有成绩。')
+        setErrorFocusNonce((value) => value + 1)
+        load()
       } else {
         if (error.uncertain && !activeId.current) { creationBlocked.current = true; setCreationUncertain(true) }
         setFormError(error.message || '保存成绩失败，请稍后重试。')
@@ -939,9 +1007,15 @@ function RaceResults({ item, liveRace, groups }) {
       if (seq !== generation.current) return
       clearSplits(record.id)
       if (activeId.current === record.id) closeForm(false)
+      // 删除成功后表单与卡片都已移除：焦点交给顶部主操作按钮（无成绩时为「记录成绩」）或标题。
+      pendingFocus.current = { kind: 'top' }
+      returnFocus.current = null
       load()
     } catch (error) {
-      if (seq === generation.current) setActionError(error.message || '删除成绩失败，请稍后重试。')
+      if (seq === generation.current) {
+        setActionError(error.message || '删除成绩失败，请稍后重试。')
+        pendingFocus.current = { kind: 'delete' }
+      }
     } finally {
       busy.current = false
       setSaving(false)
@@ -1004,12 +1078,22 @@ function RaceResults({ item, liveRace, groups }) {
       })
       setState((prev) => ({ ...prev, results: prev.results.map((entry) => entry.id === id ? record : entry) }))
       applyUploadSplits(record, data.splits !== undefined ? data.splits : data.result?.splits)
+      setAutoExpandTrackId(id)
       setTrackMessage(backfillMessage(data.backfill))
     } catch (error) {
       if (seq === generation.current) {
-        if (error.uncertain && !activeId.current) { creationBlocked.current = true; setCreationUncertain(true) }
-        setTrackMessage(createdHere.current ? (error.uncertain ? '成绩已创建，轨迹上传结果未知。请取消并刷新确认。' : '成绩已创建，但轨迹未上传；可选择或拖入文件重试，不会重复创建成绩。') : '')
-        setFormError(error.message || '轨迹上传失败，请稍后重试。')
+        if (!activeId.current && error?.status === 409) {
+          // 该赛事已有成绩（可能由其他窗口创建）：不新建第二条，也不把已有记录当成本次草稿上传轨迹。
+          // 保留用户已填写的表单内容并提示；刷新列表后可点顶部「修正成绩」为已有成绩修改/上传轨迹。
+          setTrackMessage('')
+          setFormError(error.message || '该赛事已有成绩记录，请直接修正已有成绩。')
+          setErrorFocusNonce((value) => value + 1)
+          load()
+        } else {
+          if (error.uncertain && !activeId.current) { creationBlocked.current = true; setCreationUncertain(true) }
+          setTrackMessage(createdHere.current ? (error.uncertain ? '成绩已创建，轨迹上传结果未知。请取消并刷新确认。' : '成绩已创建，但轨迹未上传；可选择或拖入文件重试，不会重复创建成绩。') : '')
+          setFormError(error.message || '轨迹上传失败，请稍后重试。')
+        }
       }
     } finally {
       busy.current = false
@@ -1084,11 +1168,14 @@ function RaceResults({ item, liveRace, groups }) {
     onFieldChange: setField,
     onSubmit: submit,
     onCancel: closeForm,
+    onDelete: () => { if (editingRecord) remove(editingRecord) },
+    actionError,
     onTrackFile: pickTrack,
     onDeleteTrack: () => { if (editingRecord) removeTrack(editingRecord) },
     trackMessage,
     splits: editingId ? splitsByResult[editingId] : null,
     onSplitsRetry: () => { if (editingRecord) loadSplits(editingRecord, { force: true }) },
+    autoExpand: Boolean(editingId && autoExpandTrackId === editingId),
     editing: Boolean(editingId),
     timeErrorField: submittedTimeError,
     errorFocusKey: errorFocusNonce,
@@ -1099,7 +1186,7 @@ function RaceResults({ item, liveRace, groups }) {
       <div className="panel-h personal-result-head">
         <div className="personal-panel-heading">
           <span className="personal-panel-eyebrow"><span className="personal-panel-eyebrow-idx">01</span> PERSONAL RESULT</span>
-          <h2>我的成绩</h2>
+          <h2 id="personal-results-heading" tabIndex={-1}>我的成绩</h2>
         </div>
         {!session.loading && isLoggedIn && !loading && (
           results.length > 0 ? (
@@ -1124,7 +1211,6 @@ function RaceResults({ item, liveRace, groups }) {
           {formOpen && !editingId && <ResultForm {...formProps} />}
 
           {creationUncertain && <p className="field-error" role="alert">成绩是否已保存还不确定，请刷新成绩列表确认后再操作。</p>}
-          {actionError && <p className="field-error" role="alert">{actionError}</p>}
           {loading && <p role="status" aria-live="polite">正在加载成绩记录…</p>}
           {!loading && error && <p role="alert">{error}</p>}
           {!loading && !error && !results.length && (
@@ -1150,16 +1236,20 @@ function RaceResults({ item, liveRace, groups }) {
                 const hasTrailData = hasResultValue(record.netDistanceKm) || hasResultValue(record.elevationGainM)
                   || hasResultValue(record.elevationLossM) || hasResultValue(record.itraScore)
                 const trackUrl = trackFileUrl(record)
+                // 查看态只使用能匹配到赛事官方组别的数据：无组别或匹配不到时不显示，也不回退赛事级。
+                const viewOfficial = officialStatsForGroup(liveRace, record.groupName, { requireGroup: true })
                 return (
                   <li key={record.id} className="personal-result-card">
                     <div className="personal-result-card-head">
                       <div className="personal-result-title">
                         <h3>{record.raceName || '未命名赛事'}</h3>
                         <div className="personal-result-meta">
-                          {record.eventDate && <span><IconCalendar size={14} /> {record.eventDate}</span>}
+                          {record.eventDate && (
+                            <span className="personal-result-date-tag"><IconCalendar size={14} /> {record.eventDate}</span>
+                          )}
+                          <span className={`pill ${status.tone}`}>{status.label}</span>
                         </div>
                       </div>
-                      <span className={`pill ${status.tone}`}>{status.label}</span>
                     </div>
 
                     {(hasGroupName || hasBibNo) && (
@@ -1211,18 +1301,21 @@ function RaceResults({ item, liveRace, groups }) {
                               <div className="personal-result-metric">
                                 <span className="personal-result-metric-label"><IconRoute size={14} /> 净距离</span>
                                 <strong className="personal-result-metric-value">{Number(record.netDistanceKm)} km</strong>
+                                <OfficialHint id={`view-official-distance-${record.id}`} value={viewOfficial.distanceKm} unit="km" groupName={viewOfficial.groupName} />
                               </div>
                             )}
                             {hasResultValue(record.elevationGainM) && (
                               <div className="personal-result-metric">
                                 <span className="personal-result-metric-label"><IconMountain size={14} /> 净爬升</span>
                                 <strong className="personal-result-metric-value">{Number(record.elevationGainM)} m</strong>
+                                <OfficialHint id={`view-official-gain-${record.id}`} value={viewOfficial.elevationGainM} unit="m" groupName={viewOfficial.groupName} />
                               </div>
                             )}
                             {hasResultValue(record.elevationLossM) && (
                               <div className="personal-result-metric">
                                 <span className="personal-result-metric-label"><IconMountain size={14} /> 净下降</span>
                                 <strong className="personal-result-metric-value">{Number(record.elevationLossM)} m</strong>
+                                <OfficialHint id={`view-official-loss-${record.id}`} value={viewOfficial.elevationLossM} unit="m" groupName={viewOfficial.groupName} />
                               </div>
                             )}
                             {hasResultValue(record.itraScore) && (
@@ -1261,17 +1354,6 @@ function RaceResults({ item, liveRace, groups }) {
                         </div>
                       </section>
                     )}
-
-                    <section className="personal-result-section personal-result-section-actions" aria-label="操作">
-                      <div className="personal-result-item-actions">
-                        <button type="button" className="btn" onClick={() => openEdit(record)} data-result-edit-id={record.id}>
-                          <IconEdit size={16} /> 编辑
-                        </button>
-                        <button type="button" className="btn danger" onClick={() => remove(record)}>
-                          <IconTrash size={16} /> 删除
-                        </button>
-                      </div>
-                    </section>
                   </li>
                 )
               })}

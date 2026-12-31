@@ -44,12 +44,7 @@ export default function TrackSplits({ state, onRetry }) {
   return (
     <section className="personal-result-splits" aria-label="每公里分段">
       <h4 className="personal-result-splits-title">每公里分段</h4>
-      <div
-        className="personal-result-splits-scroll"
-        tabIndex={0}
-        role="region"
-        aria-label="每公里分段表格（可横向滚动）"
-      >
+      <div className="personal-result-splits-wrap">
         <table className="personal-result-splits-table">
           <caption className="visually-hidden">每公里分段</caption>
           <thead>

@@ -151,7 +151,11 @@ export async function createResult(form, isTrail = false, fallbackRaceType = '',
   }
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
-    const error = new Error(res.status >= 500 ? '成绩是否已保存还不确定，请刷新成绩列表确认后再操作。' : data.error || '保存成绩失败。')
+    const fallback = res.status === 409 ? '该赛事已有成绩记录，请直接修正已有成绩。' : '保存成绩失败。'
+    const error = new Error(res.status >= 500 ? '成绩是否已保存还不确定，请刷新成绩列表确认后再操作。' : data.error || fallback)
+    // 附上 HTTP 状态与可选 code，便于页面区分 409（已有成绩）与 5xx（结果不确定）。
+    error.status = res.status
+    if (data.code) error.code = data.code
     if (res.status >= 500) error.uncertain = true
     throw error
   }

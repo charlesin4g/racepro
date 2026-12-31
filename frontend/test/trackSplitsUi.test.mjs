@@ -62,7 +62,7 @@ const sampleSplits = {
   ],
 }
 
-test('分段表渲染：完整公里/尾段/海拔 null、表格语义与横向滚动区域可聚焦', async () => {
+test('分段表渲染：完整公里/尾段/海拔 null、表格语义，外层不再提供滚动区域', async () => {
   let renderer
   await act(async () => {
     renderer = create(React.createElement(TrackSplits, { state: { status: 'ready', data: sampleSplits } }))
@@ -78,9 +78,11 @@ test('分段表渲染：完整公里/尾段/海拔 null、表格语义与横向�
   assert.deepEqual(rowHeaders, ['第 1 公里', '尾段 0.65 公里'])
   const cells = root.findAllByType('td').map((node) => node.children.join(''))
   assert.deepEqual(cells, ['04:58', `4'58"/km`, '12 m', '105 m', '03:30', `5'23"/km`, '20 m', '—'])
-  const region = root.findByProps({ role: 'region' })
-  assert.equal(region.props.tabIndex, 0)
-  assert.match(region.props['aria-label'], /每公里分段/)
+  // 分段区域不再做成可聚焦的滚动区域（无 role=region/tabIndex），由表格随容器宽度自适应
+  assert.equal(root.findAll((node) => node.props.role === 'region').length, 0)
+  assert.equal(root.findAll((node) => node.props.tabIndex !== undefined).length, 0)
+  const wrapper = root.findAll((node) => node.props.className === 'personal-result-splits-wrap')
+  assert.equal(wrapper.length, 1)
   assert.match(json, /每公里分段/)
   await act(async () => renderer.unmount())
 })

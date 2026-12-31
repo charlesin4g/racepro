@@ -161,7 +161,12 @@ test('反馈 5：编辑卡片按区块分组，并保留保存/取消/删除行�
   assert.match(resultsSection, /<li key=\{record\.id\} className="personal-result-card personal-result-card-editing">\s*<ResultForm \{\.\.\.formProps\} \/>\s*<\/li>/)
   assert.match(formSection, /<button type="submit" className="btn primary" disabled=\{saving\}>/)
   assert.match(formSection, /<button type="button" className="btn" onClick=\{onCancel\} disabled=\{saving\}>取消<\/button>/)
-  assert.match(resultsSection, /<button type="button" className="btn danger" onClick=\{\(\) => remove\(record\)\}>/)
+  // 查看卡不再有编辑/删除按钮；删除入口改为编辑表单底部「保存成绩」右侧的删除图标（仅编辑已有成绩）
+  assert.doesNotMatch(resultsSection, /<button type="button" className="btn danger" onClick=\{\(\) => remove\(record\)\}>/)
+  assert.doesNotMatch(resultsSection, /personal-result-item-actions/)
+  assert.match(formSection, /\{editing && onDelete && \(/)
+  assert.match(formSection, /aria-label="删除成绩"/)
+  assert.match(formSection, /className="btn personal-result-delete-icon"/)
 })
 
 

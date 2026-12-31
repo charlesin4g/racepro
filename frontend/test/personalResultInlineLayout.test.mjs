@@ -30,11 +30,26 @@ test('track card keeps map and per-km splits side by side on wide screens and st
   // 轨迹卡片根节点是单列容器，内部 .track-card-body 在宽屏有分段表时左右并排，≤1024px 上下堆叠。
   assert.match(css, /\.field-block\.personal-result-track-status \{\s*display: grid; grid-template-columns: minmax\(0, 1fr\); align-content: start;/)
   assert.match(css, /\.field-block\.personal-result-track-status > \* \{ min-width: 0 \}/)
-  assert.match(css, /\.track-card-body \{\s*display: grid; grid-template-columns: minmax\(0, 1fr\); gap: var\(--space-4\);/)
-  assert.match(css, /\.track-card-body \{[^}]*align-items: start; min-width: 0;\s*\}/)
-  assert.match(css, /@media \(min-width: 1025px\) \{\s*\.track-card-body:has\(\.personal-result-splits-table\) \{\s*grid-template-columns: minmax\(0, 1\.15fr\) minmax\(0, 1fr\);/)
-  assert.match(css, /@media \(max-width: 1024px\) \{\s*\.track-card-body \{ grid-template-columns: minmax\(0, 1fr\); \}\s*\}/)
+  assert.match(css, /\.track-card-body \{\s*display: grid; grid-template-columns: minmax\(0, 1fr\); gap: var\(--space-4\);\s*align-items: start; min-width: 0;\s*\}/)
+  assert.match(css, /@media \(min-width: 1025px\) \{[\s\S]*?\.track-card-body:has\(\.personal-result-splits-table\) \{\s*grid-template-columns: minmax\(0, 1\.15fr\) minmax\(0, 1fr\);\s*align-items: stretch;\s*\}/)
+  assert.match(css, /@media \(max-width: 1024px\) \{\s*\.track-card-body \{ grid-template-columns: minmax\(0, 1fr\); align-items: start; \}\s*\}/)
   assert.match(css, /\.personal-result-track-status \.personal-result-splits \{\s*grid-column: auto; margin-top: 0; padding-top: 0; border-top: 0; min-width: 0;\s*\}/)
-  assert.match(css, /\.personal-result-splits-scroll \{\s*max-width: 100%;\s*overflow-x: auto;/)
   assert.match(css, /\.personal-result-splits \{\s*grid-column: 1 \/ -1;/)
+})
+
+test('分段区域无纵向/横向滚动条，宽屏并排时地图与分段整体等高', () => {
+  // 分段按行数自然撑开：无 max-height/overflow，容器宽度自适应，表格不再强制最小宽度
+  assert.doesNotMatch(css, /personal-result-splits-scroll/)
+  assert.doesNotMatch(css, /max-height: 380px/)
+  assert.match(css, /\.personal-result-splits-wrap \{\s*max-width: 100%;\s*min-width: 0;\s*border: 1px solid var\(--border\);/)
+  assert.doesNotMatch(css, /\.personal-result-splits-wrap \{[^}]*overflow/)
+  assert.match(css, /\.personal-result-splits-table \{\s*width: 100%;\s*border-collapse: collapse;/)
+  assert.doesNotMatch(css, /\.personal-result-splits-table \{[^}]*min-width/)
+  assert.doesNotMatch(css, /\.personal-result-splits-table \{[^}]*overflow-x/)
+  // 宽屏并排等高：地图区域随分段撑开的高度铺满，窄屏保持固定高度
+  assert.match(css, /\.track-card-body:has\(\.personal-result-splits-table\) \.track-card-map-pane \{\s*grid-template-rows: minmax\(0, 1fr\);\s*\}/)
+  assert.match(css, /\.track-card-body:has\(\.personal-result-splits-table\) \.track-card-map-pane \.track-map-body \{\s*height: 100%; min-height: 0;\s*grid-template-rows: minmax\(0, 1fr\) auto;\s*\}/)
+  assert.match(css, /\.track-card-body:has\(\.personal-result-splits-table\) \.track-card-map-pane \.track-map-viewport \{\s*min-height: 0; height: 100%;\s*\}/)
+  assert.match(css, /\.track-card-body:has\(\.personal-result-splits-table\) \.track-card-map-pane \.track-map-canvas,\s*\.track-card-body:has\(\.personal-result-splits-table\) \.track-card-map-pane \.track-map-svg \{\s*height: 100%; min-height: 280px;\s*\}/)
+  assert.match(css, /\.track-map-canvas, \.track-map-svg \{ height: 280px \}/)
 })

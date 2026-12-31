@@ -106,6 +106,6 @@ test('反馈 7、8：移除成绩和照片面板的隐私说明文字', () => {
   assert.doesNotMatch(source, /不做姓名或身份证号匹配/)
   assert.doesNotMatch(source, /照片仅自己可见/)
   assert.doesNotMatch(source, /单张不超过 8 MB，每场赛事最多/)
-  assert.match(resultsSection, /<h2>我的成绩<\/h2>/)
+  assert.match(resultsSection, /<h2[^>]*>我的成绩<\/h2>/)
   assert.match(source, /<h2><IconImage size=\{16\} \/> 赛事照片<\/h2>/)
 })

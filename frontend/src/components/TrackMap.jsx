@@ -29,7 +29,9 @@ let trackMapInstanceSeq = 0
 
 function TrackMapCanvas({ track, provider, adapter, config, trackName, variant, onFallback }) {
   const containerRef = useRef(null)
+  const svgRef = useRef(null)
   const [canvasId] = useState(() => ++trackMapInstanceSeq)
+  const [inlineSize, setInlineSize] = useState(null)
   const fallbackRef = useRef(onFallback)
   fallbackRef.current = onFallback
 
@@ -68,6 +70,34 @@ function TrackMapCanvas({ track, provider, adapter, config, trackName, variant, 
     }
   }, [track, provider, adapter, config])
 
+  // 行内 SVG 预览按容器实际尺寸重新投影（等高布局、分段异步撑开、窗口缩放），避免固定 viewBox 在容器内留大片空白或裁切。
+  useEffect(() => {
+    if (provider === 'amap' || variant === 'modal') return undefined
+    const node = svgRef.current
+    if (!node) return undefined
+    const measure = () => {
+      const rect = typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null
+      const width = Math.round(node.clientWidth || rect?.width || 0)
+      const height = Math.round(node.clientHeight || rect?.height || 0)
+      if (width <= 0 || height <= 0) return
+      setInlineSize((prev) => (prev && prev.width === width && prev.height === height ? prev : { width, height }))
+    }
+    measure()
+    let observer = null
+    if (typeof ResizeObserver === 'function') {
+      observer = new ResizeObserver(measure)
+      observer.observe(node)
+    } else if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', measure)
+    }
+    return () => {
+      observer?.disconnect?.()
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('resize', measure)
+      }
+    }
+  }, [provider, variant])
+
   if (provider === 'amap') {
     return (
       <div
@@ -81,12 +111,21 @@ function TrackMapCanvas({ track, provider, adapter, config, trackName, variant, 
 
   const projected = projectTrackToSvg(
     track.points,
-    variant === 'modal' ? { width: 960, height: 600, padding: 40 } : undefined,
+    variant === 'modal'
+      ? { width: 960, height: 600, padding: 40 }
+      : inlineSize
+        ? {
+            width: inlineSize.width,
+            height: inlineSize.height,
+            padding: Math.max(16, Math.min(40, Math.round(Math.min(inlineSize.width, inlineSize.height) * 0.1))),
+          }
+        : undefined,
   )
   if (!projected) return null
   const gridId = `track-map-grid-${canvasId}`
   return (
     <svg
+      ref={svgRef}
       className={`track-map-svg${variant === 'modal' ? ' is-modal' : ''}`}
       viewBox={`0 0 ${projected.width} ${projected.height}`}
       preserveAspectRatio="xMidYMid meet"
