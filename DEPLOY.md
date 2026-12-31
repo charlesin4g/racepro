@@ -37,34 +37,40 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 -p 6000 root@127.0.0.1 true
 | `RACEPRO_TEST_BASE_ENV` | `<REMOTE_ROOT>/deployments/prod-20261222-my-races-fix-b/.env` | 首次初始化远端 `.env` 与复制的 `compose.yaml` 来源 |
 | `RACEPRO_TEST_PUBLIC_HOST` | `www.racepro.run` | 公网 Host，用于 `PUBLIC_HOST` 与验收访问 |
 | `RACEPRO_RELEASE_DATE` | 本地当天 `YYYYMMDD` | 覆盖版本号中的发布日期，主要用于测试 |
+| `RACEPRO_LAST_RELEASE_JSON` | 未设置 | 本地提供上次发布记录 JSON（`version`、`sha`），用于 `--dry-run` 预览或测试覆盖远端 `last-release.json` |
 | `RACEPRO_DEPLOY_ENV_FILE` | `<REMOTE_ROOT>/secrets/deploy.env` | 远端高德地图构建变量受限文件，见下文 |
 
-`--dry-run` 只读取本地已有的 `origin/main` 引用，不发起网络请求；实际运行 `deploy` 时一定会先执行 `git fetch origin main` 并上传该提交源码。
+`--dry-run` 只读取本地已有的 `origin/main` 引用，不发起网络请求，也不读取远端 `last-release.json`（默认按无记录回退、不自动提升版本；需要预览自动提升时可通过 `RACEPRO_LAST_RELEASE_JSON` 传入记录）。实际运行 `deploy` 时一定会先执行 `git fetch origin main` 并上传该提交源码。
 
 ## 统一发布步骤
 
 ### 1. 拉取源码并生成发布版本
 
 1. 实际执行 `deploy` 时先在本地仓库执行 `git fetch origin main`，以 `FETCH_HEAD` 指向的完整 40 位提交作为本次发布源码 `SOURCE_SHA`。
-2. 从该提交的 `VERSION` 文件读取基础版本（例如 `0.1.17`），加上本地发布日期与提交短 ID，生成发布版本：
+2. 计算本次基础版本（规则详见 `docs/versioning.md`）：
+   - 通过 SSH 读取远端 `<REMOTE_ROOT>/staging-dev/last-release.json`（上次成功发布的记录；也可用 `RACEPRO_LAST_RELEASE_JSON` 本地覆盖）。
+   - 基线版本取“上次发布版本中的基础版本”与本次源码 `VERSION` 的较大值（按 SemVer 数值比较），避免回退。
+   - 执行 `git log --no-merges <上次发布 sha>..<SOURCE_SHA>`，按约定式提交标题识别 `feat` 类型（`feat:`、`feat(scope):`、`feat!:`，大小写不敏感），忽略 merge 提交；每个 feat 提交使 patch +1，多个累加，破坏性 feat 也只加 patch，不升 major。
+   - 没有 `last-release.json`、记录无效、上次发布提交不在本地历史或不是本次 `origin/main` 的祖先时安全回退：不升级并沿用 `VERSION`/基线；选择原因写入远端发布日志的 `Version selection:` 行。
+3. 用基础版本、本地发布日期与提交短 ID 生成发布版本：
 
    ```text
    v<基础版本>-<YYYYMMDD>-<4位 commit 短 ID>
    ```
 
-   例如 `v0.1.17-20261229-abcd`。版本号由部署时自动生成，不修改本地 `VERSION`，也不创建发布提交。
-3. 用 `git archive` 打包该提交的完整源码并上传到远端，先解压到临时目录再整体替换 `<REMOTE_ROOT>/staging-dev/source`，避免旧版本遗留文件混入。源码包不包含本地未提交文件、本地未推送提交或 `frontend/.env.local`。
-4. 在远端把生成的发布版本写入待构建源码的 `VERSION`；`stage.mjs` 校验源码 `VERSION` 与本次发布版本一致，并在构建产物中写入 `frontend/dist/status.json`：
+   例如基线 `0.1.17`、区间内 1 个 feat 提交时生成 `v0.1.18-20261229-abcd`。版本号由部署时自动生成，不修改本地或 `origin/main` 的 `VERSION`，也不创建发布提交。
+4. 用 `git archive` 打包该提交的完整源码并上传到远端，先解压到临时目录再整体替换 `<REMOTE_ROOT>/staging-dev/source`，避免旧版本遗留文件混入。源码包不包含本地未提交文件、本地未推送提交或 `frontend/.env.local`。
+5. 在远端把生成的发布版本写入待构建源码的 `VERSION`；`stage.mjs` 校验源码 `VERSION` 与本次发布版本一致，并在构建产物中写入 `frontend/dist/status.json`：
 
    ```json
-   {"version":"v0.1.17-20261229-abcd","sha":"<完整40位SOURCE_SHA>"}
+   {"version":"v0.1.18-20261229-abcd","sha":"<完整40位SOURCE_SHA>"}
    ```
 
    线上 `/status.json` 的 `version` 即该发布版本，`sha` 为完整源码提交。
 
 ### 2. 远端构建镜像
 
-远端工作目录为 `<REMOTE_ROOT>/staging-dev`。部署开始时创建 `deploy-<发布版本>.log`，各阶段日志带 UTC 时间戳并同时输出到终端；失败时记录退出码与失败行号。
+远端工作目录为 `<REMOTE_ROOT>/staging-dev`。部署开始时创建 `deploy-<发布版本>.log`，各阶段日志带 UTC 时间戳并同时输出到终端；日志开头的 `Version selection:` 行记录本次基础版本的自动提升或回退原因；失败时记录退出码与失败行号。
 
 1. 若远端 `.env` 不存在，从 `BASE_ENV` 复制初始化；同步 `PUBLIC_HOST` 以及已有环境中的 `RUSTFS_*` 配置；复制 `compose.yaml`。
 2. 校验并使用远端独立 Node.js 24 构建工具链（默认 `<REMOTE_ROOT>/tools/node24/bin/node`，可用远端环境变量 `RACEPRO_BUILD_NODE_BIN` 覆盖）；要求 Node.js >=24 且 `npm` 位于同一 `bin` 目录。缺失或版本不足时明确报错并停止。生产后端容器仍由 `Dockerfile` 的 Node.js 22 运行，不修改宿主机系统 Node；这样可以合法满足移动端 `@capacitor/cli@9` 的 `node >=24` engines 要求。当前已验证使用 Node.js `v24.24.0`。
@@ -110,7 +116,7 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 -p 6000 root@127.0.0.1 true
 
 3. 核对运行中的 `racepro-web-1` 镜像为 `racepro:<发布版本>` 且健康状态为 `healthy`。
 4. 运行 `scripts/acceptance.mjs`，检查线上首页 `/`、管理端 `/admin/`、移动端 `/m/`、公开赛事接口 `/api/v1/races`、`/status.json` 的版本与完整 SHA、未登录敏感/写接口（含匿名 `GET /api/v1/results/1/track/file`）返回 401，以及容器日志无数据库/结构错误；同时输出高德构建摘要（仅变量名与资产路径，不包含任何密钥值）。
-5. 成功后写入 `<REMOTE_ROOT>/staging-dev/last-release.json`（包含 `version`、`sha`、`image`、`imageId`、`deployedAt`），并输出访问地址与端口绑定摘要。
+5. 成功后写入 `<REMOTE_ROOT>/staging-dev/last-release.json`（包含 `version`、`sha`、`image`、`imageId`、`deployedAt`），并输出访问地址与端口绑定摘要；下一次发布会用它确定上次发布提交与基础版本基线。
 6. 发布成功后自动清理 `<REMOTE_ROOT>/staging-dev` 中旧产物：删除 `build-dev-*`、`incoming-*`、`source-before-*`、`source-prev-*`、旧 tar 归档、旧 deploy/rollback 脚本与 `last-dev-image.txt`；保留当前发布构建与上一发布构建、当前及最近 4 份部署日志（共 5 份）、当前 `source`、`secrets`、`.env`、`compose.yaml`、`last-release.json`、`schema-probe.json` 与 `amap-build-summary.txt`。
 
 构建、数据库检查或同步失败时脚本会立即停止，不会替换现有容器；切换后若健康检查或验收失败，脚本以非零状态退出并停止继续操作。修复问题后提交到 `origin/main`，再次运行 `scripts/deploy.sh` 即可；不要在未确认数据库兼容性的情况下手工拼接旧镜像切换步骤。
