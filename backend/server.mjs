@@ -892,6 +892,7 @@ const server = createServer(async (req, res) => {
     res.end(
       JSON.stringify({
         ...(err.code === 'conflict' ? { ok: false, code: 'conflict', current: err.current } : {}),
+        ...(err.code === 'duplicate' ? { code: 'duplicate' } : {}),
         error: err.status ? err.message : '服务异常，请稍后重试。',
       }),
     )

@@ -109,4 +109,28 @@ UPDATE public.race_results SET net_time = finish_time
   WHERE net_time IS NULL AND finish_time IS NOT NULL;
 CREATE INDEX IF NOT EXISTS race_results_user_idx
   ON public.race_results(user_id, event_date DESC NULLS LAST, created_at DESC);
+-- 同一用户在同一赛事下只允许一条个人成绩；race_id 为空（未关联赛事）的记录不受限制。
+-- 历史数据若已存在重复的 (user_id, race_id)：不删除、不合并、不跳过重复行，而是在同一
+-- 事务中抛异常回滚（唯一索引不会创建，前面的改动也一并回滚），由人工决定处理方式。
+DO $$
+DECLARE
+  duplicate_groups integer;
+BEGIN
+  IF to_regclass('public.race_results_user_race_unique_idx') IS NULL THEN
+    SELECT count(*) INTO duplicate_groups
+    FROM (
+      SELECT 1
+      FROM public.race_results
+      WHERE race_id IS NOT NULL AND race_id <> ''
+      GROUP BY user_id, race_id
+      HAVING count(*) > 1
+    ) duplicated;
+    IF duplicate_groups > 0 THEN
+      RAISE EXCEPTION 'race_results 存在 % 组重复的 (user_id, race_id) 历史成绩；唯一索引 race_results_user_race_unique_idx 未创建，本次迁移已整体回滚且未修改或删除任何数据。请人工确认如何处理这些重复成绩后重新执行迁移。', duplicate_groups;
+    END IF;
+  END IF;
+END $$;
+CREATE UNIQUE INDEX IF NOT EXISTS race_results_user_race_unique_idx
+  ON public.race_results(user_id, race_id)
+  WHERE race_id IS NOT NULL AND race_id <> '';
 COMMIT;

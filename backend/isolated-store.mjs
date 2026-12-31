@@ -3,6 +3,30 @@ import { mergeScrapedForm, nonEmptyFields, observedFields, hasSourceConflict, ca
 import { AI_IMPORT_KEY_PATTERN, AI_IMPORT_SCOPE, generateAiImportKey, hashAiImportKey } from './ai-import-keys.mjs'
 
 export const encode = (salt, digest) => ['racepro-scrypt-v1',salt.toString('hex'),digest.toString('hex')].join('$')
+const DUPLICATE_RACE_MESSAGE = '该赛事已有成绩记录，请直接修正已有成绩'
+function duplicateRaceError() {
+  return Object.assign(Error(DUPLICATE_RACE_MESSAGE), { status: 409, code: 'duplicate' })
+}
+// 创建/修改成绩时由唯一索引 (user_id, race_id) 拦下的冲突统一转成 409；
+// 其余唯一冲突（如旧表主键）不在个人成绩表上出现，故 23505 都按赛事重复处理。
+function isUniqueViolation(error) {
+  return error?.code === '23505'
+}
+async function withTransaction(pool, fn) {
+  if (typeof pool.connect !== 'function') return fn(pool)
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const value = await fn(client)
+    await client.query('COMMIT')
+    return value
+  } catch (error) {
+    try { await client.query('ROLLBACK') } catch {}
+    throw error
+  } finally {
+    client.release()
+  }
+}
 const status = value => value === 'soon' ? 'upcoming' : value
 function parseAccount(user) {
   if (!/^racepro-scrypt-v1\$[a-f0-9]{32}\$[a-f0-9]{128}$/.test(user.password_hash)) return null
@@ -365,39 +389,57 @@ export function isolatedStore(pool, reads, allowSetup) {
       return rows.map((row) => ({ ...row, trackFileUrl: row.trackKey ? `/api/v1/results/${row.id}/track/file` : '' }))
     },
     async createResult(userId, input) {
-      const { rows } = await pool.query(`INSERT INTO public.race_results(user_id,race_id,race_name,race_type,event_date,
-          group_name,bib_no,finish_time,gun_time,net_time,
-          net_distance_km,elevation_gain_m,elevation_loss_m,track_key,track_name,
-          rank_overall,rank_gender,rank_group,status,notes,source,source_note,itra_score,rank_overall_gun,rank_overall_net,rank_gender_gun,rank_gender_net,total_overall,total_gender,total_group)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8::interval,$9::interval,$10::interval,
-          $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'manual','',$21,$22,$23,$24,$25,$26,$27,$28)
-        RETURNING id::text AS id,race_id AS "raceId",race_name AS "raceName",
-          race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
-          group_name AS "groupName",bib_no AS "bibNo",
-          to_char(finish_time,'HH24:MI:SS') AS "finishTime",
-          to_char(gun_time,'HH24:MI:SS') AS "gunTime",
-          to_char(net_time,'HH24:MI:SS') AS "netTime",
-          net_distance_km::text AS "netDistanceKm",
-          elevation_gain_m::text AS "elevationGainM",
-          elevation_loss_m::text AS "elevationLossM",
-          track_key AS "trackKey",track_name AS "trackName",itra_score AS "itraScore",
+      const raceId = typeof input.raceId === 'string' && input.raceId !== '' ? input.raceId : null
+      let row
+      try {
+        row = await withTransaction(pool, async (client) => {
+          // 事务性预检查给出明确的 409；并发窗口由 (user_id, race_id) 部分唯一索引兜底。
+          if (raceId) {
+            const { rows: existing } = await client.query(
+              'SELECT id FROM public.race_results WHERE user_id=$1 AND race_id=$2 LIMIT 1',
+              [userId, raceId],
+            )
+            if (existing.length) throw duplicateRaceError()
+          }
+          const { rows } = await client.query(`INSERT INTO public.race_results(user_id,race_id,race_name,race_type,event_date,
+              group_name,bib_no,finish_time,gun_time,net_time,
+              net_distance_km,elevation_gain_m,elevation_loss_m,track_key,track_name,
+              rank_overall,rank_gender,rank_group,status,notes,source,source_note,itra_score,rank_overall_gun,rank_overall_net,rank_gender_gun,rank_gender_net,total_overall,total_gender,total_group)
+            VALUES($1,$2,$3,$4,$5,$6,$7,$8::interval,$9::interval,$10::interval,
+              $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'manual','',$21,$22,$23,$24,$25,$26,$27,$28)
+            RETURNING id::text AS id,race_id AS "raceId",race_name AS "raceName",
+              race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
+              group_name AS "groupName",bib_no AS "bibNo",
+              to_char(finish_time,'HH24:MI:SS') AS "finishTime",
+              to_char(gun_time,'HH24:MI:SS') AS "gunTime",
+              to_char(net_time,'HH24:MI:SS') AS "netTime",
+              net_distance_km::text AS "netDistanceKm",
+              elevation_gain_m::text AS "elevationGainM",
+              elevation_loss_m::text AS "elevationLossM",
+              track_key AS "trackKey",track_name AS "trackName",itra_score AS "itraScore",
 
-          rank_overall_gun AS "rankOverallGun",
-          CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_overall_net, rank_overall) ELSE rank_overall_net END AS "rankOverallNet",
-          rank_gender_gun AS "rankGenderGun",
-          CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_gender_net, rank_gender) ELSE rank_gender_net END AS "rankGenderNet",
-          total_overall AS "totalOverall",
-          total_gender AS "totalGender",
-          total_group AS "totalGroup",
-          rank_overall AS "rankOverall",
-          rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
-          source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"`,
-        [userId, input.raceId, input.raceName, input.raceType, input.eventDate, input.groupName, input.bibNo,
-          input.finishTime, input.gunTime, input.netTime,
-          input.netDistanceKm, input.elevationGainM, input.elevationLossM, input.trackKey, input.trackName,
-          input.rankOverall, input.rankGender, input.rankGroup, input.status, input.notes, input.itraScore,
-          input.rankOverallGun ?? null, input.rankOverallNet ?? null, input.rankGenderGun ?? null, input.rankGenderNet ?? null, input.totalOverall ?? null, input.totalGender ?? null, input.totalGroup ?? null])
-      return { ...rows[0], trackFileUrl: rows[0].trackKey ? `/api/v1/results/${rows[0].id}/track/file` : '' }
+              rank_overall_gun AS "rankOverallGun",
+              CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_overall_net, rank_overall) ELSE rank_overall_net END AS "rankOverallNet",
+              rank_gender_gun AS "rankGenderGun",
+              CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_gender_net, rank_gender) ELSE rank_gender_net END AS "rankGenderNet",
+              total_overall AS "totalOverall",
+              total_gender AS "totalGender",
+              total_group AS "totalGroup",
+              rank_overall AS "rankOverall",
+              rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
+              source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"`,
+            [userId, input.raceId, input.raceName, input.raceType, input.eventDate, input.groupName, input.bibNo,
+              input.finishTime, input.gunTime, input.netTime,
+              input.netDistanceKm, input.elevationGainM, input.elevationLossM, input.trackKey, input.trackName,
+              input.rankOverall, input.rankGender, input.rankGroup, input.status, input.notes, input.itraScore,
+              input.rankOverallGun ?? null, input.rankOverallNet ?? null, input.rankGenderGun ?? null, input.rankGenderNet ?? null, input.totalOverall ?? null, input.totalGender ?? null, input.totalGroup ?? null])
+          return rows[0]
+        })
+      } catch (error) {
+        if (isUniqueViolation(error)) throw duplicateRaceError()
+        throw error
+      }
+      return { ...row, trackFileUrl: row.trackKey ? `/api/v1/results/${row.id}/track/file` : '' }
     },
     async findResult(userId, id) {
       if (!/^\d+$/.test(String(id))) return null
@@ -439,7 +481,9 @@ export function isolatedStore(pool, reads, allowSetup) {
       const keys = [...new Set(fields)].filter(key => Object.hasOwn(columns, key))
       const assignments = keys.map((key, i) => `${columns[key]}=$${i + 3}`)
       assignments.push("updated_at=GREATEST(date_trunc('milliseconds', clock_timestamp()), date_trunc('milliseconds', updated_at) + interval '1 millisecond')")
-      const { rows } = await pool.query(`UPDATE public.race_results SET ${assignments.join(',')} WHERE id=$1 AND user_id=$2
+      let rows
+      try {
+        ;({ rows } = await pool.query(`UPDATE public.race_results SET ${assignments.join(',')} WHERE id=$1 AND user_id=$2
         RETURNING id::text AS id,race_id AS "raceId",race_name AS "raceName",
           race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
           group_name AS "groupName",bib_no AS "bibNo",
@@ -460,7 +504,12 @@ export function isolatedStore(pool, reads, allowSetup) {
           total_group AS "totalGroup",
           rank_overall AS "rankOverall",
           rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
-          source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"`, [id, userId, ...keys.map(key => input[key])])
+          source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"`, [id, userId, ...keys.map(key => input[key])]))
+      } catch (error) {
+        // 修改 raceId 撞到同一用户已有赛事的唯一索引时同样返回 409，不泄漏 500。
+        if (isUniqueViolation(error)) throw duplicateRaceError()
+        throw error
+      }
       return rows[0] ? { ...rows[0], trackFileUrl: rows[0].trackKey ? `/api/v1/results/${rows[0].id}/track/file` : '' } : null
     },
     async setResultTrack(userId, id, trackKey, trackName) {

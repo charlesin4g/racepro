@@ -6,5 +6,6 @@ BEGIN
     RAISE EXCEPTION 'Refusing rollback of nonempty race_results';
   END IF;
 END $$;
+DROP INDEX IF EXISTS public.race_results_user_race_unique_idx;
 DROP TABLE public.race_results;
 COMMIT;

@@ -123,10 +123,19 @@ export async function assertResultsSchema(pool) {
       'Apply backend/results-up.sql after resolving the legacy race_results table.',
     )
   }
+  const { rows: indexes } = await pool.query(`
+    SELECT indexname
+    FROM pg_indexes
+    WHERE schemaname = 'public' AND tablename = 'race_results'
+      AND indexname = 'race_results_user_race_unique_idx'`)
+  if (!indexes.length) {
+    throw Error('Missing public.race_results_user_race_unique_idx index. Apply backend/results-up.sql to the target database.')
+  }
   return {
     table: 'public.race_results',
     columns: rows.length,
     requiredColumns: RESULTS_REQUIRED_COLUMNS.length + 1,
+    indexes: ['race_results_user_race_unique_idx'],
   }
 }
 
