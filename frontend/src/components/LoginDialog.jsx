@@ -117,6 +117,7 @@ export default function LoginDialog() {
             />
           </div>
           {error && <p className="field-error" role="alert">{error}</p>}
+          <p className="login-forgot">忘记密码？请联系管理员</p>
           {session.needsReset && (
             <p className="login-note">当前账号需要重置密码，请联系本机管理员。</p>
           )}

@@ -1,6 +1,7 @@
 import { cloneElement, isValidElement, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import Dropdown from '../src/components/Dropdown'
+import { SOURCE_OPTIONS } from '../src/data/raceSources'
 import ConfirmDialog from '../src/components/ConfirmDialog'
 import {
   IconAlert,
@@ -44,14 +45,7 @@ const STATUS_OPTIONS = [
   { value: 'full', label: '名额已满' },
   { value: 'closed', label: '已截止' },
 ]
-const SOURCE_OPTIONS = [
-  'AI 抓取',
-  '赛事官网',
-  '官方 API',
-  '报名平台',
-  '第三方聚合',
-  '人工录入',
-]
+
 
 let groupSeq = 0
 const emptyGroup = () => ({

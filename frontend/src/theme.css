@@ -191,6 +191,48 @@
 [data-theme="trail"] .training-load-card { background: var(--card); border-color: var(--line); }
 [data-theme="trail"] .training-table thead th { background: var(--paper); }
 
+/* 社区与运营外延（山野日历主题） */
+[data-theme="trail"] .quality-card,
+[data-theme="trail"] .quality-summary-active .quality-chip,
+[data-theme="trail"] .reset-password-value,
+[data-theme="trail"] .race-stats-quartile,
+[data-theme="trail"] .race-review-item,
+[data-theme="trail"] .result-percentile,
+[data-theme="trail"] .result-percentile-basis,
+[data-theme="trail"] .result-percentile-time,
+[data-theme="trail"] .race-review-textarea {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+  box-shadow: none;
+}
+[data-theme="trail"] .quality-card.active {
+  background: var(--primary-light);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+[data-theme="trail"] .quality-chip { background: var(--primary-light); color: var(--primary); }
+[data-theme="trail"] .quality-card:hover,
+[data-theme="trail"] .race-review-textarea:focus { border-color: var(--trail-focus); box-shadow: 0 0 0 3px var(--trail-focus-ring); }
+[data-theme="trail"] .result-percentile-value,
+[data-theme="trail"] .settings-password-forced a,
+[data-theme="trail"] .race-review-notice,
+[data-theme="trail"] .settings-password-notice { color: var(--primary); }
+[data-theme="trail"] .settings-password-notice { background: var(--green-bg); }
+[data-theme="trail"] .password-block-panel { background: var(--card); border-color: var(--line); color: var(--ink); }
+[data-theme="trail"] .race-reviews-average-value,
+[data-theme="trail"] .race-stats-quartile dd { color: var(--ink); }
+[data-theme="trail"] .race-reviews-distribution-bar > span,
+[data-theme="trail"] .race-stats-bucket-bar > span { background: var(--primary); }
+[data-theme="trail"] .review-star { color: var(--line); }
+[data-theme="trail"] .review-star.on,
+[data-theme="trail"] .race-reviews-stars-display,
+[data-theme="trail"] .race-review-item-stars,
+[data-theme="trail"] .race-review-stars,
+[data-theme="trail"] .review-rating { color: var(--cta); }
+[data-theme="trail"] .race-reviews-distribution-bar,
+[data-theme="trail"] .race-stats-bucket-bar { background: var(--slate-bg); }
+
 /* 阶段 01：个人赛事迁移向导（山野日历主题） */
 [data-theme="trail"] .migration-banner {
   background: var(--paper); border-color: var(--line); border-left-color: var(--forest);

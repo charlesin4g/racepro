@@ -5,6 +5,7 @@ import { Resource, Official } from '../api'
 import { groupDistance, badgeItraPoints, requirementText } from './race-detail-utils.mjs'
 import RecommendationRating from '../components/RecommendationRating'
 import ConfirmDialog from '../components/ConfirmDialog'
+import { RaceResultStats, RaceReviews } from '../components/RaceResultStats'
 import { useApp } from '../context/AppContext'
 
 // 数值缺少单位时补上，已有字母或中文单位的原样保留
@@ -78,7 +79,7 @@ function Detail({ race }) {
   const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false)
   const shareTimerRef = useRef(null)
   const shareInputRef = useRef(null)
-  const { myRaces, isMyRace, toggleMyRace, setMyRaceGroups, isLoggedIn, openLogin } = useApp()
+  const { myRaces, isMyRace, toggleMyRace, setMyRaceGroups, isLoggedIn, openLogin, session } = useApp()
   const joined = isMyRace(race.id)
 
   // 已加入时先二次确认（说明成绩/照片/训练不会删除）；未登录时点击引导登录。
@@ -367,6 +368,8 @@ function Detail({ race }) {
               )}
             </div>
           </div>
+          <RaceResultStats raceId={race.id} group={selectedGroups[0] || ''} loggedIn={Boolean(session?.username)} />
+          <RaceReviews raceId={race.id} />
           <div className="panel">
             <h2>参赛组别</h2>
             {!race.groups.length && <p>暂无组别信息</p>}

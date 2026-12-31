@@ -99,6 +99,7 @@ function makeRaceResults(api, mockRequest, calls) {
     'officialStatsForGroup', 'TRACK_FIELDS', 'backfillMessage', 'creationPayload', 'dirtyPayload', 'mergeConflict',
     'ResultSourceImport', 'validateSourceUrl', 'resultSourceMeta', 'normalizeSourceUrl',
     'Dropdown', 'ResultTimePicker', 'TrackMap', 'TrackSplits', 'ConfirmDialog',
+    'PersonalPercentile', 'RaceReviewSection',
     'IconAlert', 'IconCalendar', 'IconChevronDown', 'IconChevronRight', 'IconClock', 'IconDownload', 'IconEdit', 'IconExpand', 'IconInfo', 'IconMountain', 'IconPlus', 'IconRoute', 'IconTrash',
   ]
   const vals = [
@@ -113,6 +114,7 @@ function makeRaceResults(api, mockRequest, calls) {
     () => ({}), draft.TRACK_FIELDS, draft.backfillMessage, draft.creationPayload, draft.dirtyPayload, draft.mergeConflict,
     ResultSourceImport, resultSource.validateSourceUrl, resultSource.resultSourceMeta, resultSource.normalizeSourceUrl,
     () => null, ResultTimePicker, () => null, () => null, ConfirmDialog,
+    () => null, () => null,
     ...Array(13).fill(Icon),
   ]
   assert.equal(names.length, vals.length)

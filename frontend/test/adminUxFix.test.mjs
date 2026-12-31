@@ -490,14 +490,16 @@ function loadNewRaceEditor(lib, options = {}) {
   const names = [
     'React', 'cloneElement', 'isValidElement', 'useEffect', 'useId', 'useMemo', 'useRef', 'useState',
     'Link', 'Dropdown', 'useLocation', 'ConfirmDialog', 'useNavigate', 'useSearchParams', 'Resource', 'request', 'offline',
-    'statusMap', 'reviewStatusOptions', 'groupCode', 'storedGroupCode',
+    'statusMap', 'reviewStatusOptions', 'SOURCE_OPTIONS', 'groupCode', 'storedGroupCode',
     'IconAlert', 'IconArrowRight', 'IconCalendar', 'IconCheck', 'IconEye', 'IconInfo', 'IconMountain',
     'IconPlus', 'IconSave', 'IconShield', 'IconStar', 'IconTrash', 'IconUsers',
   ]
   const values = [
     React, React.cloneElement, React.isValidElement, lib.useEffect, lib.useId, React.useMemo, lib.useRef, lib.useState,
     Link, Dropdown, useLocation, confirmDialog, () => navigate, () => [new URLSearchParams(), () => {}], () => null, request, false,
-    statusMap, reviewStatusOptions, (group) => group.code, (code) => code,
+    statusMap, reviewStatusOptions,
+    ['AI 抓取', '赛事官网', '官方 API', '报名平台', '第三方聚合', '人工录入'],
+    (group) => group.code, (code) => code,
     Icon, Icon, Icon, Icon, Icon, Icon, Icon, Icon, Icon, Icon, Icon, Icon, Icon,
   ]
   return new Function(...names, `${code}; return { Editor }`)(...values)
@@ -762,11 +764,11 @@ function loadAccountMenu(lib) {
   return new Function(
     'React', 'useState', 'useEffect', 'useRef', 'useId',
     'fetchProfile', 'avatarInitial', 'avatarSrc',
-    'IconExternal', 'IconEdit', 'IconDatabase', 'IconLogout', 'Link',
+    'IconExternal', 'IconEdit', 'IconDatabase', 'IconLogout', 'IconShield', 'Link',
     `${code}; return AdminAccountMenu`,
   )(
     React, lib.useState, lib.useEffect, lib.useRef, lib.useId,
-    fetchProfile, () => 'A', () => '', Icon, Icon, Icon, Icon, Link,
+    fetchProfile, () => 'A', () => '', Icon, Icon, Icon, Icon, Icon, Link,
   )
 }
 
@@ -792,19 +794,19 @@ test('P1-17：账号菜单支持方向键/Home/End/Esc/Tab、漫游 tabIndex 与
   assert.equal(menu.id, controls)
   assert.equal(trigger.getAttribute('aria-expanded'), 'true')
   const items = () => [...document.querySelectorAll('[role="menuitem"]')]
-  assert.equal(items().length, 4)
+  assert.equal(items().length, 6)
   assert.equal(document.activeElement, items()[0])
-  assert.deepEqual(items().map((item) => item.tabIndex), [0, -1, -1, -1])
+  assert.deepEqual(items().map((item) => item.tabIndex), [0, -1, -1, -1, -1, -1])
 
   await keyDown(document.activeElement, 'ArrowDown')
   assert.equal(document.activeElement, items()[1])
-  assert.deepEqual(items().map((item) => item.tabIndex), [-1, 0, -1, -1])
+  assert.deepEqual(items().map((item) => item.tabIndex), [-1, 0, -1, -1, -1, -1])
   await keyDown(document.activeElement, 'End')
-  assert.equal(document.activeElement, items()[3])
+  assert.equal(document.activeElement, items()[5])
   await keyDown(document.activeElement, 'ArrowDown')
   assert.equal(document.activeElement, items()[0])
   await keyDown(document.activeElement, 'ArrowUp')
-  assert.equal(document.activeElement, items()[3])
+  assert.equal(document.activeElement, items()[5])
   await keyDown(document.activeElement, 'Home')
   assert.equal(document.activeElement, items()[0])
 
@@ -815,7 +817,7 @@ test('P1-17：账号菜单支持方向键/Home/End/Esc/Tab、漫游 tabIndex 与
 
   // ArrowUp 打开时聚焦最后一项
   await keyDown(trigger, 'ArrowUp')
-  assert.equal(document.activeElement, items()[3])
+  assert.equal(document.activeElement, items()[5])
   await keyDown(document.activeElement, 'Tab')
   assert.equal(document.querySelector('[role="menu"]'), null)
 
@@ -829,6 +831,6 @@ test('P1-17：账号菜单支持方向键/Home/End/Esc/Tab、漫游 tabIndex 与
 
   // 菜单项可点击触发动作
   await click(trigger)
-  await click(items()[3])
+  await click(items()[5])
   assert.equal(loggedOut, 1)
 })

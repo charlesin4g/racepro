@@ -58,9 +58,11 @@ export function AppProvider({ children }) {
   const groupRequestSeqRef = useRef(new Map())
   const pendingAddsRef = useRef(new Set())
   const mountedRef = useRef(true)
-  const [session, setSession] = useState({ loading: true, username: null, role: null, setup: false, needsReset: false })
+  const [session, setSession] = useState({ loading: true, username: null, role: null, setup: false, needsReset: false, mustChangePassword: false })
   const [profile, setProfile] = useState(() => ({ ...emptyProfileDetails(''), ...loadProfile(window.localStorage, null) }))
   const [loginOpen, setLoginOpen] = useState(false)
+  // 改密成功后的提示：后端已清会话，前端在未登录状态下也要能显示。
+  const [passwordNotice, setPasswordNotice] = useState('')
   const [registerTransition, setRegisterTransition] = useState(false)
   const clearRegisterTransition = useCallback(() => setRegisterTransition(false), [])
   const [theme, setThemeState] = useState(() => document.documentElement.dataset.theme === 'trail' ? 'trail' : 'classic')
@@ -147,6 +149,8 @@ export function AppProvider({ children }) {
       role,
       setup: !!data?.setup,
       needsReset: !!data?.needsReset,
+      // B：管理员重置密码后的强制改密标记；缺省视为 false。
+      mustChangePassword: data?.mustChangePassword === true,
     })
     setProfile(localProfile(username))
     if (username) {
@@ -163,7 +167,7 @@ export function AppProvider({ children }) {
       (data) => { if (active) applySession(data) },
       () => {
         if (active) {
-          setSession({ loading: false, username: null, role: null, setup: false, needsReset: false })
+          setSession({ loading: false, username: null, role: null, setup: false, needsReset: false, mustChangePassword: false })
           setProfile(localProfile(null))
         }
       },
@@ -273,6 +277,7 @@ export function AppProvider({ children }) {
   const login = async (username, password) => {
     const data = await request('auth/login', 'POST', { username, password })
     applySession(data)
+    setPasswordNotice('')
     setLoginOpen(false)
     return data
   }
@@ -291,10 +296,29 @@ export function AppProvider({ children }) {
   const logout = async () => {
     await request('auth/logout', 'POST', {})
     resetMyRacesState()
-    setSession((prev) => ({ ...prev, username: null, role: null, setup: false, needsReset: false }))
+    setSession((prev) => ({ ...prev, username: null, role: null, setup: false, needsReset: false, mustChangePassword: false }))
+    setLoginOpen(false)
     setProfile(localProfile(null))
     setLoginOpen(false)
   }
+
+  // 修改密码成功后：后端已删除全部会话并清 cookie，这里同步清理前端登录态并留下提示。
+  const finishPasswordChange = useCallback(() => {
+    resetMyRacesState()
+    setSession({ loading: false, username: null, role: null, setup: false, needsReset: false, mustChangePassword: false })
+    setProfile(localProfile(null))
+    setPasswordNotice('密码已修改，请使用新密码重新登录。')
+    setLoginOpen(false)
+  }, [])
+
+  const clearSession = useCallback(() => {
+    resetMyRacesState()
+    setSession({ loading: false, username: null, role: null, setup: false, needsReset: false, mustChangePassword: false })
+    setProfile(localProfile(null))
+    setLoginOpen(false)
+  }, [])
+
+  const clearPasswordNotice = useCallback(() => setPasswordNotice(''), [])
 
   const updateProfile = async (next) => {
     const username = session.username
@@ -511,6 +535,10 @@ export function AppProvider({ children }) {
     loginOpen,
     openLogin,
     closeLogin,
+    passwordNotice,
+    clearPasswordNotice,
+    finishPasswordChange,
+    clearSession,
     login,
     register,
     registerTransition,

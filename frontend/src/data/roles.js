@@ -23,6 +23,7 @@ export const ROUTES = {
   RELEASES: '/#releases',
   PROFILE: '/profile',
   SETTINGS: '/settings',
+  CHANGE_PASSWORD: '/change-password',
   ADMIN: '/admin/',
 }
 
@@ -37,6 +38,7 @@ export const ROLE_MATRIX = {
   [ROUTES.TRAINING]: { roles: [ROLES.RUNNER, ROLES.ADMIN] },
   [ROUTES.PROFILE]: { authenticated: true },
   [ROUTES.SETTINGS]: { authenticated: true },
+  [ROUTES.CHANGE_PASSWORD]: { authenticated: true },
   [ROUTES.ADMIN]: { adminPrefix: true },
 }
 

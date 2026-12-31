@@ -13,6 +13,7 @@ import RegisterPage from './pages/RegisterPage'
 import Releases from './pages/Releases'
 import Training from './pages/Training'
 import DataMigration from './pages/DataMigration'
+import ChangePassword from './pages/ChangePassword'
 import RequireRole, { GuestOnly } from './components/RequireRole'
 import { useApp } from './context/AppContext'
 import { ROLES, ROUTES, resolveHashRoute } from './data/roles'
@@ -59,6 +60,7 @@ export default function App() {
         <Route path="/my-races" element={<Navigate to="/#my-races" replace />} />
         <Route path={ROUTES.PROFILE} element={<Profile />} />
         <Route path={ROUTES.SETTINGS} element={<Settings />} />
+        <Route path={ROUTES.CHANGE_PASSWORD} element={<ChangePassword />} />
         <Route path={ROUTES.RACE_DETAIL} element={<RaceDetail />} />
         <Route
           path="/admin/*"

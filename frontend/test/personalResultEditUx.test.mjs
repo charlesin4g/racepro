@@ -83,6 +83,7 @@ async function setup(t, initial = [base]) {
     'officialStatsForGroup', 'TRACK_FIELDS', 'backfillMessage', 'creationPayload', 'dirtyPayload', 'mergeConflict',
     'Dropdown', 'ResultTimePicker', 'TrackMap', 'TrackSplits', 'ConfirmDialog',
     'ResultSourceImport', 'validateSourceUrl', 'resultSourceMeta', 'normalizeSourceUrl',
+    'PersonalPercentile', 'RaceReviewSection',
     'IconAlert', 'IconCalendar', 'IconChevronDown', 'IconChevronRight', 'IconClock', 'IconDownload', 'IconEdit', 'IconExpand', 'IconInfo', 'IconMountain', 'IconPlus', 'IconRoute', 'IconTrash',
   ]
   const vals = [
@@ -94,7 +95,7 @@ async function setup(t, initial = [base]) {
     presentation.TRAIL_RANK_GROUPS, presentation.validateRankFields, () => ({}),
     draft.TRACK_FIELDS, draft.backfillMessage, draft.creationPayload, draft.dirtyPayload, draft.mergeConflict,
     () => null, ResultTimePicker, () => null, () => null, ConfirmDialog,
-    () => null, resultSource.validateSourceUrl, resultSource.resultSourceMeta, resultSource.normalizeSourceUrl,
+    () => null, resultSource.validateSourceUrl, resultSource.resultSourceMeta, resultSource.normalizeSourceUrl, () => null, () => null,
     ...Array(13).fill(Icon),
   ]
   const RaceResults = new Function(...names, `${code}; return RaceResults`)(...vals)

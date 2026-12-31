@@ -31,8 +31,17 @@ export function clampPage(page, total, limit) {
   return Math.min(safePage, pages)
 }
 
-/** 构造当页管理端赛事请求：只请求当前页，且携带全部筛选条件。 */
-export function adminRacesPageUrl({ page = 1, limit, q = '', type = '', status = '' }) {
+/** 构造当页管理端赛事请求：只请求当前页，且携带全部筛选条件（空值不写，保证 URL 稳定）。 */
+export function adminRacesPageUrl({
+  page = 1,
+  limit,
+  q = '',
+  type = '',
+  status = '',
+  reviewStatus = '',
+  sourceType = '',
+  quality = '',
+}) {
   const params = new URLSearchParams({
     limit: String(limit),
     offset: String((Math.max(1, page) - 1) * limit),
@@ -40,5 +49,8 @@ export function adminRacesPageUrl({ page = 1, limit, q = '', type = '', status =
   if (q.trim()) params.set('q', q.trim())
   if (type) params.set('type', type)
   if (status) params.set('status', status)
+  if (reviewStatus) params.set('reviewStatus', reviewStatus)
+  if (sourceType) params.set('sourceType', sourceType)
+  if (quality) params.set('quality', quality)
   return 'admin/races?' + params
 }

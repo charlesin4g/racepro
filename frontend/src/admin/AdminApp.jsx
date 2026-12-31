@@ -10,6 +10,8 @@ import { avatarInitial, avatarSrc, fetchProfile } from '../data/profile'
 import DataMaintenance from '../../admin/DataMaintenance'
 import NewRace from '../../admin/NewRace'
 import AiImportKey from '../../admin/AiImportKey'
+import Accounts from '../../admin/Accounts'
+import Reviews from '../../admin/Reviews'
 
 /**
  * Shared admin UI. Used both by the standalone /admin/ bundle
@@ -162,7 +164,7 @@ function Login({ setup, onSuccess, notice, embedded }) {
   )
 }
 
-const ACCOUNT_MENU_ITEMS = 4
+const ACCOUNT_MENU_ITEMS = 6
 
 function AdminAccountMenu({ username, logout }) {
   const [open, setOpen] = useState(false)
@@ -297,7 +299,15 @@ function AdminAccountMenu({ username, logout }) {
             <IconDatabase size={15} />
             <span>AI 导入密钥</span>
           </Link>
-          <button type="button" className="account-menu-item danger" {...itemProps(3)} onClick={() => { setOpen(false); logout() }}>
+          <Link className="account-menu-item" to="/admin/accounts" {...itemProps(3)}>
+            <IconShield size={15} />
+            <span>账号管理</span>
+          </Link>
+          <Link className="account-menu-item" to="/admin/reviews" {...itemProps(4)}>
+            <IconEdit size={15} />
+            <span>评价管理</span>
+          </Link>
+          <button type="button" className="account-menu-item danger" {...itemProps(5)} onClick={() => { setOpen(false); logout() }}>
             <IconLogout size={15} />
             <span>退出登录</span>
           </button>
@@ -317,6 +327,10 @@ function AdminTopNav() {
     current = 'AI 导入密钥'
   } else if (/\/admin\/password$/.test(path)) {
     current = '修改密码'
+  } else if (/\/admin\/accounts$/.test(path)) {
+    current = '账号管理'
+  } else if (/\/admin\/reviews$/.test(path)) {
+    current = '评价管理'
   }
   const onList = current === '赛事列表'
   return (
@@ -442,6 +456,8 @@ export default function AdminApp({ embedded = false }) {
         }
       />
       <Route path="ai-import-key" element={<AiImportKey />} />
+      <Route path="accounts" element={<Accounts />} />
+      <Route path="reviews" element={<Reviews />} />
       <Route index element={<DataMaintenance />} />
       <Route path="races/new" element={<NewRace />} />
       <Route path="*" element={<Navigate to="/admin" replace />} />

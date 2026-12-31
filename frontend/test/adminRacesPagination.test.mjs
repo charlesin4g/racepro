@@ -36,7 +36,7 @@ test('只请求当页数据并携带筛选条件，不拉全量再切片', () =>
     'admin/races?limit=12&offset=0')
   assert.equal(adminRacesPageUrl({ page: 3, limit: 18, q: ' 西青 ', type: 'marathon', status: 'closed' }),
     'admin/races?limit=18&offset=36&q=%E8%A5%BF%E9%9D%92&type=marathon&status=closed')
-  assert.match(maintenance, /adminRacesPageUrl\(\{ page, limit: pageLimit, q, type, status \}\)/)
+  assert.match(maintenance, /adminRacesPageUrl\(\{[\s\S]*?page,[\s\S]*?limit: pageLimit,[\s\S]*?q,[\s\S]*?type,[\s\S]*?status,[\s\S]*?reviewStatus,[\s\S]*?sourceType,[\s\S]*?quality,[\s\S]*?\}\)/)
   assert.match(maintenance, /request\(url, 'GET', undefined, controller\.signal\)/)
   assert.match(maintenance, /window\.addEventListener\('resize', onResize\)/)
   assert.doesNotMatch(maintenance, /<Resource path="admin\/races">/)

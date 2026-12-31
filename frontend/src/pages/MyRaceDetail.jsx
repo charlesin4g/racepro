@@ -9,6 +9,7 @@ import TrackMap from '../components/TrackMap'
 import TrackSplits from '../components/TrackSplits'
 import ConfirmDialog from '../components/ConfirmDialog'
 import ResultSourceImport from '../components/ResultSourceImport'
+import { PersonalPercentile, RaceReviewSection } from '../components/RaceResultStats'
 import {
   createResult,
   deleteResult,
@@ -724,6 +725,11 @@ function TrackCard({
       </div>
     </div>
   )
+}
+
+function RaceReviewSectionMount({ raceId, results }) {
+  const hasFinished = (Array.isArray(results) ? results : []).some((record) => record.status === 'finished')
+  return <RaceReviewSection raceId={raceId} canWrite hasFinished={hasFinished} />
 }
 
 function RaceResults({ item, liveRace, groups }) {
@@ -1525,12 +1531,22 @@ function RaceResults({ item, liveRace, groups }) {
                         {sourceInfo.pending && <span className="pill warn">待验证</span>}
                       </div>
                     )}
+                    {/* C：本人百分位（样本不足或本人无成绩时不显示，不打断卡片） */}
+                    {record.raceId && (
+                      <PersonalPercentile raceId={record.raceId} group={record.groupName || ''} />
+                    )}
                   </li>
                 )
               })}
             </ul>
           )}
         </>
+      )}
+      {/* D：完赛心得写在「我的成绩」下方（仅登录后，本人有完赛成绩才可写） */}
+      {!session.loading && isLoggedIn && !loading && !error && (
+        <div className="personal-review-mount">
+          <RaceReviewSectionMount raceId={item.raceId} results={results} />
+        </div>
       )}
       <ConfirmDialog
         open={Boolean(deleteConfirm)}

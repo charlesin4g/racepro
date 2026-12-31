@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { offline, request } from '../src/api'
 import { statusMap } from '../src/data/status'
-import { reviewStatusLabels } from '../src/data/review'
+import { reviewStatusLabels, reviewStatusOptions } from '../src/data/review'
+import { RACE_SOURCE_FILTER_OPTIONS } from '../src/data/raceSources'
 import Dropdown from '../src/components/Dropdown'
+import QualitySummary from '../src/admin/QualitySummary'
 import { IconPlus, IconSearch, IconCalendar } from '../src/components/Icons'
 import RecommendationRating from '../src/components/RecommendationRating'
 import {
@@ -43,10 +45,17 @@ export default function DataMaintenance() {
 }
 
 function Records({ limit, panelRef }) {
-  const saved = useLocation().state?.saved
+  const location = useLocation()
+  const navigate = useNavigate()
+  const saved = location.state?.saved
+  const initialQuery = new URLSearchParams(location.search)
   const [q, search] = useState('')
   const [type, setType] = useState('')
   const [status, setStatus] = useState('')
+  // A：运营看板筛选（审核状态 / 质量指标）与来源筛选；初始值可由 URL 查询参数带入。
+  const [reviewStatus, setReviewStatus] = useState(() => initialQuery.get('reviewStatus') || '')
+  const [quality, setQuality] = useState(() => initialQuery.get('quality') || '')
+  const [sourceType, setSourceType] = useState(() => initialQuery.get('sourceType') || '')
   const [page, setPage] = useState(1)
   const [retryToken, setRetryToken] = useState(0)
   const [data, setData] = useState(null)
@@ -61,7 +70,16 @@ function Records({ limit, panelRef }) {
 
   // Defer viewport changes during writes so an in-flight page cannot overwrite a mutation.
   const pageLimit = busy && data ? data.pageLimit : limit
-  const url = adminRacesPageUrl({ page, limit: pageLimit, q, type, status })
+  const url = adminRacesPageUrl({
+    page,
+    limit: pageLimit,
+    q,
+    type,
+    status,
+    reviewStatus,
+    sourceType,
+    quality,
+  })
   // A return to an earlier URL is still a new request, not permission to reuse stale rows.
   const [queryIdentity, setQueryIdentity] = useState({ url, retryToken, revision: 0 })
   let identity = queryIdentity
@@ -112,13 +130,36 @@ function Records({ limit, panelRef }) {
   const publishedCount = Number(data?.publishedCount) || 0
   const hiddenCount = Number(data?.hiddenCount) || 0
 
-  function changeFilter(setFilter, value) {
-    setFilter(value)
+  // 把当前筛选写回地址栏（仅替换当前历史项），刷新或分享链接时保持同一筛选。
+  function syncQuery(next) {
+    const params = new URLSearchParams()
+    if (next.reviewStatus) params.set('reviewStatus', next.reviewStatus)
+    if (next.sourceType) params.set('sourceType', next.sourceType)
+    if (next.quality) params.set('quality', next.quality)
+    const query = params.toString()
+    navigate('/admin' + (query ? `?${query}` : ''), { replace: true, state: location.state })
+  }
+  function resetListState() {
     setPage(1)
     setSelected(new Set())
     setActionError('')
     setBulkNotice('')
     setPendingBulk(null)
+  }
+  function changeFilter(setFilter, value) {
+    setFilter(value)
+    resetListState()
+  }
+  // 运营看板卡片点击：reviewStatus 与 quality 互斥，选中即筛选、再点取消。
+  function applyQualitySelection({ reviewStatus: nextReview = '', quality: nextQuality = '' }) {
+    setReviewStatus(nextReview)
+    setQuality(nextQuality)
+    resetListState()
+    syncQuery({ reviewStatus: nextReview, quality: nextQuality, sourceType })
+  }
+  function clearQualityFilter(key) {
+    if (key === 'reviewStatus') applyQualitySelection({ reviewStatus: '', quality })
+    else applyQualitySelection({ reviewStatus, quality: '' })
   }
   function toggleSelected(id) {
     setBulkNotice('')
@@ -259,6 +300,12 @@ function Records({ limit, panelRef }) {
           ))}
         </div>
       </section>
+      <QualitySummary
+        reviewStatus={reviewStatus}
+        quality={quality}
+        onSelect={applyQualitySelection}
+        onClear={clearQualityFilter}
+      />
       <section className="panel" ref={panelRef}>
         <div className="panel-h">
           <h2>
@@ -310,6 +357,28 @@ function Records({ limit, panelRef }) {
                 value,
                 label: s.label,
               })),
+            ]}
+          />
+          <Dropdown
+            className="review-status-filter"
+            value={reviewStatus}
+            onChange={(value) => { changeFilter(setReviewStatus, value); syncQuery({ reviewStatus: value, quality, sourceType }) }}
+            ariaLabel="审核状态"
+            disabled={busy}
+            options={[
+              { value: '', label: '全部审核状态' },
+              ...reviewStatusOptions.map(({ value, label }) => ({ value, label: label || reviewStatusLabels[value] })),
+            ]}
+          />
+          <Dropdown
+            className="source-type-filter"
+            value={sourceType}
+            onChange={(value) => { changeFilter(setSourceType, value); syncQuery({ reviewStatus, quality, sourceType: value }) }}
+            ariaLabel="来源"
+            disabled={busy}
+            options={[
+              { value: '', label: '全部来源' },
+              ...RACE_SOURCE_FILTER_OPTIONS.map((value) => ({ value, label: value })),
             ]}
           />
         </div>

@@ -46,7 +46,7 @@ const ConfirmDialog = new Function(
   `${confirmDialogCode}; return ConfirmDialog`,
 )(React, useEffect, useRef, createPortal, () => null)
 
-const names = ['React','useEffect','useId','useRef','useState','useApp','createResult','deleteResult','deleteResultTrack','emptyResultForm','fetchResultTrackSplits','fetchResults','resultStatusMeta','resultFormFromRecord','trackFileUrl','updateResult','uploadResultTrack','TRACK_ACCEPT','TRACK_CONTENT_TYPES','trackMapUrl','hasResultValue','rankMetrics','ROAD_RANK_GROUPS','TRAIL_RANK_GROUPS','validateRankFields','officialStatsForGroup','TRACK_FIELDS','backfillMessage','creationPayload','dirtyPayload','mergeConflict','Dropdown','ResultTimePicker','TrackMap','TrackSplits','ConfirmDialog','ResultSourceImport','validateSourceUrl','resultSourceMeta','normalizeSourceUrl','IconAlert','IconCalendar','IconChevronDown','IconChevronRight','IconClock','IconDownload','IconEdit','IconExpand','IconMountain','IconPlus','IconRoute','IconTrash','IconInfo']
+const names = ['React','useEffect','useId','useRef','useState','useApp','createResult','deleteResult','deleteResultTrack','emptyResultForm','fetchResultTrackSplits','fetchResults','resultStatusMeta','resultFormFromRecord','trackFileUrl','updateResult','uploadResultTrack','TRACK_ACCEPT','TRACK_CONTENT_TYPES','trackMapUrl','hasResultValue','rankMetrics','ROAD_RANK_GROUPS','TRAIL_RANK_GROUPS','validateRankFields','officialStatsForGroup','TRACK_FIELDS','backfillMessage','creationPayload','dirtyPayload','mergeConflict','Dropdown','ResultTimePicker','TrackMap','TrackSplits','ConfirmDialog','ResultSourceImport','PersonalPercentile','RaceReviewSection','validateSourceUrl','resultSourceMeta','normalizeSourceUrl','IconAlert','IconCalendar','IconChevronDown','IconChevronRight','IconClock','IconDownload','IconEdit','IconExpand','IconMountain','IconPlus','IconRoute','IconTrash','IconInfo']
 
 const file = { name: 'run.gpx', size: 100, type: 'application/gpx+xml' }
 const baseRecord = {
@@ -55,6 +55,9 @@ const baseRecord = {
 }
 const fullBackfill = { status: 'updated', fields: { netDistanceKm: { updated: true }, elevationGainM: { updated: true }, elevationLossM: { updated: true } }, warnings: [] }
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b }); return { promise, resolve, reject } }
+
+const PercentileStub = () => null
+const ReviewStub = () => null
 
 function makeTree(api) {
   const Icon = () => null
@@ -84,7 +87,7 @@ function makeTree(api) {
     presentation.hasResultValue, presentation.rankMetrics, presentation.ROAD_RANK_GROUPS, presentation.TRAIL_RANK_GROUPS, presentation.validateRankFields,
     official.officialStatsForGroup, draft.TRACK_FIELDS, draft.backfillMessage, draft.creationPayload, draft.dirtyPayload, draft.mergeConflict,
     () => null, () => null, TrackMapStub, TrackSplitsStub, ConfirmDialog,
-    () => null, resultSource.validateSourceUrl, resultSource.resultSourceMeta, resultSource.normalizeSourceUrl,
+    () => null, PercentileStub, ReviewStub, resultSource.validateSourceUrl, resultSource.resultSourceMeta, resultSource.normalizeSourceUrl,
     ...Array(13).fill(Icon),
   ]
   return new Function(...names, `${raceResultsCode}; return RaceResults`)(...vals)

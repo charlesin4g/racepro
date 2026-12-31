@@ -26,6 +26,7 @@ export function documentTitleFor(location) {
   if (pathname === '/my-races') return '我的赛事 · 赛事助手'
   if (pathname === '/profile') return '个人中心 · 赛事助手'
   if (pathname === '/settings') return '设置 · 赛事助手'
+  if (pathname === '/change-password') return '修改初始密码 · 赛事助手'
   if (pathname === '/admin' || pathname.startsWith('/admin/')) return '赛事管理 · 赛事助手'
   return '页面不存在 · 赛事助手'
 }
@@ -196,6 +197,15 @@ export default function Layout() {
   const navigationType = useNavigationType()
   const mainRef = useRef(null)
   const lastRouteRef = useRef(null)
+  const navigate = useNavigate()
+  const { session } = useApp()
+  // B：使用一次性临时密码登录（mustChangePassword）后，必须先完成改密；
+  // 期间点击其他功能会被引导回 /change-password，刷新后仍保持该状态。
+  const forcedChange = Boolean(session?.username) && session?.mustChangePassword === true
+  const onChangePasswordRoute = location.pathname === '/change-password'
+  useEffect(() => {
+    if (forcedChange && !onChangePasswordRoute) navigate('/change-password', { replace: true })
+  }, [forcedChange, onChangePasswordRoute, navigate])
   const onMyRacesRoute = location.pathname === '/my-races' ||
     (location.pathname === '/' && location.hash === '#my-races')
   useEffect(() => {
@@ -237,6 +247,15 @@ export default function Layout() {
       <main id="main-content" tabIndex={-1} ref={mainRef} className="wrap main-content">
         <Outlet context={{ myRacesQuery, setMyRacesQuery }} />
       </main>
+      {forcedChange && !onChangePasswordRoute && (
+        <div className="password-block-overlay" role="alert">
+          <div className="password-block-panel">
+            <h2>请先修改初始密码</h2>
+            <p>当前账号使用临时密码登录，完成修改前无法使用其他功能。</p>
+            <Link className="btn primary" to="/change-password" onClick={(event) => event.click()}>前往修改初始密码</Link>
+          </div>
+        </div>
+      )}
       <Footer />
       <LoginDialog />
     </>
