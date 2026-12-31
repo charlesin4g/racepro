@@ -248,13 +248,18 @@ function loadRaceDetail({ getResultStats, fetchRaceReviews, session }) {
     'IconTrendingUp', 'IconWallet', 'IconPlayCircle', 'IconHourglass', 'IconClipboardList', 'IconPlus',
     'Resource', 'Official', 'groupDistance', 'badgeItraPoints', 'requirementText', 'RecommendationRating',
     'ConfirmDialog', 'useApp', 'RaceResultStats', 'RaceReviews',
+    'IcsExportDialog', 'RaceCompareBar', 'RaceCompareDialog', 'TrailGroupMetrics', 'TrailGroupBars', 'CapabilityFitPanel',
+    'toggleCompareRace', 'removeCompareRace', 'clearCompare', 'useCompareEntries', 'useFitResults', 'compareLimitMessage',
   ]
+  const IconStub = () => null
   const vals = [
     React, React.useEffect, React.useRef, React.useState, Link, () => ({ id: raceFixture.id }),
     Icon, Icon, Icon, Icon, Icon, Icon, Icon, Icon, Icon, Icon, Icon, Icon, Icon, Icon,
     Resource, () => null, (group, fallback) => group.distance || fallback || '42', (g) => g.itraPoints || 0,
     (g) => g.requirement || '年龄限制 18+', RecommendationRating, ConfirmDialogStub, useApp,
     resultStats.RaceResultStats, resultStats.RaceReviews,
+    IconStub, IconStub, IconStub, IconStub, IconStub, IconStub,
+    () => ({ ok: true }), () => {}, () => {}, () => [], () => ({ loading: false, results: [], error: '', retry: () => {} }), () => '最多同时对比 4 场赛事，请先取消一场再添加。',
   ]
   const RaceDetail = new Function(...names, `${code}; return RaceDetail`)(...vals)
   return RaceDetail

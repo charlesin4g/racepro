@@ -7,6 +7,8 @@ import ResultTimePicker from '../components/ResultTimePicker'
 import Dropdown from '../components/Dropdown'
 import TrackMap from '../components/TrackMap'
 import TrackSplits from '../components/TrackSplits'
+import TrailProfileChart from '../components/TrailProfileChart'
+import IcsExportDialog from '../components/IcsExportDialog'
 import ConfirmDialog from '../components/ConfirmDialog'
 import ResultSourceImport from '../components/ResultSourceImport'
 import { PersonalPercentile, RaceReviewSection } from '../components/RaceResultStats'
@@ -86,6 +88,27 @@ function PersonalRace({ item }) {
   const [liveRace, setLiveRace] = useState(null)
   const [liveStatus, setLiveStatus] = useState({ loading: true, error: '' })
   const [liveRetry, setLiveRetry] = useState(0)
+  const [calendarOpen, setCalendarOpen] = useState(false)
+  // 加入日历用赛事对象：优先实时详情（含组别/起跑/关门）；详情未就绪或失败时按本地快照生成全天事件并提示。
+  const calendarItem = liveRace
+    ? { id: item.raceId, name: liveRace.name || item.name || '赛事', race: liveRace, snapshot: false, selectedGroups: groups }
+    : {
+        id: item.raceId,
+        name: item.name || '赛事',
+        snapshot: true,
+        selectedGroups: groups,
+        race: {
+          id: item.raceId,
+          raceId: item.raceId,
+          name: item.name || '赛事',
+          date: item.date || '',
+          deadline: item.deadline || '',
+          location: item.location || '',
+          region: item.region || '',
+          type: item.type || '',
+          groups: [],
+        },
+      }
 
   useEffect(() => {
     let active = true
@@ -127,10 +150,18 @@ function PersonalRace({ item }) {
           </div>
         )}
         <div className="personal-race-links">
+          <button type="button" className="btn ghost" onClick={() => setCalendarOpen(true)}>
+            <IconCalendar size={14} aria-hidden="true" /> 加入日历
+          </button>
           <Link className="btn ghost" to="/#my-races">返回我的赛事</Link>
           <Link className="btn ghost" to={`/races/${encodeURIComponent(item.raceId)}`}>查看公共赛事详情</Link>
         </div>
       </section>
+      <IcsExportDialog
+        open={calendarOpen}
+        items={[calendarItem]}
+        onClose={() => setCalendarOpen(false)}
+      />
       <RaceResults item={item} liveRace={liveRace} groups={groups} />
       <RacePrep item={item} liveRace={liveRace} />
       <RacePhotos raceId={item.raceId} />
@@ -741,6 +772,9 @@ function TrackCard({
                 </div>
                 <TrackSplits state={splits} onRetry={onSplitsRetry} />
               </div>
+            )}
+            {trackUrl && (
+              <TrailProfileChart trackUrl={trackUrl} trackName={trackName} />
             )}
           </>
         )}

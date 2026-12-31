@@ -6,7 +6,16 @@ import { groupDistance, badgeItraPoints, requirementText } from './race-detail-u
 import RecommendationRating from '../components/RecommendationRating'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { RaceResultStats, RaceReviews } from '../components/RaceResultStats'
+import IcsExportDialog from '../components/IcsExportDialog'
+import RaceCompareBar from '../components/RaceCompareBar'
+import RaceCompareDialog from '../components/RaceCompareDialog'
+import { TrailGroupMetrics, TrailGroupBars } from '../components/TrailMetrics'
+import CapabilityFitPanel from '../components/CapabilityFitPanel'
 import { useApp } from '../context/AppContext'
+import { toggleCompareRace, removeCompareRace, clearCompare } from '../data/compareStore.js'
+import { useCompareEntries } from '../hooks/useCompare.js'
+import { useFitResults } from '../hooks/useFitResults.js'
+import { compareLimitMessage } from '../data/raceCompare.js'
 
 // 数值缺少单位时补上，已有字母或中文单位的原样保留
 const withUnit = (value, unit) => {
@@ -77,10 +86,23 @@ function Detail({ race }) {
   const [groupError, setGroupError] = useState('')
   const [groupRetry, setGroupRetry] = useState(null)
   const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false)
+  const [calendarOpen, setCalendarOpen] = useState(false)
+  const [compareOpen, setCompareOpen] = useState(false)
+  const [compareMessage, setCompareMessage] = useState('')
   const shareTimerRef = useRef(null)
   const shareInputRef = useRef(null)
-  const { myRaces, isMyRace, toggleMyRace, setMyRaceGroups, isLoggedIn, openLogin, session } = useApp()
+  const { myRaces, isMyRace, toggleMyRace, setMyRaceGroups, isLoggedIn, openLogin, session, profile } = useApp()
+  const compareEntries = useCompareEntries()
+  const inCompare = compareEntries.some((entry) => entry.raceId === race.id)
+  const fitResults = useFitResults(isLoggedIn)
   const joined = isMyRace(race.id)
+  const selectedGroups = myRaces.find((item) => item.raceId === race.id)?.selectedGroups || []
+
+  function handleCompareToggle() {
+    setCompareMessage('')
+    const result = toggleCompareRace(race, { selectedGroups })
+    if (result?.ok === false) setCompareMessage(result.message || compareLimitMessage())
+  }
 
   // 已加入时先二次确认（说明成绩/照片/训练不会删除）；未登录时点击引导登录。
   function handleMyRaceButton() {
@@ -149,7 +171,6 @@ function Detail({ race }) {
     if (race.name) document.title = `${race.name} · 赛事助手`
   }, [race.name])
   useEffect(() => () => window.clearTimeout(shareTimerRef.current), [])
-  const selectedGroups = myRaces.find((item) => item.raceId === race.id)?.selectedGroups || []
   const groupNames = [...new Set((race.groups || []).map((group) => group.name?.trim()).filter(Boolean))]
   const descriptionDamaged = String(race.description || '').includes('\uFFFD')
   const overview = descriptionDamaged ? [] : overviewLines(race.description)
@@ -292,8 +313,22 @@ function Detail({ race }) {
           >
             {joined ? <><IconCheck size={13} /> 已加入 · 移出我的赛事</> : <><IconPlus size={13} /> 加入我的赛事</>}
           </button>
+          <button type="button" className="btn ghost hero-action-btn" onClick={() => setCalendarOpen(true)}>
+            <IconCalendar size={13} aria-hidden="true" /> 加入日历
+          </button>
+          <button
+            type="button"
+            className={`btn ghost hero-action-btn${inCompare ? ' is-active' : ''}`}
+            aria-pressed={inCompare}
+            onClick={handleCompareToggle}
+          >
+            <IconClipboardList size={13} aria-hidden="true" /> {inCompare ? '已加入对比' : '加入对比'}
+          </button>
           <Official race={race} />
         </div>
+        {compareMessage && (
+          <p className="hero-compare-message" role="alert">{compareMessage}</p>
+        )}
         {joinError && (
           <div className="field-error my-race-action-error" role="alert">
             <span>{joined ? '移出失败，未同步' : '加入失败，未同步'}：{joinError}</span>
@@ -301,6 +336,17 @@ function Detail({ race }) {
           </div>
         )}
       </section>
+
+      <CapabilityFitPanel
+        race={race}
+        groupName={groupNames.find((name) => selectedGroups.includes(name)) || ''}
+        profile={profile}
+        results={fitResults.results}
+        loggedIn={isLoggedIn}
+        loading={isLoggedIn && fitResults.loading}
+        error={fitResults.error}
+        onLogin={openLogin}
+      />
 
       {joined && isLoggedIn && (
         <section className="panel" id="participation-groups">
@@ -441,9 +487,11 @@ function Detail({ race }) {
                       </dd>
                     </div>
                   </dl>
+                  {race.type === 'trail' && <TrailGroupMetrics race={race} group={g} />}
                 </div>
               ))}
             </div>
+            {race.type === 'trail' && <TrailGroupBars race={race} />}
           </div>
         </section>
       </div>
@@ -457,6 +505,25 @@ function Detail({ race }) {
         danger
         onConfirm={confirmRemoveMyRace}
         onCancel={() => setRemoveConfirmOpen(false)}
+      />
+      <IcsExportDialog
+        open={calendarOpen}
+        items={[{ id: race.id, name: race.name, race, selectedGroups }]}
+        initialSelectedIds={[race.id]}
+        initialGroups={selectedGroups}
+        groupPicker
+        onClose={() => setCalendarOpen(false)}
+      />
+      <RaceCompareBar
+        onStart={() => setCompareOpen(true)}
+        onClear={(raceId) => (raceId ? removeCompareRace(raceId) : clearCompare())}
+      />
+      <RaceCompareDialog
+        open={compareOpen}
+        entries={compareEntries}
+        onClose={() => setCompareOpen(false)}
+        onRemove={(raceId) => removeCompareRace(raceId)}
+        onClear={() => { clearCompare(); setCompareOpen(false) }}
       />
     </>
   )

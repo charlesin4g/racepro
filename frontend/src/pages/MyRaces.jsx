@@ -10,10 +10,17 @@ import {
   IconX,
 } from '../components/Icons'
 import ConfirmDialog from '../components/ConfirmDialog'
+import IcsExportDialog from '../components/IcsExportDialog'
+import RaceCompareBar from '../components/RaceCompareBar'
+import RaceCompareDialog from '../components/RaceCompareDialog'
 import { useApp } from '../context/AppContext'
 import { request } from '../api'
 import { cardLocation } from '../data/raceLocation'
 import { fetchResultsSummary, summaryHeadline } from '../data/results'
+import { countdownLabel } from '../data/raceTime.js'
+import { MAX_COMPARE_RACES } from '../data/raceCompare.js'
+import { clearCompare, removeCompareRace, toggleCompareRace } from '../data/compareStore.js'
+import { useCompareEntries } from '../hooks/useCompare.js'
 
 const GROUP_PREVIEW_COUNT = 6
 const MIGRATION_BANNER_DISMISS_KEY = 'racepro-migration-banner-dismissed'
@@ -51,6 +58,11 @@ export default function MyRaces() {
   const [bannerDismissed, setBannerDismissed] = useState(readBannerDismissed)
   const [pbSummary, setPbSummary] = useState({ loading: true, summary: null, error: '' })
   const [pbRetry, setPbRetry] = useState(0)
+  const [calendarOpen, setCalendarOpen] = useState(false)
+  const [compareOpen, setCompareOpen] = useState(false)
+  const [compareNotice, setCompareNotice] = useState('')
+  const compareEntries = useCompareEntries()
+  const compareIds = compareEntries.map((entry) => entry.raceId)
   const liveRef = useRef(live)
   const requestSeqRef = useRef({})
   const mountedRef = useRef(true)
@@ -140,11 +152,13 @@ export default function MyRaces() {
           ...saved,
           name: race?.name || saved.name || '赛事详情暂不可用',
           date: race?.date || saved.date || '',
+          deadline: race?.deadline || saved.deadline || '',
           location: race?.location || saved.location || '',
           region: race?.region || saved.region || '',
           status: race?.status || saved.status || '',
           type: race?.type || saved.type || '',
           groups: Array.isArray(saved.selectedGroups) ? saved.selectedGroups : [],
+          liveRace: race || null,
           available: Boolean(race),
           missing: loadStatus === 'error' || (loadStatus === 'ready' && !race),
           loadStatus,
@@ -201,6 +215,37 @@ export default function MyRaces() {
     setPendingRemove({ raceId: item.raceId, name: item.name })
   }
 
+  // 导出用赛事对象：详情已加载时用实时数据（含组别与起跑/关门），否则按本地快照生成全天事件并提示。
+  function exportRaceFor(item) {
+    if (item.liveRace) return { race: item.liveRace, snapshot: false }
+    return {
+      race: {
+        id: item.raceId,
+        raceId: item.raceId,
+        name: item.name,
+        date: item.date,
+        deadline: item.deadline,
+        location: item.location,
+        region: item.region,
+        type: item.type,
+        groups: [],
+      },
+      snapshot: true,
+    }
+  }
+
+  function handleCompareToggle(item) {
+    setCompareNotice('')
+    const { race } = exportRaceFor(item)
+    const result = toggleCompareRace(race, { selectedGroups: item.groups })
+    if (result?.ok === false) setCompareNotice(result.message || '最多同时对比 4 场赛事，请先取消一场再添加。')
+  }
+
+  const calendarItems = items.map((item) => {
+    const { race, snapshot } = exportRaceFor(item)
+    return { id: item.raceId, name: item.name, race, snapshot, selectedGroups: item.groups }
+  })
+
   return (
     <>
       <section className="hero">
@@ -230,6 +275,20 @@ export default function MyRaces() {
               </div>
             </div>
           ) : null}
+          <div className="my-races-calendar">
+            <button
+              type="button"
+              className="btn primary"
+              disabled={!joinedCount}
+              onClick={() => setCalendarOpen(true)}
+            >
+              <IconCalendar size={14} aria-hidden="true" />
+              导出日历 (.ics)
+            </button>
+            {!joinedCount && (
+              <Link to="/races" className="btn">去赛事广场添加赛事</Link>
+            )}
+          </div>
         </div>
       </section>
 
@@ -301,6 +360,19 @@ export default function MyRaces() {
                     <span className="my-race-joined" title={addedAtLabel(item.addedAt)}>
                       <IconCheck size={11} /> 已加入
                     </span>
+                    <label
+                      className={`race-compare-check${compareIds.includes(item.raceId) ? ' is-on' : ''}${(!compareIds.includes(item.raceId) && compareIds.length >= MAX_COMPARE_RACES) ? ' is-disabled' : ''}`}
+                      title={!compareIds.includes(item.raceId) && compareIds.length >= MAX_COMPARE_RACES ? '最多同时对比 4 场赛事，请先取消一场再添加' : '加入多赛事对比'}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={compareIds.includes(item.raceId)}
+                        disabled={!compareIds.includes(item.raceId) && compareIds.length >= MAX_COMPARE_RACES}
+                        onChange={() => handleCompareToggle(item)}
+                        aria-label={`对比「${item.name}」`}
+                      />
+                      <span>对比</span>
+                    </label>
                   </div>
                   <h3>
                     <Link className="card-link" to={`/#my-race/${encodeURIComponent(item.raceId)}`}>{item.name}</Link>
@@ -363,6 +435,12 @@ export default function MyRaces() {
                         <IconCalendar size={13} />
                         <b>{item.date || '日期待公布'}</b>
                       </span>
+                      <span className="race-countdown" aria-label="报名截止倒计时">
+                        {countdownLabel('deadline', item.deadline).text}
+                      </span>
+                      <span className="race-countdown" aria-label="开赛倒计时">
+                        {countdownLabel('race', item.date).text}
+                      </span>
                     </div>
                     <button
                       type="button"
@@ -394,6 +472,25 @@ export default function MyRaces() {
           </div>
         )}
       </section>
+      {compareNotice && (
+        <p className="compare-notice" role="alert">{compareNotice}</p>
+      )}
+      <IcsExportDialog
+        open={calendarOpen}
+        items={calendarItems}
+        onClose={() => setCalendarOpen(false)}
+      />
+      <RaceCompareBar
+        onStart={() => setCompareOpen(true)}
+        onClear={(raceId) => { setCompareNotice(''); return raceId ? removeCompareRace(raceId) : clearCompare() }}
+      />
+      <RaceCompareDialog
+        open={compareOpen}
+        entries={compareEntries}
+        onClose={() => setCompareOpen(false)}
+        onRemove={(raceId) => removeCompareRace(raceId)}
+        onClear={() => { clearCompare(); setCompareOpen(false) }}
+      />
       <ConfirmDialog
         open={Boolean(pendingRemove)}
         id="my-race-remove-confirm"

@@ -4,8 +4,9 @@ import { groupCode } from '../data/groupCode'
 import { cardLocation } from '../data/raceLocation'
 import { IconCalendar, IconMountain, IconPin, IconRunner } from './Icons'
 import RecommendationRating from './RecommendationRating'
+import { FitSummary } from './CapabilityFitPanel.jsx'
 
-export default function RaceCard({ race }) {
+export default function RaceCard({ race, compareSelected = false, compareDisabled = false, onToggleCompare = null, fit = null }) {
   const status = statusMap[race.status] || statusMap.closed
   const isTrail = race.type === 'trail'
   const eventText = [race.name, ...(race.groups || []).map((group) => group.name)]
@@ -35,6 +36,21 @@ export default function RaceCard({ race }) {
           {race.status === 'open' && <span className="pulse" />}
           {status.label}
         </span>
+        {onToggleCompare && (
+          <label
+            className={`race-compare-check${compareSelected ? ' is-on' : ''}${(!compareSelected && compareDisabled) ? ' is-disabled' : ''}`}
+            title={!compareSelected && compareDisabled ? '最多同时对比 4 场赛事，请先取消一场再添加' : '加入多赛事对比'}
+          >
+            <input
+              type="checkbox"
+              checked={compareSelected}
+              disabled={!compareSelected && compareDisabled}
+              onChange={() => onToggleCompare(race)}
+              aria-label={`对比「${race.name}」`}
+            />
+            <span>对比</span>
+          </label>
+        )}
       </div>
 
       <h3>
@@ -61,6 +77,12 @@ export default function RaceCard({ race }) {
           </span>
         </div>
       </div>
+      {fit && (
+        <div className="race-card-fit">
+          <FitSummary result={fit} compact />
+        </div>
+      )}
+
       <div className="card-foot">
         <div className="foot-meta">
           <span className="event-date">

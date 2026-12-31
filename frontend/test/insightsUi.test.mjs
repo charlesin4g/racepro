@@ -129,6 +129,8 @@ async function mountMyRaces(t, { fetchSummary }) {
     'Link', 'useOutletContext', 'useApp', 'request', 'cardLocation', 'ConfirmDialog',
     'IconCalendar', 'IconCheck', 'IconMountain', 'IconPin', 'IconRunner', 'IconStar', 'IconX',
     'fetchResultsSummary', 'summaryHeadline',
+    'IcsExportDialog', 'RaceCompareBar', 'RaceCompareDialog',
+    'countdownLabel', 'toggleCompareRace', 'removeCompareRace', 'clearCompare', 'useCompareEntries', 'MAX_COMPARE_RACES',
     `${code}; return MyRaces`,
   )(
     React, React.useEffect, React.useMemo, React.useRef, React.useState,
@@ -137,6 +139,8 @@ async function mountMyRaces(t, { fetchSummary }) {
     () => new Promise(() => {}), () => '杭州', () => null,
     ...Array(7).fill(Icon),
     fetchSummary, results.summaryHeadline,
+    Icon, Icon, Icon,
+    () => ({ text: '距报名截止 10 天' }), () => ({ ok: true }), () => {}, () => {}, () => [], 4,
   )
   const root = createRoot(document.getElementById('root'))
   await act(async () => { root.render(React.createElement(MyRaces)) })

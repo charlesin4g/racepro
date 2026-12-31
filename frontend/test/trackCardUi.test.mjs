@@ -80,10 +80,10 @@ function makeTrackCard(TrackMap) {
     return null
   }
   return new Function(
-    'React', 'useEffect', 'useRef', 'useState', 'useId', 'TrackMap', 'TrackSplits',
+    'React', 'useEffect', 'useRef', 'useState', 'useId', 'TrackMap', 'TrackSplits', 'TrailProfileChart',
     'IconRoute', 'IconTrash', 'IconDownload', 'IconExpand', 'IconChevronDown', 'IconChevronRight', 'TRACK_ACCEPT',
     `${trackCardCode}; return TrackCard`,
-  )(React, React.useEffect, React.useRef, React.useState, React.useId, TrackMap, TrackSplits,
+  )(React, React.useEffect, React.useRef, React.useState, React.useId, TrackMap, TrackSplits, () => null,
     Icon, Icon, Icon, Icon, Icon, Icon, '.gpx')
 }
 

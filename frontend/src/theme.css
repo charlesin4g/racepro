@@ -302,3 +302,53 @@
 [data-theme="trail"] .personal-result-source { border-top-color: var(--line); color: var(--dim) }
 [data-theme="trail"] .personal-result-source-notice { background: var(--primary-light); border-color: var(--line); color: var(--primary) }
 [data-theme="trail"] .result-import-field input[aria-invalid="true"] { border-color: var(--trail-status-red); background: var(--trail-status-red-bg) }
+
+/* 阶段 02：发现与报名决策（山野日历主题） */
+[data-theme="trail"] .race-compare-check,
+[data-theme="trail"] .fit-toggle,
+[data-theme="trail"] .compare-bar,
+[data-theme="trail"] .decision-dialog,
+[data-theme="trail"] .decision-dialog-close,
+[data-theme="trail"] .trail-profile {
+  background: var(--card); border-color: var(--line); color: var(--ink);
+}
+[data-theme="trail"] .race-compare-check.is-on,
+[data-theme="trail"] .fit-toggle.on {
+  background: var(--sage); border-color: var(--forest); color: var(--forest);
+}
+[data-theme="trail"] .fit-mode-bar,
+[data-theme="trail"] .decision-result.is-ok {
+  background: var(--sage); border-color: var(--line); color: var(--forest);
+}
+[data-theme="trail"] .fit-tier-recommended { background: var(--green-bg); color: var(--green); }
+[data-theme="trail"] .fit-tier-challenge { background: var(--amber-bg); color: var(--amber); }
+[data-theme="trail"] .fit-tier-advanced { background: var(--trail-status-red-bg); color: var(--trail-status-red); }
+[data-theme="trail"] .fit-tier-none { background: var(--slate-bg); color: var(--dim); }
+[data-theme="trail"] .compare-table thead th,
+[data-theme="trail"] .compare-table .compare-row-label,
+[data-theme="trail"] .trail-bars-table thead th,
+[data-theme="trail"] .trail-profile-table thead th {
+  background: var(--paper); color: var(--dim); border-color: var(--line);
+}
+[data-theme="trail"] .compare-section-row th { background: var(--slate-bg); color: var(--dim); }
+[data-theme="trail"] .compare-table th,
+[data-theme="trail"] .compare-table td,
+[data-theme="trail"] .trail-bars-table th,
+[data-theme="trail"] .trail-bars-table td,
+[data-theme="trail"] .trail-profile-table th,
+[data-theme="trail"] .trail-profile-table td { border-color: var(--line); }
+[data-theme="trail"] .compare-group-pick select { background: var(--card); border-color: var(--control-border); color: var(--ink); }
+[data-theme="trail"] .compare-bar-chip { background: var(--slate-bg); color: var(--dim); }
+[data-theme="trail"] .trail-bar-fill { background: var(--forest-2); }
+[data-theme="trail"] .trail-bar-fill-cutoff { background: var(--cta); }
+[data-theme="trail"] .trail-profile-svg { border-color: var(--line); background: var(--paper); }
+[data-theme="trail"] .trail-profile-line { stroke: var(--forest); }
+[data-theme="trail"] .trail-profile-area { fill: var(--sage); }
+[data-theme="trail"] .trail-profile-tag { background: var(--amber-2); color: var(--cta); }
+[data-theme="trail"] .trail-metric dd,
+[data-theme="trail"] .trail-profile-stats dd { color: var(--ink); }
+[data-theme="trail"] .decision-result.is-error { background: var(--trail-status-red-bg); border-color: var(--trail-status-red); color: var(--trail-status-red); }
+[data-theme="trail"] .decision-note,
+[data-theme="trail"] .fit-note,
+[data-theme="trail"] .fit-empty,
+[data-theme="trail"] .decision-empty { color: var(--dim); }

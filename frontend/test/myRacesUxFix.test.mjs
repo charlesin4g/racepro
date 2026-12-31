@@ -55,17 +55,24 @@ async function setup(t, { races = [], query = '', requestImpl, setQuery, app, se
     myRacesQuery: query,
     setMyRacesQuery: (value) => { state.queries.push(value); setQuery?.(value) },
   })
+  const IcsExportDialogStub = () => null
+  const RaceCompareBarStub = () => null
+  const RaceCompareDialogStub = () => null
   const MyRaces = new Function(
     'React', 'useEffect', 'useMemo', 'useRef', 'useState',
     'Link', 'useOutletContext', 'useApp', 'request', 'cardLocation', 'ConfirmDialog',
     'IconCalendar', 'IconCheck', 'IconMountain', 'IconPin', 'IconRunner', 'IconStar', 'IconX',
     'fetchResultsSummary', 'summaryHeadline',
+    'IcsExportDialog', 'RaceCompareBar', 'RaceCompareDialog',
+    'countdownLabel', 'toggleCompareRace', 'removeCompareRace', 'clearCompare', 'useCompareEntries', 'MAX_COMPARE_RACES',
     `${code}; return MyRaces`,
   )(
     React, useEffect, useMemo, useRef, useState,
     Link, useOutletContext, useApp, request, () => '杭州 · 浙江', ConfirmDialogStub,
     Icon, Icon, Icon, Icon, Icon, Icon, Icon,
     async () => ({ totals: { results: 0, finished: 0 }, groups: [] }), () => null,
+    IcsExportDialogStub, RaceCompareBarStub, RaceCompareDialogStub,
+    () => ({ text: '距报名截止 10 天' }), () => ({ ok: true }), () => {}, () => {}, () => [], 4,
   )
   const root = createRoot(document.getElementById('root'))
   const render = async () => { await act(async () => root.render(React.createElement(MyRaces))) }

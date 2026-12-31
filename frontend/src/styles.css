@@ -2732,3 +2732,149 @@ button.training-chart-col.on { background: var(--primary-light); box-shadow: ins
 .personal-result-source-note { min-width: 0; color: var(--dim); overflow-wrap: anywhere }
 .personal-result-source .pill { flex-shrink: 0 }
 .pill.warn { background: var(--amber-bg); color: var(--amber); border: 1px solid transparent }
+
+/* ---------- 阶段 02：发现与报名决策（日历导出 / 多赛事对比 / 适配度 / 越野剖面） ---------- */
+.race-compare-check {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; min-height: 28px;
+  border: 1px solid var(--control-border); border-radius: 6px; background: var(--surface);
+  font-size: var(--text-xs); font-weight: 600; color: var(--dim); cursor: pointer; position: relative; z-index: 1;
+}
+.race-compare-check input { width: 14px; height: 14px; accent-color: var(--primary); }
+.race-compare-check.is-on { border-color: var(--primary); background: var(--primary-light); color: var(--primary); }
+.race-compare-check.is-disabled { opacity: .55; cursor: not-allowed; }
+.race-compare-check:focus-within { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+.race-countdown { font-size: var(--text-xs); color: var(--dim); font-weight: 600; white-space: nowrap; }
+.race-card-fit { margin: 0 0 var(--space-3); }
+.race-fold-lines { margin: 6px 0 0; padding-left: 18px; font-size: var(--text-xs); color: var(--dim); line-height: 1.6; }
+
+/* 适配度摘要与面板 */
+.fit-summary { display: grid; gap: 6px; }
+.fit-summary a, .fit-empty a { position: relative; z-index: 1; }
+.fit-group-note { margin: 0; font-size: var(--text-xs); color: var(--muted); }
+.fit-badge { justify-self: start; }
+.fit-tier-recommended { background: var(--green-bg); color: var(--green); }
+.fit-tier-challenge { background: var(--amber-bg); color: var(--amber); }
+.fit-tier-advanced { background: var(--red-bg); color: var(--red); }
+.fit-tier-none { background: var(--slate-bg); color: var(--dim); }
+.fit-reasons { margin: 0; padding-left: 18px; font-size: var(--text-xs); color: var(--dim); line-height: 1.6; }
+.fit-note { margin: 4px 0 0; font-size: var(--text-xs); color: var(--muted); line-height: 1.55; }
+.fit-empty { display: grid; gap: var(--space-2); font-size: var(--text-sm); color: var(--dim); }
+.fit-empty-links { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.fit-panel { display: grid; gap: var(--space-3); }
+.fit-panel h2 { margin-bottom: 0; }
+.fit-subtitle { font-size: var(--text-sm); font-weight: 700; color: var(--text); }
+.fit-factors { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fit-factor { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--text-xs); color: var(--dim); line-height: 1.55; }
+.fit-factor .pill { flex: none; }
+.fit-factor-skipped { color: var(--muted); }
+.fit-requirement { margin: 0; padding: 8px 10px; border: 1px dashed var(--border); border-radius: var(--radius-sm); background: var(--bg); font-size: var(--text-xs); color: var(--text); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fit-toggle {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 10px;
+  border: 1px solid var(--control-border); background: var(--surface); font-size: var(--text-xs); font-weight: 600; color: var(--dim); cursor: pointer;
+}
+.fit-toggle input { accent-color: var(--primary); }
+.fit-toggle.on { border-color: var(--primary); background: var(--primary-light); color: var(--primary); }
+.fit-toggle:focus-within { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+.fit-mode-bar { margin: 0 0 var(--space-3); padding: 8px 12px; border: 1px solid var(--primary-border); border-radius: var(--radius-sm); background: var(--primary-light); color: var(--dim); font-size: var(--text-xs); line-height: 1.5; }
+
+/* 对比浮条与弹层 */
+.compare-bar {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: var(--z-sticky);
+  display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; justify-content: space-between;
+  width: min(1080px, calc(100vw - 48px)); padding: 10px 16px; border-radius: var(--radius-lg);
+  border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow-hover);
+}
+.compare-bar-info { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; min-width: 0; }
+.compare-bar-count { font-size: var(--text-xs); font-weight: 700; color: var(--text); white-space: nowrap; }
+.compare-bar-chips { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; }
+.compare-bar-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px 2px 9px; border-radius: 999px; background: var(--slate-bg); font-size: var(--text-xs); color: var(--dim); max-width: 220px; }
+.compare-bar-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compare-bar-remove { border: 0; background: transparent; color: var(--dim); display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; }
+.compare-bar-remove:hover { background: var(--red-bg); color: var(--red); }
+.compare-bar-hint { font-size: var(--text-xs); color: var(--muted); }
+.compare-bar-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.compare-notice { margin: var(--space-3) 0; padding: 8px 12px; border: 1px solid #FECACA; border-left: 3px solid var(--red); border-radius: var(--radius-sm); background: var(--red-bg); color: var(--red); font-size: var(--text-xs); }
+.decision-overlay { z-index: calc(var(--z-dialog) + 2); align-items: start; padding-block: max(24px, 5vh); }
+.decision-dialog { max-width: 760px; display: grid; gap: var(--space-4); width: min(760px, 100%); }
+.decision-dialog.compare-dialog { max-width: min(1180px, 100%); width: min(1180px, 100%); }
+.decision-dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.decision-dialog-head h2 { margin: 0 0 6px; font-size: var(--text-lg); line-height: 1.4; color: var(--text); }
+.decision-dialog-desc { margin: 0; font-size: var(--text-xs); color: var(--muted); line-height: 1.6; }
+.decision-dialog-close { flex: none; width: 44px; height: 44px; display: inline-grid; place-items: center; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--dim); }
+.decision-dialog-close:hover { border-color: var(--primary); color: var(--primary); }
+.decision-dialog-close:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+.decision-fieldset { border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-3); display: grid; gap: var(--space-2); min-width: 0; }
+.decision-fieldset legend { padding: 0 6px; font-size: var(--text-xs); font-weight: 700; color: var(--dim); }
+.decision-dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-2); flex-wrap: wrap; }
+.decision-note { margin: 0; font-size: var(--text-xs); color: var(--muted); line-height: 1.55; }
+.decision-hint { margin: 0; font-size: var(--text-xs); color: var(--muted); }
+.decision-empty { margin: 0; font-size: var(--text-sm); color: var(--dim); }
+.decision-result { padding: 8px 10px; border-radius: var(--radius-sm); font-size: var(--text-xs); line-height: 1.55; }
+.decision-result.is-ok { border: 1px solid var(--primary-border); background: var(--primary-light); color: var(--primary); }
+.decision-result.is-error { border: 1px solid #FECACA; background: var(--red-bg); color: var(--red); }
+.decision-result p { margin: 0; }
+.decision-result ul { margin: 4px 0 0; padding-left: 18px; }
+.decision-check { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--text-sm); color: var(--text); cursor: pointer; }
+.decision-check input { flex: none; width: 16px; height: 16px; margin-top: 2px; accent-color: var(--primary); }
+.decision-check-text { display: grid; gap: 2px; min-width: 0; }
+.decision-check-meta { font-size: var(--text-xs); color: var(--muted); }
+.ics-item-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 260px; overflow-y: auto; }
+.ics-group-list, .ics-lead-list { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.compare-scroll { max-height: 58vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.compare-table { width: 100%; border-collapse: collapse; font-size: var(--text-xs); color: var(--text); table-layout: fixed; min-width: 680px; }
+.compare-table th, .compare-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; text-align: left; overflow-wrap: anywhere; }
+.compare-table thead th { background: var(--bg); color: var(--dim); font-weight: 700; position: sticky; top: 0; z-index: 1; }
+.compare-table .compare-row-label { width: 150px; background: var(--bg); color: var(--dim); font-weight: 700; }
+.compare-section-row th { background: var(--slate-bg); color: var(--dim); font-size: 11px; letter-spacing: .06em; }
+.compare-col-name { display: block; margin-bottom: 4px; color: var(--text); font-size: var(--text-sm); }
+.compare-group-pick { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-weight: 400; color: var(--muted); }
+.compare-group-pick select { min-width: 0; max-width: 150px; padding: 2px 4px; border: 1px solid var(--control-border); border-radius: 5px; background: var(--surface); color: var(--text); font-size: var(--text-xs); }
+.compare-group-none { display: block; margin-top: 4px; color: var(--muted); font-weight: 400; }
+.compare-remove { margin-top: 6px; }
+.compare-cell.pending { color: var(--muted); }
+.compare-requirements { margin: 0; padding-left: 16px; display: grid; gap: 4px; }
+
+/* 越野组别指标与剖面 */
+.trail-metrics { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px dashed var(--border); display: grid; gap: 6px; }
+.trail-metrics-list { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; }
+.trail-metric { display: grid; gap: 2px; }
+.trail-metric dt { display: inline-flex; align-items: center; gap: 5px; font-size: var(--text-xs); color: var(--muted); }
+.trail-metric dd { margin: 0; font-size: var(--text-sm); font-weight: 600; color: var(--text); font-family: var(--font-mono); }
+.trail-metrics-note { margin: 0; font-size: var(--text-xs); color: var(--muted); line-height: 1.5; }
+.trail-metrics-empty { display: flex; align-items: center; gap: 5px; margin: var(--space-3) 0 0; font-size: var(--text-xs); color: var(--dim); }
+.trail-bars { margin-top: var(--space-4); }
+.trail-bars-title { font-size: var(--text-sm); font-weight: 700; color: var(--text); margin-bottom: 6px; }
+.trail-bars-note { margin: 0 0 8px; font-size: var(--text-xs); color: var(--muted); display: flex; align-items: center; gap: 5px; }
+.trail-bars-table { width: 100%; border-collapse: collapse; font-size: var(--text-xs); }
+.trail-bars-table th, .trail-bars-table td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+.trail-bars-table thead th { background: var(--bg); color: var(--dim); font-weight: 700; }
+.trail-bars-table tbody th { color: var(--text); font-weight: 600; }
+.trail-bar { display: block; height: 6px; margin-top: 4px; border-radius: 999px; background: var(--slate-bg); overflow: hidden; }
+.trail-bar-fill { display: block; height: 100%; background: var(--primary); border-radius: 999px; }
+.trail-bar-fill-cutoff { background: var(--cta); }
+.trail-profile { margin-top: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); display: grid; gap: var(--space-2); }
+.trail-profile-head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.trail-profile-head h4 { margin: 0; font-size: var(--text-sm); font-weight: 700; color: var(--text); }
+.trail-profile-tag { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: var(--amber-bg); color: var(--amber); }
+.trail-profile-note { margin: 0; font-size: var(--text-xs); color: var(--muted); line-height: 1.5; }
+.trail-profile-status { margin: 0; font-size: var(--text-xs); color: var(--dim); }
+.trail-profile-status.error { color: var(--red); }
+.trail-profile-empty { margin: 0; font-size: var(--text-xs); color: var(--dim); }
+.trail-profile-figure { display: grid; gap: 4px; }
+.trail-profile-svg { width: 100%; height: 180px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); }
+.trail-profile-line { stroke: var(--primary); stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.trail-profile-area { fill: var(--primary-light); }
+.trail-profile-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-family: var(--font-mono); }
+.trail-profile-stats { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px 12px; }
+.trail-profile-stats div { display: grid; gap: 2px; }
+.trail-profile-stats dt { font-size: var(--text-xs); color: var(--muted); }
+.trail-profile-stats dd { margin: 0; font-size: var(--text-sm); font-weight: 600; color: var(--text); font-family: var(--font-mono); }
+.trail-profile-table summary { cursor: pointer; font-size: var(--text-xs); color: var(--dim); font-weight: 600; }
+.trail-profile-table table { width: 100%; border-collapse: collapse; font-size: var(--text-xs); margin-top: 6px; }
+.trail-profile-table th, .trail-profile-table td { padding: 5px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+.trail-profile-table thead th { background: var(--bg); color: var(--dim); }
+.my-races-calendar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.hero-action-btn { padding: 9px 14px; font-size: var(--text-xs); border-color: rgba(255, 255, 255, .35); background: rgba(255, 255, 255, .12); color: var(--on-hero); }
+.hero-action-btn:hover { background: rgba(255, 255, 255, .22); border-color: var(--on-hero); color: var(--on-hero); }
+.hero-action-btn.is-active { background: rgba(255, 255, 255, .9); border-color: var(--on-hero); color: var(--primary-hover); }
+.hero-compare-message { position: relative; z-index: 1; margin-top: var(--space-2); font-size: var(--text-xs); color: var(--on-hero-amber); }

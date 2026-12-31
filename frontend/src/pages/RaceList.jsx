@@ -21,6 +21,14 @@ import {
 } from '../data/raceStatusFilter'
 import { todayString, useRaceFeed, useRaceSummary } from '../hooks/useRaceFeed'
 import { useLiquidSeg } from '../hooks/useLiquidSeg'
+import { useApp } from '../context/AppContext'
+import { useCompareEntries } from '../hooks/useCompare.js'
+import { useFitResults } from '../hooks/useFitResults.js'
+import { clearCompare, removeCompareRace, toggleCompareRace } from '../data/compareStore.js'
+import { compareLimitMessage, MAX_COMPARE_RACES } from '../data/raceCompare.js'
+import { fitSortKey, summarizeRaceFit } from '../data/raceFit.js'
+import RaceCompareBar from '../components/RaceCompareBar'
+import RaceCompareDialog from '../components/RaceCompareDialog'
 
 const localDay = (d) => new Date(d).toLocaleDateString('sv-SE')
 const deadline = (r) =>
@@ -117,6 +125,22 @@ export default function RaceList() {
   const [distance, setDistance] = useState('all')
   const [sort, setSort] = useState('deadline')
   const [deadlinesOpen, setDeadlinesOpen] = useState(false)
+  const { isLoggedIn, role, profile } = useApp()
+  const canUseFit = isLoggedIn && role === 'runner'
+  const [fitMode, setFitMode] = useState(false)
+  const fitEnabled = fitMode && canUseFit
+  const fitResults = useFitResults(fitEnabled)
+  const compareEntries = useCompareEntries()
+  const compareIds = useMemo(() => compareEntries.map((entry) => entry.raceId), [compareEntries])
+  const [compareOpen, setCompareOpen] = useState(false)
+  const [compareNotice, setCompareNotice] = useState('')
+
+  function handleCompareToggle(race) {
+    setCompareNotice('')
+    const result = toggleCompareRace(race)
+    if (result?.ok === false) setCompareNotice(result.message || compareLimitMessage(MAX_COMPARE_RACES))
+  }
+
 
   const regions = useMemo(
     () => [...new Set([...races, ...(summary?.focusRaces || [])].map((r) => r.region))],
@@ -204,6 +228,21 @@ export default function RaceList() {
     else result.sort((a, b) => deadline(a).localeCompare(deadline(b)))
     return result
   }, [type, statuses, region, distance, query, sort, races, today])
+
+  const fitByRace = useMemo(() => {
+    if (!fitEnabled) return null
+    const map = new Map()
+    for (const race of filtered) {
+      map.set(race.id, summarizeRaceFit({ race, profile, results: fitResults.results, loggedIn: true }))
+    }
+    return map
+  }, [fitEnabled, filtered, profile, fitResults.results])
+
+  const visibleRaces = useMemo(() => {
+    if (!fitEnabled || !fitByRace) return filtered
+    // 按「推荐 → 可挑战 → 进阶」，同档按综合分排序；无结论排最后，同分保持原顺序。
+    return [...filtered].sort((a, b) => fitSortKey(fitByRace.get(a.id)) - fitSortKey(fitByRace.get(b.id)))
+  }, [fitEnabled, filtered, fitByRace])
 
   // Keep searching successive pages when the current filters have no matches.
   // Stop on errors so retry remains explicit and a failing request is not repeated.
@@ -333,7 +372,27 @@ export default function RaceList() {
             </label>
           ))}
         </div>
+        {canUseFit && (
+          <label className={`fit-toggle${fitMode ? ' on' : ''}`} title="仅登录跑者可用：用本人资料与成绩在浏览器内估算参考适配">
+            <input
+              type="checkbox"
+              checked={fitMode}
+              onChange={() => setFitMode((value) => !value)}
+            />
+            <span>按我的水平</span>
+          </label>
+        )}
       </section>
+
+      {canUseFit && fitMode && (
+        <div className="fit-mode-bar" role="status" aria-live="polite">
+          {fitResults.loading
+            ? '正在读取你的成绩并计算参考适配…'
+            : fitResults.error
+              ? `成绩记录加载失败：${fitResults.error} 已按现有资料计算。`
+              : '已按你的水平排序：推荐 → 可挑战 → 进阶。自填 ITRA 与历史成绩仅在浏览器计算，仅供参考，不构成报名资格判断。'}
+        </div>
+      )}
 
       {query && (
         <div className="search-note">
@@ -367,8 +426,15 @@ export default function RaceList() {
           </div>
           {filtered.length > 0 ? (
             <div className="grid">
-              {filtered.map((race) => (
-                <RaceCard race={race} key={race.id} />
+              {visibleRaces.map((race) => (
+                <RaceCard
+                  race={race}
+                  key={race.id}
+                  compareSelected={compareIds.includes(race.id)}
+                  compareDisabled={compareIds.length >= MAX_COMPARE_RACES && !compareIds.includes(race.id)}
+                  onToggleCompare={handleCompareToggle}
+                  fit={fitEnabled && fitByRace ? fitByRace.get(race.id) : null}
+                />
               ))}
             </div>
           ) : (
@@ -457,6 +523,20 @@ export default function RaceList() {
           </aside>
         </section>
       </div>
+      {compareNotice && (
+        <p className="compare-notice" role="alert">{compareNotice}</p>
+      )}
+      <RaceCompareBar
+        onStart={() => setCompareOpen(true)}
+        onClear={(raceId) => { setCompareNotice(''); return raceId ? removeCompareRace(raceId) : clearCompare() }}
+      />
+      <RaceCompareDialog
+        open={compareOpen}
+        entries={compareEntries}
+        onClose={() => setCompareOpen(false)}
+        onRemove={(raceId) => removeCompareRace(raceId)}
+        onClear={() => { clearCompare(); setCompareOpen(false) }}
+      />
     </>
   )
 }
