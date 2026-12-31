@@ -1,13 +1,21 @@
 import { useEffect, useRef } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { useMobileAuth } from '../auth'
+import { syncSession } from '../myRacesStore'
 import MobileHeader from './MobileHeader'
+import MobileSyncNotice from './MobileSyncNotice'
 
 export default function MobileLayout() {
-  const { theme } = useMobileAuth()
+  const { theme, isLoggedIn, session } = useMobileAuth()
   const { pathname } = useLocation()
   const mainRef = useRef(null)
   const previousPath = useRef(pathname)
+  const username = isLoggedIn ? session.username : null
+
+  // 登录账号变化时同步服务端个人赛事与迁移状态；退出登录时清空内存中的账号数据。
+  useEffect(() => {
+    syncSession(username)
+  }, [username])
 
   useEffect(() => {
     if (previousPath.current === pathname) return
@@ -31,6 +39,7 @@ export default function MobileLayout() {
       <div className="mobile-backdrop" data-glisse-backdrop="" aria-hidden="true" />
 
       <MobileHeader />
+      <MobileSyncNotice />
 
       <main id="main-content" className="mobile-main" tabIndex={-1} ref={mainRef}>
         <Outlet />

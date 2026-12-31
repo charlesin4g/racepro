@@ -90,6 +90,12 @@ export function useIsRaceSaved(id) {
   return saved.some((race) => race.id === id)
 }
 
+// 迁移清理本地旧键后，让内存缓存与订阅方重新读取存储（未登录收藏路径）。
+export function refreshSavedRaces() {
+  cache = null
+  for (const listener of listeners) listener()
+}
+
 export function toggleSavedRace(race) {
   const current = read()
   if (current.some((item) => item.id === race?.id)) {

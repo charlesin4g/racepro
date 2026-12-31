@@ -1372,3 +1372,639 @@ html { scroll-padding-top: calc(72px + env(safe-area-inset-top, 0px)); scroll-pa
   background: var(--mobile-brand-gradient);
   box-shadow: none;
 }
+
+/* ============================================================
+   阶段 01：个人赛事服务端化 + 本地数据迁移
+   ============================================================ */
+.mobile-mine-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.mobile-sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.mobile-sync-badge.is-local {
+  background: var(--cta-bg);
+  color: var(--cta);
+}
+
+.mobile-sync-badge.is-synced {
+  background: var(--green-bg);
+  color: var(--green);
+}
+
+.mobile-sync-banner,
+.mobile-migration-banner,
+.mobile-inline-alert {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: var(--text-sm);
+  color: var(--dim);
+}
+
+.mobile-sync-banner {
+  border-color: var(--cta);
+  background: var(--cta-bg);
+  color: var(--text);
+}
+
+.mobile-sync-banner-title,
+.mobile-migration-banner-title {
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.mobile-sync-banner-text,
+.mobile-migration-banner-text p {
+  line-height: 1.6;
+}
+
+.mobile-sync-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.mobile-migration-banner {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  background: var(--mobile-accent-soft);
+  border-color: var(--primary-border);
+}
+
+.mobile-migration-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: var(--dim);
+}
+
+.mobile-migration-banner .mobile-btn {
+  flex-shrink: 0;
+}
+
+.mobile-inline-alert {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  background: var(--red-bg);
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.mobile-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.mobile-btn:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+
+.mobile-btn.is-primary {
+  border-color: transparent;
+  background: var(--lg-fill);
+  color: #ffffff;
+}
+
+.mobile-btn.is-danger {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.mobile-btn.is-danger-solid {
+  border-color: transparent;
+  background: var(--red);
+  color: #ffffff;
+}
+
+.mobile-btn:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+/* 顶部同步提示 */
+.mobile-sync-notice {
+  position: fixed;
+  top: calc(62px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(calc(100% - 28px), 452px);
+  z-index: var(--z-toast);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .18);
+  font-size: var(--text-sm);
+}
+
+.mobile-sync-notice.is-error {
+  background: var(--red-bg);
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.mobile-sync-notice-text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.mobile-sync-notice-close {
+  flex-shrink: 0;
+  min-height: 44px;
+  min-width: 48px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.mobile-sync-notice-close:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+
+/* 组别勾选 */
+.mobile-group-hint {
+  margin-top: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.mobile-group-row.is-selectable {
+  align-items: center;
+  padding: 6px 10px;
+}
+
+.mobile-group-row.is-selected {
+  background: var(--mobile-accent-soft);
+}
+
+.mobile-group-check-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  cursor: pointer;
+}
+
+.mobile-group-check {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+/* 我的赛事卡片（服务端） */
+.mobile-myrace-title-wrap {
+  min-width: 0;
+}
+
+.mobile-myrace-id {
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.mobile-myrace-degraded-tag {
+  padding: 1px var(--space-2);
+  border-radius: 999px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 18px;
+  background: var(--cta-bg);
+  color: var(--cta);
+  white-space: nowrap;
+}
+
+.mobile-myrace-note {
+  margin-top: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.mobile-myrace-detail-error {
+  margin-top: 4px;
+  font-size: var(--text-xs);
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+
+.mobile-myrace-degraded {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.mobile-myrace-added {
+  margin-top: 6px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.mobile-myrace-selected {
+  margin-top: 6px;
+  font-size: var(--text-xs);
+  color: var(--dim);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.mobile-myrace-pending {
+  margin-top: 4px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.mobile-myrace-foot {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.mobile-myrace-remove {
+  min-height: 48px;
+  padding: 0 14px;
+  font-size: var(--text-xs);
+}
+
+/* 二次确认弹窗 */
+.mobile-confirm-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px));
+  background: rgba(15, 23, 42, .45);
+}
+
+.mobile-confirm-dialog {
+  width: 100%;
+  max-width: 360px;
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, .25);
+}
+
+.mobile-confirm-title {
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.mobile-confirm-desc {
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--dim);
+  line-height: 1.6;
+}
+
+.mobile-confirm-actions {
+  margin-top: var(--space-4);
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.mobile-confirm-actions .mobile-btn {
+  min-width: 96px;
+}
+
+/* 账号菜单补充 */
+.mobile-account-meta {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* 本地数据迁移页 */
+.mobile-migration-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 var(--space-1);
+}
+
+.mobile-migration-title {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.mobile-migration-sub {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.mobile-migration-migrated-note {
+  font-size: var(--text-xs);
+  color: var(--green);
+  background: var(--green-bg);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
+  line-height: 1.5;
+}
+
+.mobile-migration-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.mobile-migration-text {
+  font-size: var(--text-sm);
+  color: var(--dim);
+  line-height: 1.6;
+}
+
+.mobile-migration-hint {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.mobile-migration-status {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.mobile-migration-ok {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--green);
+}
+
+.mobile-migration-warn {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--cta);
+  line-height: 1.5;
+}
+
+.mobile-migration-backup-row,
+.mobile-migration-apply-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mobile-migration-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--red-bg);
+  color: var(--red);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.mobile-migration-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mobile-migration-row {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  background: var(--slate-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mobile-migration-row.is-insert {
+  border-color: var(--primary-border);
+  background: var(--mobile-accent-soft);
+}
+
+.mobile-migration-row.is-overwrite {
+  border-color: var(--cta);
+  background: var(--cta-bg);
+}
+
+.mobile-migration-row.is-invalid {
+  border-color: var(--red);
+  background: var(--red-bg);
+}
+
+.mobile-migration-row-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.mobile-migration-row-name {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.mobile-migration-row-id {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.mobile-migration-row-line {
+  font-size: var(--text-xs);
+  color: var(--dim);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.mobile-migration-row-note {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.mobile-migration-badge {
+  flex-shrink: 0;
+  padding: 1px var(--space-2);
+  border-radius: 999px;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.mobile-migration-badge.is-insert {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.mobile-migration-badge.is-same {
+  background: var(--green-bg);
+  color: var(--green);
+}
+
+.mobile-migration-badge.is-overwrite {
+  background: var(--cta-bg);
+  color: var(--cta);
+  border: 1px solid var(--cta);
+}
+
+.mobile-migration-badge.is-invalid {
+  background: var(--red-bg);
+  color: var(--red);
+  border: 1px solid var(--red);
+}
+
+.mobile-migration-values {
+  display: grid;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.mobile-migration-values > div {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+}
+
+.mobile-migration-values dt {
+  color: var(--muted);
+}
+
+.mobile-migration-values dd {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.mobile-migration-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--green);
+  background: var(--green-bg);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.mobile-migration-result-title {
+  font-weight: 700;
+}
+
+.mobile-migration-result-counts {
+  font-size: var(--text-xs);
+  color: var(--dim);
+  line-height: 1.6;
+}
+
+.mobile-migration-failures {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--red);
+}
+
+.mobile-migration-failures ul {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.mobile-migration-success-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.mobile-migration-clean {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text);
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.mobile-migration-clean input {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  margin-top: 1px;
+  accent-color: var(--primary);
+}
+
+.mobile-migration-clean.is-cleaned {
+  color: var(--muted);
+  cursor: default;
+}
+
+.mobile-myrace-card.is-degraded {
+  border-style: dashed;
+}

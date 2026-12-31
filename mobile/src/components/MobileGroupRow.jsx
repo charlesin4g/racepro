@@ -26,27 +26,57 @@ function groupMetrics(group, isTrail) {
   ]
 }
 
-export default function MobileGroupRow({ group, index, isTrail }) {
+export default function MobileGroupRow({
+  group,
+  index,
+  isTrail,
+  selected = false,
+  disabled = false,
+  onToggleGroup,
+}) {
   const metrics = groupMetrics(group, isTrail).filter(([, value]) => value)
+  const name = group.name || group.code || `组别 ${index + 1}`
+  const groupName = String(group.name || '').trim()
+  const canSelect = typeof onToggleGroup === 'function' && Boolean(groupName)
+
+  const metricsNode = metrics.length > 0 && (
+    <dl className="mobile-group-metrics">
+      {metrics.map(([label, value, Icon], metricIndex) => (
+        <div key={label} title={label}>
+          <dt>
+            {metricIndex > 0 && <span aria-hidden="true">·</span>}
+            <span className="mobile-group-metric-label">{label}</span>
+            {Icon && <Icon />}
+          </dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+
+  if (canSelect) {
+    return (
+      <div className={`mobile-group-row is-selectable${selected ? ' is-selected' : ''}`}>
+        <label className="mobile-group-check-wrap">
+          <input
+            type="checkbox"
+            className="mobile-group-check"
+            checked={selected}
+            disabled={disabled}
+            aria-label={`实际参加：${groupName}`}
+            onChange={(event) => onToggleGroup(groupName, event.target.checked)}
+          />
+          <span className="mobile-group-name">{name}</span>
+        </label>
+        {metricsNode}
+      </div>
+    )
+  }
+
   return (
     <div className="mobile-group-row">
-      <span className="mobile-group-name">
-        {group.name || group.code || `组别 ${index + 1}`}
-      </span>
-      {metrics.length > 0 && (
-        <dl className="mobile-group-metrics">
-          {metrics.map(([label, value, Icon], metricIndex) => (
-            <div key={label} title={label}>
-              <dt>
-                {metricIndex > 0 && <span aria-hidden="true">·</span>}
-                <span className="mobile-group-metric-label">{label}</span>
-                {Icon && <Icon />}
-              </dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      <span className="mobile-group-name">{name}</span>
+      {metricsNode}
     </div>
   )
 }

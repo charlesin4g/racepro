@@ -3,6 +3,16 @@ import { Capacitor, CapacitorHttp } from '@capacitor/core'
 
 const API_BASE = import.meta.env.VITE_API_BASE || ''
 
+function apiError(message, status) {
+  const error = Error(message)
+  if (status !== undefined) error.status = status
+  return error
+}
+
+function isRaceListPath(path) {
+  return path === 'races' || path.startsWith('races?')
+}
+
 export async function request(path, { method = 'GET', data, signal } = {}) {
   const url = API_BASE + '/api/v1/' + path
   const headers = { Accept: 'application/json' }
@@ -18,28 +28,34 @@ export async function request(path, { method = 'GET', data, signal } = {}) {
       ([key]) => key.toLowerCase() === 'content-type'
     )?.[1]
     if (!String(contentType || '').includes('application/json'))
-      throw Error('无法连接赛事服务，请稍后重试。')
+      throw apiError('无法连接赛事服务，请稍后重试。', response.status)
     let value = response.data
     if (typeof value === 'string') {
       try { value = JSON.parse(value) } catch { /* keep as-is */ }
     }
     // 旧版后端忽略 limit 参数、直接返回赛事数组；兼容成统一的分页结构。
-    if (Array.isArray(value)) value = { races: value, hasMore: false }
+    if (Array.isArray(value) && isRaceListPath(path)) value = { races: value, hasMore: false }
     if (response.status < 200 || response.status >= 300)
-      throw Error(value?.error || '加载失败，请重试。')
+      throw apiError(value?.error || '加载失败，请重试。', response.status)
     return value
   }
 
-  const response = await fetch(url, {
-    method,
-    signal,
-    headers,
-    body: data ? JSON.stringify(data) : undefined,
-  })
+  let response
+  try {
+    response = await fetch(url, {
+      method,
+      signal,
+      headers,
+      body: data ? JSON.stringify(data) : undefined,
+    })
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error
+    throw apiError('无法连接赛事服务，请稍后重试。')
+  }
   if (!response.headers.get('content-type')?.includes('application/json'))
-    throw Error('无法连接赛事服务，请稍后重试。')
+    throw apiError('无法连接赛事服务，请稍后重试。', response.status)
   const value = await response.json()
-  if (!response.ok) throw Error(value.error || '加载失败，请重试。')
+  if (!response.ok) throw apiError(value?.error || '加载失败，请重试。', response.status)
   return value
 }
 

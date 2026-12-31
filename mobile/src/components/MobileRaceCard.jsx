@@ -1,7 +1,11 @@
+import { useState } from 'react'
 import { Button } from 'glisse'
 import { IconBookmark, IconCalendar, IconChevronDown, IconPin } from './Icons'
+import MobileConfirmDialog from './MobileConfirmDialog'
 import MobileGroupRow from './MobileGroupRow'
 import MobileRaceStatus from './MobileRaceStatus'
+import { useMobileAuth } from '../auth'
+import { addMyRace, removeMyRace, useMyRacesState } from '../myRacesStore'
 import { toggleSavedRace, useIsRaceSaved } from '../savedRaces'
 import { cardLocation } from '../../../frontend/src/data/raceLocation.js'
 
@@ -12,12 +16,43 @@ export default function MobileRaceCard({
   onOpenDetail,
   showType = false,
 }) {
+  const { isLoggedIn } = useMobileAuth()
   const groups = race.groups || []
-  const saved = useIsRaceSaved(race.id)
+  const localSaved = useIsRaceSaved(race.id)
+  const myRaces = useMyRacesState()
+  const [confirmOpen, setConfirmOpen] = useState(false)
+
+  // 登录后收藏态=服务端个人赛事；未登录保持本地收藏（仅存本机，未同步）。
+  const serverSaved = myRaces.items.some((item) => item.raceId === race.id)
+  const pending = isLoggedIn && Boolean(myRaces.pending[race.id])
+  const saved = isLoggedIn ? serverSaved : localSaved
+  const saveLabel = isLoggedIn
+    ? saved
+      ? `移出我的赛事：${race.name}`
+      : `加入我的赛事：${race.name}`
+    : saved
+      ? `取消收藏 ${race.name}`
+      : `收藏 ${race.name}（仅存本机，未同步）`
 
   function handleDetailClick(event) {
     event.stopPropagation()
     onOpenDetail(race.id)
+  }
+
+  function handleSaveClick(event) {
+    event.stopPropagation()
+    if (pending) return
+    if (!isLoggedIn) {
+      toggleSavedRace(race)
+      return
+    }
+    if (serverSaved) setConfirmOpen(true)
+    else addMyRace(race)
+  }
+
+  function confirmRemove() {
+    setConfirmOpen(false)
+    removeMyRace(race.id)
   }
 
   return (
@@ -81,13 +116,12 @@ export default function MobileRaceCard({
             className="mobile-save-btn"
             size="sm"
             icon={<IconBookmark filled={saved} />}
-            aria-label={saved ? `取消收藏 ${race.name}` : `收藏 ${race.name}`}
+            aria-label={saveLabel}
             aria-pressed={saved}
+            aria-busy={pending || undefined}
+            disabled={pending}
             tint={saved ? 'var(--lg-fill)' : undefined}
-            onClick={(event) => {
-              event.stopPropagation()
-              toggleSavedRace(race)
-            }}
+            onClick={handleSaveClick}
             onKeyDown={(event) => event.stopPropagation()}
           />
 
@@ -101,6 +135,16 @@ export default function MobileRaceCard({
           </button>
         </div>
       </div>
+
+      <MobileConfirmDialog
+        open={confirmOpen}
+        title="移出我的赛事？"
+        description={`将把「${race.name}」从我的赛事中移出。移出后成绩不会删除，之后仍可重新加入。`}
+        confirmLabel="移出"
+        danger
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={confirmRemove}
+      />
     </article>
   )
 }

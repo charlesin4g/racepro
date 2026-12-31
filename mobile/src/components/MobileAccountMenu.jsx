@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { Capacitor } from '@capacitor/core'
 import { useMobileAuth } from '../auth'
+import { DATA_MIGRATION_ROUTE, countLocalMyRaces } from '../myRaces'
+import { useMyRacesState } from '../myRacesStore'
 
 const MENU_ITEMS = [
   { key: 'classic', label: '经典主题', theme: 'classic' },
@@ -13,6 +15,9 @@ const ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"]'
 
 function MobileAccountMenu() {
   const { isLoggedIn, role, theme, setTheme, logout } = useMobileAuth()
+  const { migrationStatus } = useMyRacesState()
+  const localCount = countLocalMyRaces()
+  const showMigrationEntry = isLoggedIn && migrationStatus?.migrated !== true
   const navigate = useNavigate()
   const isNative = Capacitor.isNativePlatform()
   const menuId = useId()
@@ -110,6 +115,19 @@ function MobileAccountMenu() {
                   >
                     赛事管理
                   </a>
+                )}
+                {showMigrationEntry && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="mobile-account-item"
+                    onClick={() => choose(() => navigate(DATA_MIGRATION_ROUTE))}
+                  >
+                    <span>本地数据迁移</span>
+                    {localCount > 0 && (
+                      <span className="mobile-account-meta">{localCount} 条本机记录</span>
+                    )}
+                  </button>
                 )}
                 <button type="button" role="menuitem" className="mobile-account-item danger"
                   onClick={() => choose(async () => { await logout(); navigate('/') })}>

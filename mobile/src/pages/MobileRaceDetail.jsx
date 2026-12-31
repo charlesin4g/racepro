@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Button } from 'glisse'
 import { Resource } from '../api'
@@ -9,8 +9,17 @@ import {
   IconExternalLink,
   IconPin,
 } from '../components/Icons'
+import MobileConfirmDialog from '../components/MobileConfirmDialog'
 import MobileGroupRow from '../components/MobileGroupRow'
 import MobileRaceStatus from '../components/MobileRaceStatus'
+import { useMobileAuth } from '../auth'
+import {
+  addMyRace,
+  rememberRaceDetail,
+  removeMyRace,
+  toggleMyRaceGroup,
+  useMyRacesState,
+} from '../myRacesStore'
 import { toggleSavedRace, useIsRaceSaved } from '../savedRaces'
 import { useDocumentTitle } from '../useDocumentTitle'
 
@@ -31,13 +40,48 @@ export default function MobileRaceDetail() {
 function DetailView({ race }) {
   const navigate = useNavigate()
   const { state } = useLocation()
-  const saved = useIsRaceSaved(race.id)
+  const { isLoggedIn } = useMobileAuth()
+  const myRaces = useMyRacesState()
+  const localSaved = useIsRaceSaved(race.id)
+  const [confirmOpen, setConfirmOpen] = useState(false)
   useDocumentTitle(race.name || '赛事详情')
+
+  useEffect(() => {
+    if (isLoggedIn) rememberRaceDetail(race)
+  }, [isLoggedIn, race])
+
+  const record = myRaces.items.find((item) => item.raceId === race.id)
+  const saved = isLoggedIn ? Boolean(record) : localSaved
+  const pending = isLoggedIn && Boolean(myRaces.pending[race.id])
+  const selectedGroups = record?.selectedGroups || []
   const groups = race.groups || []
+  const groupNames = new Set(
+    groups.map((group) => String(group.name || '').trim()).filter(Boolean),
+  )
+  const extraSelected = selectedGroups.filter((name) => !groupNames.has(name))
+  const canSelectGroups = isLoggedIn && Boolean(record)
   const officialUrl = race.form?.officialUrl
   const hasOfficialUrl = Boolean(officialUrl && /^https?:\/\//i.test(officialUrl))
   const sourceUrl = race.form?.sourceUrl
   const sourceName = (race.source || '').replace(/^AI\s*抓取\s*·\s*/, '') || '赛事信息平台'
+
+  const saveLabel = isLoggedIn
+    ? saved
+      ? `移出我的赛事：${race.name}`
+      : `加入我的赛事：${race.name}`
+    : saved
+      ? '取消收藏这场赛事'
+      : '收藏这场赛事'
+
+  function handleSaveClick() {
+    if (pending) return
+    if (!isLoggedIn) {
+      toggleSavedRace(race)
+      return
+    }
+    if (record) setConfirmOpen(true)
+    else addMyRace(race)
+  }
 
   return (
     <div className="mobile-detail-page">
@@ -65,10 +109,12 @@ function DetailView({ race }) {
             className="mobile-detail-save"
             size="sm"
             icon={<IconBookmark filled={saved} />}
-            aria-label={saved ? '取消收藏这场赛事' : '收藏这场赛事'}
+            aria-label={saveLabel}
             aria-pressed={saved}
+            aria-busy={pending || undefined}
+            disabled={pending}
             tint={saved ? 'var(--lg-fill)' : undefined}
-            onClick={() => toggleSavedRace(race)}
+            onClick={handleSaveClick}
           />
         </div>
 
@@ -102,16 +148,71 @@ function DetailView({ race }) {
               <span className="mobile-fact-val">{race.deadlineText}</span>
             </div>
           )}
+          {isLoggedIn && (
+            <div className="mobile-fact-item">
+              <span className="mobile-fact-label">我的赛事</span>
+              <span className="mobile-fact-val">
+                {saved ? '已加入（可在下方勾选实际参加组别）' : '未加入'}
+              </span>
+            </div>
+          )}
         </div>
       </section>
 
       <section className="mobile-detail-card">
         <h2 className="mobile-section-title">赛事组别（{groups.length}）</h2>
+        {isLoggedIn && saved && (
+          <p className="mobile-group-hint">
+            勾选你实际参加的组别，改动会自动保存到账号。
+          </p>
+        )}
+        {isLoggedIn && !saved && (
+          <p className="mobile-group-hint">
+            加入「我的赛事」后可勾选实际参加的组别。
+          </p>
+        )}
+        {!isLoggedIn && (
+          <p className="mobile-group-hint">
+            登录并加入「我的赛事」后可勾选实际参加的组别并同步到账号；当前浏览不会记录参加组别。
+          </p>
+        )}
         <div className="mobile-card-groups" style={{ borderTop: 'none', marginTop: 8, paddingTop: 0 }}>
-          {groups.map((group, index) => (
-            <MobileGroupRow key={group.code || index} group={group} index={index} isTrail={race.type === 'trail'} />
+          {groups.map((group, index) => {
+            const name = String(group.name || '').trim()
+            return (
+              <MobileGroupRow
+                key={group.code || index}
+                group={group}
+                index={index}
+                isTrail={race.type === 'trail'}
+                selected={canSelectGroups && Boolean(name) && selectedGroups.includes(name)}
+                disabled={pending}
+                onToggleGroup={
+                  canSelectGroups && name
+                    ? (groupName, checked) => toggleMyRaceGroup(race.id, groupName, checked)
+                    : undefined
+                }
+              />
+            )
+          })}
+          {canSelectGroups && extraSelected.map((name, index) => (
+            <MobileGroupRow
+              key={`extra-${name}`}
+              group={{ name }}
+              index={groups.length + index}
+              isTrail={race.type === 'trail'}
+              selected
+              disabled={pending}
+              onToggleGroup={(groupName, checked) => toggleMyRaceGroup(race.id, groupName, checked)}
+            />
           ))}
+          {groups.length === 0 && extraSelected.length === 0 && (
+            <div className="mobile-group-empty">暂无组别信息</div>
+          )}
         </div>
+        {pending && (
+          <p className="mobile-myrace-pending" role="status">正在保存组别到账号…</p>
+        )}
       </section>
 
       <section className="mobile-detail-card">
@@ -160,6 +261,19 @@ function DetailView({ race }) {
           </span>
         )}
       </footer>
+
+      <MobileConfirmDialog
+        open={confirmOpen}
+        title="移出我的赛事？"
+        description={`将把「${race.name}」从我的赛事中移出。移出后成绩不会删除，之后仍可重新加入。`}
+        confirmLabel="移出"
+        danger
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false)
+          removeMyRace(race.id)
+        }}
+      />
     </div>
   )
 }
