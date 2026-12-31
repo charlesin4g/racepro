@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
-import { IconChart, IconGrid, IconLogo, IconSearch, IconShield, IconStar } from './Icons'
+import { IconChart, IconGrid, IconLogo, IconRunner, IconSearch, IconShield, IconStar } from './Icons'
 import { useApp } from '../context/AppContext'
 import { resolveHashRoute } from '../data/roles'
 import { fetchSiteStatus } from '../data/siteStatus'
@@ -15,6 +15,7 @@ export function documentTitleFor(location) {
       case 'register': return '注册 · 赛事助手'
       case 'my-races': return '我的赛事 · 赛事助手'
       case 'my-race-detail': return '我的赛事详情 · 赛事助手'
+      case 'training': return '训练管理 · 赛事助手'
       case 'releases': return '版本说明 · 赛事助手'
       default: return '页面不存在 · 赛事助手'
     }
@@ -39,6 +40,7 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
   const onPersonalRoute = location.pathname === '/my-races' ||
     (location.pathname === '/' && (location.hash === '#my-races' || location.hash.startsWith('#my-race/')))
   const onMyRacesRoute = onPersonalRoute
+  const onTrainingRoute = location.pathname === '/' && resolveHashRoute(location.hash).name === 'training'
   const onOverviewRoute = location.pathname === '/' && resolveHashRoute(location.hash).name === 'home' && !onMyRacesRoute
   const onListRoute = location.pathname === '/races' || location.pathname.startsWith('/races/')
   const onAdminRoute = location.pathname === '/admin' || location.pathname.startsWith('/admin/')
@@ -97,6 +99,16 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
               <IconStar size={13} />
               我的赛事
               {myRaces.length > 0 && <span className="nav-count">{myRaces.length}</span>}
+            </Link>
+          )}
+          {(isRunner || isAdmin) && (
+            <Link
+              to="/#training"
+              className={`nav-link${onTrainingRoute ? ' active' : ''}`}
+              aria-current={onTrainingRoute ? 'page' : undefined}
+            >
+              <IconRunner size={15} />
+              训练管理
             </Link>
           )}
           {isAdmin && (

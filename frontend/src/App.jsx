@@ -11,6 +11,7 @@ import Settings from './pages/Settings'
 import NotFound from './pages/NotFound'
 import RegisterPage from './pages/RegisterPage'
 import Releases from './pages/Releases'
+import Training from './pages/Training'
 import RequireRole, { GuestOnly } from './components/RequireRole'
 import { useApp } from './context/AppContext'
 import { ROLES, ROUTES, resolveHashRoute } from './data/roles'
@@ -25,7 +26,7 @@ function Root() {
   const { role } = useApp()
   const route = resolveHashRoute(hash)
 
-  // Single hash-route dispatch point; phase 00 only implements the routes below.
+  // Single hash-route dispatch point: every hash page is resolved here.
   switch (route.name) {
     case 'register':
       return <GuestOnly><RegisterPage /></GuestOnly>
@@ -35,6 +36,8 @@ function Root() {
       return <RequireRole role={[ROLES.RUNNER, ROLES.ADMIN]}><MyRaceDetail raceId={route.params.raceId} /></RequireRole>
     case 'releases':
       return <Releases />
+    case 'training':
+      return <RequireRole role={[ROLES.RUNNER, ROLES.ADMIN]}><Training /></RequireRole>
     case 'home':
       // Legacy plaza bookmarks such as /?q=... or /?status=open used to render RaceList on root.
       if (search) return <Navigate to={{ pathname: '/races', search }} replace />

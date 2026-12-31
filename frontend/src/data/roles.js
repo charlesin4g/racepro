@@ -52,7 +52,8 @@ export function canAccess(route, role) {
 }
 
 export function resolveHashRoute(hash = '') {
-  const normalized = String(hash || '').replace(/^#/, '')
+  // 个人页可在 hash 后携带查询参数（如 #training?view=list），解析路由时先剥离查询部分。
+  const normalized = String(hash || '').replace(/^#/, '').split('?')[0]
   if (!normalized) return { name: 'home', guard: null, params: {} }
   if (normalized === 'register') return { name: 'register', guard: 'guest', params: {} }
   if (normalized === 'my-races') return { name: 'my-races', guard: [ROLES.RUNNER, ROLES.ADMIN], params: {} }

@@ -2294,3 +2294,115 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   .personal-result-splits-table th,
   .personal-result-splits-table td { padding: 6px 4px; }
 }
+
+/* ---------- 训练管理（阶段 03 首版：手动打卡 · 日历/列表/周汇总） ---------- */
+.training-hero { flex-wrap: wrap; align-items: flex-end; }
+.training-add-btn { align-self: flex-end; }
+.training-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); margin: 0 0 var(--space-4); }
+.training-type-filter select {
+  height: 36px; min-width: 132px; padding: 0 var(--space-3);
+  border: 1px solid var(--control-border); border-radius: 9px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: var(--text-sm);
+}
+.training-notice {
+  margin: 0 0 var(--space-4); padding: 10px 14px; border-radius: var(--radius-sm);
+  background: var(--green-bg); color: var(--green); border: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+.training-panel { padding: var(--space-5); }
+.training-calendar-head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); flex-wrap: wrap; }
+.training-calendar-head h2 { margin: 0; font-size: var(--text-lg); font-family: var(--font-head); }
+.training-calendar { display: grid; gap: 6px; }
+.training-calendar-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.training-calendar-weekend { color: var(--muted); }
+.training-calendar-weekday {
+  padding: 4px 6px; font-size: var(--text-xs); font-weight: 700; color: var(--dim); text-align: center;
+}
+.training-day {
+  min-height: 96px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface); display: flex; flex-direction: column; gap: 4px; min-width: 0;
+}
+.training-day.empty { background: transparent; border-style: dashed; }
+.training-day-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.training-day-num { font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 700; color: var(--dim); }
+.training-day-add {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--bg); color: var(--dim); cursor: pointer;
+}
+.training-day-add:hover { color: var(--primary); border-color: var(--primary); background: var(--primary-light); }
+.training-day-add:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+.training-day-items { display: grid; gap: 4px; min-width: 0; }
+.training-chip {
+  display: flex; align-items: center; gap: 5px; min-width: 0; width: 100%;
+  padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--bg); color: var(--text); font-size: var(--text-xs); text-align: left; cursor: pointer;
+}
+.training-chip:hover { border-color: var(--primary); background: var(--primary-light); }
+.training-chip:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+.training-chip-type { font-weight: 700; flex-shrink: 0; }
+.training-chip-value { color: var(--muted); font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.training-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--muted); }
+.training-dot-b { background: var(--primary); }
+.training-dot-a { background: var(--cta); }
+.training-dot-g { background: var(--green); }
+.training-dot-s { background: var(--muted); }
+.training-list-group { margin-bottom: var(--space-5); }
+.training-list-group:last-child { margin-bottom: 0; }
+.training-list-group h3 {
+  margin: 0 0 var(--space-2); font-size: var(--text-sm); font-weight: 700; color: var(--dim);
+  font-family: var(--font-head);
+}
+.training-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.training-list-item {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.training-list-main { min-width: 0; display: grid; gap: 6px; }
+.training-list-summary { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.training-list-details { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text); }
+.training-list-notes { margin: 0; font-size: var(--text-sm); color: var(--muted); overflow-wrap: anywhere; }
+.training-list-actions { display: flex; gap: var(--space-2); flex-shrink: 0; }
+.training-week-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.training-week-card {
+  padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface);
+}
+.training-week-card h3 { margin: 0 0 var(--space-2); font-size: var(--text-sm); font-family: var(--font-head); color: var(--dim); }
+.training-week-stats { display: flex; flex-wrap: wrap; gap: var(--space-4); font-size: var(--text-sm); color: var(--text); }
+.training-week-stats strong { font-family: var(--font-mono); font-weight: 700; }
+.training-delete-btn { color: var(--red); }
+.training-delete-btn:hover:not(:disabled) { border-color: var(--red); background: var(--red-bg); }
+
+/* 手动打卡抽屉：桌面右侧 440px，遮罩沿用 .login-overlay */
+.training-overlay { align-items: stretch; justify-content: flex-end; padding: 0; }
+.training-drawer {
+  width: min(440px, 100%); height: 100%; max-height: 100dvh; overflow: auto;
+  padding: 22px 22px 20px; background: var(--surface); color: var(--text);
+  border-left: 1px solid var(--border); box-shadow: var(--shadow-hover);
+}
+.training-drawer-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
+.training-drawer-head h2 { margin: 0; font-size: var(--text-lg); font-family: var(--font-head); }
+.training-drawer-close { min-width: 36px; padding: 6px; }
+.training-form { display: grid; gap: var(--space-4); }
+.training-form-grid { display: grid; gap: var(--space-3); }
+.training-form-grid > label, .training-form-label { font-size: var(--text-xs); font-weight: 600; color: var(--text); }
+.training-field { display: grid; gap: 5px; min-width: 0; }
+.training-field input, .training-field select, .training-field textarea {
+  width: 100%; min-width: 0; min-height: 44px; padding: 10px;
+  border: 1px solid var(--control-border); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text); font: inherit; font-size: var(--text-sm);
+}
+.training-field textarea { min-height: 84px; resize: vertical; }
+.training-field input:focus-visible, .training-field select:focus-visible, .training-field textarea:focus-visible {
+  outline: 2px solid var(--focus-color); outline-offset: 2px;
+}
+.training-field [aria-invalid="true"] { border-color: var(--red); }
+.training-field .field-error { margin: 0; color: var(--red); font-size: var(--text-xs); line-height: 1.5; }
+.training-type-seg { width: 100%; }
+.training-type-seg button { flex: 1 1 0; min-height: 40px; }
+.training-drawer-actions {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding-top: var(--space-3); border-top: 1px dashed var(--border); flex-wrap: wrap;
+}
+.training-drawer-actions-right { display: flex; gap: var(--space-2); margin-left: auto; }

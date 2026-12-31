@@ -154,3 +154,31 @@
 [data-theme="trail"] .confirm-dialog-actions .btn.danger:hover { background: #7F1D1D; border-color: #7F1D1D; color: var(--surface) }
 [data-theme="trail"] .my-race-load-error .btn { background: var(--surface); color: var(--text); border-color: var(--border) }
 @media (prefers-reduced-motion:reduce) { [data-theme="trail"] *, [data-theme="trail"] *::before, [data-theme="trail"] *::after { animation:none!important; transition:none!important; scroll-behavior:auto!important } }
+
+/* 训练管理（山野日历主题） */
+[data-theme="trail"] .training-panel { background: var(--card); border-color: var(--line); }
+[data-theme="trail"] .training-day { background: var(--card); border-color: var(--line); }
+[data-theme="trail"] .training-day.empty { background: transparent; }
+[data-theme="trail"] .training-chip { background: var(--paper); border-color: var(--line); color: var(--ink); }
+[data-theme="trail"] .training-chip:hover { background: var(--sage); border-color: var(--forest); }
+[data-theme="trail"] .training-day-add { background: var(--paper); border-color: var(--line); color: var(--ink); }
+[data-theme="trail"] .training-day-add:hover { background: var(--sage); border-color: var(--forest); color: var(--forest); }
+[data-theme="trail"] .training-dot-b { background: var(--forest-2); }
+[data-theme="trail"] .training-dot-a { background: var(--hero-highlight); }
+[data-theme="trail"] .training-dot-g { background: var(--moss); }
+[data-theme="trail"] .training-dot-s { background: var(--muted); }
+[data-theme="trail"] .training-list-item,
+[data-theme="trail"] .training-week-card { background: var(--card); border-color: var(--line); }
+[data-theme="trail"] .training-notice { background: var(--green-bg); color: var(--green); border-color: var(--line); }
+[data-theme="trail"] .training-drawer { background: var(--card); border-left-color: var(--line); box-shadow: none; }
+[data-theme="trail"] .training-field input,
+[data-theme="trail"] .training-field select,
+[data-theme="trail"] .training-field textarea,
+[data-theme="trail"] .training-type-filter select { background: var(--paper); border-color: var(--control-border); color: var(--ink); }
+[data-theme="trail"] .training-field [aria-invalid="true"] { border-color: var(--trail-status-red); background: var(--trail-status-red-bg); }
+[data-theme="trail"] .training-field .field-error { color: var(--trail-status-red); }
+[data-theme="trail"] .training-delete-btn { color: var(--trail-status-red); }
+[data-theme="trail"] .training-delete-btn:hover:not(:disabled) { background: var(--trail-status-red-bg); border-color: var(--trail-status-red); }
+@media (prefers-reduced-motion:reduce) {
+  .training-chip, .training-day-add, .training-delete-btn { transition: none !important; }
+}
