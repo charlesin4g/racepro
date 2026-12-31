@@ -130,7 +130,7 @@ export default function RaceCompareDialog({ open = false, entries = [], onClose,
               </tbody>
             </table>
           </div>
-          <p className="decision-note">参赛要求仅原样展示最新主办方文本；报名资格请以官方公告为准。文本单位不同时原样展示，未做换算。</p>
+          <p className="decision-note">参赛要求仅原样展示最新主办方文本；报名资格请以官方公告为准。文本单位不同时原样展示，未做换算。对比数值仅供参考，以主办方最新公告为准。</p>
           <div className="decision-dialog-actions">
             <button type="button" className="btn" onClick={() => onClear?.()}>清空选择</button>
             <button type="button" className="btn primary" onClick={() => onClose?.()}>关闭</button>

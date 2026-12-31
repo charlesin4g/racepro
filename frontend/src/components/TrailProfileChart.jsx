@@ -75,7 +75,9 @@ export default function TrailProfileChart({ trackUrl = '', trackName = '' }) {
         <p className="trail-profile-empty" role="status">
           {profile.reason === 'no_elevation'
             ? '这条 GPX 没有海拔（<ele>）数据或有效海拔点不足，暂无海拔剖面。'
-            : '轨迹点不足，暂无海拔剖面。'}
+            : profile.reason === 'no_distance'
+              ? '轨迹点之间没有有效水平距离，暂无海拔剖面。'
+              : '轨迹点不足，暂无海拔剖面。'}
         </p>
       )}
       {!state.loading && !state.error && profile.available && chart && (

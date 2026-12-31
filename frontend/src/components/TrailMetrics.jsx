@@ -17,8 +17,9 @@ function cutoffCellText(metrics) {
 
 function cutoffMomentText(metrics) {
   if (metrics.cutoffEstimate) {
-    const later = metrics.cutoffEstimate.daysLater > 1 ? ` +${metrics.cutoffEstimate.daysLater} 天` : ''
-    return `${metrics.cutoffEstimateText}${metrics.cutoffCrossDay ? `（次日${later}）` : ''}`
+    const days = metrics.cutoffEstimate.daysLater
+    const suffix = days > 1 ? `（+${days} 天）` : metrics.cutoffCrossDay ? '（次日）' : ''
+    return `${metrics.cutoffEstimateText}${suffix}`
   }
   if (!metrics.cutoffAvailable) return '关门时长待公布'
   return metrics.startParsed ? '待公布' : '起跑时间待公布'
@@ -62,7 +63,13 @@ export function TrailGroupMetrics({ race, group, showEmptyNote = true }) {
 export function TrailGroupBars({ race }) {
   const bars = buildTrailGroupBars(race).filter((row) => row.groupName)
   const note = '仅提供累计爬升与关门时长，暂无赛道剖面/关门点数据'
-  if (!bars.length) return null
+  if (!bars.length) {
+    return (
+      <div className="trail-bars trail-bars-empty">
+        <p className="trail-metrics-empty"><IconMountain size={13} aria-hidden="true" /> {note}</p>
+      </div>
+    )
+  }
   return (
     <div className="trail-bars" role="group" aria-label="多组别横向对比：爬升密度与关门时长">
       <h4 className="trail-bars-title">多组别横向对比</h4>

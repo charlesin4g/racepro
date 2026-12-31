@@ -69,8 +69,8 @@ test('定时事件（TZID=Asia/Shanghai）与 VALARM 多个提前量', () => {
   assert.match(joined, /^UID:u-1$/m)
   assert.match(joined, /^DTSTAMP:20261231T000000Z$/m)
   assert.equal((joined.match(/BEGIN:VALARM/g) || []).length, 2)
-  assert.match(joined, /^TRIGGER:-P1D$/m)
-  assert.match(joined, /^TRIGGER:-P7D$/m)
+  assert.match(joined, /^TRIGGER;RELATED=START:-P1D$/m)
+  assert.match(joined, /^TRIGGER;RELATED=START:-P7D$/m)
   assert.match(joined, /^ACTION:DISPLAY$/m)
 })
 
@@ -123,8 +123,8 @@ test('开赛事件：HH:MM 用赛事日期补齐、预计关门结束、多日�
   assert.match(text, /预计关门时间：2027-03-21 17:30/)
   assert.match(text, /非官方日程，以主办方公告为准/)
   assert.equal((text.match(/BEGIN:VALARM/g) || []).length, 2)
-  assert.match(text, /^TRIGGER:-P1D$/m)
-  assert.match(text, /^TRIGGER:-P3D$/m)
+  assert.match(text, /^TRIGGER;RELATED=START:-P1D$/m)
+  assert.match(text, /^TRIGGER;RELATED=START:-P3D$/m)
 
   // 20K 组：cutoff 非数字 → 省略关门相关字段且不报错；未指定 dateEnd 时结束于预计关门时刻
   const single = {
@@ -168,6 +168,28 @@ test('报名截止事件：可解析时分→定时，仅日期→全天，缺�
   assert.match(allDay.events.find((event) => event.kind === 'deadline').lines.join('\n'), /^DTSTART;VALUE=DATE:20270301$/m)
   const none = buildRaceCalendarEvents({ id: 'c', name: 'C', date: '2027-03-21', deadline: '待定', groups: [] }, { stamp: STAMP })
   assert.equal(none.events.filter((event) => event.kind === 'deadline').length, 0)
+})
+
+test('报名截止跨零点：DTSTART 23:45 时 DTEND 落到次日 00:15，不早于开始', () => {
+  const built = buildRaceCalendarEvents({ id: 'night', name: '夜猫子截止', date: '2027-05-01', deadline: '2027-03-01T23:45', groups: [] }, { stamp: STAMP })
+  const text = built.events.find((event) => event.kind === 'deadline').lines.join('\n')
+  assert.match(text, /^DTSTART;TZID=Asia\/Shanghai:20270301T234500$/m)
+  assert.match(text, /^DTEND;TZID=Asia\/Shanghai:20270302T001500$/m)
+})
+
+test('起跑时间带完整日期且与赛事日期不同：DTSTART 使用起跑日期，备注与关门推算一致', () => {
+  const race = {
+    id: 'shift', name: '跨日起跑赛', date: '2027-03-21', dateEnd: '', deadline: '',
+    groups: [{ name: '全程', startTime: '2027-03-22T07:00', cutoff: '6 小时' }],
+  }
+  const event = buildRaceCalendarEvents(race, { selectedGroups: ['全程'], leadDays: [], stamp: STAMP }).events.find((item) => item.kind === 'race')
+  const text = event.lines.join('\n')
+  assert.match(text, /^DTSTART;TZID=Asia\/Shanghai:20270322T070000$/m)
+  assert.match(text, /^DTEND;TZID=Asia\/Shanghai:20270322T130000$/m)
+  assert.match(text, /起跑时间：2027-03-22 07:00/)
+  assert.match(text, /预计关门时间：2027-03-22 13:00/)
+  // 事件跨度 6 小时，而不是 30 小时
+  assert.equal(event.startDate, '2027-03-22')
 })
 
 test('缺失日期与非法日期：跳过开赛事件并给出提示，不抛出', () => {

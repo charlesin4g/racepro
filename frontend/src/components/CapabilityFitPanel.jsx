@@ -41,7 +41,11 @@ export function FitSummary({ result, compact = false }) {
         </ul>
       )}
       {result.insufficient && <p className="fit-note">样本不足，结果仅供参考。</p>}
-      {!compact && <p className="fit-note">{FIT_DISCLAIMER} {FIT_REFERENCE_NOTE}</p>}
+      {compact ? (
+        <p className="fit-note">{FIT_REFERENCE_NOTE}</p>
+      ) : (
+        <p className="fit-note">{FIT_DISCLAIMER} {FIT_REFERENCE_NOTE}</p>
+      )}
     </div>
   )
 }
@@ -88,6 +92,7 @@ export default function CapabilityFitPanel({ race, profile, results, loggedIn, l
       ) : (
         <>
           <FitSummary result={result} compact />
+          {result.groupName && <p className="fit-group-note">按组别「{result.groupName}」评估</p>}
           <h3 className="fit-subtitle">评估因素</h3>
           <ul className="fit-factors">
             {result.factors.map((factor, index) => (
@@ -107,7 +112,7 @@ export default function CapabilityFitPanel({ race, profile, results, loggedIn, l
               <p className="fit-note">以上为官方原文展示，是否满足报名资格请以主办方公告为准。</p>
             </>
           )}
-          <p className="fit-note">{FIT_DISCLAIMER} {FIT_REFERENCE_NOTE}</p>
+          <p className="fit-note">{FIT_DISCLAIMER}</p>
         </>
       )}
     </section>

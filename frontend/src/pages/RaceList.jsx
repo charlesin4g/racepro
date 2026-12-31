@@ -26,7 +26,7 @@ import { useCompareEntries } from '../hooks/useCompare.js'
 import { useFitResults } from '../hooks/useFitResults.js'
 import { clearCompare, removeCompareRace, toggleCompareRace } from '../data/compareStore.js'
 import { compareLimitMessage, MAX_COMPARE_RACES } from '../data/raceCompare.js'
-import { fitSortKey, summarizeRaceFit } from '../data/raceFit.js'
+import { FIT_DISCLAIMER, FIT_REFERENCE_NOTE, fitAvailability, fitSortKey, summarizeRaceFit } from '../data/raceFit.js'
 import RaceCompareBar from '../components/RaceCompareBar'
 import RaceCompareDialog from '../components/RaceCompareDialog'
 
@@ -238,11 +238,23 @@ export default function RaceList() {
     return map
   }, [fitEnabled, filtered, profile, fitResults.results])
 
+  const fitAvailabilityInfo = useMemo(
+    () => fitAvailability({ loggedIn: canUseFit, profile, results: fitResults.results }),
+    [canUseFit, profile, fitResults.results],
+  )
+  const fitState = !fitEnabled
+    ? 'off'
+    : fitResults.loading
+      ? 'loading'
+      : fitResults.error
+        ? 'error'
+        : fitAvailabilityInfo.state
+
   const visibleRaces = useMemo(() => {
-    if (!fitEnabled || !fitByRace) return filtered
+    if (!fitEnabled || !fitByRace || fitState !== 'ready') return filtered
     // 按「推荐 → 可挑战 → 进阶」，同档按综合分排序；无结论排最后，同分保持原顺序。
     return [...filtered].sort((a, b) => fitSortKey(fitByRace.get(a.id)) - fitSortKey(fitByRace.get(b.id)))
-  }, [fitEnabled, filtered, fitByRace])
+  }, [fitEnabled, fitByRace, fitState, filtered])
 
   // Keep searching successive pages when the current filters have no matches.
   // Stop on errors so retry remains explicit and a failing request is not repeated.
@@ -385,13 +397,23 @@ export default function RaceList() {
       </section>
 
       {canUseFit && fitMode && (
-        <div className="fit-mode-bar" role="status" aria-live="polite">
-          {fitResults.loading
-            ? '正在读取你的成绩并计算参考适配…'
-            : fitResults.error
-              ? `成绩记录加载失败：${fitResults.error} 已按现有资料计算。`
-              : '已按你的水平排序：推荐 → 可挑战 → 进阶。自填 ITRA 与历史成绩仅在浏览器计算，仅供参考，不构成报名资格判断。'}
-        </div>
+        fitState === 'empty' ? (
+          <div className="fit-mode-bar fit-mode-empty" role="note">
+            <p>{fitAvailabilityInfo.message}</p>
+            <p className="fit-empty-links">
+              {fitAvailabilityInfo.showProfileLink && <Link className="btn sm" to="/profile">去个人中心填写 ITRA</Link>}
+              {fitAvailabilityInfo.showMyRacesLink && <Link className="btn sm" to="/#my-races">去我的赛事记录成绩</Link>}
+            </p>
+          </div>
+        ) : (
+          <div className="fit-mode-bar" role="status" aria-live="polite">
+            {fitState === 'loading'
+              ? '正在读取你的成绩并计算参考适配…'
+              : fitState === 'error'
+                ? `成绩记录加载失败：${fitResults.error} 已按现有资料计算。`
+                : `已按你的水平排序：推荐 → 可挑战 → 进阶。${FIT_DISCLAIMER}${FIT_REFERENCE_NOTE}`}
+          </div>
+        )
       )}
 
       {query && (
@@ -433,7 +455,7 @@ export default function RaceList() {
                   compareSelected={compareIds.includes(race.id)}
                   compareDisabled={compareIds.length >= MAX_COMPARE_RACES && !compareIds.includes(race.id)}
                   onToggleCompare={handleCompareToggle}
-                  fit={fitEnabled && fitByRace ? fitByRace.get(race.id) : null}
+                  fit={fitEnabled && fitState === 'ready' && fitByRace ? fitByRace.get(race.id) : null}
                 />
               ))}
             </div>

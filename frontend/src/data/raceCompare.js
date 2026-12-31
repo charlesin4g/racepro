@@ -99,15 +99,22 @@ export function elevationText(group, race) {
   return source
 }
 
-export function feeText(group) {
-  if (!group) return ''
-  const fee = text(group.fee)
-  const early = text(group.earlyBirdFee)
-  const earlyUntil = text(group.earlyBirdUntil)
+export function feeText(group, race = null) {
+  const fee = text(group?.fee) || text(race?.fee) || text(race?.form?.fee)
+  const early = text(group?.earlyBirdFee)
+  const earlyUntil = text(group?.earlyBirdUntil)
   const parts = []
   if (fee) parts.push(displayValue(fee, '元'))
   if (early) parts.push(`早鸟 ${displayValue(early, '元')}${earlyUntil ? `（至 ${earlyUntil}）` : ''}`)
   return parts.join(' / ')
+}
+
+function firstText(...values) {
+  for (const value of values) {
+    const result = text(value)
+    if (result) return result
+  }
+  return ''
 }
 
 export function itraPointsText(group) {
@@ -156,11 +163,11 @@ export function buildCompareColumns(entries = [], groupSelections = {}) {
         status: statusMap[statusKey]?.label || text(race.status),
         distance: group ? distanceText(group, race) : distanceText(null, race),
         elevation: group ? elevationText(group, race) : elevationText(null, race),
-        cutoff: displayValue(group?.cutoff),
-        startTime: displayValue(group?.startTime),
-        fee: feeText(group),
+        cutoff: displayValue(firstText(group?.cutoff, race?.cutoff)),
+        startTime: displayValue(firstText(group?.startTime, race?.startTime).replace('T', ' ')),
+        fee: feeText(group, race),
         itraPoints: itraPointsText(group),
-        capacity: displayValue(group?.capacity, '人'),
+        capacity: displayValue(firstText(group?.capacity, race?.form?.capacity, race?.capacity), '人'),
         requirements: requirementLines(group),
       },
     }

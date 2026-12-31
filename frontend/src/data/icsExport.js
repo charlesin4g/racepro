@@ -3,6 +3,7 @@
 import {
   SHANGHAI_TZID,
   addDaysToDate,
+  formatShanghaiDateTime,
   parseCutoffHours,
   parseDateOnly,
   parseDateTime,
@@ -86,7 +87,7 @@ function withAlarms(lines, alarms) {
     lines.push('BEGIN:VALARM')
     lines.push('ACTION:DISPLAY')
     lines.push(`DESCRIPTION:${escapeIcsText(alarm.description)}`)
-    lines.push(`TRIGGER:-P${alarm.days}D`)
+    lines.push(`TRIGGER;RELATED=START:-P${alarm.days}D`)
     lines.push('END:VALARM')
   }
   return lines
@@ -106,19 +107,20 @@ export function buildIcsEvent({
   alarms = [],
   stamp = new Date(),
 }) {
-  if (!uid || !summary || !parseDateOnly(startDate)) return null
+  const startDay = parseDateOnly(startDate)
+  if (!uid || !summary || !startDay) return null
   const lines = ['BEGIN:VEVENT']
   lines.push(`UID:${uid}`)
   lines.push(`DTSTAMP:${icsUtcStamp(stamp)}`)
   if (allDay) {
-    const endDay = addDaysToDate(parseDateOnly(endDate) || startDate, 1)
-    lines.push(`DTSTART;VALUE=DATE:${icsDate(startDate)}`)
+    const endDay = addDaysToDate(parseDateOnly(endDate) || startDay, 1)
+    lines.push(`DTSTART;VALUE=DATE:${icsDate(startDay)}`)
     lines.push(`DTEND;VALUE=DATE:${icsDate(endDay)}`)
   } else {
     const start = startTime || '00:00'
-    lines.push(`DTSTART;TZID=${SHANGHAI_TZID}:${icsCompactDateTime(startDate, start)}`)
+    lines.push(`DTSTART;TZID=${SHANGHAI_TZID}:${icsCompactDateTime(startDay, start)}`)
     if (endDate || endTime) {
-      const endDay = endDate || startDate
+      const endDay = parseDateOnly(endDate) || startDay
       const finish = endTime || '00:00'
       lines.push(`DTEND;TZID=${SHANGHAI_TZID}:${icsCompactDateTime(endDay, finish)}`)
     }
@@ -209,6 +211,8 @@ function buildStartEvent({ race, group, groupKey, leadDays, stamp }) {
     DISCLAIMER,
   ].filter(Boolean)
   const allDay = !startParsed
+  // 起跑时间自带完整日期（如 YYYY-MM-DDTHH:MM 或带时区换算后）时以该日期为准，避免 DTSTART 与备注/关门推算日期不一致。
+  const eventStartDate = allDay ? date : startParsed.date
   const alarms = leadDays.map((days) => ({ days, description: `${summary} 赛前提醒` }))
   let startTimeText = ''
   let endDateText = ''
@@ -216,7 +220,9 @@ function buildStartEvent({ race, group, groupKey, leadDays, stamp }) {
   if (!allDay) {
     startTimeText = startParsed.time
     if (multiDay) {
-      endDateText = addDaysToDate(dateEnd, 1)
+      let endDay = addDaysToDate(dateEnd, 1)
+      if (!endDay || endDay <= eventStartDate) endDay = addDaysToDate(eventStartDate, 1)
+      endDateText = endDay
       endTimeText = '00:00'
     } else if (cutoffEstimate) {
       const cutoffAt = new Date(cutoffEstimate.ms + 8 * 3600 * 1000)
@@ -231,7 +237,7 @@ function buildStartEvent({ race, group, groupKey, leadDays, stamp }) {
     summary,
     description: descriptionLines.join('\n'),
     location: String(race?.location || ''),
-    startDate: date,
+    startDate: eventStartDate,
     startTime: startTimeText,
     endDate: endDateText,
     endTime: endTimeText,
@@ -246,8 +252,8 @@ function buildStartEvent({ race, group, groupKey, leadDays, stamp }) {
     summary,
     allDay,
     multiDay,
-    startDate: date,
-    endDate: multiDay ? dateEnd : date,
+    startDate: eventStartDate,
+    endDate: multiDay ? dateEnd : eventStartDate,
     lines,
   }
 }
@@ -263,13 +269,10 @@ function buildDeadlineEvent({ race, leadDays, stamp }) {
   const parsed = parseDateTime(race?.deadline, '')
   if (!raceId || !parsed) return null
   const timed = parsed.hasTime
-  const endDate = timed ? '' : parsed.date
-  const endTime = timed
-    ? (() => {
-        const next = new Date(parsed.ms + 30 * 60000 + 8 * 3600 * 1000)
-        return `${pad2(next.getUTCHours())}:${pad2(next.getUTCMinutes())}`
-      })()
-    : ''
+  // 定时截止事件固定 30 分钟；按上海时区换算结束日期，跨零点时 DTEND 落到次日，保证不早于 DTSTART。
+  const endStamp = timed ? formatShanghaiDateTime(parsed.ms + 30 * 60000) : ''
+  const endDate = timed ? endStamp.slice(0, 10) : parsed.date
+  const endTime = timed ? endStamp.slice(11, 16) : ''
   const summary = `${race?.name || '赛事'} · 报名截止`
   const descriptionLines = [
     race?.name ? `赛事：${race.name}` : '',
@@ -284,7 +287,7 @@ function buildDeadlineEvent({ race, leadDays, stamp }) {
     location: String(race?.location || ''),
     startDate: parsed.date,
     startTime: timed ? parsed.time : '',
-    endDate: timed ? parsed.date : endDate,
+    endDate,
     endTime: timed ? endTime : '',
     allDay: !timed,
     alarms: leadDays.map((days) => ({ days, description: `${summary} 提醒` })),

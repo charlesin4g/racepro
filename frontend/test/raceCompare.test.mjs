@@ -152,6 +152,23 @@ test('距离/爬升/费用文本：单位不同原样或保守解析，空值不
   assert.doesNotMatch(serialized, /utmbPoints|UTMB/)
 })
 
+test('缺失字段回退赛事级：起跑时间、报名费与名额（form.fee / form.capacity）', () => {
+  const noGroups = {
+    id: 'r1', name: 'R1', date: '2027-06-01', startTime: '07:00',
+    form: { fee: '380 元', capacity: '1200' }, groups: [],
+  }
+  const rows = Object.fromEntries(buildCompareTable([{ race: noGroups }], {}).groupRows.map((row) => [row.key, row.cells[0].text]))
+  assert.equal(rows.startTime, '07:00')
+  assert.equal(rows.fee, '380 元')
+  assert.equal(rows.capacity, '1200 人')
+  // 有组别但组别缺字段时同样回退赛事级
+  const withGroup = { ...noGroups, groups: [{ name: 'A组', distance: '42', startTime: '08:00' }] }
+  const groupRows = Object.fromEntries(buildCompareTable([{ race: withGroup }], {}).groupRows.map((row) => [row.key, row.cells[0].text]))
+  assert.equal(groupRows.startTime, '08:00')
+  assert.equal(groupRows.fee, '380 元')
+  assert.equal(groupRows.capacity, '1200 人')
+})
+
 test('显式选择赛事级：不选组别时不显示组别维度，回退赛事级数据', () => {
   const table = buildCompareTable([{ race: fullRace }], { 'race-a': RACE_LEVEL_GROUP })
   assert.equal(table.columns[0].selectedGroupName, '')

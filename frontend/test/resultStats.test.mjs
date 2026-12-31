@@ -249,7 +249,7 @@ function loadRaceDetail({ getResultStats, fetchRaceReviews, session }) {
     'Resource', 'Official', 'groupDistance', 'badgeItraPoints', 'requirementText', 'RecommendationRating',
     'ConfirmDialog', 'useApp', 'RaceResultStats', 'RaceReviews',
     'IcsExportDialog', 'RaceCompareBar', 'RaceCompareDialog', 'TrailGroupMetrics', 'TrailGroupBars', 'CapabilityFitPanel',
-    'toggleCompareRace', 'removeCompareRace', 'clearCompare', 'useCompareEntries', 'useFitResults', 'compareLimitMessage',
+    'toggleCompareRace', 'removeCompareRace', 'clearCompare', 'refreshCompareRace', 'useCompareEntries', 'useFitResults', 'compareLimitMessage',
   ]
   const IconStub = () => null
   const vals = [
@@ -259,7 +259,7 @@ function loadRaceDetail({ getResultStats, fetchRaceReviews, session }) {
     (g) => g.requirement || '年龄限制 18+', RecommendationRating, ConfirmDialogStub, useApp,
     resultStats.RaceResultStats, resultStats.RaceReviews,
     IconStub, IconStub, IconStub, IconStub, IconStub, IconStub,
-    () => ({ ok: true }), () => {}, () => {}, () => [], () => ({ loading: false, results: [], error: '', retry: () => {} }), () => '最多同时对比 4 场赛事，请先取消一场再添加。',
+    () => ({ ok: true }), () => {}, () => {}, () => {}, () => [], () => ({ loading: false, results: [], error: '', retry: () => {} }), () => '最多同时对比 4 场赛事，请先取消一场再添加。',
   ]
   const RaceDetail = new Function(...names, `${code}; return RaceDetail`)(...vals)
   return RaceDetail

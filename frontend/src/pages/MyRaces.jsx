@@ -19,7 +19,7 @@ import { cardLocation } from '../data/raceLocation'
 import { fetchResultsSummary, summaryHeadline } from '../data/results'
 import { countdownLabel } from '../data/raceTime.js'
 import { MAX_COMPARE_RACES } from '../data/raceCompare.js'
-import { clearCompare, removeCompareRace, toggleCompareRace } from '../data/compareStore.js'
+import { clearCompare, refreshCompareRace, removeCompareRace, toggleCompareRace } from '../data/compareStore.js'
 import { useCompareEntries } from '../hooks/useCompare.js'
 
 const GROUP_PREVIEW_COUNT = 6
@@ -171,6 +171,13 @@ export default function MyRaces() {
       )
       .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'))
   }, [myRaces, live, query])
+
+  // 详情加载完成后把对比条里的赛事数据刷新为最新（从快照/列表加入的赛事补全组别与时间字段）。
+  useEffect(() => {
+    for (const item of items) {
+      if (item.liveRace) refreshCompareRace(item.liveRace)
+    }
+  }, [items])
 
   const joinedCount = myRaces.length
   const loadingCount = items.filter((item) => item.loadStatus === 'loading').length

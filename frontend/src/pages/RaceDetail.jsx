@@ -12,7 +12,7 @@ import RaceCompareDialog from '../components/RaceCompareDialog'
 import { TrailGroupMetrics, TrailGroupBars } from '../components/TrailMetrics'
 import CapabilityFitPanel from '../components/CapabilityFitPanel'
 import { useApp } from '../context/AppContext'
-import { toggleCompareRace, removeCompareRace, clearCompare } from '../data/compareStore.js'
+import { toggleCompareRace, removeCompareRace, clearCompare, refreshCompareRace } from '../data/compareStore.js'
 import { useCompareEntries } from '../hooks/useCompare.js'
 import { useFitResults } from '../hooks/useFitResults.js'
 import { compareLimitMessage } from '../data/raceCompare.js'
@@ -97,6 +97,11 @@ function Detail({ race }) {
   const fitResults = useFitResults(isLoggedIn)
   const joined = isMyRace(race.id)
   const selectedGroups = myRaces.find((item) => item.raceId === race.id)?.selectedGroups || []
+
+  // 详情数据加载后刷新对比条中的同赛事数据，保证对比弹层与详情一致。
+  useEffect(() => {
+    refreshCompareRace(race)
+  }, [race])
 
   function handleCompareToggle() {
     setCompareMessage('')

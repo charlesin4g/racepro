@@ -2776,6 +2776,8 @@ button.training-chart-col.on { background: var(--primary-light); box-shadow: ins
 .fit-toggle.on { border-color: var(--primary); background: var(--primary-light); color: var(--primary); }
 .fit-toggle:focus-within { outline: 2px solid var(--focus-color); outline-offset: 2px; }
 .fit-mode-bar { margin: 0 0 var(--space-3); padding: 8px 12px; border: 1px solid var(--primary-border); border-radius: var(--radius-sm); background: var(--primary-light); color: var(--dim); font-size: var(--text-xs); line-height: 1.5; }
+.fit-mode-empty { display: grid; gap: var(--space-2); }
+.fit-mode-empty p { margin: 0; }
 
 /* 对比浮条与弹层 */
 .compare-bar {
