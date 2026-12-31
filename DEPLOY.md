@@ -51,7 +51,8 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 -p 6000 root@127.0.0.1 true
 2. 计算本次基础版本（规则详见 `docs/versioning.md`）：
    - 通过 SSH 读取远端 `<REMOTE_ROOT>/staging-dev/last-release.json`（上次成功发布的记录；也可用 `RACEPRO_LAST_RELEASE_JSON` 本地覆盖）以及同目录的 `release-history.json`（版本说明发布历史，首次发布时不存在；也可用 `RACEPRO_RELEASE_HISTORY_JSON` 本地覆盖）。SSH 连接失败/超时或响应在开始标记后缺少结束标记时会以非零状态中止部署且不做任何远端写操作，不会把读取失败当作“无历史”而覆盖远端 `release-history.json`。
    - 基线版本取“上次发布版本中的基础版本”与本次源码 `VERSION` 的较大值（按 SemVer 数值比较），避免回退。
-   - 执行 `git log --no-merges <上次发布 sha>..<SOURCE_SHA>`，按约定式提交标题识别 `feat` 类型（`feat:`、`feat(scope):`、`feat!:`，大小写不敏感），忽略 merge 提交；每个 feat 提交使 patch +1，多个累加，破坏性 feat 也只加 patch，不升 major。
+   - 主动提升：当本次源码 `VERSION` 的基础版本相对上次发布的基础版本是 major 或 minor 提升（major 更大，或 major 相同而 minor 更大，例如上次 `0.1.28`、`VERSION` `0.2.1`）时，直接采用 `VERSION` 作为基础版本，不再叠加区间内的 feat patch；日志 `Version selection:` 记 `manual base bump: VERSION ... supersedes N feat commit(s) since ...`。仅 patch 级 `VERSION` 提升（major/minor 相同，如 `0.1.9` → `0.1.10`）或上次发布基础版本更高时仍按下条 feat 规则累加。
+   - 执行 `git log --no-merges <上次发布 sha>..<SOURCE_SHA>`，按约定式提交标题识别 `feat` 类型（`feat:`、`feat(scope):`、`feat!:`，大小写不敏感），忽略 merge 提交；未触发主动 major/minor 提升时，每个 feat 提交使 patch +1，多个累加，破坏性 feat 也只加 patch，不升 major。
    - 没有 `last-release.json`、记录无效、上次发布提交不在本地历史或不是本次 `origin/main` 的祖先时安全回退：不升级并沿用 `VERSION`/基线；选择原因写入远端发布日志的 `Version selection:` 行。
 3. 用基础版本、本地发布日期与提交短 ID 生成发布版本：
 

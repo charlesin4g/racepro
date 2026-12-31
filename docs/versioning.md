@@ -35,15 +35,16 @@ v0.1.17-20261229-abcd
 1. **上次发布记录**：读取远端 `<部署根目录>/staging-dev/last-release.json` 的 `sha`（上次成功发布的提交）与 `version`，并取 `version` 中的基础版本（例如 `v0.1.17-20261230-b9aa` 的基础版本为 `0.1.17`）。
 2. **基线版本**：取“上次发布版本的基础版本”与本次源码 `VERSION` 的较大值（按 SemVer 的 major/minor/patch 数值比较），避免 `VERSION` 未及时修改导致版本回退。
 3. **统计 feat 提交**：在本地仓库执行 `git log --no-merges <上次发布 sha>..<本次 origin/main sha>`，按约定式提交标题识别 `feat` 类型：`feat:`、`feat(scope):`、`feat!:`、`feat(scope)!:`，大小写不敏感；merge 提交不参与统计。
-4. **累加规则**：每个 feat 提交使基线版本的 patch +1，多个 feat 提交累加（例如基线 `0.1.17`、区间内 2 个 feat 提交 → `0.1.19`）。破坏性 `feat!:` 同样只加一个 patch，不提升 major；没有 feat 提交时保持基线版本不变。
-5. **安全回退**：没有 `last-release.json`（首次发布）时沿用 `VERSION` 且不升级；记录无法解析、上次发布提交不在本地历史中或不是本次 `origin/main` 的祖先时同样不升级。回退或升级原因会写入发布日志的 `Version selection:` 行。
-6. **`--dry-run`**：不连接远端，因此默认不读取 `last-release.json`（按无记录回退）；需要预览自动提升时可通过环境变量 `RACEPRO_LAST_RELEASE_JSON` 传入上次发布记录内容。
+4. **主动 major/minor 提升**：当本次源码 `VERSION` 的基础版本相对上次发布的基础版本是 major 或 minor 提升（`VERSION` 的 major 更大，或 major 相同而 minor 更大，例如上次 `0.1.28`、本次 `VERSION` `0.2.1`）时，直接采用 `VERSION` 作为本次基础版本，不再叠加区间内的 feat patch（避免 `0.2.1` 被累加成 `0.2.10`）；发布日志的 `Version selection:` 行记为 `manual base bump: VERSION 0.2.1 supersedes N feat commit(s) since <短 sha> (<上次发布版本>)`。仅 patch 级 `VERSION` 提升（major/minor 相同，例如 `0.1.9` → `0.1.10`）或上次发布基础版本更高时保持原有规则，仍按下方 feat 规则累加。
+5. **累加规则**：未触发主动 major/minor 提升时，每个 feat 提交使基线版本的 patch +1，多个 feat 提交累加（例如基线 `0.1.17`、区间内 2 个 feat 提交 → `0.1.19`）。破坏性 `feat!:` 同样只加一个 patch，不提升 major；没有 feat 提交时保持基线版本不变。
+6. **安全回退**：没有 `last-release.json`（首次发布）时沿用 `VERSION` 且不升级；记录无法解析、上次发布提交不在本地历史中或不是本次 `origin/main` 的祖先时同样不升级。回退或升级原因会写入发布日志的 `Version selection:` 行。
+7. **`--dry-run`**：不连接远端，因此默认不读取 `last-release.json`（按无记录回退）；需要预览自动提升时可通过环境变量 `RACEPRO_LAST_RELEASE_JSON` 传入上次发布记录内容。
 
 ## 发布与版本变更
 
 - 日常提交继续在 `main` 累积；发布不修改本地 `VERSION`、不创建并推送发布提交、不维护单独的发布 ID 或基线流程。
 - 新功能通过 `feat` 提交自动提升 patch；`fix`、`docs`、`docs+copy`、`refactor`、`test` 等非 feat 提交不会提升基础版本。
-- `VERSION` 是基础版本下限：需要手动提高版本（例如新增非功能性的兼容修复或需要更高 major/minor 时），把对根目录 `VERSION` 的修改作为普通代码提交合入 `main`；发布时取 `VERSION` 与上次发布基础版本的较大值，下一次发布自动使用新的基础版本。
+- `VERSION` 是基础版本下限：需要手动提高版本（例如新增非功能性的兼容修复或需要更高 major/minor 时），把对根目录 `VERSION` 的修改作为普通代码提交合入 `main`；发布时取 `VERSION` 与上次发布基础版本的较大值，下一次发布自动使用新的基础版本。若该 `VERSION` 相对上次发布基础版本是 major/minor 提升，发布直接采用 `VERSION` 且不叠加本次 feat patch；patch 级提升仍按 feat 累加规则递增。
 - `frontend/package.json`、`mobile/package.json`、`backend/package.json` 中的包版本不参与发布版本计算。
 - `/api/v1` 接口主版本独立于产品发布版本演进：v1 内只增加可选字段并保留旧默认值、权限与错误语义；删除或改变语义时先提供 v2 并完成迁移。
 

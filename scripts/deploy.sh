@@ -39,11 +39,14 @@ scripts/deploy-test.sh is kept as a backward-compatible alias for scripts/deploy
 Each deployment fetches origin/main and builds that tree (local worktree changes
 are not included). The release version is v<base>-<YYYYMMDD>-<4-char-sha>, for
 example v0.1.18-20261229-abcd. <base> is the larger of origin/main's VERSION and
-the previous release's base version, plus one patch per feat commit since the
-previous release recorded in remote staging-dev/last-release.json (merge commits
-are ignored; breaking feat commits still only add a patch). Without a last
-release record or when the comparison fails, <base> falls back without bumping
-and the reason is written to the deployment log. status.json is written with
+the previous release's base version. When origin/main's VERSION raises the
+major or minor version over the previous release's base version, <base> is
+VERSION itself with no feat patch accumulation; otherwise one patch is added
+per feat commit since the previous release recorded in remote
+staging-dev/last-release.json (merge commits are ignored; breaking feat commits
+still only add a patch). Without a last release record or when the comparison
+fails, <base> falls back without bumping and the reason is written to the
+deployment log. status.json is written with
 that version and the full source SHA. Database migrations are
 checked and applied in place from backend/*.sql. The database must already
 contain the base tables (users, races and race_groups) and the legacy
@@ -124,8 +127,10 @@ if [[ "$command_name" == deploy ]]; then
   fi
 
   # Base version: use the larger of origin/main's VERSION and the previous
-  # release's base version, then add one patch per feat commit since that
-  # release. Any missing or unusable last-release record falls back to no bump.
+  # release's base version. A major/minor bump in origin/main's VERSION over
+  # the previous release's base version is adopted as-is without adding feat
+  # patches; otherwise add one patch per feat commit since that release. Any
+  # missing or unusable last-release record falls back to no bump.
   base_version="$repo_version"
   last_release_json=""
   release_history_json="${RACEPRO_RELEASE_HISTORY_JSON:-}"
@@ -190,7 +195,15 @@ if [[ "$command_name" == deploy ]]; then
         if [[ ! "$feat_count" =~ ^[0-9]+$ ]]; then
           feat_count=0
         fi
-        if (( feat_count > 0 )); then
+        # A manual major/minor bump in origin/main's VERSION supersedes the
+        # per-feat patch accumulation so e.g. VERSION 0.2.1 stays 0.2.1 rather
+        # than becoming 0.2.10. Patch-level VERSION bumps keep the old rule.
+        IFS=. read -r repo_major repo_minor repo_patch <<< "$repo_version"
+        IFS=. read -r last_major last_minor last_patch <<< "$last_release_base"
+        if (( 10#$repo_major > 10#$last_major )) || (( 10#$repo_major == 10#$last_major && 10#$repo_minor > 10#$last_minor )); then
+          base_version="$repo_version"
+          version_note="manual base bump: VERSION ${repo_version} supersedes ${feat_count} feat commit(s) since ${last_release_sha:0:7} (${last_release_version})"
+        elif (( feat_count > 0 )); then
           base_before_bump="$base_version"
           IFS=. read -r base_major base_minor base_patch <<< "$base_version"
           base_version="${base_major}.${base_minor}.$(( 10#$base_patch + feat_count ))"
