@@ -98,6 +98,7 @@ RUSTFS_REGION=us-east-1
 - 目标库须已执行 `backend/editor-up.sql` 创建一对一扩展表 `public.race_editor`；启动需要此表。可在 `backend` 执行 `node check-postgres.mjs` 只读核对版本和字段。
 - 没有扩展行时沿用原赛事信息；`hidden = true` 时公开列表不显示，详情返回 `404`。
 - 公开扩展信息包含主办方、报名开始日期、方式、费用、推荐星级及有效的 HTTP / HTTPS 官网与来源链接。**审核状态仅管理端可见**，公开接口不返回内部备注、版本或上下架字段。
+- 装备管理：装备库保存在 `public.race_gear`，赛事强制装备勾选保存在 `public.race_gear_checklist`，训练 `public.race_trainings` 与成绩 `public.race_results` 通过可空列 `gear_id` 关联装备（删除装备只解除关联）。上线前须在目标库执行 `backend/gear-up.sql` 创建装备表、清单表并补齐 `gear_id` 列（脚本可重复执行）。
 - 实库禁止在线开户，只接受唯一 `admin` 的 `racepro-scrypt-v1` 格式；未知密码格式将拒绝登录。`backend/editor-down.sql` 拒绝删除非空扩展表，回滚前须先停用依赖此表的服务。
 
 ## 开发指南
@@ -203,6 +204,7 @@ npm test
 3. 执行 `backend/editor-review-recommendation.sql`：增加审核状态和推荐星级。
 4. 执行 `backend/editor-review-auto-import.sql`：为后续同来源的直接写入设置审核状态（只维护触发器/函数，不改写已有个人审核记录）。如需回填历史 `每日赛事检索(补录)` 记录，仅在确认后由人工一次性执行 `backend/editor-review-auto-import-backfill.sql`；统一部署不会自动重跑该数据回填。
 5. **所有环境**在升级到含个人成绩功能的版本前，确认 `public.race_results` 是个人成绩表结构并执行 `backend/results-up.sql`；启动时会核对 `user_id`、`race_name` 等列，结构不匹配将直接拒绝启动。注意线上旧库可能存在同名的赛事成绩统计表（`id uuid, race_id text, year integer, stats jsonb, podium jsonb, distribution jsonb`），`CREATE TABLE IF NOT EXISTS` 会静默跳过旧表；需由数据库负责人先备份/迁移旧表数据并移除旧表，再执行 `backend/results-up.sql`。`backend/results-down.sql` 会拒绝删除非空表。
+6. **所有环境**在升级到含装备管理功能的版本前执行 `backend/gear-up.sql`：创建 `public.race_gear` 与 `public.race_gear_checklist`，并为 `public.race_trainings`、`public.race_results` 补齐可选外键列 `gear_id`（全部使用 `IF NOT EXISTS`，脚本可重复执行）。启动时会核对装备表结构与唯一索引，不匹配将拒绝启动。
 
 要点：
 
