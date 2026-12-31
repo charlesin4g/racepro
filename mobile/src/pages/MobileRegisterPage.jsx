@@ -92,7 +92,7 @@ export default function MobileRegisterPage() {
   return (
     <section className="mobile-auth-card">
       <h1 className="mobile-auth-title">注册跑者账号</h1>
-      <p className="mobile-auth-sub">用于收藏赛事与记录成绩；不会获得赛事管理权限。</p>
+      <p className="mobile-auth-sub">用于收藏赛事与同步我的赛事；不会获得赛事管理权限。</p>
       {banner && <p className="mobile-auth-error" role="alert">{banner}</p>}
       <form onSubmit={submit} noValidate>
         <div className="mobile-field">

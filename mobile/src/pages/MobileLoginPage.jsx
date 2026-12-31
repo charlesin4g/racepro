@@ -49,7 +49,7 @@ export default function MobileLoginPage() {
   return (
     <section className="mobile-auth-card">
       <h1 className="mobile-auth-title">登录赛事助手</h1>
-      <p className="mobile-auth-sub">登录后可收藏赛事并记录成绩；管理员账号可进入赛事管理。</p>
+      <p className="mobile-auth-sub">登录后可收藏赛事并跨设备同步我的赛事；管理员账号同样可使用个人功能。</p>
       <form onSubmit={submit}>
         <div className="mobile-field">
           <label htmlFor="m-login-username">账号</label>

@@ -1,4 +1,5 @@
 // 阶段 01：移动端「我的赛事」服务端化与本地旧数据迁移的纯逻辑（可被 node --test 直接测试）。
+// 与 frontend/src/data/myRaces.js 保持同步：除 localStorage 键与展示文案外的纯逻辑需两处一并修改。
 // 服务端接口归属只取会话：GET/POST /api/v1/me/races，
 // PUT/DELETE /api/v1/me/races/:raceId，migrate/(dry-run|apply) 与 migration-status。
 

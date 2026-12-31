@@ -263,7 +263,7 @@ function RaceFeed({ snapshotRef, filter, visible, onReady, onClearSearch }) {
 
   function openDetail(id) {
     snapshotRef.current = { locationKey, filterQuery, scrollY: window.scrollY, expandedId, batch, result }
-    navigate(`/races/${id}`, { state: { fromRaceList: true } })
+    navigate(`/races/${encodeURIComponent(id)}`, { state: { fromRaceList: true } })
   }
 
   return (

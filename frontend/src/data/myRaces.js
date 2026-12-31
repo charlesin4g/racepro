@@ -1,4 +1,5 @@
 // 阶段 01：个人赛事（我的赛事）服务端读写 + 本地旧数据迁移辅助。
+// 与 mobile/src/myRaces.js 保持同步：除 localStorage 键与展示文案外的纯逻辑需两处一并修改。
 // 接口路径族：/api/v1/me/races（GET/POST/PUT/DELETE）、/migrate/dry-run、/migrate/apply、/migration-status。
 // 归属只由服务端会话决定，前端不传 userId。raceId 可含任意文本，路径中做 URL 编码。
 import { request } from '../apiClient.js'
