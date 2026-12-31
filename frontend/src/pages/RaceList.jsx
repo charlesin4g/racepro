@@ -5,7 +5,6 @@ import RaceCard from '../components/RaceCard'
 import Dropdown from '../components/Dropdown'
 import {
   IconAlert,
-  IconCheck,
   IconChevronDown,
   IconFilter,
   IconGrid,
@@ -340,7 +339,6 @@ export default function RaceList() {
               aria-pressed={type === value}
               onClick={() => setType(value)}
             >
-              {type === value && <IconCheck size={12} aria-hidden="true" />}
               {label}
             </button>
           ))}

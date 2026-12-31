@@ -215,7 +215,7 @@ test('RaceList：保留语义与对勾源码，注入 3 个装饰层并接入 ho
   )
   // 原有可访问性源码原文（publicUxA11y P1-3 继续成立）
   assert.match(raceList, /aria-pressed=\{type === value\}/)
-  assert.match(raceList, /\{type === value && <IconCheck size=\{12\} aria-hidden="true" \/>\}/)
+  assert.doesNotMatch(raceList, /IconCheck/)
   assert.doesNotMatch(raceList, /aria-current/)
   // 装饰层在控件内部、aria-hidden、顺序固定
   const segStart = raceList.indexOf('className="seg seg-liquid"')

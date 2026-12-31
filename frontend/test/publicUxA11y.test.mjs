@@ -315,9 +315,9 @@ test('useOpenRaces 翻页失败保留数据并可重试追加', async (t) => {
 })
 
 test('可用性与错误恢复：筛选、详情、概览、Resource 与壳层语义', () => {
-  // P1-3 类型筛选 aria-pressed + 非色彩选中标识
+  // P1-3 类型筛选 aria-pressed；选中态改由液态胶囊反白表达（不再渲染对勾图标）
   assert.match(raceList, /aria-pressed=\{type === value\}/)
-  assert.match(raceList, /\{type === value && <IconCheck size=\{12\} aria-hidden="true" \/>\}/)
+  assert.doesNotMatch(raceList, /IconCheck/)
   assert.match(raceList, /<input[\s\S]*?ref=\{searchInputRef\}/)
   assert.match(raceList, /if \(!location\.state\?\.focusSearch\) return/)
   assert.match(raceList, /searchInputRef\.current\?\.focus\(\)/)
