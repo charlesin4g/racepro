@@ -646,7 +646,21 @@ export default function MobileRaceResultsPanel({ raceId, race, selectedGroups = 
       if (seq !== generation.current) return
       const updated = data?.result || (data?.id ? data : null)
       clearSplits(record.id)
-      if (activeId.current === record.id) setForm((prev) => ({ ...prev, trackKey: '', trackName: '' }))
+      if (activeId.current === record.id) {
+        // 删除轨迹会刷新服务端 updated_at；同步基线，避免随后保存成绩被误判为并发冲突。
+        if (baseline.current) {
+          baseline.current = {
+            ...baseline.current,
+            trackKey: updated?.trackKey || '',
+            trackName: updated?.trackName || '',
+            trackFileUrl: updated?.trackFileUrl || '',
+            updatedAt: updated?.updatedAt || baseline.current.updatedAt,
+          }
+          dirty.current.delete('trackKey')
+          dirty.current.delete('trackName')
+        }
+        setForm((prev) => ({ ...prev, trackKey: '', trackName: '' }))
+      }
       if (updated) {
         setState((prev) => ({
           ...prev,

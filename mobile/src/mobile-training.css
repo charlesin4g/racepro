@@ -505,6 +505,14 @@
 .mobile-training-stats {
   display: grid;
   gap: var(--space-4);
+  min-width: 0;
+}
+
+/* 网格子项默认 min-width:auto 会被 nowrap 数据表/图表撑开整页；压回 0 让内部滚动容器生效。 */
+.mobile-training-stats > *,
+.mobile-training-trend > *,
+.mobile-training-load > * {
+  min-width: 0;
 }
 
 .mobile-training-scope {
