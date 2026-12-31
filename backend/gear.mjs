@@ -287,7 +287,12 @@ function isContextStart(text, index) {
   return MANDATORY_KEYWORDS.some((keyword) => text.startsWith(keyword, index))
 }
 
-// 分号后若仍是同一组条列（短条目、无省略号/句号/逗号、无新语境词），继续读取；
+// 说明/否定/规则类小句不是装备条目（如「沿途不提供统一发放的装备」「否则不予参赛」）。
+const NON_ITEM_CLAUSE_RE = /(?:不提供|不发放|不予|否则|禁止|严禁|无需|无须|不必|不需要|不用|不得|不能|请勿|统一发放|缺一不可)/
+// 时间/资格/费用等规则小句也不是条目（如「关门时间 12 小时」「年满 20 周岁」）。
+const NON_GEAR_CLAUSE_RE = /(?:关门|截止|小时|分钟|周岁|年龄|起跑|检录|费用|名额)/
+
+// 分号后若仍是同一组条列（短条目、无省略号/句号/逗号、无新语境词、非说明/规则小句），继续读取；
 // 否则在分号处结束当前语境（下一个语境由外层关键词扫描继续处理）。
 function semicolonEndsSegment(text, index) {
   const rest = text.slice(index + 1)
@@ -296,11 +301,43 @@ function semicolonEndsSegment(text, index) {
   if (!clause) return true
   if (isContextStart(clause, 0)) return true
   if (/[,，。！？]/.test(clause)) return true
+  if (NON_ITEM_CLAUSE_RE.test(clause) || NON_GEAR_CLAUSE_RE.test(clause)) return true
   return charLength(clause) > 24
 }
 
-// 关键词后的引导词（如「必备装备：」「强制装备清单：」「（必带）：」）在读取条目前跳过。
-const LEADING_FILLER_RE = /^(?:[\s:：\-—]+|[（(][^）)]{1,20}[）)]\s*[:：]|(?:装备|清单|物品|列表|要求|包括|含|如下|携带|自备)(?=[\s:：\-—]|$))/
+// 关键词后紧跟逗号/分号时多为句子继续（如「全程须自带强制装备，沿途不提供统一发放的装备。」），
+// 仅当同一句内随后出现冒号或顿号列举时才视为引出名录。
+const CLAUSE_CONTINUATION_PUNCTUATION = new Set(['，', ',', '；', ';'])
+
+function keywordIntroducesList(source, endIndex) {
+  const after = source.slice(endIndex)
+  const lead = (after.match(/^\s*/) || [''])[0].length
+  const first = after[lead]
+  if (first === undefined) return false
+  if (!CLAUSE_CONTINUATION_PUNCTUATION.has(first)) return true
+  const sentence = after.slice(lead + 1).split(/[。！？!?\n]/)[0]
+  return /[：:]/.test(sentence) || /、/.test(sentence)
+}
+
+// 关键词后的引导词（如「必备装备：」「强制装备清单如下：」「以下装备：」「（必带）：」）在读取条目前跳过。
+const LEADING_FILLER_UNIT = '(?:以下|如下|下列|强制|装备|物品|清单|列表|要求|包括|包含|含|携带|自备|必带|所需)'
+const LEADING_FILLER_RE = new RegExp(
+  '^(?:[\\s:：\\-—]+|[（(][^）)]{1,20}[）)]\\s*[:：]?|' +
+  LEADING_FILLER_UNIT + '{1,3}(?=[\\s:：\\-—]|$)\\s*[:：]?)',
+)
+
+// 换行后的下一行是否仍可能是当前条列的条目（短、无冒号/句末标点、非语境或说明性开头）。
+const NON_ITEM_LINE_START_RE = /^(?:注意|请|以上|所有|选手|参赛|比赛|赛事|组委|关门|报名|其他|说明|备注|提醒|如|若|凡)/
+function lineLooksLikeItem(line) {
+  const text = String(line || '').trim()
+  if (!text) return false
+  if (LIST_MARKER_RE.test(text)) return true
+  if (charLength(text) > 30) return false
+  if (/[:：。！？!?]/.test(text)) return false
+  if (NON_ITEM_LINE_START_RE.test(text)) return false
+  if (isContextStart(text, 0)) return false
+  return true
+}
 
 // 读取关键词后的条目段落，返回文本与结束位置（用于跳过括号内被误识别的关键词）。
 function readMandatorySegment(text, start) {
@@ -331,9 +368,14 @@ function readMandatorySegment(text, start) {
       if (ch === '\n') {
         const after = text.slice(i + 1)
         const leading = (after.match(/^[ \t\u3000]*/) || [''])[0]
-        const nextLine = after.slice(leading.length)
-        if (!nextLine || nextLine.startsWith('\n')) break
-        const continues = LIST_MARKER_RE.test(nextLine) || /[、，,；;]$/.test(out.trim())
+        const nextLine = after.slice(leading.length).split('\n')[0]
+        if (!nextLine) break
+        if (isContextStart(nextLine, 0)) break
+        const current = out.trim()
+        const lastLine = current ? current.split('\n').pop().trim() : ''
+        const continues = LIST_MARKER_RE.test(nextLine) ||
+          /[、，,；;]$/.test(current) ||
+          (lineLooksLikeItem(nextLine) && (!lastLine || lineLooksLikeItem(lastLine)))
         if (!continues) break
         out += '\n'
         i = i + 1 + leading.length
@@ -420,13 +462,14 @@ function cleanGearItem(raw) {
     text = text.replace(/^(?:[（(]\s*\d{1,3}\s*[)）]|\d{1,3}\s*[.、)）]|[①-⑳]|[a-zA-Z]\s*[.、)）])\s*/, '')
   } while (text !== previous)
   text = text.replace(/^[“”"'‘’「」『』]+/, '').replace(/[“”"'‘’「」『』]+$/, '')
-  text = text.replace(/^(?:必须|须|需|应|请|随身)?携带|^自备/, '')
+  text = text.replace(/^(?:必须|须|需|应|请|随身)?携带|^(?:包括|包含|含)|^自备/, '')
   text = stripItemPunctuation(text)
   text = text.replace(/等+$/u, '')
   text = stripItemPunctuation(text)
   if (!text) return ''
   if (/^\d{1,3}$/.test(text)) return ''
   if (/^[\p{P}\p{S}\s]+$/u.test(text)) return ''
+  if (NON_ITEM_CLAUSE_RE.test(text)) return ''
   return text
 }
 
@@ -454,6 +497,7 @@ export function parseMandatoryGear(text) {
   while ((match = MANDATORY_RE.exec(source))) {
     if (match.index < cursor) continue
     if (isNegatedBefore(source, match.index)) continue
+    if (!keywordIntroducesList(source, match.index + match[0].length)) continue
     const segment = readMandatorySegment(source, match.index + match[0].length)
     cursor = Math.max(segment.end, match.index + match[0].length)
     for (const raw of splitGearItems(segment.text)) addItem(raw)

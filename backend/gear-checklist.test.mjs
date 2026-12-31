@@ -114,6 +114,30 @@ test('强制装备解析：仅提取强制/必备条目，过滤建议、否定�
   assert.equal(many[19], '物品20')
 })
 
+test('强制装备解析：真实风格文案回归（说明句不误判、换行列表、引导词、非装备分句）', () => {
+  // 说明句含「强制装备」但没有条目：不得把「沿途不提供统一发放的装备」当装备
+  assert.deepEqual(parseMandatoryGear('全程须自带强制装备，沿途不提供统一发放的装备。'), [])
+  assert.deepEqual(parseMandatoryGear('赛道风景优美，无强制装备要求。'), [])
+  assert.deepEqual(parseMandatoryGear('本次比赛不强制携带保温毯、登山杖。'), [])
+
+  // 换行分隔的清单：逐行读取，遇到结尾说明句截断
+  assert.deepEqual(parseMandatoryGear('强制装备：\n冲锋衣\n头灯\n保温毯'),
+    ['冲锋衣', '头灯', '保温毯'])
+  assert.deepEqual(parseMandatoryGear('强制装备清单如下：\n冲锋衣\n头灯\n救生毯\n以上装备缺一不可。'),
+    ['冲锋衣', '头灯', '救生毯'])
+  assert.deepEqual(parseMandatoryGear('选手须携带以下装备：\n冲锋衣、头灯'),
+    ['冲锋衣', '头灯'])
+
+  // 无冒号的引导词不进入条目
+  assert.deepEqual(parseMandatoryGear('强制装备包括冲锋衣、头灯'), ['冲锋衣', '头灯'])
+
+  // 同段中的非装备说明分句被过滤
+  assert.deepEqual(parseMandatoryGear('强制装备要求：冲锋衣、头灯；关门时间 12 小时。'),
+    ['冲锋衣', '头灯'])
+  assert.deepEqual(parseMandatoryGear('选手须携带水袋、号码布；否则不予参赛。'),
+    ['水袋', '号码布'])
+})
+
 test('强制装备清单接口：解析、勾选持久化、账号隔离、可见性与校验', async (t) => {
   const database = await fixture()
   const child = await boot(database)
