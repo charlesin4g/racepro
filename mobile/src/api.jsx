@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
+import { buildRequestHeaders, nonJsonErrorMessage } from './apiHelpers'
 
 const API_BASE = import.meta.env.VITE_API_BASE || ''
 
@@ -15,11 +16,14 @@ function isRaceListPath(path) {
 
 export async function request(path, { method = 'GET', data, signal } = {}) {
   const url = API_BASE + '/api/v1/' + path
-  const headers = { Accept: 'application/json' }
-  if (data) headers['Content-Type'] = 'application/json'
 
   // 原生 WebView 里跨域 fetch 会被 CORS 拦截，改用 CapacitorHttp 的原生请求通道。
+  // 原生平台的所有请求都携带 X-RacePro-Client: native（原生 HTTP 栈不附带浏览器 Origin，
+  // 后端据此放行写请求）；会话 Cookie 由 CapacitorCookies 在原生 HTTP 与 WebView 间共享并
+  // 持久化（mobile/capacitor.config.json 已启用，Android 复用 WebView CookieManager，
+  // iOS 写入 HTTPCookieStorage），Web 端仍走同源 fetch 与浏览器 Cookie。
   if (Capacitor.isNativePlatform()) {
+    const headers = buildRequestHeaders({ data, native: true })
     const response = await CapacitorHttp.request({
       url, method, headers,
       data: data ? JSON.stringify(data) : undefined,
@@ -28,7 +32,7 @@ export async function request(path, { method = 'GET', data, signal } = {}) {
       ([key]) => key.toLowerCase() === 'content-type'
     )?.[1]
     if (!String(contentType || '').includes('application/json'))
-      throw apiError('无法连接赛事服务，请稍后重试。', response.status)
+      throw apiError(nonJsonErrorMessage(response.status), response.status)
     let value = response.data
     if (typeof value === 'string') {
       try { value = JSON.parse(value) } catch { /* keep as-is */ }
@@ -40,6 +44,7 @@ export async function request(path, { method = 'GET', data, signal } = {}) {
     return value
   }
 
+  const headers = buildRequestHeaders({ data })
   let response
   try {
     response = await fetch(url, {
@@ -53,7 +58,7 @@ export async function request(path, { method = 'GET', data, signal } = {}) {
     throw apiError('无法连接赛事服务，请稍后重试。')
   }
   if (!response.headers.get('content-type')?.includes('application/json'))
-    throw apiError('无法连接赛事服务，请稍后重试。', response.status)
+    throw apiError(nonJsonErrorMessage(response.status), response.status)
   const value = await response.json()
   if (!response.ok) throw apiError(value?.error || '加载失败，请重试。', response.status)
   return value

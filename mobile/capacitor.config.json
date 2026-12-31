@@ -1,5 +1,10 @@
 {
   "appId": "run.racepro.mobile",
   "appName": "RacePro",
-  "webDir": "dist"
+  "webDir": "dist",
+  "plugins": {
+    "CapacitorCookies": {
+      "enabled": true
+    }
+  }
 }
