@@ -128,17 +128,33 @@ if [[ "$command_name" == deploy ]]; then
   # release. Any missing or unusable last-release record falls back to no bump.
   base_version="$repo_version"
   last_release_json=""
-  release_history_json=""
+  release_history_json="${RACEPRO_RELEASE_HISTORY_JSON:-}"
   if [[ -n "${RACEPRO_LAST_RELEASE_JSON:-}" ]]; then
     last_release_json="$RACEPRO_LAST_RELEASE_JSON"
-    release_history_json="${RACEPRO_RELEASE_HISTORY_JSON:-}"
   elif [[ $dry_run != 1 ]]; then
-    remote_meta="$(ssh_cmd "cat '$REMOTE_DIR/release-history.json' 2>/dev/null || true; printf '\nRACEPRO_META_SEPARATOR\n'; cat '$REMOTE_DIR/last-release.json' 2>/dev/null || true" < /dev/null 2>/dev/null || true)"
-    if printf '%s\n' "$remote_meta" | grep -qx 'RACEPRO_META_SEPARATOR'; then
-      release_history_json="$(printf '%s\n' "$remote_meta" | awk '/^RACEPRO_META_SEPARATOR$/ { exit } { print }')"
-      last_release_json="$(printf '%s\n' "$remote_meta" | awk 'seen { print } /^RACEPRO_META_SEPARATOR$/ { seen = 1 }')"
+    # The begin/end markers are printed only after the SSH connection succeeds,
+    # so a failed or truncated metadata read aborts instead of looking like an
+    # empty remote history (which would overwrite release-history.json later).
+    if ! remote_meta="$(ssh_cmd "printf 'RACEPRO_META_BEGIN\n'; cat '$REMOTE_DIR/release-history.json' 2>/dev/null || true; printf '\nRACEPRO_META_SEPARATOR\n'; cat '$REMOTE_DIR/last-release.json' 2>/dev/null || true; printf '\nRACEPRO_META_END\n'" < /dev/null)"; then
+      echo "Failed to read remote release metadata (release-history.json/last-release.json) over SSH; aborting deploy before any remote changes." >&2
+      exit 1
+    fi
+    meta_body="$remote_meta"
+    if grep -qx 'RACEPRO_META_BEGIN' <<< "$remote_meta"; then
+      if ! grep -qx 'RACEPRO_META_END' <<< "$remote_meta"; then
+        echo "Truncated remote release metadata response (missing end marker); aborting deploy before any remote changes." >&2
+        exit 1
+      fi
+      meta_body="$(printf '%s\n' "$remote_meta" | awk '/^RACEPRO_META_BEGIN$/ { inside = 1; next } /^RACEPRO_META_END$/ { inside = 0; next } inside { print }')"
+    fi
+    if grep -qx 'RACEPRO_META_SEPARATOR' <<< "$meta_body"; then
+      remote_history_json="$(printf '%s\n' "$meta_body" | awk '/^RACEPRO_META_SEPARATOR$/ { seen = 1 } !seen { print }')"
+      last_release_json="$(printf '%s\n' "$meta_body" | awk 'seen { print } /^RACEPRO_META_SEPARATOR$/ { seen = 1 }')"
+      if [[ -z "${RACEPRO_RELEASE_HISTORY_JSON:-}" ]]; then
+        release_history_json="$remote_history_json"
+      fi
     else
-      last_release_json="$remote_meta"
+      last_release_json="$meta_body"
     fi
   fi
   last_release_json="$(printf '%s' "$last_release_json" | tr -d '\r\n')"

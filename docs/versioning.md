@@ -109,9 +109,10 @@ v0.1.17-20261229-abcd
 
 ### 版本边界
 
-- **历史版本（`0.1.11`–`0.1.17`）**：由仓库中修改 `VERSION` 的提交划分。`0.1.11` 区间为仓库最初提交到 `0.1.11` 对应的 `VERSION` 提交；其后每个版本为上一版本 `VERSION` 提交之后到本版本 `VERSION` 提交（即 `上一VERSION提交..本版本VERSION提交`）。只改写 `VERSION` 但值未变化的提交不产生新边界。日期取对应 `VERSION` 提交的作者日期（`YYYY-MM-DD`，固定折算为东八区，不依赖本机时区）。一旦存在发布记录（`release-history.json`），历史 `VERSION` 边界只取到首个发布记录起点（`fromSha`，否则 `sha`）为止，之后的基础版本一律由发布记录定义，避免后续手工改 `VERSION` 被误当成历史版本。
+- **历史版本（`0.1.11`–`0.1.17`）**：由仓库中修改 `VERSION` 的提交划分。`0.1.11` 区间为仓库最初提交到 `0.1.11` 对应的 `VERSION` 提交；其后每个版本为上一版本 `VERSION` 提交之后到本版本 `VERSION` 提交（即 `上一VERSION提交..本版本VERSION提交`）。只改写 `VERSION` 但值未变化的提交不产生新边界。日期取对应 `VERSION` 提交的作者日期（`YYYY-MM-DD`，固定折算为东八区，不依赖本机时区）。一旦存在发布记录（`release-history.json`），历史 `VERSION` 边界只保留首个发布记录源码提交（`sha`）可达的锚点（即截至首个发布 `sha` 已存在的 `VERSION` 提交），之后的基础版本一律由发布记录定义，避免后续手工改 `VERSION` 被误当成历史版本；早于首个发布 `sha` 但位于最新历史锚点之前的锚点不会被丢弃。
 - **新版本**：边界由发布记录提供。基础版本号直接取本次实际发布版本 `vX.Y.Z-YYYYMMDD-xxxx` 中的 `X.Y.Z`，不自行推算、不补齐跳过的中间版本号（例如上次 `0.1.17`、本次 `0.1.22`，则不产生 `0.1.18`–`0.1.21` 的空条目）。
 - **同一基础版本多次发布（每日构建）**：合并为同一个条目，不单独成条。条目日期取该基础版本最早（首次）发布日期；条目内容为各次发布区间条目的并集并按文本去重；发布记录中每次发布的区间为 `上次发布 sha..本次源码 sha`，所以合并后的条目覆盖该基础版本下已发布的全部提交。若同一基础版本与历史 `VERSION` 条目重合（例如新发布仍为基础版本 `0.1.17`），也会合并进历史条目并保留较早日期。
+- **区间与历史 `VERSION` 锚点重叠**：若上次发布 `sha` 早于本次源码可达的最新已收录历史 `VERSION` 锚点（例如上次发布记录停在 `0.1.17` `VERSION` 提交之前），本次条目的计算区间起点会从该锚点开始（`锚点提交..本次源码`），因为该锚点之前的提交已由历史条目覆盖；这样首次发布的 `0.1.17` 条目不会与新版本重复，后续发布会继续保留该历史条目且不丢条目。发布记录中的 `fromSha` 仍保存原始上次发布 `sha`。
 - **回退**：发布时若没有可用的 `last-release.json`（无记录、版本/`sha` 无效、`sha` 不在本地历史或不是本次源码祖先），版本号沿用原回退规则不提升；生成版本说明时区间起点依次回退为：发布历史中最近一条记录的 `sha` → 该基础版本对应的历史 `VERSION` 提交；都没有时本次条目不新增提交条目（`items: []`），仍记录本次发布供后续发布使用。`--publish` 显式传入的 `--last-sha` 无效时会直接报错而不是静默跳过。
 
 ### 条目内容筛选
@@ -127,14 +128,14 @@ v0.1.17-20261229-abcd
 
 `scripts/deploy.sh` 在按既有规则算出本次 `v<基础版本>-<日期>-<短 SHA>` 后，在本地（不是远端）执行生成：
 
-1. 通过一次 SSH 读取远端 `staging-dev/release-history.json` 与 `staging-dev/last-release.json`（`--dry-run` 不连接远端，可分别用 `RACEPRO_RELEASE_HISTORY_JSON`、`RACEPRO_LAST_RELEASE_JSON` 传入内容预览）。
+1. 通过一次 SSH 读取远端 `staging-dev/release-history.json` 与 `staging-dev/last-release.json`（`--dry-run` 不连接远端，可用 `RACEPRO_RELEASE_HISTORY_JSON`、`RACEPRO_LAST_RELEASE_JSON` 单独或同时传入内容预览）。远端命令仅在 SSH 连接成功后输出 `RACEPRO_META_BEGIN`、内容分隔行 `RACEPRO_META_SEPARATOR` 与结束标记 `RACEPRO_META_END`：如果 SSH 返回非零/超时/连接失败，或响应带开始标记但缺少结束标记（被截断），`deploy.sh` 会立即报错并以非零状态退出，**不会**把读取失败当作“无历史”，也不会执行上传源码或任何远端正向写操作；只有连接成功、标记完整且文件确实不存在时才按无历史处理（首次发布）。
 2. 以 `node scripts/generate-releases.mjs --publish --repo <本地仓库> --version <发布版本> --source-sha <源码 SHA> [--last-sha <上次发布 SHA>] --history <远端历史> --out <releases.json> --history-out <新历史>` 生成：
    - 本次 `releases.json`：历史补录条目 + 已记录发布条目 + 本次发布条目（同基础版本自动合并、去重）；
    - 更新后的 `release-history.json`：保留全部旧记录并追加本次记录（同版本号重复发布幂等，不覆盖已记录条目）。
 3. 生成结果编码后嵌入远端部署脚本的头部变量：远端源码是 `git archive` 产物、没有 `.git`，不需要在远端执行 git 或生成逻辑。远端在 `stage.mjs` 构建前把生成的 `releases.json` 写入待构建源码的 `frontend/src/data/releases.json`，随 Vite 构建打包进前端产物（静态资源内嵌，不依赖运行环境文件或白名单改动）；`/status.json` 的字段与验收规则保持不变。
 4. 验收检查全部通过后，远端先把更新后的历史原子写入 `<部署根目录>/staging-dev/release-history.json`，再写 `last-release.json`。发布失败或验收失败时不会更新这两个文件，下一次发布会按旧记录重新生成。
 5. 部署仍**不产生提交、不推送、不修改本地或 `origin/main` 的 `VERSION`/`releases.json`**；持久化只发生在远端 `staging-dev/release-history.json`。因此从一个全新 clone 发版时，只要 `last-release.json` 的 `sha` 及其历史在本地仓库可得，就能通过 SSH 读回全部历史，旧版本条目不丢；不依赖运维手工操作，也不需要额外的 git 凭据。
-6. 失败策略：生成器存在但执行失败（历史文件损坏、git 历史不可用、参数/版本/`sha` 不匹配等）时，`deploy.sh` 在**上传源码与任何远端写操作之前**以非零状态退出并打印原因（不会静默产出坏数据，也不会改动远端历史）；若本地仓库缺少 `scripts/generate-releases.mjs`（例如只复制了 `deploy.sh` 的最小化测试仓库），部署会继续，但发布日志记录 `Release notes: skipped: …` 并沿用源码包内已提交的 `releases.json`。
+6. 失败策略：生成器存在但执行失败（历史文件损坏、git 历史不可用、参数/版本/`sha` 不匹配等）时，`deploy.sh` 在**上传源码与任何远端写操作之前**以非零状态退出并打印原因（不会静默产出坏数据，也不会改动远端历史）；SSH 读取远端元数据失败或响应截断同样在**任何远端写操作之前**中止部署（分别报 `Failed to read remote release metadata …`、`Truncated remote release metadata response …`），不会用空历史覆盖远端 `release-history.json`；若本地仓库缺少 `scripts/generate-releases.mjs`（例如只复制了 `deploy.sh` 的最小化测试仓库），部署会继续，但发布日志记录 `Release notes: skipped: …` 并沿用源码包内已提交的 `releases.json`。
 7. 前置条件：本地执行部署的机器需要 Node.js（生成脚本无第三方依赖，任意现代 Node 均可用）以及包含上次发布提交的 git 历史；远端需要可读写 `staging-dev/release-history.json` 的 SSH 权限（与现有部署相同）。
 
 ### 本地只读预览与校验
@@ -156,6 +157,8 @@ node scripts/generate-releases.mjs --check --out /path/to/releases.json --histor
 
 # 发布试运行：结合上次发布记录预览版本号与本次版本说明摘要，不访问远端
 RACEPRO_LAST_RELEASE_JSON="$(cat /path/to/last-release.json)" scripts/deploy.sh --dry-run
+# 仅凭发布历史预览版本说明合并结果（无需同时设置 RACEPRO_LAST_RELEASE_JSON）
+RACEPRO_RELEASE_HISTORY_JSON="$(cat /path/to/release-history.json)" scripts/deploy.sh --dry-run
 # 远端脚本头部 RELEASE_NOTES_NOTE='dry-run preview: base=… date=… newItems=… entryItems=… releases=… records=… record=…'
 ```
 

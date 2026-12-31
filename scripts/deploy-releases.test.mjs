@@ -77,10 +77,14 @@ function writeFakeSsh(binDir) {
 set -euo pipefail
 last=""
 for arg in "$@"; do last="$arg"; done
-if [[ "$last" == *RACEPRO_META_SEPARATOR* ]]; then
+if [[ "$last" == *RACEPRO_META_BEGIN* ]]; then
+  if [[ "\${SSH_META_FAIL:-}" == "fail" ]]; then exit 255; fi
+  printf 'RACEPRO_META_BEGIN\\n'
   if [[ -f "$SSH_REMOTE_DIR/release-history.json" ]]; then cat "$SSH_REMOTE_DIR/release-history.json"; fi
   printf '\\nRACEPRO_META_SEPARATOR\\n'
   if [[ -f "$SSH_REMOTE_DIR/last-release.json" ]]; then cat "$SSH_REMOTE_DIR/last-release.json"; fi
+  if [[ "\${SSH_META_FAIL:-}" == "truncate" ]]; then exit 0; fi
+  printf '\\nRACEPRO_META_END\\n'
   exit 0
 fi
 count_file="$SSH_CAPTURE_DIR/count"
@@ -204,7 +208,8 @@ function createScenario(t) {
     imageId: 'sha256:previous',
     deployedAt: '2026-12-20T02:00:00Z',
   })}\n`)
-  return { dir, bare, upstream, work, bin, capture, remote, c5 }
+  const c4 = git(upstream, 'rev-parse', `${c5}^`)
+  return { dir, bare, upstream, work, bin, capture, remote, c4, c5 }
 }
 
 test('deploy.sh publishes generated release notes and persists history across releases', (t) => {
@@ -371,6 +376,170 @@ test('deploy.sh dry-run previews release note generation without ssh or embedded
   const expectedVersion = `v0.1.13-20261231-${c6.slice(0, 4)}`
   assert.equal(extractHeader(result.stdout, 'RELEASE_VERSION'), expectedVersion)
   assert.match(extractHeader(result.stdout, 'RELEASE_NOTES_NOTE'), /^dry-run preview: base=0\.1\.13 date=2026-12-31 /)
+  assert.equal(extractHeader(result.stdout, 'RELEASES_JSON_B64'), '')
+  assert.equal(extractHeader(result.stdout, 'RELEASE_HISTORY_JSON_B64'), '')
+  assert.equal(existsSync(join(capture, 'count')), false, 'dry-run must not call ssh')
+})
+
+test('deploy.sh aborts without touching remote history when SSH metadata read fails', (t) => {
+  const scenario = createScenario(t)
+  const { upstream, work, bin, capture, remote, c5 } = scenario
+  commit(upstream, 'feat(frontend): release timeline page', { date: '2026-12-29T10:00:00+08:00' })
+  git(upstream, 'push', '-q', 'origin', 'main')
+
+  const remoteHistory = `${JSON.stringify({
+    schemaVersion: 1,
+    releases: [
+      {
+        version: 'v0.1.20-20261230-bbbb',
+        baseVersion: '0.1.20',
+        date: '2026-12-30',
+        sha: 'b'.repeat(40),
+        fromSha: 'a'.repeat(40),
+        items: [{ type: 'feat', text: 'second persisted feature' }],
+      },
+      {
+        version: `v0.1.19-20261229-${c5.slice(0, 4)}`,
+        baseVersion: '0.1.19',
+        date: '2026-12-29',
+        sha: 'a'.repeat(40),
+        fromSha: c5,
+        items: [{ type: 'feat', text: 'first persisted feature' }],
+      },
+    ],
+  }, null, 2)}\n`
+  writeFileSync(join(remote, 'release-history.json'), remoteHistory)
+  const lastReleaseBefore = readFileSync(join(remote, 'last-release.json'))
+
+  const failed = runDeploy(work, {
+    remoteDir: remote,
+    captureDir: capture,
+    binDir: bin,
+    date: '20261231',
+    extraEnv: { SSH_META_FAIL: 'fail' },
+  })
+  assert.notEqual(failed.result.status, 0)
+  assert.match(failed.result.stderr, /Failed to read remote release metadata/)
+  assert.match(failed.result.stderr, /aborting deploy before any remote changes/)
+  assert.equal(failed.sshCalls, 0, 'no archive upload or remote script may run when metadata read fails')
+  assert.equal(existsSync(join(capture, 'count')), false)
+  assert.equal(readFileSync(join(remote, 'release-history.json'), 'utf8'), remoteHistory)
+  assert.deepEqual(readFileSync(join(remote, 'last-release.json')), lastReleaseBefore)
+
+  const truncated = runDeploy(work, {
+    remoteDir: remote,
+    captureDir: capture,
+    binDir: bin,
+    date: '20261231',
+    extraEnv: { SSH_META_FAIL: 'truncate' },
+  })
+  assert.notEqual(truncated.result.status, 0)
+  assert.match(truncated.result.stderr, /Truncated remote release metadata response/)
+  assert.equal(truncated.sshCalls, 0, 'a truncated metadata read must abort before any remote writes')
+  assert.equal(existsSync(join(capture, 'count')), false)
+  assert.equal(readFileSync(join(remote, 'release-history.json'), 'utf8'), remoteHistory)
+  assert.deepEqual(readFileSync(join(remote, 'last-release.json')), lastReleaseBefore)
+})
+
+test('deploy.sh keeps historical VERSION anchors when the previous release precedes them', (t) => {
+  const scenario = createScenario(t)
+  const { upstream, work, bin, capture, remote, c4, c5 } = scenario
+  // The previous release record points before the latest VERSION anchor (0.1.12).
+  writeFileSync(join(remote, 'last-release.json'), `${JSON.stringify({
+    version: `v0.1.12-20261220-${c4.slice(0, 4)}`,
+    sha: c4,
+    image: `racepro:v0.1.12-20261220-${c4.slice(0, 4)}`,
+    imageId: 'sha256:previous',
+    deployedAt: '2026-12-20T02:00:00Z',
+  })}\n`)
+
+  const c6 = commit(upstream, 'feat(frontend): deploy first feature', { date: '2026-12-29T10:00:00+08:00' })
+  git(upstream, 'push', '-q', 'origin', 'main')
+
+  const first = runDeploy(work, { remoteDir: remote, captureDir: capture, binDir: bin, date: '20261231' })
+  assert.equal(first.result.status, 0, `${first.result.stderr}\n${first.result.stdout}`)
+  const firstVersion = `v0.1.13-20261231-${c6.slice(0, 4)}`
+  assert.equal(extractHeader(first.remoteScript, 'RELEASE_VERSION'), firstVersion)
+  const firstReleases = decodeReleases(first.remoteScript)
+  assert.deepEqual(firstReleases.releases.map((release) => release.version), ['0.1.13', '0.1.12', '0.1.11'])
+  assert.deepEqual(firstReleases.releases.find((release) => release.version === '0.1.13'), {
+    version: '0.1.13',
+    date: '2026-12-31',
+    items: [{ type: 'feat', text: 'deploy first feature' }],
+  })
+  assert.deepEqual(firstReleases.releases.find((release) => release.version === '0.1.12').items, [
+    { type: 'feat', text: 'race search' },
+  ])
+  const firstHistory = decodeHistory(first.remoteScript)
+  assert.equal(firstHistory.doc.releases.length, 1)
+  assert.equal(firstHistory.doc.releases[0].fromSha, c4)
+  assert.equal(firstHistory.doc.releases[0].sha, c6)
+  applySimulatedRemote(remote, first.remoteScript, { version: firstVersion, sha: c6 })
+
+  const c7 = commit(upstream, 'feat(backend): deploy second feature', { date: '2026-12-30T10:00:00+08:00' })
+  git(upstream, 'push', '-q', 'origin', 'main')
+
+  const second = runDeploy(work, { remoteDir: remote, captureDir: capture, binDir: bin, date: '20270101' })
+  assert.equal(second.result.status, 0, `${second.result.stderr}\n${second.result.stdout}`)
+  const secondVersion = `v0.1.14-20270101-${c7.slice(0, 4)}`
+  assert.equal(extractHeader(second.remoteScript, 'RELEASE_VERSION'), secondVersion)
+  const secondReleases = decodeReleases(second.remoteScript)
+  assert.deepEqual(secondReleases.releases.map((release) => release.version), ['0.1.14', '0.1.13', '0.1.12', '0.1.11'])
+  assert.deepEqual(secondReleases.releases.find((release) => release.version === '0.1.12'), {
+    version: '0.1.12',
+    date: '2026-12-20',
+    items: [{ type: 'feat', text: 'race search' }],
+  })
+  assert.deepEqual(secondReleases.releases.find((release) => release.version === '0.1.13').items, [
+    { type: 'feat', text: 'deploy first feature' },
+  ])
+  assert.deepEqual(secondReleases.releases.find((release) => release.version === '0.1.14').items, [
+    { type: 'feat', text: 'deploy second feature' },
+  ])
+  assert.equal(secondReleases.releases.filter((release) => release.version === '0.1.12').length, 1)
+  assert.equal(secondReleases.releases.flatMap((release) => release.items).filter((item) => item.text === 'race search').length, 1)
+  const secondHistory = decodeHistory(second.remoteScript)
+  assert.equal(secondHistory.doc.releases.length, 2)
+  assert.equal(secondHistory.doc.releases[1].fromSha, c6)
+  assert.equal(c5.length, 40)
+})
+
+test('deploy.sh dry-run previews release notes with only RACEPRO_RELEASE_HISTORY_JSON', (t) => {
+  const scenario = createScenario(t)
+  const { upstream, work, bin, capture, remote, c4, c5 } = scenario
+  commit(upstream, 'feat(frontend): preview feature', { date: '2026-12-29T10:00:00+08:00' })
+  git(upstream, 'push', '-q', 'origin', 'main')
+  git(work, 'fetch', '-q', 'origin', 'main')
+  const history = JSON.stringify({
+    schemaVersion: 1,
+    releases: [{
+      version: `v0.1.13-20261220-${c5.slice(0, 4)}`,
+      baseVersion: '0.1.13',
+      date: '2026-12-20',
+      sha: c5,
+      fromSha: c4,
+      items: [{ type: 'fix', text: 'previous persisted fix' }],
+    }],
+  })
+
+  resetCapture(capture)
+  const result = spawnSync('bash', [join(work, 'scripts', 'deploy.sh'), '--dry-run'], {
+    cwd: work,
+    encoding: 'utf8',
+    env: cleanEnv({
+      SSH_REMOTE_DIR: remote,
+      SSH_CAPTURE_DIR: capture,
+      PATH: `${bin}:${process.env.PATH}`,
+      RACEPRO_RELEASE_DATE: '20261231',
+      RACEPRO_RELEASE_HISTORY_JSON: history,
+    }),
+  })
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(extractHeader(result.stdout, 'RELEASE_VERSION'), /^v0\.1\.12-20261231-/)
+  assert.equal(
+    extractHeader(result.stdout, 'RELEASE_NOTES_NOTE'),
+    'dry-run preview: base=0.1.12 date=2026-12-20 newItems=1 entryItems=2 releases=3 records=2 record=added',
+  )
   assert.equal(extractHeader(result.stdout, 'RELEASES_JSON_B64'), '')
   assert.equal(extractHeader(result.stdout, 'RELEASE_HISTORY_JSON_B64'), '')
   assert.equal(existsSync(join(capture, 'count')), false, 'dry-run must not call ssh')

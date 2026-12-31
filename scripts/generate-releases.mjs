@@ -248,8 +248,12 @@ export function normalizeReleaseHistory(raw) {
 function findHistoryCutoff(repoDir, history) {
   if (!history.releases.length) return null
   const first = history.releases[0]
-  const candidate = first.fromSha || first.sha
-  if (candidate && commitExists(repoDir, candidate)) return candidate
+  // Historical VERSION boundaries are everything known at the first recorded
+  // release source commit. Anchors introduced after that point (manual VERSION
+  // bumps) are defined by release records instead. Using the release `sha`
+  // rather than `fromSha` keeps anchors from fromSha onward intact even when
+  // the previous release commit predates the latest VERSION anchor.
+  if (first.sha && commitExists(repoDir, first.sha)) return first.sha
   return null
 }
 
@@ -277,13 +281,22 @@ export function buildReleases({ repoDir, history: rawHistory = null, currentRele
     }
   }
 
+  const historicalAnchors = []
   for (let index = 0; index < anchors.length; index += 1) {
     const anchor = anchors[index]
     // Historical VERSION boundaries apply only up to the first recorded
     // release; newer base versions are defined by release records.
     if (cutoff && !isAncestor(repoDir, anchor.commit, cutoff)) continue
     const previousCommit = index === 0 ? null : anchors[index - 1].commit
+    historicalAnchors.push(anchor)
     mergeEntry(anchor.version, anchor.date, collectRangeItems(repoDir, previousCommit, anchor.commit))
+  }
+  const latestHistoricalBoundary = (sha) => {
+    for (let index = historicalAnchors.length - 1; index >= 0; index -= 1) {
+      const anchor = historicalAnchors[index]
+      if (isAncestor(repoDir, anchor.commit, sha)) return anchor.commit
+    }
+    return null
   }
 
   for (const record of history.releases) {
@@ -325,7 +338,15 @@ export function buildReleases({ repoDir, history: rawHistory = null, currentRele
         if (anchor && isAncestor(repoDir, anchor.commit, sha)) fromSha = anchor.commit
       }
     }
-    currentComputedItems = fromSha ? collectRangeItems(repoDir, fromSha, sha) : []
+    // When the previous release commit predates the latest historical VERSION
+    // anchor, start the new range after that anchor so commits already covered
+    // by historical entries are not duplicated in the new version.
+    const boundary = latestHistoricalBoundary(sha)
+    let rangeStartSha = fromSha
+    if (boundary && (!rangeStartSha || (rangeStartSha !== boundary && isAncestor(repoDir, rangeStartSha, boundary)))) {
+      rangeStartSha = boundary
+    }
+    currentComputedItems = rangeStartSha ? collectRangeItems(repoDir, rangeStartSha, sha) : []
 
     const existing = updatedRecords.find((record) => record.version === parsed.version)
     if (existing) {

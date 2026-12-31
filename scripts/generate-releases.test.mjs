@@ -577,6 +577,70 @@ test('historical VERSION boundaries stop at the first recorded release cutoff', 
   ])
 })
 
+test('releases before the latest VERSION anchor keep anchors without duplicates or loss', (t) => {
+  const repo = tempRepo(t)
+  const c0 = commit(repo, 'chore: add VERSION', { date: '2026-12-20T10:00:00+08:00', files: { VERSION: '0.1.16\n' } })
+  const c1 = commit(repo, 'feat(frontend): older feature before anchor', { date: '2026-12-21T10:00:00+08:00' })
+  const c2 = commit(repo, 'chore(release): prod-0.1.17', {
+    date: '2026-12-22T10:00:00+08:00',
+    files: { VERSION: '0.1.17\n' },
+  })
+  const c3 = commit(repo, 'feat(frontend): feature after anchor', { date: '2026-12-23T10:00:00+08:00' })
+  const c4 = commit(repo, 'fix(frontend): fix after anchor', { date: '2026-12-24T10:00:00+08:00' })
+
+  // lastReleaseSha is a strict ancestor of the latest VERSION anchor commit.
+  const first = generateReleases({
+    repoDir: repo,
+    currentRelease: { version: `v0.1.17-20261224-${c4.slice(0, 4)}`, sha: c4, lastReleaseSha: c1 },
+  })
+  assert.deepEqual(summarize(first.releasesDoc), [
+    {
+      version: '0.1.17',
+      date: '2026-12-22',
+      items: [
+        { type: 'feat', text: 'older feature before anchor' },
+        { type: 'feat', text: 'feature after anchor' },
+        { type: 'fix', text: 'fix after anchor' },
+      ],
+    },
+    { version: '0.1.16', date: '2026-12-20', items: [] },
+  ])
+  assert.equal(first.historyDoc.releases.length, 1)
+  assert.equal(first.historyDoc.releases[0].fromSha, c1)
+  assert.deepEqual(first.historyDoc.releases[0].items, [
+    { type: 'feat', text: 'feature after anchor' },
+    { type: 'fix', text: 'fix after anchor' },
+  ])
+
+  const c5 = commit(repo, 'feat(frontend): next day feature', { date: '2026-12-25T10:00:00+08:00' })
+  const second = generateReleases({
+    repoDir: repo,
+    history: first.historyText,
+    currentRelease: { version: `v0.1.18-20261225-${c5.slice(0, 4)}`, sha: c5, lastReleaseSha: c4 },
+  })
+  assert.deepEqual(summarize(second.releasesDoc), [
+    {
+      version: '0.1.18',
+      date: '2026-12-25',
+      items: [{ type: 'feat', text: 'next day feature' }],
+    },
+    {
+      version: '0.1.17',
+      date: '2026-12-22',
+      items: [
+        { type: 'feat', text: 'older feature before anchor' },
+        { type: 'feat', text: 'feature after anchor' },
+        { type: 'fix', text: 'fix after anchor' },
+      ],
+    },
+    { version: '0.1.16', date: '2026-12-20', items: [] },
+  ])
+  assert.equal(second.historyDoc.releases.length, 2)
+  assert.equal(c0.length, 40)
+  assert.equal(c2.length, 40)
+  assert.equal(c3.length, 40)
+})
+
 test('invalid release history and invalid publish inputs fail loudly', (t) => {
   const repo = tempRepo(t)
   const c0 = commit(repo, 'chore: add VERSION', { date: '2026-01-01T10:00:00+08:00', files: { VERSION: '0.1.11\n' } })
