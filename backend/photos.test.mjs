@@ -207,6 +207,26 @@ test('赛事照片上传、列表、代理读取、删除与越权防护', async
   // 限额拒绝时 S3 对象也应被清理：race-c 恰好 20 个对象，无孤儿。
   assert.equal([...s3.objects.keys()].filter((key) => key.startsWith('photos/')).length, 22)
 
+  // 并发上传同一赛事不能突破 20 张上限：先写入 15 张，再并发发起 10 张，
+  // 最终恰好 20 张入库（5 成功、5 个 422），被拒绝的 S3 对象已清理。
+  for (let i = 0; i < 15; i++) {
+    const base = await upload('alice', 'race-concurrent', `concurrent-base-${i}.png`, 'image/png', TINY_PNG)
+    assert.equal(base.status, 200, `base ${i}: ${base.body.toString()}`)
+  }
+  const raceConcurrent = await Promise.all(Array.from({ length: 10 }, (_, i) =>
+    upload('alice', 'race-concurrent', `concurrent-${i}.png`, 'image/png', TINY_PNG)))
+  const concurrentSummary = raceConcurrent.map((res) => res.status + ':' + res.body.toString().slice(0, 120)).join('\n')
+  assert.equal(raceConcurrent.filter((res) => res.status === 200).length, 5, concurrentSummary)
+  const rejectedConcurrent = raceConcurrent.filter((res) => res.status === 422)
+  assert.equal(rejectedConcurrent.length, 5, concurrentSummary)
+  for (const res of rejectedConcurrent) {
+    assert.match(JSON.parse(res.body).error, /最多保存 20 张/, res.body.toString())
+  }
+  assert.equal((await database.query(
+    `SELECT count(*)::int AS n FROM race_photos
+      WHERE race_id='race-concurrent' AND user_id=(SELECT id FROM users WHERE username='alice')`)).rows[0].n, 20)
+  assert.equal([...s3.objects.keys()].filter((key) => key.startsWith('photos/')).length, 42)
+
   // Exercise a near-limit payload through the real proxy, then read and delete it there too.
   const nearLimitPng = Buffer.concat([TINY_PNG, Buffer.alloc(MAX_PHOTO_BYTES - TINY_PNG.length)])
   const largeUpload = await upload('alice', 'race-d', 'near-limit.png', 'image/png', nearLimitPng)

@@ -86,6 +86,12 @@ test('头像对象路径、代理 URL 与旧数据兼容', () => {
   assert.equal(buildAvatarUrl('https://cdn.example.com/a.png', 'http://127.0.0.1:8787', config), 'https://cdn.example.com/a.png')
   assert.equal(buildAvatarUrl('/uploads/avatar.png', 'http://127.0.0.1:8787', config), '/uploads/avatar.png')
   assert.equal(buildAvatarUrl('', 'http://127.0.0.1:8787', config), '')
+  // 旧数据头像上限与 racepro_profiles.avatar CHECK (400000) 对齐。
+  const prefix = 'data:image/png;base64,'
+  const atLimit = prefix + 'A'.repeat(400000 - prefix.length)
+  assert.equal(normalizeAvatarKey(atLimit), atLimit)
+  const overLimit = prefix + 'A'.repeat(400001 - prefix.length)
+  assert.equal(normalizeAvatarKey(overLimit), '')
 })
 
 test('头像上传、数据库相对路径、代理 URL 与旧数据兼容（端到端）', async (t) => {
@@ -248,6 +254,13 @@ test('头像上传、数据库相对路径、代理 URL 与旧数据兼容（端
   // Reject unsafe avatar values without clobbering the stored profile.
   saved = await authed('/profile', 'PUT', { nickname: 'x', avatar: 'javascript:alert(1)' })
   assert.equal(saved.status, 422)
+  assert.equal((await database.query('SELECT avatar FROM racepro_profiles')).rows[0].avatar, largeDataUrl)
+
+  // 400001–600000 长度的旧数据 URL 不再放行（表 CHECK 上限 400000），返回 422 且不覆盖原头像。
+  const overLimitDataUrl = 'data:image/png;base64,' + 'A'.repeat(450000)
+  saved = await authed('/profile', 'PUT', { nickname: '老用户', avatar: overLimitDataUrl })
+  assert.equal(saved.status, 422, JSON.stringify(saved.value))
+  assert.match(saved.value.error || '', /头像.*400000/)
   assert.equal((await database.query('SELECT avatar FROM racepro_profiles')).rows[0].avatar, largeDataUrl)
 })
 

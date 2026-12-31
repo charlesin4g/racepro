@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 
 const RESULTS_REQUIRED_COLUMNS = [
   'user_id',
+  'race_id',
   'race_name',
   'event_date',
   'group_name',
@@ -518,11 +519,78 @@ export async function assertGearSchema(pool) {
   if (indexMap.get('race_gear_checklist_unique_idx') !== true) {
     throw Error('Missing unique public.race_gear_checklist_unique_idx index. Apply backend/gear-up.sql to the target database.')
   }
+  // 编排端详情/推荐/导入证据 schema 与 gear 检查一同执行；保持 SCHEMA_CHECKS 既有条目与
+  // 外部 schema-probe 契约（固定条目与名称）不变。
+  await assertEditorSchema(pool)
   return {
     table: 'public.race_gear',
     columns: rows.length,
     tables: ['public.race_gear', 'public.race_gear_checklist'],
     indexes: ['race_gear_checklist_unique_idx'],
+  }
+}
+
+const EDITOR_DETAILS_COLUMNS = {
+  race_editor: {
+    organizations: 'jsonb',
+    register_start_at: 'timestamp without time zone',
+  },
+  race_groups: {
+    early_bird_fee: 'text',
+    editor_options: 'jsonb',
+  },
+}
+const EDITOR_RECOMMENDATION_COLUMNS = {
+  review_status: 'text',
+  recommendation_stars: 'smallint',
+}
+const EDITOR_IMPORT_TABLES = [
+  ['ai_import_keys_v2', 'backend/editor-details.sql', {
+    id: 'uuid',
+    key_hash: 'bytea',
+    label: 'text',
+    scope: 'text',
+    created_at: 'timestamp with time zone',
+    created_by: 'text',
+  }],
+  ['race_import_evidence', 'backend/editor-ai-import.sql', {
+    race_id: 'text',
+    field_name: 'text',
+    source_name: 'text',
+    observed_value: 'jsonb',
+    observed_at: 'timestamp with time zone',
+    accepted: 'boolean',
+    protected: 'boolean',
+  }],
+  ['race_import_identities', 'backend/editor-ai-import.sql', {
+    identity_key: 'text',
+    race_id: 'text',
+    created_at: 'timestamp with time zone',
+  }],
+]
+
+async function assertTableColumns(pool, table, required, sqlFile) {
+  const rows = await fetchColumns(pool, table)
+  if (!rows.length) {
+    throw Error(`Missing public.${table} table. Apply ${sqlFile} to the target database.`)
+  }
+  const { missing, incompatible } = describeTypeMismatches(rows, required)
+  if (missing.length || incompatible.length) {
+    throw Error(`Incompatible public.${table} schema (missing columns: ` +
+      (missing.length ? missing.join(', ') : 'none') + '; incompatible types: ' +
+      (incompatible.length ? incompatible.join(', ') : 'none') + '). ' +
+      `Apply ${sqlFile} to the target database.`)
+  }
+}
+
+// 赛事编排端详情（race_editor / race_groups 扩展列）、推荐字段与 AI 导入证据表。
+// 仅校验关键列/类型，不限制可空列与默认值；缺失时提示对应迁移文件。
+export async function assertEditorSchema(pool) {
+  await assertTableColumns(pool, 'race_editor', EDITOR_DETAILS_COLUMNS.race_editor, 'backend/editor-details.sql')
+  await assertTableColumns(pool, 'race_editor', EDITOR_RECOMMENDATION_COLUMNS, 'backend/editor-review-recommendation.sql')
+  await assertTableColumns(pool, 'race_groups', EDITOR_DETAILS_COLUMNS.race_groups, 'backend/editor-details.sql')
+  for (const [table, sqlFile, required] of EDITOR_IMPORT_TABLES) {
+    await assertTableColumns(pool, table, required, sqlFile)
   }
 }
 

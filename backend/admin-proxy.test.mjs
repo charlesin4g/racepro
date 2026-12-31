@@ -979,3 +979,173 @@ test('gear routes allow only documented paths and methods', async t => {
   }
   assert.equal(upstreamCalls.length, allowed.length)
 })
+
+test('results summary API and new page routes are allowlisted with strict methods and paths', async t => {
+  const upstreamCalls = []
+  const upstream = createServer((req, res) => {
+    req.resume()
+    req.on('end', () => {
+      upstreamCalls.push({ method: req.method, path: req.url })
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({ ok: true, method: req.method, path: req.url }))
+    })
+  })
+  const publicPort = await listen(upstream)
+  t.after(() => close(upstream))
+  const proxy = createAdminProxy({
+    host: 'www.racepro.run',
+    origins: new Set(['http://www.racepro.run', 'https://www.racepro.run']),
+    publicPort,
+    privatePort: publicPort,
+    lanEnabled: false,
+    lanClients: [],
+  })
+  const port = await listen(proxy)
+  t.after(() => close(proxy))
+  const call = (path, method = 'GET', origin = 'https://www.racepro.run') =>
+    new Promise((resolve, reject) => {
+      const req = httpRequest({ hostname: '127.0.0.1', port, path, method, headers: {
+        host: 'www.racepro.run',
+        ...(origin === null ? {} : { origin }),
+        'content-type': 'application/json',
+      } }, res => {
+        const chunks = []
+        res.on('data', (chunk) => chunks.push(chunk))
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString()
+          resolve({ status: res.statusCode, text, body: text ? JSON.parse(text) : undefined })
+        })
+      })
+      req.on('error', reject)
+      if (method === 'GET' || method === 'DELETE') req.end()
+      else req.end('{}')
+    })
+
+  for (const path of ['/api/v1/results/summary', '/api/v1/results/summary?range=all']) {
+    const result = await call(path)
+    assert.equal(result.status, 200, path)
+    assert.equal(result.body.path, path)
+  }
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+    const denied = await call('/api/v1/results/summary', method)
+    assert.equal(denied.status, 405, method)
+    assert.equal(denied.text, '')
+  }
+  for (const path of ['/api/v1/results/summary/extra', '/api/v1/results/summary/']) {
+    assert.equal((await call(path)).status, 404, path)
+  }
+
+  const beforePages = upstreamCalls.length
+  for (const path of [
+    '/settings', '/settings/',
+    '/change-password', '/change-password/',
+    '/my-races', '/my-races/',
+    '/admin/ai-import-key', '/admin/ai-import-key/',
+  ]) {
+    const page = await call(path)
+    assert.equal(page.status, 200, path)
+    assert.equal(page.body.path, path)
+  }
+  assert.equal(upstreamCalls.length, beforePages + 8)
+  for (const [path, method] of [
+    ['/admin/reviews/12', 'GET'],
+    ['/admin/ai-import-key/extra', 'GET'],
+    ['/admin/ai-import-key-extra', 'GET'],
+    ['/admin/ai-import-key', 'POST'],
+    ['/settings', 'POST'],
+    ['/my-races', 'DELETE'],
+  ]) {
+    const missing = await call(path, method)
+    assert.equal(missing.status, 404, `${method} ${path}`)
+    assert.equal(missing.text, '')
+  }
+  assert.equal(upstreamCalls.length, beforePages + 8)
+})
+
+test('native Capacitor client header allows writes with absent or shell origin only', async t => {
+  const upstreamCalls = []
+  const upstream = createServer((req, res) => {
+    req.resume()
+    req.on('end', () => {
+      upstreamCalls.push({ method: req.method, path: req.url, headers: req.headers })
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({
+        ok: true,
+        method: req.method,
+        path: req.url,
+        origin: req.headers.origin || '',
+        native: req.headers['x-racepro-client'] || '',
+      }))
+    })
+  })
+  const publicPort = await listen(upstream)
+  t.after(() => close(upstream))
+  const proxy = createAdminProxy({
+    host: 'www.racepro.run',
+    origins: new Set(['http://www.racepro.run', 'https://www.racepro.run']),
+    publicPort,
+    privatePort: publicPort,
+    lanEnabled: false,
+    lanClients: [],
+  })
+  const port = await listen(proxy)
+  t.after(() => close(proxy))
+  const call = (path, method = 'GET', { origin = 'https://www.racepro.run', headers = {} } = {}) =>
+    new Promise((resolve, reject) => {
+      const req = httpRequest({ hostname: '127.0.0.1', port, path, method, headers: {
+        host: 'www.racepro.run',
+        ...(origin === null ? {} : { origin }),
+        'content-type': 'application/json',
+        ...headers,
+      } }, res => {
+        const chunks = []
+        res.on('data', (chunk) => chunks.push(chunk))
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString()
+          resolve({ status: res.statusCode, text, body: text ? JSON.parse(text) : undefined })
+        })
+      })
+      req.on('error', reject)
+      if (method === 'GET' || method === 'DELETE') req.end()
+      else req.end('{}')
+    })
+
+  const noOrigin = await call('/api/v1/results', 'POST', {
+    origin: null, headers: { 'x-racepro-client': 'native' },
+  })
+  assert.equal(noOrigin.status, 200, noOrigin.text)
+  assert.equal(noOrigin.body.native, 'native')
+  assert.equal(upstreamCalls.at(-1).headers['x-racepro-client'], 'native')
+  assert.equal(upstreamCalls.at(-1).headers.origin, 'http://www.racepro.run')
+
+  for (const origin of ['capacitor://localhost', 'https://localhost', 'http://localhost']) {
+    const result = await call('/api/v1/results', 'POST', {
+      origin, headers: { 'x-racepro-client': 'native' },
+    })
+    assert.equal(result.status, 200, origin)
+    assert.equal(result.body.origin, origin)
+    assert.equal(result.body.native, 'native')
+  }
+  const sameOriginNative = await call('/api/v1/auth/login', 'POST', {
+    headers: { 'x-racepro-client': 'native' },
+  })
+  assert.equal(sameOriginNative.status, 200)
+  assert.equal(upstreamCalls.at(-1).headers['x-racepro-client'], 'native')
+
+  const beforeDenied = upstreamCalls.length
+  for (const options of [
+    { origin: null },
+    { origin: null, headers: { 'x-racepro-client': 'web' } },
+    { origin: 'capacitor://localhost' },
+    { origin: 'https://evil.example', headers: { 'x-racepro-client': 'native' } },
+    { origin: 'https://www.racepro.run.evil.example', headers: { 'x-racepro-client': 'native' } },
+  ]) {
+    const denied = await call('/api/v1/auth/login', 'POST', options)
+    assert.equal(denied.status, 403, JSON.stringify(options))
+  }
+  const evilGet = await call('/api/v1/auth/session', 'GET', {
+    origin: 'https://evil.example', headers: { 'x-racepro-client': 'native' },
+  })
+  assert.equal(evilGet.status, 403)
+  assert.equal(upstreamCalls.length, beforeDenied)
+})

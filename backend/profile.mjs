@@ -1,5 +1,5 @@
 // 个人信息字段校验与脱敏：身份证号仅接收明文写入，读取接口只返回脱敏结果。
-export const GENDERS = ['male', 'female', 'other']
+export const GENDERS = ['male', 'female']
 export const PROFILE_LIMITS = {
   nickname: 32,
   realName: 50,
@@ -59,8 +59,10 @@ export function maskIdCard(value) {
 export function buildProfileUpdate(data, current = {}) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw invalid('资料格式错误')
   const has = (key) => Object.hasOwn(data, key)
-  const nickname = typeof data.nickname === 'string' ? data.nickname.trim().slice(0, PROFILE_LIMITS.nickname) : ''
+  const nickname = typeof data.nickname === 'string' ? data.nickname.trim() : ''
   if (!nickname) throw invalid('昵称不能为空')
+  if (nickname.length > PROFILE_LIMITS.nickname)
+    throw invalid(`昵称不能超过 ${PROFILE_LIMITS.nickname} 个字符。`)
 
   function text(key, label, max, required) {
     if (!has(key)) {

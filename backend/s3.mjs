@@ -6,6 +6,8 @@ import { NodeHttpHandler } from '@smithy/node-http-handler'
 
 export const DEFAULT_BUCKET = 'racepro'
 export const MAX_AVATAR_BYTES = 1024 * 1024
+// 与 backend/profile-up.sql 中 racepro_profiles.avatar 的 CHECK (char_length(avatar) <= 400000) 对齐。
+export const MAX_AVATAR_STORED_LENGTH = 400000
 export const AVATAR_DIMENSIONS = 256
 export const AVATAR_CONTENT_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
 const EXTENSIONS = {
@@ -93,7 +95,7 @@ export function normalizeAvatarKey(value) {
   if (fromUrl) return fromUrl
   // Legacy data URL / unrelated full URL / local path is returned verbatim so
   // existing avatars keep displaying, but is never treated as a new S3 object key.
-  if (isLegacyImage(trimmed) && trimmed.length <= 600000) return trimmed
+  if (isLegacyImage(trimmed) && trimmed.length <= MAX_AVATAR_STORED_LENGTH) return trimmed
   return ''
 }
 

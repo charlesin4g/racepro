@@ -324,10 +324,14 @@ test('强制装备清单接口：解析、勾选持久化、账号隔离、可�
   assert.equal(stored.rows.length, 1)
   assert.equal(stored.rows[0].race_id, 'gear-race')
   assert.equal(stored.rows[0].checked, true)
-  // 不存在的赛事也可保存勾选（弱引用）
-  assert.deepEqual(await alice.call('/gear/checklist', 'PUT', {
+  // 不存在的赛事不能保存勾选（弱引用校验）：与 GET 返回一致的 404，且不写入数据库
+  const missingPut = await alice.call('/gear/checklist', 'PUT', {
     raceId: 'gear-missing', item: '头灯', checked: true,
-  }), { raceId: 'gear-missing', group: '', item: '头灯', checked: true })
+  }, 404)
+  assert.equal(missingPut.error, '未找到该赛事。')
+  assert.equal((await database.query(
+    "SELECT count(*)::int AS n FROM race_gear_checklist WHERE race_id='gear-missing'",
+  )).rows[0].n, 0)
 
   // 可见性：隐藏赛事与不存在赛事均 404
   assert.equal((await alice.call(path('raceId=gear-hidden&group=50K'), 'GET', undefined, 404)).error,

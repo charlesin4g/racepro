@@ -48,9 +48,12 @@ test('资料更新保留未提交字段并校验已提交字段', () => {
   }
   assert.deepEqual(buildProfileUpdate({ nickname: '新昵称' }, current), { ...current, nickname: '新昵称' })
   assert.throws(() => buildProfileUpdate({ nickname: '' }, current), /昵称/)
+  assert.throws(() => buildProfileUpdate({ nickname: '昵'.repeat(33) }, current), /昵称不能超过 32 个字符/)
   assert.throws(() => buildProfileUpdate({ nickname: 'x', realName: '' }, current), /姓名/)
   assert.throws(() => buildProfileUpdate({ nickname: 'x', phone: '12345' }, current), /手机号/)
   assert.throws(() => buildProfileUpdate({ nickname: 'x', gender: 'unknown' }, current), /性别/)
+  assert.throws(() => buildProfileUpdate({ nickname: 'x', gender: 'other' }, current), /性别/)
+  assert.equal(buildProfileUpdate({ nickname: '新昵称' }, { ...current, gender: 'other' }).gender, 'other')
   assert.throws(() => buildProfileUpdate({ nickname: 'x', age: 121 }, current), /年龄/)
   assert.throws(() => buildProfileUpdate({ nickname: 'x', height: 99 }, current), /身高/)
   assert.throws(() => buildProfileUpdate({ nickname: 'x', idCard: '110105194912310021' }, current), /身份证/)
@@ -199,6 +202,8 @@ test('个人信息接口端到端保存、脱敏与旧调用兼容', async (t) =
     [{ realName: '' }, /姓名/],
     [{ phone: '12345' }, /手机号/],
     [{ gender: 'unknown' }, /性别/],
+    [{ gender: 'other' }, /性别/],
+    [{ nickname: '昵'.repeat(33) }, /昵称不能超过 32 个字符/],
     [{ age: 0 }, /年龄/],
     [{ age: 121 }, /年龄/],
     [{ height: 99 }, /身高/],
@@ -281,4 +286,9 @@ test('个人信息接口端到端保存、脱敏与旧调用兼容', async (t) =
   assert.equal((await database.query('SELECT id_card FROM racepro_profiles')).rows[0].id_card, NEXT_VALID_ID)
   assert.equal((await call('/profile', 'PUT', { ...valid, idCard: 'bad-id' }, cookie)).status, 422)
   assert.equal((await database.query('SELECT id_card FROM racepro_profiles')).rows[0].id_card, NEXT_VALID_ID)
+
+  // 历史数据中的 gender='other' 读取时仍原样返回；提交新资料时校验只接受 male/female。
+  await database.query("UPDATE racepro_profiles SET gender='other'")
+  assert.equal((await call('/profile', 'GET', undefined, cookie)).value.gender, 'other')
+  assert.equal((await call('/profile', 'PUT', { ...valid, gender: 'male' }, cookie)).status, 200)
 })

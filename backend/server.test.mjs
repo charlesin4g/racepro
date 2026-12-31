@@ -293,6 +293,11 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   assert.equal(noGuess.form.groups[0].elevation, '')
 
   // 存量 group-N 代号经 AI 重抓后应升级为可读代号，同时保留原组别行与关联历史。
+  // sourceType 使用校验 trim 后的 form.sourceType 判断是否 AI 抓取来源。
+  const normalizedSource = await call(path, 'POST', {
+    ...input, sourceType: '  AI 抓取  ', name: '抓取来源规范化测试', date: '2028-07-05', deadline: '2028-06-05',
+  }, 201)
+  assert.equal(normalizedSource.reviewStatus, 'auto_fetched')
   const legacyRace = await call(path, 'POST', {
     ...input, sourceType: '人工录入', name: '存量占位代号测试', date: '2028-07-01', deadline: '2028-06-01',
     sourceUrl: 'https://example.gov/legacy',
@@ -442,6 +447,27 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
     })
     assert.equal(response.status,403)
   }
+  // 原生 Capacitor 客户端：携带 X-RacePro-Client: native 时，无 Origin 或本地壳 Origin 可写；
+  // 恶意 Origin 带请求头仍 403；无请求头且无 Origin 仍 403。
+  const nativeWrite = (headers = {}) => fetch('http://127.0.0.1:'+port+'/api/v1/results', {
+    method: 'POST',
+    headers: { cookie, 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({ raceName: '原生客户端成绩' }),
+  })
+  for (const origin of [undefined, 'capacitor://localhost', 'https://localhost', 'http://localhost']) {
+    const res = await nativeWrite({ 'X-RacePro-Client': 'native', ...(origin ? { origin } : {}) })
+    assert.equal(res.status, 201, `native ${origin}`)
+    const record = await res.json()
+    assert.equal(record.raceName, '原生客户端成绩')
+    const deleted = await fetch('http://127.0.0.1:'+port+'/api/v1/results/'+record.id, {
+      method: 'DELETE', headers: { cookie, 'X-RacePro-Client': 'native' },
+    })
+    assert.equal(deleted.status, 200)
+  }
+  assert.equal((await nativeWrite()).status, 403)
+  assert.equal((await nativeWrite({ origin: 'capacitor://localhost' })).status, 403)
+  assert.equal((await nativeWrite({ 'X-RacePro-Client': 'native', origin: 'https://evil.example' })).status, 403)
+  assert.equal((await nativeWrite({ 'X-RacePro-Client': 'native', origin: 'http://127.0.0.1:' + (port + 1) })).status, 403)
   await database.query('INSERT INTO status_history SELECT id FROM race_groups')
   await call(admin,'PUT',{...input,version:1,groups:[input.groups[0]]},409)
   assert.equal((await call(admin)).version,1)
@@ -478,6 +504,22 @@ test('赛事写入、校验、并发、可见性和重启持久化', async (t) =
   await call(path, 'GET', undefined, 401)
   await call(admin, 'PATCH', { hidden: true, version: 4 }, 401)
   await call(admin, 'PUT', input, 401)
+  // 未授权管理端写请求必须先鉴权返回 401，不解析 body（不得先返回 415/413）。
+  for (const [method, target] of [['PUT', admin], ['POST', path], ['PATCH', admin]]) {
+    const raw = await fetch('http://127.0.0.1:'+port+'/api/v1'+target, {
+      method,
+      headers: { origin: 'http://127.0.0.1:'+port, 'Content-Type': 'text/plain' },
+      body: 'not-json',
+    })
+    assert.equal(raw.status, 401, `${method} ${target}`)
+    assert.equal((await raw.json()).error, '登录已失效，请重新登录。')
+  }
+  const oversizedUnauthorized = await fetch('http://127.0.0.1:'+port+'/api/v1'+path, {
+    method: 'POST',
+    headers: { origin: 'http://127.0.0.1:'+port, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ padding: 'x'.repeat(300000) }),
+  })
+  assert.equal(oversizedUnauthorized.status, 401)
   cookie = persisted
   await call('/auth/login', 'POST', auth)
   const first = cookie

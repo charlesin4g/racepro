@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { fixture } from './fixture.mjs'
 import { buildResultInput } from './results.mjs'
+import { IMPORT_LIMITS, IMPORT_MESSAGES } from './url-import.mjs'
 import { startFakeS3 } from './s3-test-server.mjs'
 
 const TINY_GPX = Buffer.from(
@@ -64,6 +65,14 @@ test('成绩字段校验：必填项、格式错误与合并更新', () => {
   assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'marathon', itraScore: 500 }), /仅越野赛.*ITRA 表现分/)
   assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'marathon', itraScore: -1 }), /仅越野赛.*ITRA 表现分/)
   assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', netDistanceKm: -1 }), /净距离/)
+  assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', netDistanceKm: 0 }), /净距离.*大于 0/)
+  assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', netDistanceKm: '0.00' }), /净距离.*大于 0/)
+  assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', netDistanceKm: 0.001 }), /净距离最多保留 2 位小数/)
+  assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', netDistanceKm: 12.345 }), /净距离最多保留 2 位小数/)
+  assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', netDistanceKm: '12.340' }), /净距离最多保留 2 位小数/)
+  assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', netDistanceKm: 1000.001 }), /净距离/)
+  assert.equal(buildResultInput({ raceName: 'x', raceType: 'trail', netDistanceKm: 12.34 }).netDistanceKm, '12.34')
+  assert.equal(buildResultInput({ raceName: 'x', raceType: 'trail', netDistanceKm: '1000.00' }).netDistanceKm, '1000.00')
   assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', elevationGainM: 1.5 }), /净爬升/)
   assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', elevationLossM: 50001 }), /净下降/)
   assert.throws(() => buildResultInput({ raceName: 'x', raceType: 'trail', itraScore: -1 }), /ITRA 表现分/)
@@ -214,6 +223,14 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   assert.equal(missingName.status, 422)
   assert.match(missingName.value.error || '', /赛事名称/)
 
+  // 来源导入参数 raceId 超长复用共享常量与提示文案，且在 fetch 前直接 422。
+  const longImportRace = await call('/results/import-url', 'POST', {
+    raceId: 'r'.repeat(IMPORT_LIMITS.raceIdMaxLength + 1),
+    url: 'https://example.com/race-result',
+  }, cookie)
+  assert.equal(longImportRace.status, 422)
+  assert.equal(longImportRace.value.error, IMPORT_MESSAGES.invalid_request)
+
   // 枪声/净成绩、日期、名次、越野字段格式错误应 422；路跑不接受越野专属字段。
   for (const [patch, message] of [
     [{ gunTime: '4:3:00' }, /枪声成绩/],
@@ -227,6 +244,9 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
     [{ rankGender: 1.5 }, /性别名次/],
     [{ status: '未知状态' }, /成绩状态/],
     [{ raceType: 'trail', netDistanceKm: -1 }, /净距离/],
+    [{ raceType: 'trail', netDistanceKm: 0 }, /净距离/],
+    [{ raceType: 'trail', netDistanceKm: 0.001 }, /净距离最多保留 2 位小数/],
+    [{ raceType: 'trail', netDistanceKm: 12.345 }, /净距离最多保留 2 位小数/],
     [{ raceType: 'trail', elevationGainM: 1.5 }, /净爬升/],
     [{ raceType: 'trail', elevationLossM: 50001 }, /净下降/],
     [{ raceType: 'trail', itraScore: -1 }, /ITRA 表现分/],
@@ -626,6 +646,16 @@ test('成绩接口端到端：枪声/净成绩、越野字段、轨迹上传与�
   assert.equal(list3.status, 200)
   assert.equal(list3.value.length, 1)
   assert.equal(list3.value[0].id, marathon.value.id)
+
+  // 两位小数净距离正常保存，与 race_results.net_distance_km numeric(8,2) 一致。
+  const preciseDistance = await call('/results', 'POST', {
+    raceName: '小数距离赛事', raceType: 'trail', netDistanceKm: 12.34,
+  }, cookie)
+  assert.equal(preciseDistance.status, 201, JSON.stringify(preciseDistance.value))
+  assert.equal(preciseDistance.value.netDistanceKm, '12.34')
+  assert.equal((await database.query(
+    'SELECT net_distance_km::text AS value FROM public.race_results WHERE id=$1', [preciseDistance.value.id],
+  )).rows[0].value, '12.34')
 })
 
 test('历史成绩迁移：旧表 finish_time 回填 net_time 且不编造枪声成绩', async (t) => {

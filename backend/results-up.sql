@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS public.race_results (
 );
 -- 幂等升级：线上旧表会被 CREATE TABLE IF NOT EXISTS 跳过，逐列补齐并回填历史完赛时间。
 ALTER TABLE public.race_results
+  ADD COLUMN IF NOT EXISTS race_id text,
   ADD COLUMN IF NOT EXISTS gun_time interval,
   ADD COLUMN IF NOT EXISTS net_time interval,
   ADD COLUMN IF NOT EXISTS race_type text,

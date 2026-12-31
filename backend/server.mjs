@@ -16,11 +16,12 @@ import {
 } from './gear.mjs'
 import { buildResultStats } from './result-stats.mjs'
 import { ADMIN_QUALITY_FILTERS } from './public-store.mjs'
-import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES, uploadPhoto, readPhoto, deletePhoto, isPhotoKey, MAX_PHOTO_BYTES, uploadTrack, readTrack, deleteTrack, isTrackKey, MAX_TRACK_BYTES, GENERIC_TRACK_CONTENT_TYPES, normalizeTrackContentType } from './s3.mjs'
+import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES, MAX_AVATAR_STORED_LENGTH, uploadPhoto, readPhoto, deletePhoto, isPhotoKey, MAX_PHOTO_BYTES, uploadTrack, readTrack, deleteTrack, isTrackKey, MAX_TRACK_BYTES, GENERIC_TRACK_CONTENT_TYPES, normalizeTrackContentType } from './s3.mjs'
+import { isNativeClientRequest, NATIVE_ORIGINS } from './admin-proxy.mjs'
 import { buildProfileUpdate, maskIdCard } from './profile.mjs'
 import { buildResultInput, resolveResultSource, summarizeResults } from './results.mjs'
 import { buildTrainingInput } from './trainings.mjs'
-import { createUrlImporter, UrlImportError } from './url-import.mjs'
+import { createUrlImporter, UrlImportError, IMPORT_LIMITS, IMPORT_MESSAGES } from './url-import.mjs'
 import {
   buildMyRaceCreate,
   buildMyRaceUpdate,
@@ -415,6 +416,8 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
       : normalizeAvatarKey(current?.avatar)
     if (Object.hasOwn(data, 'avatar')) {
       const rawAvatar = typeof data.avatar === 'string' ? data.avatar.trim() : ''
+      if (rawAvatar.length > MAX_AVATAR_STORED_LENGTH)
+        fail(422, `头像数据过长，最多允许 ${MAX_AVATAR_STORED_LENGTH} 个字符。`)
       check(
         rawAvatar === '' || rawAvatar === avatar ||
           (avatar !== '' && isRelativeKey(avatar) && extractAvatarKeyFromUrl(rawAvatar) === avatar),
@@ -464,9 +467,9 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     const data = await body(req)
     if (
       data.raceId !== undefined && data.raceId !== null &&
-      (typeof data.raceId !== 'string' || data.raceId.trim().length > 200)
+      (typeof data.raceId !== 'string' || data.raceId.trim().length > IMPORT_LIMITS.raceIdMaxLength)
     ) {
-      throw new UrlImportError('invalid_url', '该来源请求参数无效，请检查后重试或手动填写并附来源链接', { status: 422 })
+      throw new UrlImportError('invalid_url', IMPORT_MESSAGES.invalid_request, { status: 422 })
     }
     const raceId = typeof data.raceId === 'string' ? data.raceId.trim() : undefined
     return urlImporter.importUrl({ userId: user.id, raceId, url: data.url })
@@ -596,7 +599,9 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     if (req.method === 'PUT') {
       const data = await body(req)
       const entry = normalizeChecklistEntry(data)
-      return db.saveGearChecklist(user.id, entry)
+      const saved = await db.saveGearChecklist(user.id, entry)
+      if (!saved) fail(404, '未找到该赛事。')
+      return saved
     }
     fail(405, 'Method not allowed')
   }
@@ -1147,13 +1152,13 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
   }
   if (!admin || !(id ? ['PUT', 'PATCH'] : ['POST']).includes(req.method))
     fail(405, '不支持此操作')
+  // 管理端鉴权已在路由匹配后（GET 与写路径共用）统一执行，这里不再重复查询会话。
   const data = await body(req)
-  await auth.requireAdmin(req)
   const now = new Date().toISOString()
   if (!id) {
     const key = randomUUID()
     const form = validate(data)
-    if (['AI 抓取', '每日赛事检索(补录)'].includes(data.sourceType))
+    if (['AI 抓取', '每日赛事检索(补录)'].includes(form.sourceType))
       form.reviewStatus = 'auto_fetched'
     return record(await db.insert(key, JSON.stringify(manual(form, false)), now), true)
   }
@@ -1196,7 +1201,10 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://' + requestHost)
     if (url.pathname.startsWith('/api/')) {
       const origin = req.headers.origin
-      if ((origin || req.method !== 'GET') && origin !== 'http://' + requestHost && origin !== 'https://' + requestHost)
+      const sameOrigin = origin === 'http://' + requestHost || origin === 'https://' + requestHost
+      const nativeAllowed = isNativeClientRequest(req.headers) &&
+        (origin === undefined || NATIVE_ORIGINS.has(origin))
+      if (!sameOrigin && !(origin === undefined && req.method === 'GET') && !nativeAllowed)
         fail(403, '来源不匹配')
       req.headers.host = requestHost
       const result = await api(req, url, res, false, requestHost)
@@ -1260,6 +1268,10 @@ const server = createServer(async (req, res) => {
     )
     res.end(file)
   } catch (err) {
+    if (!err.status && err.code === '23514') {
+      err.status = 422
+      err.message = '提交的数据不符合要求，请检查后重试。'
+    }
     if (!err.status) console.error(err.stack || err.message || err)
     res.statusCode = err.status || 500
     if (err.retryAfterSeconds) res.setHeader('Retry-After', String(err.retryAfterSeconds))

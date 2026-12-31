@@ -16,6 +16,10 @@ export const hash = (password, salt) =>
   derive(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 })
 export const encode = (salt, digest) =>
   ['racepro-scrypt-v1', salt.toString('hex'), digest.toString('hex')].join('$')
+// PostgreSQL CHECK 约束（23514）属于请求数据不合法，统一转成 422，避免暴露 500。
+export function checkConstraintError(error, message = '提交的数据不符合要求，请检查后重试。') {
+  return error?.code === '23514' ? Object.assign(Error(message), { status: 422 }) : error
+}
 export async function hashPassword(password) {
   const salt = randomBytes(16)
   return encode(salt, await hash(password, salt))
@@ -173,23 +177,28 @@ export function createAuth(db, fail, body) {
           fail(422, '密码不能与账号相同。')
         if (typeof nicknameRaw !== 'string' || nicknameRaw.trim().length > 32)
           fail(422, '昵称需为 1 至 32 个字符。')
-        const nickname = nicknameRaw.trim() || username
+        // 未填昵称时回退到账号名；racepro_profiles.nickname 限 32 字符，
+        // 长用户名（最长 64）需按 Unicode 码点截断，避免触发 CHECK 约束返回 500。
+        const nickname = nicknameRaw.trim() || [...username].slice(0, 32).join('')
         // 注册限流：IP 5 次 / 60s（kind=register, key=ip:<ip>）；
         // 同用户名 3 次 / 60s（kind=register, key=user:<lowercase username>）。
         const ipKey = 'ip:' + requestIp(req)
         const nameKey = 'user:' + username.toLowerCase()
-        const [ipCount, nameCount] = await Promise.all([
-          db.countAttempts('register', ipKey, WINDOW_MS),
-          db.countAttempts('register', nameKey, WINDOW_MS),
-        ])
-        if (ipCount >= REGISTER_IP_LIMIT || nameCount >= REGISTER_NAME_LIMIT)
-          fail(429, '注册尝试过于频繁，请一分钟后重试。')
-        await db.recordAttempt('register', ipKey)
-        await db.recordAttempt('register', nameKey)
+        // 单事务原子消费 IP 与账号限流，避免并发注册同时通过 count 检查。
+        const allowed = await db.consumeAttempts('register', [
+          { key: ipKey, limit: REGISTER_IP_LIMIT },
+          { key: nameKey, limit: REGISTER_NAME_LIMIT },
+        ], WINDOW_MS)
+        if (!allowed) fail(429, '注册尝试过于频繁，请一分钟后重试。')
         const salt = randomBytes(16)
         const digest = await hash(password, salt)
         // Registration never creates or modifies the admin account.
-        const id = await db.createRunner({ username, nickname, salt, digest })
+        let id
+        try {
+          id = await db.createRunner({ username, nickname, salt, digest })
+        } catch (error) {
+          throw checkConstraintError(error, '注册信息不符合格式要求，请检查账号或昵称。')
+        }
         if (!id) fail(409, '账号不可用或注册受限，请更换账号或稍后重试。')
         const runner = await db.accountById(id)
         if (!runner || runner.role !== 'runner') fail(500, '注册状态异常，请重试。')
@@ -233,9 +242,8 @@ export function createAuth(db, fail, body) {
       let loginKey = null
       if (!changing) {
         loginKey = `ip:${requestIp(req)}|user:${username.toLowerCase()}`
-        const count = await db.countAttempts('login', loginKey, WINDOW_MS)
-        if (count >= LOGIN_LIMIT) fail(429, '尝试次数过多，请一分钟后再试。')
-        await db.recordAttempt('login', loginKey)
+        if (!(await db.consumeAttempts('login', [{ key: loginKey, limit: LOGIN_LIMIT }], WINDOW_MS)))
+          fail(429, '尝试次数过多，请一分钟后再试。')
       }
       const expected = changing ? null : await db.findAccount(username)
       const salt = changing ? currentValid.salt : expected?.salt || randomBytes(16)
@@ -255,9 +263,12 @@ export function createAuth(db, fail, body) {
         if (!timingSafeEqual(digest, expected.digest) ||
             username.toLowerCase() !== expected.username.toLowerCase())
           fail(401, '账号或密码错误。')
-      } else {
+      } else if (path === 'setup') {
+        // 仅 /auth/setup 允许在无管理员时创建管理员；登录未知账号不得创建管理员或泄露管理员状态。
         const result = await db.setup(username, salt, digest)
         if (!result) fail(409, '管理员已创建，请重新登录。')
+      } else {
+        fail(401, '账号或密码错误。')
       }
       if (loginKey) await db.clearAttempts('login', loginKey)
       const latest = await db.findAccount(username)

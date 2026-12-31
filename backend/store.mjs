@@ -24,6 +24,9 @@ export async function openStore(statusMap) {
   const config = pglite || schema
     ? {
         ...testConnection(),
+        // 本地 PGlite 套接字在多连接并发下会交错 extended protocol 消息（未命名
+        // prepared statement 丢失），测试环境统一单连接串行访问，避免与服务实现无关的假失败。
+        ...(pglite ? { max: 1 } : {}),
         options: '-c timezone=UTC -c search_path=' + (pglite ? 'public' : schema),
       }
     : { ...target(), options: '-c timezone=UTC -c search_path=public' }

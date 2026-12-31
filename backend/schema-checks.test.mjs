@@ -1,8 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { fixture } from './fixture.mjs'
 import {
+  assertEditorSchema,
+  assertGearSchema,
   assertProfileSchema,
+  assertResultsSchema,
   assertRolesSchema,
   runSchemaChecks,
   captureSchemaSnapshot,
@@ -123,6 +127,76 @@ test('runSchemaChecks stops at the first failure and attaches completed checks',
     },
   )
   assert.deepEqual(seen.map((check) => [check.name, check.ok]), [['results', true], ['photos', false]])
+})
+
+test('results schema requires race_id and results-up.sql adds it to legacy tables', async (t) => {
+  const database = await fixture()
+  t.after(() => database.close())
+  await database.query('ALTER TABLE public.race_results DROP COLUMN race_id')
+  await assert.rejects(
+    () => assertResultsSchema(database),
+    /Incompatible public\.race_results schema.*race_id.*results-up\.sql/s,
+  )
+  const migration = readFileSync(new URL('./results-up.sql', import.meta.url), 'utf8')
+  await database.query(migration)
+  await database.query(migration)
+  await assertResultsSchema(database)
+  assert.equal((await database.query(
+    `SELECT 1 FROM information_schema.columns
+      WHERE table_schema='public' AND table_name='race_results' AND column_name='race_id'`)).rows.length, 1)
+})
+
+test('schema checks cover editor details, recommendation and AI import evidence tables', async (t) => {
+  const database = await fixture()
+  t.after(() => database.close())
+  const migration = name => readFileSync(new URL('./' + name, import.meta.url), 'utf8')
+  await assertEditorSchema(database)
+
+  await database.query('ALTER TABLE public.race_editor DROP COLUMN organizations')
+  await assert.rejects(
+    () => assertGearSchema(database),
+    /Incompatible public\.race_editor schema.*organizations.*backend\/editor-details\.sql/s,
+  )
+  await database.query(migration('editor-details.sql'))
+  await assertGearSchema(database)
+
+  await database.query('ALTER TABLE public.race_editor DROP COLUMN recommendation_stars')
+  await assert.rejects(
+    () => assertGearSchema(database),
+    /Incompatible public\.race_editor schema.*recommendation_stars.*backend\/editor-review-recommendation\.sql/s,
+  )
+  await database.query(migration('editor-review-recommendation.sql'))
+  await assertGearSchema(database)
+
+  await database.query('ALTER TABLE public.race_groups DROP COLUMN editor_options')
+  await assert.rejects(
+    () => assertEditorSchema(database),
+    /Incompatible public\.race_groups schema.*editor_options.*backend\/editor-details\.sql/s,
+  )
+  await database.query(migration('editor-details.sql'))
+  await assertEditorSchema(database)
+
+  await database.query('DROP TABLE public.race_import_evidence')
+  await assert.rejects(
+    () => assertGearSchema(database),
+    /Missing public\.race_import_evidence table.*backend\/editor-ai-import\.sql/,
+  )
+  await database.query(migration('editor-ai-import.sql'))
+  await assertGearSchema(database)
+
+  await database.query('DROP TABLE public.race_import_identities')
+  await assert.rejects(
+    () => assertGearSchema(database),
+    /Missing public\.race_import_identities table.*backend\/editor-ai-import\.sql/,
+  )
+  await database.query(migration('editor-ai-import.sql'))
+  await assertGearSchema(database)
+
+  await database.query('DROP TABLE public.ai_import_keys_v2')
+  await assert.rejects(
+    () => assertGearSchema(database),
+    /Missing public\.ai_import_keys_v2 table.*backend\/editor-details\.sql/,
+  )
 })
 
 test('schema snapshot is metadata-only and deterministic for an unchanged schema', async (t) => {

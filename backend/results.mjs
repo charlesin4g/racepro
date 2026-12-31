@@ -153,7 +153,7 @@ function normalizeStandardGroup(value) {
   return text
 }
 
-function normalizeDecimal(value, label, max, integer = false) {
+function normalizeDecimal(value, label, max, { integer = false, scale, positive = false } = {}) {
   if (value === null || value === undefined) return null
   if (typeof value === 'boolean' || (typeof value !== 'number' && typeof value !== 'string'))
     throw invalid(`${label}格式错误。`)
@@ -161,8 +161,18 @@ function normalizeDecimal(value, label, max, integer = false) {
   if (text === '') return null
   const pattern = integer ? /^\d+$/ : DECIMAL_RE
   const limit = integer ? Math.floor(max) : max
-  if (!pattern.test(text) || !Number.isFinite(Number(text)) || Number(text) > limit)
-    throw invalid(`${label}应为不超过 ${limit} 的非负数字。`)
+  const numeric = Number(text)
+  if (!pattern.test(text) || !Number.isFinite(numeric) || numeric > limit ||
+      (positive && numeric <= 0)) {
+    throw invalid(positive
+      ? `${label}应为大于 0 且不超过 ${limit} 的数字。`
+      : `${label}应为不超过 ${limit} 的非负数字。`)
+  }
+  if (!integer && scale !== undefined) {
+    // 与数据库 numeric(p,s) 精度对齐，避免多出的小数位被静默四舍五入。
+    const decimals = text.includes('.') ? text.split('.')[1].length : 0
+    if (decimals > scale) throw invalid(`${label}最多保留 ${scale} 位小数。`)
+  }
   return text
 }
 
@@ -267,9 +277,9 @@ export function buildResultInput(data, current = {}, options = {}) {
     for (const key of Object.keys(trailFields)) {
       if (Object.hasOwn(current, key)) trailFields[key] = current[key]
     }
-    if (has('netDistanceKm')) trailFields.netDistanceKm = normalizeDecimal(data.netDistanceKm, '净距离', 1000)
-    if (has('elevationGainM')) trailFields.elevationGainM = normalizeDecimal(data.elevationGainM, '净爬升', 50000, true)
-    if (has('elevationLossM')) trailFields.elevationLossM = normalizeDecimal(data.elevationLossM, '净下降', 50000, true)
+    if (has('netDistanceKm')) trailFields.netDistanceKm = normalizeDecimal(data.netDistanceKm, '净距离', 1000, { scale: 2, positive: true })
+    if (has('elevationGainM')) trailFields.elevationGainM = normalizeDecimal(data.elevationGainM, '净爬升', 50000, { integer: true })
+    if (has('elevationLossM')) trailFields.elevationLossM = normalizeDecimal(data.elevationLossM, '净下降', 50000, { integer: true })
     if (has('trackName')) trailFields.trackName = text('trackName', '轨迹文件名', RESULT_LIMITS.trackName, false)
     if (has('trackKey')) {
       const raw = data.trackKey
@@ -279,7 +289,7 @@ export function buildResultInput(data, current = {}, options = {}) {
       trailFields.trackKey = value || null
     }
     if (has('itraScore')) {
-      const value = normalizeDecimal(data.itraScore, 'ITRA 表现分', 2147483647, true)
+      const value = normalizeDecimal(data.itraScore, 'ITRA 表现分', 2147483647, { integer: true })
       trailFields.itraScore = value === null ? null : Number(value)
     } else if (trailFields.itraScore !== null && trailFields.itraScore !== '') {
       trailFields.itraScore = Number(trailFields.itraScore)

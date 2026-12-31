@@ -2,14 +2,22 @@ import { createServer, request } from 'node:http'
 
 const importPath = '/api/v1/admin/races/ai-import'
 const normalizeIp = value => value?.startsWith('::ffff:') ? value.slice(7) : value
+// 原生 Capacitor 应用（CapacitorHttp）不受浏览器同源/Origin 约束；通过显式客户端请求头
+// 识别，并与 server.mjs 使用同一判定：仅当请求头为 native 且 Origin 缺失或为本地壳来源时豁免。
+export const NATIVE_CLIENT_HEADER = 'x-racepro-client'
+export const NATIVE_CLIENT_VALUE = 'native'
+export const NATIVE_ORIGINS = new Set(['capacitor://localhost', 'https://localhost', 'http://localhost'])
+export function isNativeClientRequest(headers) {
+  return headers?.[NATIVE_CLIENT_HEADER] === NATIVE_CLIENT_VALUE
+}
 
 export function createAdminProxy({ host, lanHost, origins, publicPort, privatePort, lanEnabled, lanClients }) {
   const allowedHosts = new Set([host, lanHost].filter(Boolean))
   const allowedOrigins = new Set(origins)
   if (lanHost) allowedOrigins.add('http://' + lanHost)
   const trustedClients = new Set(lanClients.map(normalizeIp))
-  const pages = /^\/(?:status\.json|assets\/[\w.-]+\.(?:js|css)|races(?:\/[\w-]+)?|profile\/?|m(?:\/(?:assets\/[\w.-]+\.(?:js|css)|races(?:\/[\w-]+)?)?)?|admin(?:\/?|\/(?:password|races\/new|accounts\/?|reviews\/?|assets\/[\w.-]+\.(?:js|css))))?$/
-  const api = /^\/api\/v1\/(?:(?:admin\/)?races(?:\/[\w-]+)?(?:\/import-evidence)?|admin\/races\/ai-import|admin\/ai-import-keys?(?:\/[\w-]+)?|auth\/(?:session|login|logout|password|register)|profile(?:\/avatar)?|results(?:\/(?:\d+|import-url))?|trainings(?:\/\d+)?|me\/races(?:\/(?:migrate\/(?:dry-run|apply)|migration-status|[^/]+))?|avatars\/[0-9a-f-]+\/[0-9a-f-]+\.(?:png|jpg|webp|gif))$/
+  const pages = /^\/(?:status\.json|assets\/[\w.-]+\.(?:js|css)|races(?:\/[\w-]+)?|profile\/?|settings\/?|change-password\/?|my-races\/?|m(?:\/(?:assets\/[\w.-]+\.(?:js|css)|races(?:\/[\w-]+)?)?)?|admin(?:\/?|\/(?:password|races\/new|accounts\/?|reviews\/?|ai-import-key\/?|assets\/[\w.-]+\.(?:js|css))))?$/
+  const api = /^\/api\/v1\/(?:(?:admin\/)?races(?:\/[\w-]+)?(?:\/import-evidence)?|admin\/races\/ai-import|admin\/ai-import-keys?(?:\/[\w-]+)?|auth\/(?:session|login|logout|password|register)|profile(?:\/avatar)?|results(?:\/(?:summary|\d+|import-url))?|trainings(?:\/\d+)?|me\/races(?:\/(?:migrate\/(?:dry-run|apply)|migration-status|[^/]+))?|avatars\/[0-9a-f-]+\/[0-9a-f-]+\.(?:png|jpg|webp|gif))$/
   const photosCollection = /^\/api\/v1\/race-photos$/
   const photoFile = /^\/api\/v1\/race-photos\/[0-9a-f-]{36}\/file$/
   const photoDelete = /^\/api\/v1\/race-photos\/[0-9a-f-]{36}$/
@@ -32,6 +40,7 @@ export function createAdminProxy({ host, lanHost, origins, publicPort, privatePo
     { pattern: /^\/api\/v1\/gear\/\d+$/, methods: ['PUT', 'PATCH', 'DELETE'] },
     { pattern: /^\/api\/v1\/gear\/\d+\/usage$/, methods: ['GET'] },
     { pattern: /^\/api\/v1\/gear\/checklist$/, methods: ['GET', 'PUT'] },
+    { pattern: /^\/api\/v1\/results\/summary$/, methods: ['GET'] },
   ]
 
   return createServer((req, res) => {
@@ -53,7 +62,10 @@ export function createAdminProxy({ host, lanHost, origins, publicPort, privatePo
     const communityRoute = communityMatches.length > 0
     const communityMethodAllowed = communityMatches.some(route => route.methods.includes(req.method))
     if (!health && !allowedHosts.has(req.headers.host)) return deny(403)
-    if ((!read || req.headers.origin !== undefined) && !allowedOrigins.has(req.headers.origin))
+    const native = isNativeClientRequest(req.headers)
+    const originAllowed = allowedOrigins.has(req.headers.origin) ||
+      (native && (req.headers.origin === undefined || NATIVE_ORIGINS.has(req.headers.origin)))
+    if ((!read || req.headers.origin !== undefined) && !originAllowed)
       return deny(403)
     if ((photoRoute && !photoMethodAllowed) || (trackRoute && !trackMethodAllowed) ||
       (communityRoute && !communityMethodAllowed)) return deny(405)
@@ -79,6 +91,7 @@ export function createAdminProxy({ host, lanHost, origins, publicPort, privatePo
         ...(req.headers.cookie ? { cookie: req.headers.cookie } : {}),
         ...(req.headers['content-type'] ? { 'content-type': req.headers['content-type'] } : {}),
         ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}),
+        ...(native ? { [NATIVE_CLIENT_HEADER]: NATIVE_CLIENT_VALUE } : {}),
         'x-forwarded-host': req.headers.host,
         'x-forwarded-proto': externalOrigin.startsWith('https://') ? 'https' : 'http',
         // Reconstructed from the validated TCP peer, never relayed from the caller.

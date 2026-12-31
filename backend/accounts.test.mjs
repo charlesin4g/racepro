@@ -13,6 +13,8 @@ const PORT_SESSION = Number(process.env.ACCOUNTS_SESSION_TEST_PORT || 18811)
 const PORT_RATE = Number(process.env.ACCOUNTS_RATE_TEST_PORT || 18815)
 const PORT_RESET = Number(process.env.ACCOUNTS_RESET_TEST_PORT || 18816)
 const PORT_SELF = Number(process.env.ACCOUNTS_SELF_TEST_PORT || 18817)
+const PORT_AUTH = Number(process.env.ACCOUNTS_AUTH_TEST_PORT || 18818)
+const PORT_RACE = Number(process.env.ACCOUNTS_RACE_TEST_PORT || 18819)
 
 async function boot(database, port) {
   const child = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], {
@@ -618,4 +620,77 @@ test('跑者自助改密：校验当前密码、改密后旧密码与所有旧�
   const audit = await admin.call('/admin/audit-log')
   assert.equal(audit.total, 0)
   assert.deepEqual(audit.entries, [])
+})
+
+test('未知账号登录返回 401 不创建管理员，超长用户名默认昵称按 32 字符截断', async (t) => {
+  const database = await fixture()
+  const server = await boot(database, PORT_AUTH)
+  t.after(async () => {
+    await stop(server)
+    await database.close()
+  })
+  const anon = client(PORT_AUTH)
+
+  // allowSetup 环境（PGlite）且尚无管理员：登录未知账号不得触发 db.setup。
+  const beforeSetup = await anon.call('/auth/login', 'POST',
+    { username: 'ghost', password: 'GhostPassword-2026!' }, 403)
+  assert.equal(beforeSetup.error, '请联系本机管理员配置登录凭据。')
+  assert.equal((await database.query("SELECT count(*)::int AS n FROM users WHERE role='admin'")).rows[0].n, 0)
+  assert.equal((await database.query(
+    "SELECT count(*)::int AS n FROM users WHERE username='ghost'")).rows[0].n, 0)
+
+  // /auth/setup 仍可正常创建管理员；已有管理员后未知账号登录返回 401 而不是 409。
+  await anon.call('/auth/setup', 'POST', { username: 'setupadmin', password: 'AdminPassphrase-2026!' })
+  assert.equal((await database.query("SELECT count(*)::int AS n FROM users WHERE role='admin'")).rows[0].n, 1)
+  const unknown = await anon.call('/auth/login', 'POST',
+    { username: 'nosuchuser', password: 'WhateverPassword-2026!' }, 401)
+  assert.equal(unknown.error, '账号或密码错误。')
+  assert.equal((await database.query("SELECT count(*)::int AS n FROM users WHERE role='admin'")).rows[0].n, 1)
+  assert.equal((await database.query(
+    "SELECT count(*)::int AS n FROM users WHERE username='nosuchuser'")).rows[0].n, 0)
+  // 重复 setup 仍返回 409，不会覆盖现有管理员。
+  await anon.call('/auth/setup', 'POST', { username: 'secondadmin', password: 'AdminPassphrase-2026!' }, 409)
+  assert.equal((await database.query("SELECT count(*)::int AS n FROM users WHERE role='admin'")).rows[0].n, 1)
+
+  // 长用户名（>32 字符）且不填昵称：回退昵称按码点截断到 32，不再因 CHECK 约束 500。
+  const runner = client(PORT_AUTH)
+  const username = 'Runner' + 'X'.repeat(40)
+  const registered = await runner.call('/auth/register', 'POST', {
+    username, password: 'LongNamePassword-2026!', consent: true,
+  }, 201)
+  assert.equal(registered.username, username)
+  const nickname = (await database.query(
+    `SELECT p.nickname FROM racepro_profiles p JOIN users u ON u.id=p.user_id WHERE u.username=$1`,
+    [username])).rows[0].nickname
+  assert.equal([...nickname].length, 32)
+  assert.equal(nickname, [...username].slice(0, 32).join(''))
+})
+
+test('并发 /auth/setup 只创建一个管理员，并发注册限流原子生效', async (t) => {
+  const database = await fixture()
+  const server = await boot(database, PORT_RACE)
+  t.after(async () => {
+    await stop(server)
+    await database.close()
+  })
+
+  const setups = await Promise.all(['raceadmin1', 'raceadmin2', 'raceadmin3'].map((username) =>
+    gatewayCall(PORT_RACE, '/auth/setup', {
+      method: 'POST', ip: '203.0.113.77',
+      body: { username, password: 'AdminPassphrase-2026!' },
+    })))
+  assert.deepEqual(setups.map((result) => result.status).sort(), [200, 409, 409])
+  assert.equal((await database.query("SELECT count(*)::int AS n FROM users WHERE role='admin'")).rows[0].n, 1)
+
+  // 同名注册 3 次/60s 限制：4 个并发请求仅 3 个进入后续流程（1 个成功、2 个 409），第 4 个 429。
+  const registrations = await Promise.all(Array.from({ length: 4 }, () =>
+    gatewayCall(PORT_RACE, '/auth/register', {
+      method: 'POST', ip: '203.0.113.88',
+      body: { username: 'RaceUser', password: 'RacePassword-2026!', consent: true },
+    })))
+  assert.deepEqual(registrations.map((result) => result.status).sort(), [201, 409, 409, 429])
+  assert.equal((await database.query(
+    "SELECT count(*)::int AS n FROM auth_attempts WHERE kind='register' AND key='user:raceuser'")).rows[0].n, 3)
+  assert.equal((await database.query(
+    "SELECT count(*)::int AS n FROM users WHERE username='RaceUser'")).rows[0].n, 1)
 })

@@ -3,6 +3,7 @@ import { mergeScrapedForm, nonEmptyFields, observedFields, hasSourceConflict, ca
 import { AI_IMPORT_KEY_PATTERN, AI_IMPORT_SCOPE, generateAiImportKey, hashAiImportKey } from './ai-import-keys.mjs'
 import { planMyRaceMigration, sameSelectedGroups } from './race-my-races.mjs'
 import { reviewAuthor } from './reviews.mjs'
+import { encode, checkConstraintError } from './auth.mjs'
 import {
   deriveGearUsage,
   gearUnavailableError,
@@ -10,7 +11,7 @@ import {
   parseMandatoryGear,
 } from './gear.mjs'
 
-export const encode = (salt, digest) => ['racepro-scrypt-v1',salt.toString('hex'),digest.toString('hex')].join('$')
+export { encode }
 const DUPLICATE_RACE_MESSAGE = '该赛事已有成绩记录，请直接修正已有成绩'
 function duplicateRaceError() {
   return Object.assign(Error(DUPLICATE_RACE_MESSAGE), { status: 409, code: 'duplicate' })
@@ -536,7 +537,9 @@ export function isolatedStore(pool, reads, allowSetup) {
       return rows[0] || null
     },
     async saveProfile(id, profile = {}) {
-      const { rows } = await pool.query(`INSERT INTO racepro_profiles(user_id,nickname,avatar,
+      let rows
+      try {
+        ;({ rows } = await pool.query(`INSERT INTO racepro_profiles(user_id,nickname,avatar,
           real_name,phone,gender,age,height,id_card,address,emergency_contact_name,emergency_contact_phone,
           itra_id,itra_index,itra_performance_score)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
@@ -555,7 +558,10 @@ export function isolatedStore(pool, reads, allowSetup) {
         [id, profile.nickname || '', profile.avatar || '', profile.realName || '', profile.phone || '',
           profile.gender || '', profile.age ?? null, profile.height ?? null, profile.idCard || '',
           profile.address || '', profile.emergencyContactName || '', profile.emergencyContactPhone || '',
-          profile.itraId || '', profile.itraIndex ?? null, profile.itraPerformanceScore ?? null])
+          profile.itraId || '', profile.itraIndex ?? null, profile.itraPerformanceScore ?? null]))
+      } catch (error) {
+        throw checkConstraintError(error, '个人资料不符合格式要求，请检查后重试。')
+      }
       return rows[0]
     },
     async raceTypeById(raceId) {
@@ -606,7 +612,7 @@ export function isolatedStore(pool, reads, allowSetup) {
         })
       } catch (error) {
         if (isUniqueViolation(error)) throw duplicateRaceError()
-        throw error
+        throw checkConstraintError(error, '成绩数据不符合格式要求，请检查数值范围。')
       }
       return { ...row, trackFileUrl: row.trackKey ? `/api/v1/results/${row.id}/track/file` : '' }
     },
@@ -644,7 +650,7 @@ export function isolatedStore(pool, reads, allowSetup) {
       } catch (error) {
         // 修改 raceId 撞到同一用户已有赛事的唯一索引时同样返回 409，不泄漏 500。
         if (isUniqueViolation(error)) throw duplicateRaceError()
-        throw error
+        throw checkConstraintError(error, '成绩数据不符合格式要求，请检查数值范围。')
       }
       return rows[0] ? { ...rows[0], trackFileUrl: rows[0].trackKey ? `/api/v1/results/${rows[0].id}/track/file` : '' } : null
     },
@@ -711,16 +717,20 @@ export function isolatedStore(pool, reads, allowSetup) {
       const contentType = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' }
         [objectKey.split('.').pop()?.toLowerCase()]
       if (!contentType || !raceId) throw Object.assign(Error('请先选择要上传照片的赛事。'), { status: 422 })
-      const { rows: counted } = await pool.query(
-        'SELECT count(*)::int AS n FROM public.race_photos WHERE user_id=$1 AND race_id=$2', [userId, raceId])
-      if (counted[0].n >= 20)
-        throw Object.assign(Error('每场赛事最多保存 20 张照片，请先删除部分照片再上传。'), { status: 422 })
-      const { rows } = await pool.query(`INSERT INTO public.race_photos(user_id,race_id,object_key,content_type,byte_size)
-          VALUES($1,$2,$3,$4,$5)
-          RETURNING id::text AS id,race_id AS "raceId",object_key AS "objectKey",
-            content_type AS "contentType",byte_size AS "byteSize",created_at AS "createdAt"`,
-        [userId, raceId, objectKey, contentType, byteSize])
-      return rows[0]
+      // 同一用户同一赛事的并发表单上传串行化，避免 count-then-insert 竞态突破 20 张上限。
+      return withTransaction(pool, async (client) => {
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`photo:${userId}:${raceId}`])
+        const { rows: counted } = await client.query(
+          'SELECT count(*)::int AS n FROM public.race_photos WHERE user_id=$1 AND race_id=$2', [userId, raceId])
+        if (counted[0].n >= 20)
+          throw Object.assign(Error('每场赛事最多保存 20 张照片，请先删除部分照片再上传。'), { status: 422 })
+        const { rows } = await client.query(`INSERT INTO public.race_photos(user_id,race_id,object_key,content_type,byte_size)
+            VALUES($1,$2,$3,$4,$5)
+            RETURNING id::text AS id,race_id AS "raceId",object_key AS "objectKey",
+              content_type AS "contentType",byte_size AS "byteSize",created_at AS "createdAt"`,
+          [userId, raceId, objectKey, contentType, byteSize])
+        return rows[0]
+      })
     },
     async findPhoto(userId, id) {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id))) return null
@@ -977,12 +987,15 @@ export function isolatedStore(pool, reads, allowSetup) {
       }
     },
     async saveGearChecklist(userId, { raceId, group, item, checked }) {
+      // 与 GET 相同的可见性口径：赛事不存在（或已下架）时不写入弱引用勾选记录。
+      const race = await reads.find(raceId, false)
+      if (!race) return null
       await pool.query(`INSERT INTO public.race_gear_checklist(user_id,race_id,group_name,item,checked)
         VALUES($1,$2,$3,$4,$5)
         ON CONFLICT (user_id,race_id,group_name,item)
         DO UPDATE SET checked=EXCLUDED.checked,updated_at=now()`,
-        [userId, raceId, group, item, checked])
-      return { raceId, group, item, checked }
+        [userId, race.id, group, item, checked])
+      return { raceId: race.id, group, item, checked }
     },
     async accountById(id) {
       if (!id || !UUID_PATTERN.test(id)) return null
@@ -1009,8 +1022,15 @@ export function isolatedStore(pool, reads, allowSetup) {
     },
     async setup(name,salt,digest) {
       if (!allowSetup) return false
-      return (await pool.query(`INSERT INTO users(username,display_name,email,role,password_hash)
-        VALUES($1,$1,'test@example.invalid','admin',$2) ON CONFLICT DO NOTHING`,[name,encode(salt,digest)])).rowCount
+      return withTransaction(pool, async (client) => {
+        // 串行化并发 /auth/setup：锁内重新检查管理员是否存在，避免创建多个管理员。
+        await client.query("SELECT pg_advisory_xact_lock(hashtext('racepro_admin_setup'))")
+        const result = await client.query(`INSERT INTO users(username,display_name,email,role,password_hash)
+          SELECT $1,$1,'test@example.invalid','admin',$2
+          WHERE NOT EXISTS (SELECT 1 FROM users WHERE role='admin')
+          ON CONFLICT DO NOTHING`, [name, encode(salt, digest)])
+        return result.rowCount
+      })
     },
     async change(salt,digest,previous) {
       return withTransaction(pool, async client => {
@@ -1051,6 +1071,23 @@ export function isolatedStore(pool, reads, allowSetup) {
     },
     async recordAttempt(kind, key) {
       await pool.query('INSERT INTO public.auth_attempts(kind,key) VALUES($1,$2)', [kind, key])
+    },
+    // 原子限流：同一 kind 串行化，先校验窗口内每个 key 的计数，再一次性写入全部 key，
+    // 避免并发 count-then-insert 绕过登录/注册限制。
+    async consumeAttempts(kind, entries, windowMs) {
+      return withTransaction(pool, async (client) => {
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`auth_attempts:${kind}`])
+        for (const { key, limit } of entries) {
+          const { rows } = await client.query(`SELECT count(*)::int AS n FROM public.auth_attempts
+            WHERE kind=$1 AND key=$2 AND at > now() - ($3::double precision * interval '1 millisecond')`,
+            [kind, key, windowMs])
+          if (rows[0].n >= limit) return false
+        }
+        for (const { key } of entries) {
+          await client.query('INSERT INTO public.auth_attempts(kind,key) VALUES($1,$2)', [kind, key])
+        }
+        return true
+      })
     },
     async clearAttempts(kind, key) {
       await pool.query('DELETE FROM public.auth_attempts WHERE kind=$1 AND key=$2', [kind, key])
@@ -1230,16 +1267,20 @@ export function isolatedStore(pool, reads, allowSetup) {
       }
     },
     async createRunner({ username, nickname, salt, digest }) {
-      const { rows } = await pool.query(
-        `WITH created AS (
-          INSERT INTO users(username,display_name,email,role,password_hash)
-          VALUES($1,$2,$3,'runner',$4) ON CONFLICT DO NOTHING RETURNING id
+      try {
+        const { rows } = await pool.query(
+          `WITH created AS (
+            INSERT INTO users(username,display_name,email,role,password_hash)
+            VALUES($1,$2,$3,'runner',$4) ON CONFLICT DO NOTHING RETURNING id
+          )
+          INSERT INTO racepro_profiles(user_id,nickname)
+            SELECT id,$2 FROM created RETURNING user_id AS id`,
+          [username, nickname, `runner-${randomUUID()}@users.racepro.invalid`, encode(salt, digest)],
         )
-        INSERT INTO racepro_profiles(user_id,nickname)
-          SELECT id,$2 FROM created RETURNING user_id AS id`,
-        [username, nickname, `runner-${randomUUID()}@users.racepro.invalid`, encode(salt, digest)],
-      )
-      return rows[0]?.id || null
+        return rows[0]?.id || null
+      } catch (error) {
+        throw checkConstraintError(error, '注册信息不符合格式要求，请检查账号或昵称。')
+      }
     },
     async createAiImportKey({ label, scope = AI_IMPORT_SCOPE, createdBy = 'admin' }) {
       const key = generateAiImportKey()
