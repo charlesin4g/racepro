@@ -105,8 +105,12 @@ export function MobileAuthProvider({ children }) {
   }
 
   async function logout() {
-    await request('auth/logout', { method: 'POST', data: {} })
-    setSession({ ...LOGGED_OUT_SESSION })
+    try {
+      await request('auth/logout', { method: 'POST', data: {} })
+    } finally {
+      // 即使网络失败也清理本地登录态，避免用户卡在已登录界面。
+      setSession({ ...LOGGED_OUT_SESSION })
+    }
   }
 
   // 修改密码：POST auth/password 成功后后端会删除全部会话并清除 Cookie，

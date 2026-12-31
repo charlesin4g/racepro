@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useMobileAuth } from '../auth'
 import MobilePasswordInput from '../components/MobilePasswordInput'
 import { useDocumentTitle } from '../useDocumentTitle'
 
 export default function MobileLoginPage() {
-  const { login, isLoggedIn, role } = useMobileAuth()
+  const { login, isLoggedIn, role, session } = useMobileAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const notice = typeof location.state?.notice === 'string' ? location.state.notice : ''
   useDocumentTitle('登录')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -42,11 +44,22 @@ export default function MobileLoginPage() {
   }
 
   if (isLoggedIn) {
+    const forced = session.mustChangePassword === true
     return (
       <section className="mobile-auth-card mobile-empty-state" role="status">
         <h1>已登录</h1>
-        <p>{role === 'admin' ? '当前登录的是管理员账号。' : '当前登录的是跑者账号。'}</p>
-        <button type="button" className="mobile-retry-btn" onClick={() => navigate('/')}>返回赛事广场</button>
+        <p>
+          {forced
+            ? '当前账号需要先修改初始密码。'
+            : role === 'admin' ? '当前登录的是管理员账号。' : '当前登录的是跑者账号。'}
+        </p>
+        <button
+          type="button"
+          className="mobile-retry-btn"
+          onClick={() => navigate(forced ? '/change-password' : '/')}
+        >
+          {forced ? '前往修改初始密码' : '返回赛事广场'}
+        </button>
       </section>
     )
   }
@@ -55,6 +68,7 @@ export default function MobileLoginPage() {
     <section className="mobile-auth-card">
       <h1 className="mobile-auth-title">登录赛事助手</h1>
       <p className="mobile-auth-sub">登录后可收藏赛事并跨设备同步我的赛事；管理员账号同样可使用个人功能。</p>
+      {notice && <p className="mobile-auth-success" role="status">{notice}</p>}
       <form onSubmit={submit}>
         <div className="mobile-field">
           <label htmlFor="m-login-username">账号</label>

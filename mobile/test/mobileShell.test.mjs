@@ -13,6 +13,11 @@ test('底部导航 4 项：越野赛 / 马拉松 / 训练 / 我的赛事（训�
   assert.match(block, /label: '训练'/)
   assert.match(block, /icon: <IconTraining \/>/)
   assert.doesNotMatch(source, /ITEMS\.length === 3|selectedIndex \* 3|length - 3/)
+  // tab 宽度与命中槽位按 ITEMS.length 参数化，不写死 3 项
+  assert.match(source, /style=\{\{ '--mobile-tab-count': ITEMS\.length \}\}/)
+  const css = readSource('mobile.css')
+  assert.match(css, /--lg-tab-width: calc\([\s\S]*?\/ var\(--mobile-tab-count, 4\)/)
+  assert.doesNotMatch(css, /--mobile-dock-search-space - 2 \* var\(--lg-tab-inset\)\) \/ 3/)
 })
 
 test('赛事列表与我的赛事处理训练 tab → /training', () => {

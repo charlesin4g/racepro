@@ -334,7 +334,11 @@ export default function MobileBottomBar({
         className={`mobile-bottom-dock${searchOpen ? ' is-searching' : ''}${showSearch ? '' : ' no-search'}`}
         ref={dockRef}
       >
-        <nav className="mobile-bottom-nav" aria-label="底部导航">
+        <nav
+          className="mobile-bottom-nav"
+          aria-label="底部导航"
+          style={{ '--mobile-tab-count': ITEMS.length }}
+        >
           <TabBar
             ref={tabRef}
             className="mobile-tab-pill"
