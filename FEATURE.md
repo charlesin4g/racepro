@@ -51,7 +51,7 @@ flowchart LR
 
 - **公开与管理 API**：`GET /api/v1/races`、`GET /api/v1/races/:id`；认证（登录/注册/登出、会话 `role`）；个人资料与头像；个人赛事（`/api/v1/me/races` 及 migrate/dry-run、migrate/apply、migration-status）；个人成绩与 GPX 轨迹/分段；训练打卡 CRUD；装备 CRUD、使用明细与强制装备清单（`/api/v1/gear`、`/api/v1/gear/:id`、`/api/v1/gear/:id/usage`、`/api/v1/gear/checklist`）；赛事照片；管理端赛事 CRUD、上下架、来源证据、导入密钥；见 `backend/server.mjs`、`backend/auth.mjs`、`backend/public-store.mjs`、`backend/isolated-store.mjs`、`backend/gear.mjs`。
 - **外部结构化赛事导入**：接收外部已整理赛事，进行身份匹配、来源证据、冲突审核、人工值保护和组别字段保守回填；见 `backend/ai-import.mjs`、`backend/ai-import-keys.mjs`、`backend/private-ai-import.mjs`、`backend/admin-proxy.mjs`、`docs/ai-import-api.md`。代码内未见完整自动联网采集或由大模型自行生成内容的流程。
-- **持久化模型**：`races`、`race_groups`、`race_editor`、`race_import_identities`、`race_import_evidence`、`racepro_profiles`、`ai_import_keys_v2`、`users`（含角色）、`race_my_races`、`race_user_migrations`、`race_results`、`race_result_photos`、`race_trainings`、`race_gear`、`race_gear_checklist`（另含 `race_trainings.gear_id`、`race_results.gear_id` 关联）；见 `backend/race-my-races-up.sql`、`backend/results-up.sql`、`backend/photos-up.sql`、`backend/roles-up.sql`、`backend/profile-up.sql`、`backend/trainings-up.sql`、`backend/gear-up.sql`、`backend/editor-*.sql`。
+- **持久化模型**：`races`、`race_groups`、`race_editor`、`race_import_identities`、`race_import_evidence`、`racepro_profiles`、`ai_import_keys_v2`、`users`（含角色）、`race_my_races`、`race_user_migrations`、`race_results`、`race_photos`、`race_trainings`、`race_gear`、`race_gear_checklist`（另含 `race_trainings.gear_id`、`race_results.gear_id` 关联）；见 `backend/race-my-races-up.sql`、`backend/results-up.sql`、`backend/photos-up.sql`、`backend/roles-up.sql`、`backend/profile-up.sql`、`backend/trainings-up.sql`、`backend/gear-up.sql`、`backend/editor-*.sql`。
 - **每日检索指引**：`docs/daily-race-import-task.md`、`docs/daily-race-import-sources.md` 描述外部执行者的检索、核实和回写要求。
 - **发布与部署工具**：`scripts/deploy.sh`（按上次发布 sha..本次源码自动生成版本说明、按 feat 提交自动提升基础版本 patch、高德地图 Key 构建配置、精简部署流程）、`docs/versioning.md`、`DEPLOY.md`、`docs/staging-deploy.md`、`stage.mjs`。
 
@@ -65,7 +65,7 @@ flowchart LR
 - **成绩 AI 识别暂缓**：个人成绩 `source` 字段允许 `ai_import`，但当前无成绩单 AI 识别或导入接口/页面；按 2026-12-26 记录 AI 识别保留为后续功能，暂不实现。
 - **互联网成绩抓取未做**：无来源白名单、多源一致验证或管理端成绩来源核对工作台（`docs/feature-pages-design.md` P3-A 为设计稿）。
 - **报名与服务边界**：官方报名链接为外部跳转，站内报名、开放注册（仅跑者自助注册已开放）、通知订阅、邮件和多人权限未启用，见 `README.md`。
-- **路由形态**：桌面/移动个人页仍是 hash 路由（`/#my-races`、`/#my-race/:id`、`/#releases`），hash → path 迁移为独立后续阶段，未排期。
+- **路由形态**：桌面端个人页仍使用 hash 路由（`/#my-races`、`/#my-race/:id`、`/#training`、`/#gear`、`/#data-migration`、`/#register`、`/#releases` 等，`/my-races` 重定向到 `/#my-races`），桌面端 hash → path 迁移为独立后续阶段，未排期。移动端使用 path 路由（`/`、`/races/:id`、`/my-races`、`/data-migration`、`/login`、`/register`），不使用 hash。
 - **调度边界**：仓库内未发现实际 cron 配置或常驻定时执行器；`docs/daily-race-import-task.md` 明确“单次运行完成本轮搜索与录入，不自行另建定时任务”。
 
 ## 进行中
@@ -88,7 +88,7 @@ flowchart LR
 | 03 训练管理首版 | 手动打卡（日期、类型、距离、时长、爬升、RPE、备注）、日历+列表+周汇总 | **已实现**（2026-12-31，见「已完成」）；剩余：目标赛事关联 | 阶段 01 的个人数据归属；与成绩联动依赖阶段 02 |
 | 04-A 趋势 / PB / 负荷 | 周跑量与 4 周滚动均值、按标准距离组别 PB、周负荷与急性:慢性比 | **已实现（过渡口径）**：周跑量趋势（4 周滚动均值）与训练负荷/急性:慢性比嵌入 `/#training` 周汇总；PB 按标准距离组别取最短用时（净成绩优先回退枪声，暂以未验证手动成绩计算并标注）；赛前 4 周训练摘要 | 阶段 02、03 的稳定数据；仅已验证成绩的紧缩依赖 04-B |
 | 04-B 互联网成绩抓取与多方验证 | 来源白名单、≥2 独立来源一致才确认、冲突待人工复核、出处标注、管理端核对工作台 | **部分实现**：成绩来源字段（manual/ai_import/web_import）与成绩页 URL 单次导入；白名单/多源核对工作台未实现 | 阶段 00、02；合规方案独立立项 |
-| 独立后续 | hash → path 路由迁移与旧 hash 重定向 | **未实现** | 阶段 00–04 完成 |
+| 独立后续 | 桌面端 hash → path 路由迁移与旧 hash 重定向（移动端已是 path 路由） | **未实现**（仅桌面端） | 阶段 00–04 完成 |
 
 ### 训练管理
 

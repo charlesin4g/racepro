@@ -37,8 +37,8 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 -p 6000 root@127.0.0.1 true
 | `RACEPRO_TEST_BASE_ENV` | `<REMOTE_ROOT>/deployments/prod-20261222-my-races-fix-b/.env` | 首次初始化远端 `.env` 与复制的 `compose.yaml` 来源 |
 | `RACEPRO_TEST_PUBLIC_HOST` | `www.racepro.run` | 公网 Host，用于 `PUBLIC_HOST` 与验收访问 |
 | `RACEPRO_RELEASE_DATE` | 本地当天 `YYYYMMDD` | 覆盖版本号中的发布日期，主要用于测试 |
-| `RACEPRO_LAST_RELEASE_JSON` | 未设置 | 本地提供上次发布记录 JSON（`version`、`sha`），用于 `--dry-run` 预览或测试覆盖远端 `last-release.json` |
-| `RACEPRO_RELEASE_HISTORY_JSON` | 未设置 | 本地提供版本说明发布历史 JSON，可单独或配合 `RACEPRO_LAST_RELEASE_JSON` 用于 `--dry-run` 预览，或测试覆盖远端 `release-history.json` |
+| `RACEPRO_LAST_RELEASE_JSON` | 未设置 | 本地提供上次发布记录 JSON（`version`、`sha`），用于 `--dry-run` 预览或测试覆盖远端 `last-release.json`。只覆盖“上次发布记录”，不会跳过远端 `release-history.json` 的读取：非 `--dry-run` 且未同时提供 `RACEPRO_RELEASE_HISTORY_JSON` 时仍会通过 SSH 读取远端历史（读取失败即中止） |
+| `RACEPRO_RELEASE_HISTORY_JSON` | 未设置 | 本地提供版本说明发布历史 JSON，可单独或配合 `RACEPRO_LAST_RELEASE_JSON` 用于 `--dry-run` 预览，或测试覆盖远端 `release-history.json`（非 `--dry-run` 时提供它会跳过远端历史读取） |
 | `RACEPRO_DEPLOY_ENV_FILE` | `<REMOTE_ROOT>/secrets/deploy.env` | 远端高德地图构建变量受限文件，见下文 |
 
 `--dry-run` 只读取本地已有的 `origin/main` 引用，不发起网络请求，也不读取远端 `last-release.json` / `release-history.json`（默认按无记录回退、不自动提升版本；需要预览自动提升时可通过 `RACEPRO_LAST_RELEASE_JSON` 传入记录，需要单独预览版本说明合并时可通过 `RACEPRO_RELEASE_HISTORY_JSON` 传入历史，两者可独立使用）。实际运行 `deploy` 时一定会先执行 `git fetch origin main` 并上传该提交源码。
@@ -49,7 +49,7 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 -p 6000 root@127.0.0.1 true
 
 1. 实际执行 `deploy` 时先在本地仓库执行 `git fetch origin main`，以 `FETCH_HEAD` 指向的完整 40 位提交作为本次发布源码 `SOURCE_SHA`。
 2. 计算本次基础版本（规则详见 `docs/versioning.md`）：
-   - 通过 SSH 读取远端 `<REMOTE_ROOT>/staging-dev/last-release.json`（上次成功发布的记录；也可用 `RACEPRO_LAST_RELEASE_JSON` 本地覆盖）以及同目录的 `release-history.json`（版本说明发布历史，首次发布时不存在；也可用 `RACEPRO_RELEASE_HISTORY_JSON` 本地覆盖）。SSH 连接失败/超时或响应在开始标记后缺少结束标记时会以非零状态中止部署且不做任何远端写操作，不会把读取失败当作“无历史”而覆盖远端 `release-history.json`。
+   - 通过 SSH 读取远端 `<REMOTE_ROOT>/staging-dev/release-history.json`（版本说明发布历史，首次发布时不存在；也可用 `RACEPRO_RELEASE_HISTORY_JSON` 本地覆盖）以及同目录的 `last-release.json`（上次成功发布的记录；也可用 `RACEPRO_LAST_RELEASE_JSON` 本地覆盖）。两项读取彼此独立：设置 `RACEPRO_LAST_RELEASE_JSON` 只覆盖上次发布记录，非 `--dry-run` 且未设置 `RACEPRO_RELEASE_HISTORY_JSON` 时仍会读取远端 `release-history.json`。SSH 连接失败/超时、响应缺少开始标记 `RACEPRO_META_BEGIN`/结束标记 `RACEPRO_META_END`/分隔行 `RACEPRO_META_SEPARATOR` 时会以非零状态中止部署且不做任何远端写操作，不会把读取失败当作“无历史”而覆盖远端 `release-history.json`。
    - 基线版本取“上次发布版本中的基础版本”与本次源码 `VERSION` 的较大值（按 SemVer 数值比较），避免回退。
    - 主动提升：当本次源码 `VERSION` 的基础版本相对上次发布的基础版本是 major 或 minor 提升（major 更大，或 major 相同而 minor 更大，例如上次 `0.1.28`、`VERSION` `0.2.1`）时，直接采用 `VERSION` 作为基础版本，不再叠加区间内的 feat patch；日志 `Version selection:` 记 `manual base bump: VERSION ... supersedes N feat commit(s) since ...`。仅 patch 级 `VERSION` 提升（major/minor 相同，如 `0.1.9` → `0.1.10`）或上次发布基础版本更高时仍按下条 feat 规则累加。
    - 执行 `git log --no-merges <上次发布 sha>..<SOURCE_SHA>`，按约定式提交标题识别 `feat` 类型（`feat:`、`feat(scope):`、`feat!:`，大小写不敏感），忽略 merge 提交；未触发主动 major/minor 提升时，每个 feat 提交使 patch +1，多个累加，破坏性 feat 也只加 patch，不升 major。
@@ -108,11 +108,11 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 -p 6000 root@127.0.0.1 true
    - `backend/gear-up.sql`
 
    其中 `backend/photos-up.sql`、`backend/trainings-up.sql`、`backend/race-my-races-up.sql`、`backend/accounts-up.sql`、`backend/reviews-up.sql` 与 `backend/gear-up.sql` 已纳入每次发布的数据库同步步骤，照片表、训练打卡表、个人赛事表、账号体系表（`user_sessions`/`auth_attempts`/`admin_audit_log` 与 `users.must_change_password`/`users.created_at`）、赛事口碑表（`race_reviews`）及装备库表（`race_gear`、`race_gear_checklist` 与训练/成绩的可选关联列 `gear_id`）结构会随发布检查并补齐。`backend/race-my-races-up.sql` 沿用生产库已存在的空表 `public.race_my_races`，全部使用 `IF NOT EXISTS`（不 DROP/重建、不改动已有列），并新建账号维度的迁移完成标记表 `public.race_user_migrations`。`backend/editor-review-auto-import.sql` 现在只幂等维护审核状态触发器与函数，不再包含 `UPDATE race_editor`；历史记录的一次性回填 SQL 拆分为 `backend/editor-review-auto-import-backfill.sql`，仅作为受控的一次性维护任务手动执行，不在每次发布中自动重跑。
-5. 从远端 `.env` 读取 `RACEPRO_DB_HOST`、`RACEPRO_DB_PORT`、`RACEPRO_DB_NAME`、`RACEPRO_DB_USER` 与 `PGPASS_PATH`（如为容器内 `/run/secrets/pgpass` 会映射回宿主机路径），运行只读的 `scripts/schema-probe.mjs`，核对共享 schema 检查与公开/管理读取，并将结果写入 `<REMOTE_ROOT>/staging-dev/schema-probe.json`；结果不满足 `ok` 与 `readOnly` 时停止发布。探测过程不输出连接对象/主机端口信息；数据库连接通过显式异步密码函数读取 pgpass，避免 `pg@8` 的 pgpass 弃用警告。
+5. 从远端 `.env` 读取 `RACEPRO_DB_HOST`、`RACEPRO_DB_PORT`、`RACEPRO_DB_NAME`、`RACEPRO_DB_USER` 与 `PGPASS_PATH`（如为容器内 `/run/secrets/pgpass` 会映射回宿主机路径），运行只读的 `scripts/schema-probe.mjs`，核对共享 schema 检查与公开/管理读取。探测结果先写入临时文件 `<REMOTE_ROOT>/staging-dev/schema-probe.json.tmp`，校验通过后才原子替换为 `schema-probe.json`；探测失败或输出无效时保留上一次成功结果并停止发布。探测过程不输出连接对象/主机端口信息；数据库连接通过显式异步密码函数读取 pgpass，避免 `pg@8` 的 pgpass 弃用警告。
 
 ### 4. 替换容器与验收
 
-1. 把远端 `.env` 的 `VERSION` 更新为本次发布版本，并同步 `PUBLIC_HOST`。
+1. 把远端 `.env` 的 `VERSION` 更新为本次发布版本，并同步 `PUBLIC_HOST`。**远端 `.env` 必须包含 `ENTRYPOINT_FILE=admin.mjs`**：`compose.yaml` 默认 `ENTRYPOINT_FILE:-readonly.mjs`（只读网关，非 GET 请求一律 405），而管理后台、登录/注册及验收的 POST 探针都依赖 `admin.mjs` 管理网关；缺少该变量会导致容器以只读网关启动、功能缺失且验收失败。
 2. 执行：
 
    ```sh
@@ -164,7 +164,7 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 -p 6000 root@127.0.0.1 true
 
 ## 远端前提与运行方式
 
-目标服务器需已配置 Docker、Docker Compose、位于 `<REMOTE_ROOT>/tools/node24`（或通过远端 `RACEPRO_BUILD_NODE_BIN` 指定）的 Node.js >=24 与同目录 `npm`、可用的 `race-intel-db` 容器与数据库凭据，以及可写部署目录。`scripts/deploy.sh` 是唯一发布入口，在本地或 Orca 终端通过普通 SSH 直接运行即可；脚本会拉取并上传 `origin/main` 源码，不支持单独打印远端脚本来手工执行（旧的 `netcatty-plan` 已移除，避免误用旧 `source` 目录）。
+目标服务器需已配置 Docker、Docker Compose、位于 `<REMOTE_ROOT>/tools/node24`（或通过远端 `RACEPRO_BUILD_NODE_BIN` 指定）的 Node.js >=24 与同目录 `npm`、可用的 `race-intel-db` 容器与数据库凭据、远端 `.env` 中的 `ENTRYPOINT_FILE=admin.mjs`（`compose.yaml` 缺省为只读网关 `readonly.mjs`），以及可写部署目录。`scripts/deploy.sh` 是唯一发布入口，在本地或 Orca 终端通过普通 SSH 直接运行即可；脚本会拉取并上传 `origin/main` 源码，不支持单独打印远端脚本来手工执行（旧的 `netcatty-plan` 已移除，避免误用旧 `source` 目录）。远端部署脚本使用目录锁 `<REMOTE_ROOT>/staging-dev/.deploy.lock` 拒绝并发部署，失败或结束时会由退出陷阱清理；若上次部署被强制中断留下锁目录，确认无部署进程后可手动移除。
 
 ## 本地验证
 

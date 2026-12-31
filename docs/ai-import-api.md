@@ -12,7 +12,7 @@
 - `POST /api/v1/admin/ai-import-keys`：请求体 `{ "label": "racepro-bot" }`。标签必填，去除首尾空白后长度为 1 至 64 个字符，不能包含控制字符/换行；有效密钥中标签不能重名（同名标签在吊销后可重新创建）。成功返回 `201` 和 `{ id, label, scope, created_at, key }`，其中 `key` 明文只在此响应出现一次。不会影响其他密钥。
 - `DELETE /api/v1/admin/ai-import-keys/:id`：只软吊销这一把（写入 `revoked_at`）。不存在的 id 返回 `404`；对已吊销的同一 id 再次调用是幂等的，返回 `200` 且不改变原吊销时间。
 
-旧版单密钥端点 `GET|POST|DELETE /api/v1/admin/ai-import-key` 的兼容行为：`GET` 仍返回 `{ "configured": <是否存在任意有效密钥> }`；`POST`（旧的全量轮换）和 `DELETE`（旧的全局撤销）已停用并返回 `410`，请改用上面的多密钥 API。旧管理页如仍调用旧接口，需要更新；当前管理平台页面已改用新接口。数据库中已有的全局密钥由 `backend/editor-details.sql` 幂等迁移为 `label = 'legacy'`、`scope = 'ai-import'`、`created_by = 'legacy'` 的记录，继续可用，不破坏线上现有调用方；确认新调用方切换后可单独吊销它。新表结构（`public.ai_import_keys`）包含 `id`、`key_hash`（唯一索引）、`label`、`scope`（仅允许 `ai-import`）、`created_at`、`created_by`、`last_used_at`、`revoked_at`。
+旧版单密钥端点 `GET|POST|DELETE /api/v1/admin/ai-import-key` 的兼容行为：`GET` 仍返回 `{ "configured": <是否存在任意有效密钥> }`；`POST`（旧的全量轮换）和 `DELETE`（旧的全局撤销）已停用并返回 `410`，请改用上面的多密钥 API。旧管理页如仍调用旧接口，需要更新；当前管理平台页面已改用新接口。数据库中已有的全局密钥由 `backend/editor-details.sql` 幂等迁移为 `label = 'legacy'`、`scope = 'ai-import'`、`created_by = 'legacy'` 的记录，继续可用，不破坏线上现有调用方；确认新调用方切换后可单独吊销它。新表结构（`public.ai_import_keys_v2`）包含 `id`、`key_hash`（唯一索引）、`label`、`scope`（仅允许 `ai-import`）、`created_at`、`created_by`、`last_used_at`、`revoked_at`；legacy `public.ai_import_keys` 仅保留为单键镜像表（由 `backend/editor-details.sql` 的触发器同步当前有效全局密钥，供旧版本只读兼容），新密钥的创建、鉴权与吊销均以 `public.ai_import_keys_v2` 为准。
 
 ### 本地生成专属密钥（运维/联调）
 
@@ -22,7 +22,7 @@
 node backend/ai-import-key-cli.mjs --label racepro-bot-local --scope ai-import
 ```
 
-脚本把明文密钥只打印到当前终端一次（不写文件或日志），`created_by` 记为 `local-cli`，并把摘要写入 `public.ai_import_keys`。请先确保已执行 `backend/editor-details.sql`。数据库连接配置缺失或不可用时会直接报错退出；同名有效标签已存在时也会报错，需换标签或先吊销旧密钥。
+脚本把明文密钥只打印到当前终端一次（不写文件或日志），`created_by` 记为 `local-cli`，并把摘要写入 `public.ai_import_keys_v2`。请先确保已执行 `backend/editor-details.sql`（创建 `ai_import_keys_v2` 及相关函数；脚本提示 `ai_import_keys_v2 表结构未升级` 时同样需先补执行该脚本）。数据库连接配置缺失或不可用时会直接报错退出；同名有效标签已存在时也会报错，需换标签或先吊销旧密钥。
 
 ## 调用
 
@@ -73,6 +73,11 @@ curl --fail-with-body \
 - **判定**：字段被标记为 `protected`，来源包括人工录入、管理端人工编辑，以及管理员在证据中“采用此值”后的字段。
 - **处理**：保留人工值，抓取值只作为证据记录；若抓取值与人工值不同，标记 `needs_review`。人工字段在后续导入中不会被自动覆盖。
 
+### 4. `groups` 按数组全量覆盖
+
+- **判定与处理**：每次导入传入的 `groups` 是完整组别列表。服务端按组名匹配已有组并保留旧组上本次未提交的字段后，用本次 `groups` 整体替换现有组别；本次列表中省略的组会被删除。若被删除的组仍被报名窗口、状态历史或订阅记录引用，整次导入回滚并返回 `409`。
+- **调用方注意**：每次导入必须发送完整的组别列表（未变化的组也要一并提交），不能只传新增或变更的组。
+
 ### 写入与审核闭环
 
 无论是否冲突，合并后的赛事内容都会在同一事务内写入；冲突只影响证据的 `accepted` 状态和审核状态，不会回滚整次导入（保护字段除外，它保留人工值）。无冲突时 `review_status = auto_fetched`，有冲突时为 `needs_review`。
@@ -122,6 +127,6 @@ curl -i -X POST https://<PUBLIC_HOST>/api/v1/admin/races/ai-import \
 
 还需确认 `GET /`、`GET /api/v1/races` 及管理页面仍经 `8787` 正常提供，非目标写接口仍要求原管理员 session；不要用有效赛事请求做生产验收。仓库不包含服务器上的 Caddy 配置，实际 Caddy upstream 和防火墙规则必须只读核对后再启用。
 
-要应用数据库结构，按现有管理端 schema 升级流程执行 `backend/editor-details.sql`，其中创建或幂等升级 `public.ai_import_keys` 多密钥表（含旧单密钥记录的 `legacy` 迁移）。
+要应用数据库结构，按顺序执行 `backend/editor-details.sql` → `backend/editor-review-recommendation.sql` → `backend/editor-review-auto-import.sql` → `backend/editor-ai-import.sql`：`editor-details.sql` 创建或幂等升级 `public.ai_import_keys_v2` 多密钥表（含旧单密钥记录的 `legacy` 迁移，并保留 `public.ai_import_keys` 作为单键镜像）；`editor-review-recommendation.sql` 增加审核状态和推荐星级；`editor-review-auto-import.sql` 维护同来源导入的审核状态触发器；`editor-ai-import.sql` 扩展审核状态约束并创建 `public.race_import_identities` 与 `public.race_import_evidence`（AI 导入依赖）。
 
 旧调用脚本必须迁移为 Bearer key，session cookie 不再适用于此端点。其他管理 API 和浏览器管理平台保持原 session 鉴权。

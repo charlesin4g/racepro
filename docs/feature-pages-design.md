@@ -1,5 +1,7 @@
 # RacePro 后续功能页面设计方案（UI/UX）
 
+> **实现现状提示**：本文为 2026-12-24 设计基线，部分决策已被后续实现取代（全站固定山野日历主题、管理员可使用个人功能、`/#results` 已并入 `/#my-race/:id` 等），以实现与 `roles.js`/`App.jsx` 为准。
+
 > 文档性质：基于 `FEATURE.md` 与 owner 对 Q1–Q9 决策的**页面设计与交互规划稿**，不含排期、开发承诺或上线时间。
 > 核查日期：2026-12-24（按 owner 决策修订）。
 > 依据：`FEATURE.md`（见 0.2 节）与当前工作树 `charlesin4g/racepro-feature-pages` HEAD `26fa1e4` 的实际代码。
@@ -80,36 +82,36 @@ Q1 与 Q6 已显著超出纯 UI 设计范围，本文**只定义其页面表面�
 
 ### 2.1 路由与导航现状
 
-| 端 | 文件 | 路由 / 导航 |
+| 端 | 文件 | 路由 / 导航（实现现状，2026-12-31） |
 | --- | --- | --- |
-| 桌面 | `frontend/src/App.jsx:37` | `Layout` 下：`/` 由 `Root()` 按 hash 分发（`#my-races`、`#my-race/:id` 为个人页，其余为 `RaceList`）；路径路由 `/my-races` → `/#my-races`、`/profile`、`/races/:id`、`*` → `NotFound` |
-| 桌面 | `frontend/src/components/Layout.jsx:8` | 主导航只有「赛事广场」「我的赛事」两项；顶部搜索框；未登录显示「登录」按钮；右侧 `AccountMenu`；`Footer`；`LoginDialog` |
-| 桌面 | `frontend/src/components/AccountMenu.jsx:24` | 已登录：个人信息 `/profile`、个人赛事 `/#my-races`、退出登录；未登录：登录；末尾固定「经典主题 / 山野日历」两个 `menuitemradio` |
-| 管理端 | `frontend/admin/main.jsx:175` | `basename="/admin"`：`/`、`races/new`、`ai-import-key`、`password`；主题随 `storage` 事件同步 |
-| 移动 | `mobile/src/App.jsx:20` | `/`、`/my-races`、`/races/:id`；`MobileBottomBar` 三项：越野赛、马拉松、我的赛事 + 独立搜索按钮 |
+| 桌面 | `frontend/src/App.jsx`、`frontend/src/data/roles.js` | `Layout` 下：`/` 由 `Root()` 按 `resolveHashRoute()` 分发（`/#register`、`/#my-races`、`/#my-race/:id`、`/#training`、`/#gear`、`/#data-migration`、`/#releases`，无 hash 为首页 `RaceOverview`）；路径路由 `/races`、`/races/:id`、`/profile`、`/settings`、`/change-password`、`/my-races` → `/#my-races`、`/admin/*`、`*` → `NotFound` |
+| 桌面 | `frontend/src/components/Layout.jsx` | 主导航：赛事总览 `/`、赛事广场 `/races`、我的赛事 `/#my-races`、训练管理 `/#training`（后两项限 runner/admin）、赛事管理 `/admin`（仅 admin）；顶部搜索框；未登录显示「注册」「登录」；右侧 `AccountMenu`；`Footer`；`LoginDialog` |
+| 桌面 | `frontend/src/components/AccountMenu.jsx` | 已登录：个人信息、我的赛事、训练管理、装备管理、本地数据迁移（未迁移时）、赛事管理（admin）、设置、退出登录；未登录：登录、注册跑者账号；无主题切换项 |
+| 管理端 | `frontend/admin/main.jsx` | `basename="/admin"`：`/`、`races/new`、`ai-import-key`、`password` 等；固定山野日历主题（`data-theme='trail'`） |
+| 移动 | `mobile/src/App.jsx` | path 路由：`/`、`/races/:id`、`/my-races`、`/data-migration`、`/login`、`/register`；`MobileBottomBar` 三项：越野赛、马拉松、我的赛事 + 独立搜索按钮 |
 
 **关键约束**：
 
-1. 桌面个人页采用 **hash 分段**（`/#my-races`、`/#my-race/:id`），而 `/profile`、`/races/:id` 采用路径路由。按 Q9 决策，**v1 保留 hash 路由**，所有新增个人页统一登记到 `frontend/src/App.jsx` 的集中式路由表，保持 `/#my-races`、`/#my-race/:id` 原样，不破坏已有书签；hash→path 迁移另排独立阶段。
+1. 桌面个人页采用 **hash 分段**（`/#my-races`、`/#my-race/:id`），而 `/profile`、`/races/:id` 采用路径路由。按 Q9 决策，**桌面端 v1 保留 hash 路由**，所有新增个人页统一登记到 `frontend/src/data/roles.js` 的 `ROUTES` / `ROLE_MATRIX`（由 `frontend/src/App.jsx` 的 `Root()` 消费），保持 `/#my-races`、`/#my-race/:id` 原样，不破坏已有书签；hash→path 迁移另排独立阶段。移动端已使用独立 path 路由，不经过此表。
 2. `styles.css:819` 规定 `.nav-links` 在 `≤680px` 时 `display:none`，移动端浏览器访问桌面端时**主导航不可见**，所有新入口在窄屏必须能经 `AccountMenu` 触达（该菜单在 `≤680px` 以 `createPortal` 弹层呈现，见 `AccountMenu.jsx:192`）。
 3. 顶部搜索框在 `Layout.jsx:67` 会随 `#my-races` 切换为「搜索我的赛事或城市…」，新页面需要显式接管或隐藏，避免搜索行为落空。
-4. `frontend/index.html:5` 与 `frontend/admin/index.html:2` 的首屏内联脚本按 `localStorage racepro-theme` 预设 `data-theme`，因此路由形态变更必须保证首屏 HTML 入口不变（Q9 保留 hash 的原因之一）。
+4. `frontend/index.html:5` 与 `frontend/admin/index.html:2` 的首屏内联脚本固定设置 `data-theme='trail'`，因此路由形态变更必须保证首屏 HTML 入口不变（Q9 保留 hash 的原因之一）。
 
-### 2.2 双主题机制
+### 2.2 主题机制（实现现状：全站固定山野日历）
+
+> **实现现状（2026-12-31）**：全站（桌面端、管理端、移动端）固定使用「山野日历」主题，不再提供经典主题与主题切换；`racepro-theme` 持久化、`storage` 事件跨标签同步以及 `AccountMenu` 中的主题切换菜单项均已移除。`frontend/index.html` 与 `frontend/admin/index.html` 的首屏脚本固定设置 `data-theme='trail'`；`frontend/src/context/AppContext.jsx` 与 `mobile/src/auth.jsx` 的 `theme` 固定为 `'trail'`（`setTheme` 仅兼容旧调用保留）。下表记录当前实现；原设计中的经典/山野双主题机制已过时。
 
 | 机制 | 实现位置 | 说明 |
 | --- | --- | --- |
-| 基础令牌 | `frontend/src/styles.css:5` | `:root` 定义经典蓝 `#2563EB` / 高对比橙 `#C2410C`、间距/字号/圆角/层级/动效令牌 |
-| 经典视觉层 | `frontend/src/glass.css` | 玻璃质感、渐变背景、阴影 |
-| 山野日历覆盖 | `frontend/src/theme.css:4` | `:root[data-theme="trail"]` 覆盖为纸色 `#F3EFE5`、森林绿 `#163E2E`、苔绿 `#9DB38F`、琥珀 `#F3E1CB`；衬线标题 `--font-head`；圆角 `--radius-md:16px`、`--radius-lg:20px` |
-| 持久化与同步 | `frontend/src/context/AppContext.jsx:49`、`frontend/src/components/AccountMenu.jsx:36`、`frontend/admin/main.jsx:17` | `localStorage` 键 `racepro-theme`，值 `classic` / `trail`；`storage` 事件跨标签同步；首屏内联脚本预设 `data-theme` |
-| 移动端（现状） | `mobile/src/components/MobileLayout.jsx:7` | 硬编码 `data-theme="light"`，**Q3 决定纳入双主题，需改造** |
+| 令牌与视觉层 | `frontend/src/theme.css`、`frontend/src/styles.css` | `[data-theme="trail"]` 令牌为全站唯一主题：纸色 `#F3EFE5`、森林绿 `#163E2E`、苔绿 `#9DB38F`、琥珀 `#F3E1CB`；衬线标题 `--font-head`；圆角 `--radius-md:16px`、`--radius-lg:20px`。原设计中的经典蓝 `#2563EB` 与 `glass.css` 经典质感不再启用 |
+| 主题注入 | `frontend/index.html:5`、`frontend/admin/index.html:2`、`frontend/src/context/AppContext.jsx:68`、`frontend/admin/main.jsx:8` | 首屏内联脚本固定设置 `data-theme='trail'`；`AppContext` 的 `theme` 固定返回 `'trail'`，无 `localStorage` 持久化与跨标签同步 |
+| 移动端 | `mobile/src/auth.jsx:10`、`mobile/src/components/MobileLayout.jsx:9` | `auth.jsx` 固定 `theme = 'trail'`；`MobileLayout` 读取 `useMobileAuth().theme` 设置 `data-theme`（已替换原硬编码 `data-theme="light"`），无切换入口 |
 
 **实现注意事项（来自现有代码）**：
 
 - `theme.css:1` 的 `.trail-overview { display:none }` 与 `theme.css:80` 的显示规则配合，使首页总览模块仅在山野日历主题出现；新页面**不要**复用 `.trail-overview` / `.trail-*` 类名承载通用内容。
 - `theme.css:62` 将 `.btn.ghost` 覆写为深底白字，仅适用于 `hero-card` 深底；新页面浅色背景上的次级按钮请使用 `.btn` 或 `.btn sm`。
-- `theme.css:37` 引用了 `--red-bg` / `--red`，而 trail 令牌块（`theme.css:19`）定义的是 `--trail-status-red` / `--trail-status-red-bg`，存在既有不一致；新页面错误态请**只使用**已在两主题都生效的令牌，或先统一该处令牌。
+- `theme.css:37` 引用了 `--red-bg` / `--red`，而 trail 令牌块（`theme.css:19`）定义的是 `--trail-status-red` / `--trail-status-red-bg`，存在既有不一致；新页面错误态请**只使用**已在 trail 主题生效的令牌，或先统一该处令牌。
 - `theme.css:98` 已支持 `prefers-reduced-motion: reduce`，新页面的动效应同样约束。
 
 ### 2.3 可复用的组件与样式资产
@@ -127,96 +129,97 @@ Q1 与 Q6 已显著超出纯 UI 设计范围，本文**只定义其页面表面�
 
 | 编号 | 阶段 | 交付形态 | hash 路由 / 位置 | 角色 | 主要入口 |
 | --- | --- | --- | --- | --- | --- |
-| **P0-0A** | 00 | 跑者自助注册页 | `#register`（桌面）/ `/register`（移动端） | 未登录访客（仅跑者） | 登录弹窗「注册跑者账号」、`LoginDialog` 切换 |
+| **P0-0A** | 00 | 跑者自助注册页 | `#register`（桌面 `/#register`）/ `/register`（移动端） | 未登录访客（仅跑者，`GuestOnly`） | 登录弹窗「注册跑者账号」、`LoginDialog` 切换 |
 | **P0-0B** | 00 | 登录与角色感知导航/守卫改造 | 所有个人页 + `/admin` | admin / runner | 主导航、AccountMenu、`LoginDialog` |
-| **P0-1** | 01 | 现有页改造 | `/#my-races`、`/races/:id#participation-groups` | runner | 主导航「我的赛事」、AccountMenu「个人赛事」 |
-| **P0-2** | 01 | 一次性迁移向导 | `/#data-migration` | runner | P0-1 迁移提示条、AccountMenu、`/profile` |
-| **P1-1** | 02 | 独立列表页 | `/#results` | runner | 主导航「我的成绩」、AccountMenu |
-| **P1-2** | 02 | 详情 / 录入编辑页 | `/#results/new`、`/#results/:id` | runner | P1-1、P0-1 个人赛事详情 |
-| **P2-1** | 03 | 独立页（日历 + 列表 + 周汇总） | `/#training` | runner | 主导航「训练管理」、AccountMenu |
-| **P2-2** | 03 | 手动打卡抽屉 | P2-1 内抽屉（或 `/#training/new`、`/#training/:id`） | runner | P2-1 日历/列表/周汇总 |
-| **P2-3** | 03 | 独立页 + 详情/编辑抽屉 | `/#gear`（`?detail=<id>`、`?edit=<id>`） | runner / admin（当前实现） | AccountMenu「装备管理」、个人赛事详情强制装备清单、成绩/训练装备链接 |
-| **P3-B** | 04-A | 嵌入模块 | `/#results#trend`（周跑量 + 4 周滚动均值）、PB 卡片与 PB 标记 | runner | 成绩列表 tab、成绩详情 |
-| **P3-C** | 04-A | 嵌入模块 | `/#training#load`、`/#my-race/:id#prep` | runner | 训练页「周汇总/负荷」区、个人赛事详情 |
+| **P0-1** | 01 | 现有页改造 | `/#my-races`、`/races/:id` | runner / admin | 主导航「我的赛事」、AccountMenu「我的赛事」 |
+| **P0-2** | 01 | 一次性迁移向导 | `/#data-migration`（桌面）、`/data-migration`（移动端） | runner / admin | P0-1 迁移提示条、AccountMenu、`/profile` |
+| **P1-1** | 02 | 并入个人赛事详情（无独立列表页） | `/#my-race/:id`「我的成绩」面板（原设计 `/#results` 未实现） | runner / admin | 个人赛事详情、`/#my-races` 概览卡 |
+| **P1-2** | 02 | 个人赛事详情内查看/录入编辑 | 内嵌于 `/#my-race/:id`（原设计 `/#results/new`、`/#results/:id` 未实现） | runner / admin | P1-1（个人赛事详情「我的成绩」面板） |
+| **P2-1** | 03 | 独立页（日历 + 列表 + 周汇总） | `/#training` | runner / admin | 主导航「训练管理」、AccountMenu |
+| **P2-2** | 03 | 手动打卡抽屉 | P2-1 内抽屉 | runner / admin | P2-1 日历/列表/周汇总 |
+| **P2-3** | 03 | 独立页 + 详情/编辑抽屉 | `/#gear`（`?detail=<id>`） | runner / admin（当前实现） | AccountMenu「装备管理」、个人赛事详情强制装备清单、成绩/训练装备链接 |
+| **P3-B** | 04-A | 嵌入模块 | `/#training` 周汇总（周跑量 + 4 周滚动均值）；PB 位于 `/#my-races` 概览卡与 `/#my-race/:id`「我的成绩」面板（原 `/#results#trend` 未实现） | runner / admin | 训练页「周汇总」、我的赛事概览与个人赛事详情 |
+| **P3-C** | 04-A | 嵌入模块 | `/#training` 周汇总负荷卡片、`/#my-race/:id#prep` | runner / admin | 训练页「周汇总/负荷」区、个人赛事详情 |
 | **P3-A** | 04-B | 独立核对工作台（管理端） | `/admin/result-reviews` | admin | `/admin` 导航「成绩来源核对」 |
+
+> **实现现状（2026-12-31）**：当前没有独立成绩页 `/#results`、`/#results/new`、`/#results/:id`，成绩的查看/录入/编辑并入个人赛事详情 `/#my-race/:id`，PB 展示在 `/#my-races` hero 概览卡与 `/#my-race/:id`「我的成绩」面板；个人功能（我的赛事、成绩、训练、装备、迁移）对 `runner` 与 `admin` 均开放（`RequireRole role={[ROLES.RUNNER, ROLES.ADMIN]}`），原「仅跑者可用」限制已取消；移动端当前无成绩、训练与装备页面。
 
 > **v1 明确不做（Q8 暂缓）**：无第三方设备/平台接入设置页、无「数据连接」菜单项、无提醒开关、无「规划中」可点击 tab、无占位按钮。P3-F（多组别/多次成绩、细分排名、分段数据、证书附件）也不在 v1 范围内，成绩字段以 Q4 为准。
 
 ### 3.2 集中式路由表（Q9）
 
-在 `frontend/src/App.jsx` 的 `Root()` 中把现有散落的 hash 判断收敛为**单一路由解析函数**，所有个人页使用 hash 分段，路径路由保持 `/profile`、`/races/:id`、`/my-races` → `/#my-races` 不变：
+`frontend/src/App.jsx` 的 `Root()` 按 `frontend/src/data/roles.js` 的 `ROUTES` / `resolveHashRoute()` 做单点 hash 分发；路径路由保持 `/profile`、`/settings`、`/change-password`、`/races`、`/races/:id`、`/my-races` → `/#my-races`、`/admin/*`。**实现现状（2026-12-31）**：下表已按当前路由表更新，原设计中的 `/#results`、`/#results/new`、`/#results/:id` 未实现（成绩并入 `/#my-race/:id`），`/#gear`、`/#releases` 与 `/settings` 已落地；桌面端仍保留 hash 路由，移动端使用独立路径路由（`/`、`/races/:id`、`/my-races`、`/data-migration`、`/login`、`/register`）。
 
-| 路由 | 页面 | 守卫 |
+| 路由 | 页面 | 守卫（当前实现） |
 | --- | --- | --- |
-| `/#register` | `P0-0A` 跑者自助注册 | 未登录访客（已登录直达对应角色首页） |
-| `/`（无 hash） | `RaceList` | 公开 |
+| `/#register` | P0-0A 跑者自助注册 | `GuestOnly`（未登录访客；已登录提示/返回） |
+| `/`（无 hash） | 首页总览 `RaceOverview`（旧 `/?q=...` 兼容跳转 `/races`） | 公开 |
+| `/races` | 赛事广场 `RaceList` | 公开 |
 | `/races/:id` | `RaceDetail` | 公开 |
-| `/#my-races` | `P0-1` | runner（`session.loading` → 加载态；非 runner → 角色提示 / 登录） |
-| `/#my-race/:id` | 个人赛事详情 | runner |
-| `/#data-migration` | `P0-2` | runner |
-| `/#results` | `P1-1` | runner |
-| `/#results/new`、`/#results/:id` | `P1-2` | runner |
-| `/#training` | `P2-1` | runner |
-| `/#gear`（`?detail=<id>`、`?edit=<id>`） | 装备管理（列表 + 详情/编辑抽屉） | runner / admin（当前实现） |
-| `/profile` | `Profile` | 已登录（runner / admin 按角色显示字段） |
+| `/#my-races` | P0-1 我的赛事 | `[RUNNER, ADMIN]` |
+| `/#my-race/:id` | 个人赛事详情（含「我的成绩」面板与赛前 4 周训练摘要） | `[RUNNER, ADMIN]` |
+| `/#data-migration` | P0-2 本地数据迁移 | `[RUNNER, ADMIN]` |
+| `/#training` | P2-1 训练管理（含周汇总/趋势/负荷） | `[RUNNER, ADMIN]` |
+| `/#gear`（`?detail=<id>`） | 装备管理（列表 + 详情/编辑抽屉） | `[RUNNER, ADMIN]` |
+| `/#releases` | 版本说明时间线 | 公开 |
+| `/my-races` | 重定向到 `/#my-races` | — |
+| `/profile` | 个人资料 `Profile` | 已登录（runner / admin 按角色显示字段） |
+| `/settings` | 设置 `Settings` | 已登录 |
+| `/change-password` | 修改密码 `ChangePassword` | 已登录 |
 | `/admin/*` | 管理端独立 bundle | admin |
 
-- 新增 `<RequireRole role="runner">` 与 `<RequireRole role="admin">` 守卫组件，复用 `Root()` 现有的 `session.loading` 与 `openLogin()` 模式；角色不匹配时显示明确提示而非静默跳转。
-- **独立后续阶段**：将上表 hash 路由整体迁移为 path 路由（`/my-races`、`/results`、`/training` 等）并保留旧 hash 重定向，另排阶段与回归清单；本阶段不改动书签语义、`frontend/index.html:5` 与 `frontend/admin/index.html:2` 的首屏主题脚本。
+- 守卫组件为 `frontend/src/components/RequireRole.jsx` 与 `GuestOnly`（见 `frontend/src/App.jsx`）；`[RUNNER, ADMIN]` 表示管理员也可使用个人功能，不再显示「仅跑者角色可用」。角色不匹配时显示明确提示而非静默跳转。
+- **独立后续阶段**：将桌面端 hash 路由整体迁移为 path 路由（`/my-races`、`/training` 等）并保留旧 hash 重定向，另排阶段与回归清单；本阶段不改动书签语义、`frontend/index.html:5` 与 `frontend/admin/index.html:2` 的首屏主题脚本。
 
 ### 3.3 角色权限与入口矩阵（Q1）
 
 | 区域 | admin | runner | 未登录 |
 | --- | --- | --- | --- |
-| 赛事广场 `/`、`/races/:id` | 只读浏览 | 只读浏览 | 只读浏览 |
-| 跑者自助注册 `/#register` | 不显示入口；直达提示「注册仅面向跑者」 | 不显示入口；已登录直达首页 | 完整访问 |
-| 个人赛事 / 成绩 / 训练（`#my-races`、`#results`、`#training`） | 不显示入口；直达显示「仅跑者角色可用」 | 完整访问 | 显示登录引导与注册入口 |
-| 个人信息 `/profile` | 可访问（管理员资料） | 可访问 | 登录引导 |
+| 首页 `/`、赛事广场 `/races`、`/races/:id` | 只读浏览 | 只读浏览 | 只读浏览 |
+| 跑者自助注册 `/#register` | 不显示入口；已登录直达提示已登录 | 不显示入口；已登录直达首页 | 完整访问 |
+| 个人赛事 / 成绩 / 训练 / 装备 / 迁移（`#my-races`、`#my-race/:id`、`#training`、`#gear`、`#data-migration`） | 完整访问（管理员可使用个人功能） | 完整访问 | 显示登录引导与注册入口 |
+| 个人信息 `/profile`、设置 `/settings`、修改密码 `/change-password` | 可访问（管理员资料） | 可访问 | 登录引导 |
 | 管理后台 `/admin/*`（含 P3-A 核对工作台） | 完整访问 | 不显示入口；直达显示 403 提示 | 管理端登录页 |
-| 主题切换（经典 / 山野日历） | 可用 | 可用 | 可用 |
+| 主题 | 全站固定山野日历，无切换入口 | 同左 | 同左 |
 
-**主导航（`Layout.jsx:42`）**：按角色渲染——
+**主导航（`Layout.jsx`，当前实现）**：按角色渲染——
 
-- 所有角色：`赛事广场` `/`
-- 仅 runner：`我的赛事` `/#my-races`、`我的成绩` `/#results`、`训练管理` `/#training`
-- 仅 admin（在桌面端可选显示 `赛事管理` `/admin/`，方便角色切换后的回跳；以不混淆两套 bundle 为前提）
+- 所有角色：`赛事总览` `/`、`赛事广场` `/races`
+- `runner` 与 `admin`：`我的赛事` `/#my-races`、`训练管理` `/#training`
+- 仅 admin：`赛事管理` `/admin`
 
-**`AccountMenu.jsx:24`**：
+**`AccountMenu.jsx`（当前实现）**：
 
 ```
-runner 已登录：
-个人信息  /profile
-个人赛事  /#my-races
-我的成绩  /#results
-训练管理  /#training
-────────────
-退出登录
-────────────
-经典主题  ✓
-山野日历  ✓
-
-admin 已登录：
+已登录（admin 额外显示「赛事管理」）：
 个人信息       /profile
-赛事管理       /admin/
-成绩来源核对   /admin/result-reviews（阶段 04-B 启用后显示）
+我的赛事       /#my-races
+训练管理       /#training
+装备管理       /#gear
+本地数据迁移   /#data-migration（仅迁移状态未完成时显示）
+赛事管理       /admin（仅 admin）
+设置           /settings
 ────────────
 退出登录
-────────────
-经典主题  ✓
-山野日历  ✓
+
+未登录：
+登录
+注册跑者账号   /#register
 ```
 
-> 管理员账号仍沿用现有本机初始化机制（`backend/auth.mjs` 的 setup / `allowSetup`），**不开放自助注册为管理员**；注册接口固定写入 `role = runner`，不接受客户端提交角色字段。
+> 原设计中的独立「我的成绩」入口与「经典主题 / 山野日历」主题切换菜单项已取消：成绩并入个人赛事详情 `/#my-race/:id`；全站固定山野日历主题。管理员账号仍沿用现有本机初始化机制（`backend/auth.mjs` 的 setup / `allowSetup`），**不开放自助注册为管理员**；注册接口固定写入 `role = runner`，不接受客户端提交角色字段。
 
-**顶部搜索框（`Layout.jsx:67`）**：`#my-races` 维持个人赛事筛选；`/#results` 筛选成绩（赛事名、名称、标准组别、备注）；`/#training` 筛选训练（类型、备注）；其它路由跳 `/?q=...`。
+**顶部搜索框（`Layout.jsx`）**：`/#my-races` 使用页内「搜索我的赛事或城市…」筛选个人赛事；其它路由提交后跳转 `/races?q=...`（原设计的 `/#results`、`/#training` 页内筛选未实现）。
 
-**移动端（Q3）**：`MobileBottomBar.jsx` 现为「越野赛 / 马拉松 / 我的赛事」三项 + 搜索按钮；纳入成绩/训练后建议扩展为四项「赛事 / 我的赛事 / 成绩 / 训练」+ 搜索按钮，具体排布列为 R4 待确认；移动端账号菜单与主题切换入口需与桌面双主题同步。
+**移动端**：`MobileBottomBar.jsx` 现为「越野赛 / 马拉松 / 我的赛事」三项 + 搜索按钮；当前移动端未实现成绩、训练与装备页面，也无主题切换入口（原 Q3 扩展建议为后续方向，排布见 R4 待确认）；现有移动端页面已统一固定山野日历主题。
 
 ---
 
 ## 4. 逐页设计方案
 
 > 所有线框图使用 ASCII 示意；「四态」指空态、加载态、错误态、成功态。v1 不含任何 Q8 暂缓功能的入口或占位按钮。
+
+> **实现现状（2026-12-31）**：本节页面编号、字段与交互仍作为设计依据，落点已按第 3 节调整：P0-0A/P0-0B/P0-1/P0-2 已实现；P1-1/P1-2 的成绩能力并入个人赛事详情 `/#my-race/:id`（无独立 `/#results` 页面）；P2-1/P2-2 训练管理已实现（`/#training`）；P2-3 装备管理已实现（`/#gear`）；P3-B/P3-C 的周跑量趋势、PB、训练负荷与赛前 4 周摘要已嵌入 `/#training` 与 `/#my-race/:id`（PB 为未验证过渡口径）；P3-A 核对工作台未实现。菜单与入口以 3.3 节为准；全站固定山野日历主题，不再有双主题切换；移动端当前仅实现赛事列表/详情、登录/注册、我的赛事与本地数据迁移。
 
 ---
 

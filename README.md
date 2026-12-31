@@ -6,7 +6,7 @@
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.1.11-blue)
+![Version](https://img.shields.io/badge/version-见根目录%20VERSION-blue)
 
 ## 目录
 
@@ -154,13 +154,14 @@ npm test
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `GET` | `/api/v1/auth/session` | 查询登录状态 |
-| `POST` | `/api/v1/auth/login` | 登录 |
+| `GET` | `/api/v1/auth/session` | 查询登录状态（含 `role`） |
+| `POST` | `/api/v1/auth/register` | 跑者自助注册（固定 `runner` 角色，不接受客户端指定角色） |
+| `POST` | `/api/v1/auth/login` | 登录（管理员或跑者） |
 | `POST` | `/api/v1/auth/logout` | 注销 |
 | `POST` | `/api/v1/auth/setup` | 仅用于隔离测试 |
 
-- 所有写请求须提供**同源 Origin** 和 JSON。
-- 登录后使用 `HttpOnly` 会话 Cookie，有效期 **8 小时**；退出、超时或服务重启后需要重新登录。
+- 所有写请求须提供**同源 Origin** 和 JSON；原生移动端 App（`CapacitorHttp`，无浏览器 Origin）在携带 `X-RacePro-Client: native` 请求头时由网关与后端按原生客户端放行，仍须通过会话 Cookie 鉴权。
+- 登录后使用 `HttpOnly` 会话 Cookie（`Path=/api/v1; SameSite=Strict; Max-Age=28800`），有效期 **8 小时**；会话保存在数据库 `public.user_sessions`（只存 token 摘要与密码指纹），服务重启不会使已登录会话失效，退出或到期后需要重新登录。
 
 ### 个人信息接口
 
@@ -175,9 +176,33 @@ npm test
 - 个人信息字段校验：手机号须为 11 位大陆手机号；身份证号须为通过校验位的 18 位居民身份证号；年龄 1–120 岁、身高 100–250 cm；姓名、性别、年龄、身高、身份证号、紧急联系人姓名与手机号为必填，地址选填。
 - `GET`/`PUT` 响应均不回传身份证号明文，页面编辑状态下才接收明文输入，且不写入浏览器本地缓存。
 
+### 个人数据与业务接口
+
+以下接口均需登录会话，按会话中的 `user.id` 归属且仅本人可见（管理员与跑者账号均可使用个人数据接口）；完整路由与字段校验以 `backend/server.mjs` 及各领域模块为准：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET`/`POST` | `/api/v1/me/races` | 个人赛事列表 / 加入个人赛事 |
+| `PUT`/`DELETE` | `/api/v1/me/races/{raceId}` | 更新所选参加组别 / 移出个人赛事 |
+| `GET` | `/api/v1/me/races/migration-status` | 本地旧收藏迁移状态 |
+| `POST` | `/api/v1/me/races/migrate/dry-run`、`/api/v1/me/races/migrate/apply` | 本地旧收藏迁移差异预检 / 幂等应用 |
+| `GET`/`POST` | `/api/v1/results` | 个人成绩列表 / 新建（`GET /api/v1/results/summary` 为 PB 汇总，`POST /api/v1/results/import-url` 为来源 URL 导入） |
+| `PUT`/`PATCH`/`DELETE` | `/api/v1/results/{id}` | 更新 / 删除个人成绩 |
+| `POST` | `/api/v1/results/{id}/track` | 上传 GPX 轨迹（`GET .../track/file` 下载、`GET .../track/splits` 分段、`DELETE .../track/delete` 删除） |
+| `GET`/`POST` | `/api/v1/trainings` | 训练打卡列表 / 新建 |
+| `PUT`/`PATCH`/`DELETE` | `/api/v1/trainings/{id}` | 更新 / 删除训练打卡 |
+| `GET`/`POST` | `/api/v1/gear` | 装备库列表 / 新建 |
+| `PUT`/`PATCH`/`DELETE` | `/api/v1/gear/{id}` | 更新 / 删除装备（`GET /api/v1/gear/{id}/usage` 为使用明细） |
+| `GET`/`PUT` | `/api/v1/gear/checklist` | 赛事强制装备清单勾选读取 / 保存 |
+| `GET`/`POST` | `/api/v1/race-photos` | 赛事照片列表 / 上传（`GET /api/v1/race-photos/{id}/file` 读取） |
+| `DELETE` | `/api/v1/race-photos/{id}` | 删除赛事照片 |
+| `GET` | `/api/v1/races/{id}/result-stats` | 同场成绩分布 / 百分位（登录只读） |
+| `GET` | `/api/v1/races/{id}/reviews` | 公开赛事口碑列表（无需登录，可携带会话识别本人点评） |
+| `PUT`/`DELETE` | `/api/v1/races/{id}/review` | 跑者创建或更新 / 删除本人点评（需该赛事完赛成绩） |
+
 ### 管理接口
 
-`/api/v1/admin/races` 下的所有接口均要求有效会话：
+`/api/v1/admin/races` 下的所有接口均要求有效管理员会话：
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
@@ -185,6 +210,10 @@ npm test
 | `POST` | `/api/v1/admin/races` | 新增 |
 | `PUT` | `/api/v1/admin/races/{id}` | 按 ID 更新（需传 `version` 防止覆盖其他窗口的修改） |
 | `PATCH` | `/api/v1/admin/races/{id}` | 按 ID 设置 `hidden` |
+| `GET`/`POST` | `/api/v1/admin/races/{id}/import-evidence` | 查看导入来源证据 / 人工选定采用值 |
+| `GET`/`POST`/`DELETE` | `/api/v1/admin/ai-import-keys[/:id]` | AI 导入专属密钥管理（旧单密钥端点 `GET /api/v1/admin/ai-import-key` 保留查询，写操作已停用返回 410） |
+| `GET` | `/api/v1/admin/quality-summary`、`/api/v1/admin/accounts`、`/api/v1/admin/audit-log` | 运营质量汇总 / 跑者账号列表 / 管理员审计日志（另有 `POST /api/v1/admin/accounts/{id}/reset-password` 重置跑者密码） |
+| `GET`/`POST` | `/api/v1/admin/reviews`、`/api/v1/admin/reviews/{id}/hide` | 赛事口碑列表 / 隐藏或恢复评价 |
 
 - AI 新建接口会自动设置审核状态；兼容导入程序使用旧 `POST` 接口时，来源类型为 `AI 抓取` 或 `每日赛事检索(补录)` 也会自动设为 `auto_fetched`。
 - AI 抓取导入使用专用 Bearer Key，详见 [`docs/ai-import-api.md`](docs/ai-import-api.md)。
@@ -193,18 +222,27 @@ npm test
 
 - 通过后台手动录入赛事，支持多组别、编辑、下架和恢复；保存立即生效，草稿仅在当前标签页临时保存。
 - 公开详情隐藏内部备注，下架记录只在后台可见；报名状态由管理员更新。
-- 注册、订阅、采集、邮件和多人权限**暂未启用**。
+- 管理员与跑者角色权限已启用：跑者可通过 `POST /api/v1/auth/register` 自助注册（固定 `runner` 角色），管理员账号仍仅由本机初始化且不开放注册；管理员同样可使用个人赛事、成绩、训练与装备等个人功能。站内报名、通知订阅、邮件与多人协作权限暂未启用。
+- 外部赛事采集由外部执行者通过专用 AI 导入接口（Bearer Key）写入，仓库内不含常驻抓取器或定时任务。
 
 ## 赛事录入字段升级
 
-按顺序执行以下脚本：
+以下顺序与 [`DEPLOY.md`](DEPLOY.md)「检查并同步数据库」及 `scripts/deploy.sh` 的自动迁移列表保持一致（`DEPLOY.md` 为唯一维护来源）；除 `backend/editor-up.sql` 外均为幂等脚本，可重复执行。**新库**从 `editor-up.sql` 开始按序执行，已有库升级前也应按序补齐缺失脚本：
 
-1. **新库**先执行 `backend/editor-up.sql`。
-2. **所有环境**在升级应用前执行或重跑 `backend/editor-details.sql`：补齐 `race_editor` 的 `organizations`、`register_start_at`，以及 `race_groups` 的 `early_bird_fee`、`editor_options`。该脚本依赖 legacy 表 `public.ai_import_keys`，缺失时统一部署前置检查会拒绝继续。
-3. 执行 `backend/editor-review-recommendation.sql`：增加审核状态和推荐星级。
-4. 执行 `backend/editor-review-auto-import.sql`：为后续同来源的直接写入设置审核状态（只维护触发器/函数，不改写已有个人审核记录）。如需回填历史 `每日赛事检索(补录)` 记录，仅在确认后由人工一次性执行 `backend/editor-review-auto-import-backfill.sql`；统一部署不会自动重跑该数据回填。
-5. **所有环境**在升级到含个人成绩功能的版本前，确认 `public.race_results` 是个人成绩表结构并执行 `backend/results-up.sql`；启动时会核对 `user_id`、`race_name` 等列，结构不匹配将直接拒绝启动。注意线上旧库可能存在同名的赛事成绩统计表（`id uuid, race_id text, year integer, stats jsonb, podium jsonb, distribution jsonb`），`CREATE TABLE IF NOT EXISTS` 会静默跳过旧表；需由数据库负责人先备份/迁移旧表数据并移除旧表，再执行 `backend/results-up.sql`。`backend/results-down.sql` 会拒绝删除非空表。
-6. **所有环境**在升级到含装备管理功能的版本前执行 `backend/gear-up.sql`：创建 `public.race_gear` 与 `public.race_gear_checklist`，并为 `public.race_trainings`、`public.race_results` 补齐可选外键列 `gear_id`（全部使用 `IF NOT EXISTS`，脚本可重复执行）。启动时会核对装备表结构与唯一索引，不匹配将拒绝启动。
+1. `backend/editor-up.sql`：**新库**创建 `public.race_editor`（该脚本不可重复执行；表已存在时跳过）。
+2. `backend/editor-details.sql`：补齐 `race_editor` 的 `organizations`、`register_start_at`，以及 `race_groups` 的 `early_bird_fee`、`editor_options`；同时创建/升级 `public.ai_import_keys_v2`（旧 `public.ai_import_keys` 保留为单键镜像）。该脚本依赖 legacy 表 `public.ai_import_keys`，缺失时统一部署前置检查会拒绝继续。
+3. `backend/editor-review-recommendation.sql`：增加审核状态和推荐星级。
+4. `backend/editor-review-auto-import.sql`：为后续同来源的直接写入设置审核状态（只维护触发器/函数，不改写已有个人审核记录）。如需回填历史 `每日赛事检索(补录)` 记录，仅在确认后由人工一次性执行 `backend/editor-review-auto-import-backfill.sql`；统一部署不会自动重跑该数据回填。
+5. `backend/editor-ai-import.sql`：扩展审核状态约束并创建 `public.race_import_identities`、`public.race_import_evidence`（AI 导入与管理端导入证据查询依赖这些表）。
+6. `backend/profile-up.sql`：创建 `public.racepro_profiles` 并补齐个人资料列（启动时强校验）。
+7. `backend/roles-up.sql`：为账号建立大小写不敏感全局唯一索引（启动时强校验）。
+8. `backend/results-up.sql`：**所有环境**在升级到含个人成绩功能的版本前，确认 `public.race_results` 是个人成绩表结构并执行该脚本；启动时会核对 `user_id`、`race_name` 等列，结构不匹配将直接拒绝启动。注意线上旧库可能存在同名的赛事成绩统计表（`id uuid, race_id text, year integer, stats jsonb, podium jsonb, distribution jsonb`），`CREATE TABLE IF NOT EXISTS` 会静默跳过旧表；需由数据库负责人先备份/迁移旧表数据并移除旧表，再执行 `backend/results-up.sql`。`backend/results-down.sql` 会拒绝删除非空表。
+9. `backend/photos-up.sql`：创建 `public.race_photos` 赛事照片表（启动时强校验）。
+10. `backend/trainings-up.sql`：创建 `public.race_trainings` 训练打卡表（启动时强校验）。
+11. `backend/race-my-races-up.sql`：创建/复用 `public.race_my_races` 与 `public.race_user_migrations` 迁移标记表（启动时强校验）。
+12. `backend/accounts-up.sql`：创建或补齐 `public.user_sessions`、`public.auth_attempts`、`public.admin_audit_log` 以及 `users` 的 `must_change_password`、`created_at` 等列（启动时强校验）。
+13. `backend/reviews-up.sql`：创建 `public.race_reviews` 赛事口碑表（启动时强校验）。
+14. `backend/gear-up.sql`：**所有环境**在升级到含装备管理功能的版本前执行：创建 `public.race_gear` 与 `public.race_gear_checklist`，并为 `public.race_trainings`、`public.race_results` 补齐可选外键列 `gear_id`（全部使用 `IF NOT EXISTS`，脚本可重复执行）。启动时会核对装备表结构与唯一索引，不匹配将拒绝启动。
 
 要点：
 
