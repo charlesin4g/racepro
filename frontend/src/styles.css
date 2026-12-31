@@ -2438,3 +2438,17 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
 .training-load-bar { display: block; width: 50%; max-width: 34px; background: var(--cta); border-radius: 4px 4px 0 0; }
 .training-load-bar-label { font-family: var(--font-mono); font-size: 10px; color: var(--muted); white-space: nowrap; }
 .training-load-missing { margin: 0; font-size: var(--text-xs); color: var(--amber); }
+
+
+/* ---------- 阶段 01：个人赛事迁移向导与提示条 ---------- */
+.migration-banner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; padding: var(--space-4) var(--space-5); margin-bottom: var(--space-4); border: 1px solid var(--border); }
+.migration-banner p { margin: 0; font-size: var(--text-sm); color: var(--text); line-height: 1.6; }
+.migration-panel { display: grid; gap: var(--space-3); padding: var(--space-5); margin-bottom: var(--space-4); }
+.migration-panel h2 { margin: 0; font-size: var(--text-base); font-family: var(--font-head); }
+.migration-panel p { margin: 0; font-size: var(--text-sm); color: var(--muted); line-height: 1.6; }
+.migration-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.migration-table th, .migration-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.migration-table thead th { background: var(--bg); color: var(--dim); font-size: var(--text-xs); }
+.migration-detail { margin: 4px 0 0; font-size: var(--text-xs); color: var(--muted); }
+.migration-clean { display: flex; align-items: center; gap: 8px; font-size: var(--text-sm); color: var(--text); cursor: pointer; }
+.migration-hint { font-size: var(--text-xs); color: var(--amber) !important; }

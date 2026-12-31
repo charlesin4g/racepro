@@ -17,7 +17,9 @@ import { cardLocation } from '../data/raceLocation'
 const GROUP_PREVIEW_COUNT = 6
 
 export default function MyRaces() {
-  const { myRaces, removeMyRace } = useApp()
+  const {
+    myRaces, removeMyRace, myRacesLoading, myRacesError, reloadMyRaces, localMyRacesCount,
+  } = useApp()
   const [live, setLive] = useState({})
   const [expandedGroups, setExpandedGroups] = useState({})
   const [pendingRemove, setPendingRemove] = useState(null)
@@ -141,6 +143,21 @@ export default function MyRaces() {
         </div>
       </section>
 
+      {localMyRacesCount > 0 && (
+        <section className="panel migration-banner" role="status" aria-label="本地数据迁移提示">
+          <p>检测到当前浏览器有 {localMyRacesCount} 条旧记录（未计入账号数据）；将以最新获取到的为准同步，迁移前会备份并展示差异预览。</p>
+          <Link className="btn primary" to="/#data-migration">查看并迁移</Link>
+        </section>
+      )}
+      {myRacesLoading && (
+        <p className="my-races-sync" role="status" aria-live="polite">正在加载我的赛事…</p>
+      )}
+      {myRacesError && (
+        <div className="my-race-load-error" role="alert">
+          <span>{myRacesError}</span>
+          <button type="button" className="btn sm" onClick={() => { reloadMyRaces().catch(() => {}) }}>重新加载</button>
+        </div>
+      )}
       <section id="race-results" aria-labelledby="my-races-list-heading">
         <h2 id="my-races-list-heading" className="visually-hidden">赛事列表</h2>
         {loadingCount > 0 && (

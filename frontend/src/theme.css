@@ -190,3 +190,9 @@
 [data-theme="trail"] .training-load-note { background: var(--amber-2); color: var(--cta); border-color: var(--line); }
 [data-theme="trail"] .training-load-card { background: var(--card); border-color: var(--line); }
 [data-theme="trail"] .training-table thead th { background: var(--paper); }
+
+
+/* 迁移向导（山野日历主题） */
+[data-theme="trail"] .migration-panel, [data-theme="trail"] .migration-banner { background: var(--card); border-color: var(--line); }
+[data-theme="trail"] .migration-table thead th { background: var(--paper); }
+[data-theme="trail"] .migration-hint { color: var(--cta) !important; }

@@ -12,6 +12,7 @@ import NotFound from './pages/NotFound'
 import RegisterPage from './pages/RegisterPage'
 import Releases from './pages/Releases'
 import Training from './pages/Training'
+import DataMigration from './pages/DataMigration'
 import RequireRole, { GuestOnly } from './components/RequireRole'
 import { useApp } from './context/AppContext'
 import { ROLES, ROUTES, resolveHashRoute } from './data/roles'
@@ -38,6 +39,8 @@ function Root() {
       return <Releases />
     case 'training':
       return <RequireRole role={[ROLES.RUNNER, ROLES.ADMIN]}><Training /></RequireRole>
+    case 'data-migration':
+      return <RequireRole role={[ROLES.RUNNER, ROLES.ADMIN]}><DataMigration /></RequireRole>
     case 'home':
       // Legacy plaza bookmarks such as /?q=... or /?status=open used to render RaceList on root.
       if (search) return <Navigate to={{ pathname: '/races', search }} replace />
