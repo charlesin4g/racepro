@@ -540,6 +540,13 @@ function TrackCard({
     fileInputRef.current?.click()
   }
 
+  function handleMapPaneClick(event) {
+    if (!edit || saving) return
+    // 全屏弹窗虽 portal 到 body，React 合成事件仍沿组件树冒泡到卡片；只响应地图容器自身区域的点击，不响应弹窗内点击。
+    if (!event.currentTarget?.contains(event.target)) return
+    openFilePicker()
+  }
+
   const hasOverlayIcons = canExpand || (!edit && Boolean(downloadUrl))
 
   return (
@@ -578,10 +585,10 @@ function TrackCard({
           </button>
         </div>
       </div>
-      {trackMessage && <p role="status" className="personal-result-track-message">{trackMessage}</p>}
       <div id={contentId} className="track-card-collapsible" hidden={!open}>
         {open && (
           <>
+            {trackMessage && <p role="status" className="personal-result-track-message">{trackMessage}</p>}
             {edit && (
               <div className="track-card-upload-row">
                 <button
@@ -615,7 +622,11 @@ function TrackCard({
             )}
             {trackUrl && (
               <div className="track-card-body">
-                <div className="track-card-map-pane">
+                <div
+                  className="track-card-map-pane"
+                  data-upload-click={edit ? 'true' : undefined}
+                  onClick={edit ? handleMapPaneClick : undefined}
+                >
                   <TrackMap
                     trackUrl={trackUrl}
                     trackName={trackName}
@@ -1055,6 +1066,8 @@ function RaceResults({ item, liveRace, groups }) {
         setState((prev) => ({ ...prev, loading: false, results: [...prev.results, record] }))
         setFormOpen(false)
         setEditingId(id)
+        // 自动创建草稿后卡片保持展开（展示上传进度/失败提示；成功后直接看到地图与分段）。
+        setAutoExpandTrackId(id)
         returnFocus.current = { kind: 'edit', id }
       }
       const data = await uploadResultTrack(id, file)

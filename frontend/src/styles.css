@@ -1966,6 +1966,8 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   align-items: start; min-width: 0;
 }
 .track-card-map-pane { position: relative; min-width: 0; display: grid; min-height: 0 }
+/* 编辑态点击地图/轨迹区域可重新选择 GPX 文件（上传触发按钮之外的可点击区） */
+.track-card-map-pane[data-upload-click="true"] { cursor: pointer; }
 /* 地图右上角悬浮图标：容器不拦截地图拖动/缩放，仅图标本身接收指针事件 */
 .track-card-map-overlay {
   position: absolute; top: calc(var(--space-3) + var(--space-2)); right: calc(var(--space-3) + var(--space-2));
@@ -2021,11 +2023,13 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   }
   .track-card-body:has(.personal-result-splits-table) .track-card-map-pane .track-map-note { align-self: center; }
   .track-card-body:has(.personal-result-splits-table) .track-card-map-pane .track-map-viewport {
-    min-height: 0; height: 100%;
+    position: relative; min-height: 280px; height: 100%;
   }
+  /* 地图画布绝对定位铺满视口：SVG 的 viewBox 宽高比不参与网格/弹性尺寸计算，
+     避免 ResizeObserver 用取整后的 clientHeight 回写 viewBox 时在部分宽度下形成无限增高循环。 */
   .track-card-body:has(.personal-result-splits-table) .track-card-map-pane .track-map-canvas,
   .track-card-body:has(.personal-result-splits-table) .track-card-map-pane .track-map-svg {
-    height: 100%; min-height: 280px;
+    position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0;
   }
   .track-card-body:has(.personal-result-splits-table) .personal-result-splits {
     align-content: start;

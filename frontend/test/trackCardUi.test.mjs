@@ -202,6 +202,8 @@ test('卡片默认收起，展开后显示地图与悬浮图标；展开按钮�
 
   const dialog = document.querySelector('[role="dialog"]')
   assert.ok(dialog)
+  // 弹窗标题行也不显示服务商标签（规格 3：不再出现 span.track-map-provider）
+  assert.equal(document.querySelector('.track-map-provider'), null)
   // 弹窗打开时卡片悬浮图标隐藏且不可误触
   assert.equal(document.querySelector('.track-card-map-overlay').hidden, true)
   assert.equal(dialog.getAttribute('aria-modal'), 'true')
@@ -513,6 +515,27 @@ test('编辑态卡片：上传触发按钮点击选择文件、可聚焦禁用�
   assert.equal(selected.length, 1)
   assert.equal(selected[0], file)
 
+  // 编辑态点击地图/轨迹区域可重新选择 GPX（规格 2：既有交互保留）
+  const pane = document.querySelector('.track-card-map-pane')
+  assert.ok(pane)
+  assert.equal(pane.getAttribute('data-upload-click'), 'true')
+  const svg = pane.querySelector('svg.track-map-svg')
+  assert.ok(svg)
+  await act(async () => { svg.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true })) })
+  assert.equal(inputClicks, 2)
+  // 点击悬浮展开图标打开弹窗，但不得触发重新上传（阻止事件冒泡）
+  const expandBtn = pane.querySelector('button[aria-label="展开地图"]')
+  assert.ok(expandBtn)
+  await clickNode(expandBtn)
+  assert.equal(inputClicks, 2)
+  assert.ok(document.querySelector('[role="dialog"]'))
+  // 弹窗内经 portal 渲染，React 合成事件仍会冒泡到卡片；弹窗内点击（含关闭按钮）不得触发重新上传
+  await clickNode(document.querySelector('.track-map-dialog-title'))
+  assert.equal(inputClicks, 2)
+  await clickNode(document.querySelector('[aria-label="关闭地图"]'))
+  assert.equal(inputClicks, 2)
+  assert.equal(document.querySelector('[role="dialog"]'), null)
+
   const del = document.querySelector('button[aria-label="删除轨迹文件"]')
   assert.ok(del)
   assert.equal(del.tagName, 'BUTTON')
@@ -530,8 +553,34 @@ test('编辑态卡片：上传触发按钮点击选择文件、可聚焦禁用�
   // 展开/收起按钮不受保存中影响
   assert.equal(document.querySelector('.track-card-toggle').disabled, false)
   savingTrigger.click()
-  assert.equal(inputClicks, 1)
+  assert.equal(inputClicks, 2)
   assert.match(document.querySelector('.track-card-drop-hint').textContent, /处理中…/)
+})
+
+test('收起时标题行以下全部隐藏：上传状态提示 trackMessage 仅在展开后显示', async (t) => {
+  const { TrackMap } = makeTrackMap()
+  const TrackCard = makeTrackCard(TrackMap)
+  await mount(React.createElement(TrackCard, {
+    ...cardDefaults,
+    mode: 'edit',
+    trackUrl: '/api/v1/results/11/track/file?v=track-message',
+    trackName: 'msg.gpx',
+    hasTrack: true,
+    trackMessage: '已根据轨迹自动回填净距离、净爬升、净下降',
+  }), t)
+  await settle()
+  assert.equal(document.querySelector('.track-card-toggle').getAttribute('aria-expanded'), 'false')
+  assert.equal(document.querySelector('.personal-result-track-message'), null)
+  assert.equal(document.querySelector('.track-card-upload-trigger'), null)
+  await toggleCard(true)
+  await settle()
+  const message = document.querySelector('.personal-result-track-message')
+  assert.ok(message)
+  assert.equal(message.getAttribute('role'), 'status')
+  assert.match(message.textContent, /已根据轨迹自动回填净距离、净爬升、净下降/)
+  await toggleCard(false)
+  await settle()
+  assert.equal(document.querySelector('.personal-result-track-message'), null)
 })
 
 test('编辑态拖拽悬停提示显示在卡片内，且收起状态下仍可挂载拖放处理', async (t) => {

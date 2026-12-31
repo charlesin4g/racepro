@@ -100,6 +100,11 @@ test('越野数据分组保留净距离/净爬升/净下降/ITRA，并以合并�
   assert.match(trackCardSection, /className="track-card-toggle"[\s\S]*?aria-expanded=\{open\}[\s\S]*?aria-controls=\{contentId\}/)
   assert.match(trackCardSection, /<div id=\{contentId\} className="track-card-collapsible" hidden=\{!open\}>/)
   assert.match(trackCardSection, /\{open && \(/)
+  // 收起时标题行以下全部隐藏：上传状态提示位于折叠容器内部（展开后才渲染）
+  const collapsibleAt = trackCardSection.indexOf('<div id={contentId} className="track-card-collapsible"')
+  const messageAt = trackCardSection.indexOf('{trackMessage && <p role="status" className="personal-result-track-message">{trackMessage}</p>}')
+  assert.ok(collapsibleAt >= 0 && messageAt > collapsibleAt)
+  assert.match(trackCardSection, /<div\s+className="track-card-map-pane"\s+data-upload-click=\{edit \? 'true' : undefined\}\s+onClick=\{edit \? handleMapPaneClick : undefined\}/)
   // 下载与展开图标位于地图右上角悬浮层，点击不触发卡片/地图事件
   assert.match(trackCardSection, /<div className="track-card-map-overlay" hidden=\{mapExpanded\}>/)
   assert.match(trackCardSection, /<a\s+className="track-card-map-icon track-card-download"\s+href=\{downloadUrl\}\s+download=\{downloadName \|\| 'track\.gpx'\}\s+aria-label="下载轨迹"\s+title="下载轨迹"\s+onClick=\{\(event\) => event\.stopPropagation\(\)\}/)

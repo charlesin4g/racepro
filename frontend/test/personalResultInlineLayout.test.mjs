@@ -49,7 +49,10 @@ test('分段区域无纵向/横向滚动条，宽屏并排时地图与分段整�
   // 宽屏并排等高：地图区域随分段撑开的高度铺满，窄屏保持固定高度
   assert.match(css, /\.track-card-body:has\(\.personal-result-splits-table\) \.track-card-map-pane \{\s*grid-template-rows: minmax\(0, 1fr\);\s*\}/)
   assert.match(css, /\.track-card-body:has\(\.personal-result-splits-table\) \.track-card-map-pane \.track-map-body \{\s*height: 100%; min-height: 0;\s*grid-template-rows: minmax\(0, 1fr\) auto;\s*\}/)
-  assert.match(css, /\.track-card-body:has\(\.personal-result-splits-table\) \.track-card-map-pane \.track-map-viewport \{\s*min-height: 0; height: 100%;\s*\}/)
-  assert.match(css, /\.track-card-body:has\(\.personal-result-splits-table\) \.track-card-map-pane \.track-map-canvas,\s*\.track-card-body:has\(\.personal-result-splits-table\) \.track-card-map-pane \.track-map-svg \{\s*height: 100%; min-height: 280px;\s*\}/)
+  // 等高布局下地图视口为定位上下文（保留 280px 最小高度），画布绝对定位铺满：
+  // SVG 的 viewBox 宽高比不能参与网格尺寸计算，否则 ResizeObserver 用取整后的
+  // clientHeight 回写 viewBox 时会在部分宽度形成持续增高循环（如 1280px + 25 行分段）。
+  assert.match(css, /\.track-card-body:has\(\.personal-result-splits-table\) \.track-card-map-pane \.track-map-viewport \{\s*position: relative; min-height: 280px; height: 100%;\s*\}/)
+  assert.match(css, /\.track-card-body:has\(\.personal-result-splits-table\) \.track-card-map-pane \.track-map-canvas,\s*\.track-card-body:has\(\.personal-result-splits-table\) \.track-card-map-pane \.track-map-svg \{\s*position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0;\s*\}/)
   assert.match(css, /\.track-map-canvas, \.track-map-svg \{ height: 280px \}/)
 })

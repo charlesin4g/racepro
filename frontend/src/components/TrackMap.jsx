@@ -305,9 +305,6 @@ export default function TrackMap({
                 <IconRoute size={16} aria-hidden="true" /> 轨迹地图
               </h2>
               <div className="track-map-dialog-head-meta">
-                <span className={`track-map-provider${provider === 'amap' ? ' is-amap' : ' is-preview'}`}>
-                  {provider === 'amap' ? '高德地图' : '轨迹预览'}
-                </span>
                 <button
                   ref={closeRef}
                   type="button"
