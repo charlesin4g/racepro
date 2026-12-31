@@ -12,15 +12,8 @@ import MobileProfile from './pages/MobileProfile'
 import MobileSettings from './pages/MobileSettings'
 import MobileChangePassword from './pages/MobileChangePassword'
 import MobileTraining from './pages/MobileTraining'
-
-function MobileGearPlaceholder() {
-  return (
-    <section className="mobile-empty-state" role="status" aria-label="装备管理">
-      <h1>装备管理</h1>
-      <p>功能建设中…</p>
-    </section>
-  )
-}
+import MobileGear from './pages/MobileGear'
+import MobileGearDetail from './pages/MobileGearDetail'
 
 function MobileReleasesPlaceholder() {
   return (
@@ -54,8 +47,8 @@ export default function App() {
         <Route path="/training" element={<MobileTraining />} />
         <Route path="/data-migration" element={<MobileDataMigration />} />
         <Route path="/races/:id" element={<MobileRaceDetail />} />
-        <Route path="/gear" element={<MobileGearPlaceholder />} />
-        <Route path="/gear/:id" element={<MobileGearPlaceholder />} />
+        <Route path="/gear" element={<MobileGear />} />
+        <Route path="/gear/:id" element={<MobileGearDetail />} />
         <Route path="/profile" element={<MobileProfile />} />
         <Route path="/settings" element={<MobileSettings />} />
         <Route path="/change-password" element={<MobileChangePassword />} />

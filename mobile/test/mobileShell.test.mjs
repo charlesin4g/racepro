@@ -59,7 +59,12 @@ test('App 路由包含全部新增路由与占位组件', () => {
   assert.match(app, /<Route path="\/my-races\/:raceId" element=\{<MobileMyRaceDetail \/>\} \/>/)
   assert.doesNotMatch(app, /MobileMyRaceDetailPlaceholder/)
   assert.match(readSource('pages/MobileMyRaceDetail.jsx'), /aria-label="个人赛事详情"/)
-  assert.match(app, /aria-label="装备管理"/)
+  assert.match(app, /import MobileGear from '\.\/pages\/MobileGear'/)
+  assert.match(app, /import MobileGearDetail from '\.\/pages\/MobileGearDetail'/)
+  assert.match(app, /<Route path="\/gear" element=\{<MobileGear \/>\} \/>/)
+  assert.match(app, /<Route path="\/gear\/:id" element=\{<MobileGearDetail \/>\} \/>/)
+  assert.doesNotMatch(app, /MobileGearPlaceholder/)
+  assert.match(readSource('pages/MobileGear.jsx'), /aria-label="装备管理"/)
   assert.match(app, /aria-label="版本说明"/)
 })
 
