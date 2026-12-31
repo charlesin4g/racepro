@@ -32,6 +32,7 @@
 !backend/trainings-schema.mjs
 !backend/accounts.mjs
 !backend/reviews.mjs
+!backend/gear.mjs
 !backend/result-stats.mjs
 !backend/race-my-races.mjs
 !backend/race-my-races-schema.mjs

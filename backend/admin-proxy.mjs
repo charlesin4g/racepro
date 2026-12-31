@@ -28,6 +28,10 @@ export function createAdminProxy({ host, lanHost, origins, publicPort, privatePo
     { pattern: /^\/api\/v1\/admin\/audit-log$/, methods: ['GET'] },
     { pattern: /^\/api\/v1\/admin\/reviews$/, methods: ['GET'] },
     { pattern: /^\/api\/v1\/admin\/reviews\/\d+\/hide$/, methods: ['POST'] },
+    { pattern: /^\/api\/v1\/gear$/, methods: ['GET', 'POST'] },
+    { pattern: /^\/api\/v1\/gear\/\d+$/, methods: ['PUT', 'PATCH', 'DELETE'] },
+    { pattern: /^\/api\/v1\/gear\/\d+\/usage$/, methods: ['GET'] },
+    { pattern: /^\/api\/v1\/gear\/checklist$/, methods: ['GET', 'PUT'] },
   ]
 
   return createServer((req, res) => {

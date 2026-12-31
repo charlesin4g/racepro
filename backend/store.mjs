@@ -10,6 +10,7 @@ import {
   assertMyRacesSchema,
   assertAccountsSchema,
   assertReviewsSchema,
+  assertGearSchema,
 } from './schema-checks.mjs'
 
 export async function openStore(statusMap) {
@@ -39,5 +40,6 @@ export async function openStore(statusMap) {
   await assertMyRacesSchema(pool)
   await assertAccountsSchema(pool)
   await assertReviewsSchema(pool)
+  await assertGearSchema(pool)
   return isolatedStore(pool, reads, Boolean(pglite || schema))
 }

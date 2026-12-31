@@ -1,0 +1,12 @@
+BEGIN;
+SET LOCAL lock_timeout = '2s';
+SET LOCAL statement_timeout = '10s';
+DROP INDEX IF EXISTS public.race_gear_checklist_unique_idx;
+DROP TABLE IF EXISTS public.race_gear_checklist;
+DROP INDEX IF EXISTS public.race_trainings_gear_idx;
+DROP INDEX IF EXISTS public.race_results_gear_idx;
+ALTER TABLE public.race_trainings DROP COLUMN IF EXISTS gear_id;
+ALTER TABLE public.race_results DROP COLUMN IF EXISTS gear_id;
+DROP INDEX IF EXISTS public.race_gear_user_status_idx;
+DROP TABLE IF EXISTS public.race_gear;
+COMMIT;

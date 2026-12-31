@@ -175,6 +175,7 @@ export async function runAcceptanceChecks({
     body: JSON.stringify({ url: 'https://example.com/result' }),
   })
   await request('trainings_api_unauth', '/api/v1/trainings', { expectedStatus: 401 })
+  await request('gear_api_unauth', '/api/v1/gear', { expectedStatus: 401 })
   await request('my_races_api_unauth', '/api/v1/me/races', { expectedStatus: 401 })
   await request('result_stats_api_unauth', '/api/v1/races/__missing__/result-stats', { expectedStatus: 401 })
   await request('quality_summary_api_unauth', '/api/v1/admin/quality-summary', { expectedStatus: 401 })
@@ -228,6 +229,7 @@ const CLI_LABELS = {
   track_file_unauth: 'track_file_unauth',
   import_url_unauth: 'import_url_unauth',
   trainings_api_unauth: 'trainings_api_unauth',
+  gear_api_unauth: 'gear_api_unauth',
   my_races_api_unauth: 'my_races_api_unauth',
   result_stats_api_unauth: 'result_stats_api_unauth',
   quality_summary_api_unauth: 'quality_summary_api_unauth',

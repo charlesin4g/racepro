@@ -23,6 +23,7 @@ async function fixtureServer(t, overrides = {}) {
     if (url === '/api/v1/results') { res.writeHead(overrides.resultsStatus ?? 401).end('{}'); return }
     if (url === '/api/v1/results/import-url' && req.method === 'POST') { res.writeHead(overrides.importUrlStatus ?? 401).end('{}'); return }
     if (url === '/api/v1/trainings') { res.writeHead(overrides.trainingsStatus ?? 401).end('{}'); return }
+    if (url === '/api/v1/gear') { res.writeHead(overrides.gearStatus ?? 401).end('{}'); return }
     if (url === '/api/v1/me/races') { res.writeHead(overrides.myRacesStatus ?? 401).end('{}'); return }
     if (url === '/api/v1/races/__missing__/result-stats') { res.writeHead(overrides.resultStatsStatus ?? 401).end('{}'); return }
     if (url === '/api/v1/admin/quality-summary') { res.writeHead(overrides.qualitySummaryStatus ?? 401).end('{}'); return }
@@ -71,6 +72,7 @@ test('acceptance checks pass on a healthy host and send Origin on unauth write p
     ['track_file_unauth', true],
     ['import_url_unauth', true],
     ['trainings_api_unauth', true],
+    ['gear_api_unauth', true],
     ['my_races_api_unauth', true],
     ['result_stats_api_unauth', true],
     ['quality_summary_api_unauth', true],
@@ -91,6 +93,7 @@ test('acceptance checks pass on a healthy host and send Origin on unauth write p
   assert.match(lines, /^track_file_unauth=401$/m)
   assert.match(lines, /^import_url_unauth=401$/m)
   assert.match(lines, /^trainings_api_unauth=401$/m)
+  assert.match(lines, /^gear_api_unauth=401$/m)
   assert.match(lines, /^my_races_api_unauth=401$/m)
   assert.match(lines, /^result_stats_api_unauth=401$/m)
   assert.match(lines, /^quality_summary_api_unauth=401$/m)

@@ -19,6 +19,7 @@ export const BASE_BACKEND_FILES = [
   'trainings-schema.mjs',
   'accounts.mjs',
   'reviews.mjs',
+  'gear.mjs',
   'result-stats.mjs',
   'race-my-races.mjs',
   'race-my-races-schema.mjs',

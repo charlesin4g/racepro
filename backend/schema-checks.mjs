@@ -446,6 +446,86 @@ export async function assertReviewsSchema(pool) {
   }
 }
 
+const GEAR_REQUIRED_TYPES = {
+  id: 'bigint',
+  user_id: 'uuid',
+  name: 'text',
+  brand: 'text',
+  model: 'text',
+  category: 'text',
+  purchase_date: 'date',
+  price_cny: 'numeric',
+  lifespan_km: 'numeric',
+  lifespan_elevation_m: 'integer',
+  status: 'text',
+  notes: 'text',
+  created_at: 'timestamp with time zone',
+  updated_at: 'timestamp with time zone',
+}
+
+const GEAR_CHECKLIST_REQUIRED_TYPES = {
+  id: 'bigint',
+  user_id: 'uuid',
+  race_id: 'text',
+  group_name: 'text',
+  item: 'text',
+  checked: 'boolean',
+  updated_at: 'timestamp with time zone',
+}
+
+// 装备管理（public.race_gear / race_gear_checklist）与训练/成绩的 gear_id 关联列。
+export async function assertGearSchema(pool) {
+  const rows = await fetchColumns(pool, 'race_gear')
+  if (!rows.length) {
+    throw Error('Missing public.race_gear table. Apply backend/gear-up.sql to the target database.')
+  }
+  const { missing, incompatible } = describeTypeMismatches(rows, GEAR_REQUIRED_TYPES)
+  if (missing.length || incompatible.length) {
+    throw Error('Incompatible public.race_gear schema (missing columns: ' +
+      (missing.length ? missing.join(', ') : 'none') + '; incompatible types: ' +
+      (incompatible.length ? incompatible.join(', ') : 'none') + '). ' +
+      'Apply backend/gear-up.sql after resolving the existing race_gear table.')
+  }
+  for (const table of ['race_trainings', 'race_results']) {
+    const columns = await fetchColumns(pool, table)
+    const gearId = columns.find((column) => column.column_name === 'gear_id')
+    if (!gearId) {
+      throw Error(`Missing public.${table}.gear_id column. Apply backend/gear-up.sql to the target database.`)
+    }
+    if (gearId.data_type !== 'bigint') {
+      throw Error(`Incompatible public.${table}.gear_id column (gear_id=${gearId.data_type}). Apply backend/gear-up.sql to the target database.`)
+    }
+  }
+  const checklistRows = await fetchColumns(pool, 'race_gear_checklist')
+  if (!checklistRows.length) {
+    throw Error('Missing public.race_gear_checklist table. Apply backend/gear-up.sql to the target database.')
+  }
+  const checklist = describeTypeMismatches(checklistRows, GEAR_CHECKLIST_REQUIRED_TYPES)
+  if (checklist.missing.length || checklist.incompatible.length) {
+    throw Error('Incompatible public.race_gear_checklist schema (missing columns: ' +
+      (checklist.missing.length ? checklist.missing.join(', ') : 'none') + '; incompatible types: ' +
+      (checklist.incompatible.length ? checklist.incompatible.join(', ') : 'none') + '). ' +
+      'Apply backend/gear-up.sql after resolving the existing race_gear_checklist table.')
+  }
+  const { rows: indexes } = await pool.query(`
+    SELECT c.relname AS name, i.indisunique AS unique
+    FROM pg_index i
+    JOIN pg_class c ON c.oid = i.indexrelid
+    JOIN pg_class t ON t.oid = i.indrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'public' AND t.relname = 'race_gear_checklist'`)
+  const indexMap = new Map(indexes.map((row) => [row.name, Boolean(row.unique)]))
+  if (indexMap.get('race_gear_checklist_unique_idx') !== true) {
+    throw Error('Missing unique public.race_gear_checklist_unique_idx index. Apply backend/gear-up.sql to the target database.')
+  }
+  return {
+    table: 'public.race_gear',
+    columns: rows.length,
+    tables: ['public.race_gear', 'public.race_gear_checklist'],
+    indexes: ['race_gear_checklist_unique_idx'],
+  }
+}
+
 const SCHEMA_CHECKS = [
   ['results', assertResultsSchema],
   ['photos', assertPhotosSchema],
@@ -455,6 +535,7 @@ const SCHEMA_CHECKS = [
   ['my-races', assertMyRacesSchema],
   ['accounts', assertAccountsSchema],
   ['reviews', assertReviewsSchema],
+  ['gear', assertGearSchema],
 ]
 
 // Runs every check in order, stopping at the first failure. The thrown error

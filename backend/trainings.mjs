@@ -1,6 +1,8 @@
 // 训练管理（阶段 03 首版）：仅手动打卡，按账号归属，仅本人可见。
 // 字段契约（Q5）：日期必填且不允许未来日期；类型四枚举；距离/时长/爬升/RPE 选填，非负；
 // RPE 为 1–10 整数；备注最多 1000 字。首版不做计划/完成拆分，也不接穿戴设备。
+// 装备关联（gearId）选填：null/空串表示清除，数字或数字字符串由路由层校验归属。
+import { normalizeGearId, existingGearId } from './gear.mjs'
 export const TRAINING_TYPES = ['run', 'trail', 'strength', 'rest']
 export const TRAINING_LIMITS = {
   notes: 1000,
@@ -112,5 +114,7 @@ export function buildTrainingInput(data, current = {}, options = {}) {
     notes = typeof current?.notes === 'string' ? current.notes : ''
   }
 
-  return { date: trainingDate, type: trainingType, distanceKm, durationMin, elevationGainM, rpe, notes }
+  const gearId = has('gearId') ? normalizeGearId(data.gearId) : existingGearId(current?.gearId)
+
+  return { date: trainingDate, type: trainingType, distanceKm, durationMin, elevationGainM, rpe, notes, gearId }
 }

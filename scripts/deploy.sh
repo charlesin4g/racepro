@@ -455,7 +455,8 @@ for migration in \
   backend/trainings-up.sql \
   backend/race-my-races-up.sql \
   backend/accounts-up.sql \
-  backend/reviews-up.sql
+  backend/reviews-up.sql \
+  backend/gear-up.sql
 do
   db_apply "$migration"
 done

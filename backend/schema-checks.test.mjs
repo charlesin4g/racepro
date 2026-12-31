@@ -14,7 +14,7 @@ test('shared schema checks report results, photos, profile and roles', async (t)
   t.after(() => database.close())
   const checks = await runSchemaChecks(database)
   assert.deepEqual(checks.map((check) => check.name),
-    ['results', 'photos', 'profile', 'roles', 'trainings', 'my-races', 'accounts', 'reviews'])
+    ['results', 'photos', 'profile', 'roles', 'trainings', 'my-races', 'accounts', 'reviews', 'gear'])
   assert.ok(checks.every((check) => check.ok))
   assert.equal(checks.find((check) => check.name === 'results').table, 'public.race_results')
   assert.equal(checks.find((check) => check.name === 'profile').table, 'public.racepro_profiles')
@@ -22,8 +22,9 @@ test('shared schema checks report results, photos, profile and roles', async (t)
   assert.equal(checks.find((check) => check.name === 'my-races').table, 'public.race_my_races')
   assert.equal(checks.find((check) => check.name === 'accounts').table, 'public.user_sessions')
   assert.equal(checks.find((check) => check.name === 'reviews').table, 'public.race_reviews')
+  assert.equal(checks.find((check) => check.name === 'gear').table, 'public.race_gear')
   assert.match(formatSchemaChecks(checks),
-    /results ok.*photos ok.*profile ok.*roles ok.*trainings ok.*my-races ok.*accounts ok.*reviews ok/s)
+    /results ok.*photos ok.*profile ok.*roles ok.*trainings ok.*my-races ok.*accounts ok.*reviews ok.*gear ok/s)
 })
 
 test('profile schema check rejects missing table/columns and wrong types', async (t) => {

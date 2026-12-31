@@ -866,3 +866,116 @@ test('community ops routes allow only documented paths and methods and admin pag
   assert.equal((await call('/admin/reviews', 'POST')).status, 404)
   assert.equal(upstreamCalls.length, allowed.length + 6)
 })
+
+test('gear routes allow only documented paths and methods', async t => {
+  const upstreamCalls = []
+  const upstream = createServer((req, res) => {
+    const chunks = []
+    req.on('data', chunk => chunks.push(chunk))
+    req.on('end', () => {
+      upstreamCalls.push({
+        method: req.method,
+        path: req.url,
+        cookie: req.headers.cookie || '',
+        origin: req.headers.origin || '',
+        body: Buffer.concat(chunks).toString(),
+      })
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({ ok: true, method: req.method, path: req.url }))
+    })
+  })
+  const publicPort = await listen(upstream)
+  t.after(() => close(upstream))
+  const proxy = createAdminProxy({
+    host: 'www.racepro.run',
+    origins: new Set(['http://www.racepro.run', 'https://www.racepro.run']),
+    publicPort,
+    privatePort: publicPort,
+    lanEnabled: false,
+    lanClients: [],
+  })
+  const port = await listen(proxy)
+  t.after(() => close(proxy))
+
+  const call = (path, method = 'GET', { cookie = 'racepro_session=valid-admin-session', origin = 'https://www.racepro.run' } = {}) =>
+    new Promise((resolve, reject) => {
+      const headers = {
+        host: 'www.racepro.run',
+        ...(origin !== null ? { origin } : {}),
+        'content-type': 'application/json',
+        ...(cookie ? { cookie } : {}),
+      }
+      const req = httpRequest({ hostname: '127.0.0.1', port, path, method, headers }, res => {
+        const chunks = []
+        res.on('data', chunk => chunks.push(chunk))
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString()
+          resolve({ status: res.statusCode, text, body: text ? JSON.parse(text) : undefined })
+        })
+      })
+      req.on('error', reject)
+      if (method === 'GET' || method === 'DELETE') req.end()
+      else req.end(JSON.stringify({}))
+    })
+
+  const allowed = [
+    ['/api/v1/gear', 'GET'],
+    ['/api/v1/gear?status=active&category=running_shoe', 'GET'],
+    ['/api/v1/gear', 'POST'],
+    ['/api/v1/gear/12', 'PUT'],
+    ['/api/v1/gear/12', 'PATCH'],
+    ['/api/v1/gear/12', 'DELETE'],
+    ['/api/v1/gear/12/usage', 'GET'],
+    ['/api/v1/gear/checklist?raceId=r1&group=50K', 'GET'],
+    ['/api/v1/gear/checklist', 'PUT'],
+  ]
+  for (const [path, method] of allowed) {
+    const result = await call(path, method)
+    assert.equal(result.status, 200, `${method} ${path}: ${result.text}`)
+    assert.equal(result.body.ok, true)
+    assert.equal(result.body.method, method)
+    assert.equal(result.body.path, path)
+    const forwarded = upstreamCalls.at(-1)
+    assert.equal(forwarded.cookie, 'racepro_session=valid-admin-session')
+    assert.equal(forwarded.origin, 'https://www.racepro.run')
+    if (method !== 'GET' && method !== 'DELETE') assert.equal(forwarded.body, '{}')
+  }
+  assert.equal(upstreamCalls.length, allowed.length)
+
+  for (const [path, method] of [
+    ['/api/v1/gear', 'DELETE'],
+    ['/api/v1/gear', 'PUT'],
+    ['/api/v1/gear', 'PATCH'],
+    ['/api/v1/gear/12', 'GET'],
+    ['/api/v1/gear/12', 'POST'],
+    ['/api/v1/gear/12/usage', 'POST'],
+    ['/api/v1/gear/12/usage', 'DELETE'],
+    ['/api/v1/gear/checklist', 'POST'],
+    ['/api/v1/gear/checklist', 'PATCH'],
+    ['/api/v1/gear/checklist', 'DELETE'],
+  ]) {
+    const denied = await call(path, method)
+    assert.equal(denied.status, 405, `${method} ${path}`)
+    assert.equal(denied.text, '')
+  }
+  for (const [path, method] of [
+    ['/api/v1/gear/abc', 'GET'],
+    ['/api/v1/gear/12/extra', 'GET'],
+    ['/api/v1/gear/12/usage/extra', 'GET'],
+    ['/api/v1/gear/checklist/extra', 'GET'],
+    ['/api/v1/gear/', 'GET'],
+    ['/api/v1/gear-extra', 'GET'],
+  ]) {
+    const missing = await call(path, method)
+    assert.equal(missing.status, 404, `${method} ${path}`)
+    assert.equal(missing.text, '')
+  }
+  for (const [path, method, options] of [
+    ['/api/v1/gear', 'GET', { origin: 'https://evil.example' }],
+    ['/api/v1/gear/checklist', 'PUT', { origin: null }],
+  ]) {
+    const forbidden = await call(path, method, options)
+    assert.equal(forbidden.status, 403, `${method} ${path}`)
+  }
+  assert.equal(upstreamCalls.length, allowed.length)
+})

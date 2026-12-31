@@ -38,7 +38,7 @@ test('schema-probe CLI emits the JSON probe result on stdout', async (t) => {
   assert.equal(parsed.ok, true)
   assert.equal(parsed.readOnly, true)
   assert.match(parsed.schema.hash, /^[a-f0-9]{64}$/)
-  assert.equal(parsed.checks.length, 9)
+  assert.equal(parsed.checks.length, 10)
   assert.doesNotMatch(result.stderr, /PostgreSQL source/)
   assert.doesNotMatch(result.stderr, /127\.0\.0\.1|racepro_test/)
 })
@@ -70,6 +70,7 @@ test('probeDatabase runs shared schema checks and read queries inside a read-onl
       ['my-races', true],
       ['accounts', true],
       ['reviews', true],
+      ['gear', true],
       ['public_admin_reads', true],
     ])
     assert.match(result.schema.hash, /^[a-f0-9]{64}$/)

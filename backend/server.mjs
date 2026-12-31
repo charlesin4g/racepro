@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { createAuth, hashPassword } from './auth.mjs'
 import { generateTemporaryPassword } from './accounts.mjs'
 import { normalizeReviewInput, containsBlockedContent } from './reviews.mjs'
+import { buildGearInput, normalizeGearFilters, normalizeChecklistEntry } from './gear.mjs'
 import { buildResultStats } from './result-stats.mjs'
 import { ADMIN_QUALITY_FILTERS } from './public-store.mjs'
 import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES, uploadPhoto, readPhoto, deletePhoto, isPhotoKey, MAX_PHOTO_BYTES, uploadTrack, readTrack, deleteTrack, isTrackKey, MAX_TRACK_BYTES, GENERIC_TRACK_CONTENT_TYPES, normalizeTrackContentType } from './s3.mjs'
@@ -445,6 +446,7 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
       raceType,
       isValidTrackKey: isTrackKey,
     })
+    if (input.gearId) await db.assertGearOwned(user.id, input.gearId)
     // source/verified/sourceNote 一律由服务端推导；客户端仅可提交 sourceUrl。
     const source = resolveResultSource({ current: null, sourceUrl: input.sourceUrl })
     return db.createResult(user.id, { ...input, ...source })
@@ -478,6 +480,8 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
         }
         const raceType = await resolveResultRaceType(user.id, data, current)
         const input = buildResultInput(data, current, { raceType, isValidTrackKey: isTrackKey })
+        if (Object.hasOwn(data, 'gearId') && input.gearId)
+          await db.assertGearOwned(user.id, input.gearId)
         // 来源字段仅服务端可改：忽略客户端直接提交的 source/verified/sourceNote；
         // 仅在显式提交 sourceUrl 时重算来源类型、备注与验证状态。
         const fields = Object.keys(data).filter(key => key !== 'source' && key !== 'verified' && key !== 'sourceNote')
@@ -526,6 +530,7 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     const user = await auth.requireUser(req)
     const data = await body(req)
     const input = buildTrainingInput(data, {})
+    if (input.gearId) await db.assertGearOwned(user.id, input.gearId)
     return db.createTraining(user.id, input)
   }
   const trainingMatch = /^\/api\/v1\/trainings\/(\d+)$/.exec(url.pathname)
@@ -537,6 +542,8 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
       const current = await db.findTraining(user.id, id)
       if (!current) fail(404, '未找到该训练记录')
       const input = buildTrainingInput(data, current)
+      if (Object.hasOwn(data, 'gearId') && input.gearId)
+        await db.assertGearOwned(user.id, input.gearId)
       const fields = Object.keys(data).map((key) => {
         if (key === 'date' || key === 'trainingDate') return 'date'
         if (key === 'type' || key === 'trainingType') return 'type'
@@ -549,6 +556,69 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     if (req.method === 'DELETE') {
       const deleted = await db.deleteTraining(user.id, id)
       if (!deleted) fail(404, '未找到该训练记录')
+      return { deleted: true }
+    }
+    fail(405, 'Method not allowed')
+  }
+  // 装备管理：按会话 user.id 归属，仅本人可见；累计里程/爬升/次数由 db 单 SQL 聚合。
+  // /api/v1/gear 与 /api/v1/gear/checklist 先于 /:id 匹配，:id 仅匹配数字。
+  if (url.pathname === '/api/v1/gear') {
+    const user = await auth.requireUser(req)
+    if (req.method === 'GET') {
+      const filters = normalizeGearFilters(
+        url.searchParams.get('status') ?? '',
+        url.searchParams.get('category') ?? '',
+      )
+      return { items: await db.listGear(user.id, filters) }
+    }
+    if (req.method === 'POST') {
+      const data = await body(req)
+      const input = buildGearInput(data, {})
+      return db.createGear(user.id, input)
+    }
+    fail(405, 'Method not allowed')
+  }
+  if (url.pathname === '/api/v1/gear/checklist') {
+    const user = await auth.requireUser(req)
+    if (req.method === 'GET') {
+      const raceId = (url.searchParams.get('raceId') || '').trim()
+      if (!raceId || raceId.length > 200) fail(422, '请提供赛事 ID。')
+      const group = (url.searchParams.get('group') || '').trim()
+      const result = await db.gearChecklist(user.id, raceId, group)
+      if (!result) fail(404, '未找到该赛事。')
+      return result
+    }
+    if (req.method === 'PUT') {
+      const data = await body(req)
+      const entry = normalizeChecklistEntry(data)
+      return db.saveGearChecklist(user.id, entry)
+    }
+    fail(405, 'Method not allowed')
+  }
+  const gearUsageMatch = /^\/api\/v1\/gear\/(\d+)\/usage$/.exec(url.pathname)
+  if (gearUsageMatch) {
+    const user = await auth.requireUser(req)
+    if (req.method !== 'GET') fail(405, 'Method not allowed')
+    const result = await db.gearUsage(user.id, gearUsageMatch[1])
+    if (!result) fail(404, '未找到该装备。')
+    return result
+  }
+  const gearMatch = /^\/api\/v1\/gear\/(\d+)$/.exec(url.pathname)
+  if (gearMatch) {
+    const user = await auth.requireUser(req)
+    const id = gearMatch[1]
+    if (req.method === 'PUT' || req.method === 'PATCH') {
+      const data = await body(req)
+      const current = await db.findGear(user.id, id)
+      if (!current) fail(404, '未找到该装备。')
+      const input = buildGearInput(data, current)
+      const updated = await db.updateGear(user.id, id, input)
+      if (!updated) fail(404, '未找到该装备。')
+      return updated
+    }
+    if (req.method === 'DELETE') {
+      const deleted = await db.deleteGear(user.id, id)
+      if (!deleted) fail(404, '未找到该装备。')
       return { deleted: true }
     }
     fail(405, 'Method not allowed')
@@ -1135,7 +1205,8 @@ const server = createServer(async (req, res) => {
             url.pathname === '/api/v1/auth/register' ||
             url.pathname === '/api/v1/admin/ai-import-keys' ||
             url.pathname === '/api/v1/results' ||
-            url.pathname === '/api/v1/trainings')
+            url.pathname === '/api/v1/trainings' ||
+            url.pathname === '/api/v1/gear')
             ? 201
             : 200
       }

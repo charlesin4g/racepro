@@ -66,6 +66,8 @@ export async function fixture(withExamples = false) {
     await db.query(readFileSync(new URL('./accounts-up.sql', import.meta.url), 'utf8'))
     await db.query(readFileSync(new URL('./reviews-up.sql', import.meta.url), 'utf8'))
     await db.query(readFileSync(new URL('./reviews-up.sql', import.meta.url), 'utf8'))
+    await db.query(readFileSync(new URL('./gear-up.sql', import.meta.url), 'utf8'))
+    await db.query(readFileSync(new URL('./gear-up.sql', import.meta.url), 'utf8'))
     await db.query(migration('review-recommendation'))
     await db.query(migration('review-recommendation'))
     await db.query(migration('ai-import'))

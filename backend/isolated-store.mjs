@@ -3,6 +3,7 @@ import { mergeScrapedForm, nonEmptyFields, observedFields, hasSourceConflict, ca
 import { AI_IMPORT_KEY_PATTERN, AI_IMPORT_SCOPE, generateAiImportKey, hashAiImportKey } from './ai-import-keys.mjs'
 import { planMyRaceMigration, sameSelectedGroups } from './race-my-races.mjs'
 import { reviewAuthor } from './reviews.mjs'
+import { deriveGearUsage, parseMandatoryGear } from './gear.mjs'
 
 export const encode = (salt, digest) => ['racepro-scrypt-v1',salt.toString('hex'),digest.toString('hex')].join('$')
 const DUPLICATE_RACE_MESSAGE = '该赛事已有成绩记录，请直接修正已有成绩'
@@ -80,6 +81,135 @@ function adminReviewRecord(row) {
     createdAt: isoTime(row.createdAt),
     updatedAt: isoTime(row.updatedAt),
   }
+}
+const GEAR_ID_RE = /^\d{1,18}$/
+
+// 装备列表/详情的单 SQL 聚合：训练仅 run/trail，成绩仅 finished；一次查询完成，无 N+1。
+const GEAR_SELECT = `SELECT g.id::text AS id,g.name,g.brand,g.model,g.category,
+    to_char(g.purchase_date,'YYYY-MM-DD') AS "purchaseDate",
+    g.price_cny::text AS "priceCny",
+    g.lifespan_km::text AS "lifespanKm",
+    g.lifespan_elevation_m AS "lifespanElevationM",
+    g.status,g.notes,
+    COALESCE(u.usage_km,0)::text AS "usageKm",
+    COALESCE(u.usage_elevation_m,0)::text AS "usageElevationM",
+    COALESCE(u.use_count,0)::int AS "useCount",
+    g.created_at AS "createdAt",g.updated_at AS "updatedAt"
+  FROM public.race_gear g
+  LEFT JOIN LATERAL (
+    SELECT COALESCE(sum(x.km),0) AS usage_km,
+      COALESCE(sum(x.elev),0) AS usage_elevation_m,
+      count(*)::int AS use_count
+    FROM (
+      SELECT t.distance_km AS km,t.elevation_gain_m AS elev
+      FROM public.race_trainings t
+      WHERE t.gear_id=g.id AND t.user_id=g.user_id AND t.training_type IN ('run','trail')
+      UNION ALL
+      SELECT r.net_distance_km AS km,r.elevation_gain_m AS elev
+      FROM public.race_results r
+      WHERE r.gear_id=g.id AND r.user_id=g.user_id AND r.status='finished'
+    ) x
+  ) u ON true`
+
+function gearRecord(row) {
+  const lifespanKm = row.lifespanKm === null || row.lifespanKm === undefined ? null : Number(row.lifespanKm)
+  const lifespanElevationM = row.lifespanElevationM === null || row.lifespanElevationM === undefined
+    ? null : Number(row.lifespanElevationM)
+  const usage = deriveGearUsage({
+    usageKm: Number(row.usageKm) || 0,
+    usageElevationM: Number(row.usageElevationM) || 0,
+    lifespanKm,
+    lifespanElevationM,
+  })
+  return {
+    id: row.id,
+    name: row.name,
+    brand: row.brand,
+    model: row.model,
+    category: row.category,
+    purchaseDate: row.purchaseDate === undefined ? null : row.purchaseDate,
+    priceCny: row.priceCny === null || row.priceCny === undefined ? null : Number(row.priceCny),
+    lifespanKm,
+    lifespanElevationM,
+    status: row.status,
+    notes: row.notes,
+    usageKm: usage.usageKm,
+    usageElevationM: usage.usageElevationM,
+    useCount: Number(row.useCount) || 0,
+    remainingKm: usage.remainingKm,
+    lifespanPercent: usage.lifespanPercent,
+    wearState: usage.wearState,
+    createdAt: isoTime(row.createdAt),
+    updatedAt: isoTime(row.updatedAt),
+  }
+}
+
+function gearUsageItem(row) {
+  const numberOrNull = (value) => value === null || value === undefined || value === '' ? null : Number(value)
+  if (row.kind === 'training') {
+    return {
+      kind: 'training',
+      id: row.id,
+      date: row.date ?? null,
+      type: row.type,
+      distanceKm: numberOrNull(row.distanceKm),
+      durationMin: numberOrNull(row.durationMin),
+      elevationGainM: numberOrNull(row.elevationGainM),
+      rpe: numberOrNull(row.rpe),
+      notes: row.notes ?? '',
+      counted: row.type === 'run' || row.type === 'trail',
+    }
+  }
+  return {
+    kind: 'result',
+    id: row.id,
+    date: row.date ?? null,
+    raceId: row.raceId ?? null,
+    raceName: row.raceName ?? '',
+    raceType: row.raceType ?? null,
+    groupName: row.groupName ?? '',
+    netTime: row.netTime ?? null,
+    finishTime: row.finishTime ?? null,
+    netDistanceKm: numberOrNull(row.netDistanceKm),
+    elevationGainM: numberOrNull(row.elevationGainM),
+    status: row.resultStatus,
+    counted: row.resultStatus === 'finished',
+  }
+}
+
+function trainingColumns(alias) {
+  const c = (column) => `${alias}.${column}`
+  return `${c('id')}::text AS id,to_char(${c('training_date')},'YYYY-MM-DD') AS date,
+    ${c('training_type')} AS type,${c('distance_km')}::text AS "distanceKm",
+    ${c('duration_min')} AS "durationMin",${c('elevation_gain_m')} AS "elevationGainM",
+    ${c('rpe')},${c('notes')},${c('gear_id')}::text AS "gearId",
+    ${c('created_at')} AS "createdAt",${c('updated_at')} AS "updatedAt"`
+}
+
+function resultColumns(alias) {
+  const c = (column) => `${alias}.${column}`
+  return `${c('id')}::text AS id,${c('race_id')} AS "raceId",${c('race_name')} AS "raceName",
+    ${c('race_type')} AS "raceType",to_char(${c('event_date')},'YYYY-MM-DD') AS "eventDate",
+    ${c('group_name')} AS "groupName",${c('standard_group')} AS "standardGroup",${c('bib_no')} AS "bibNo",
+    to_char(${c('finish_time')},'HH24:MI:SS') AS "finishTime",
+    to_char(${c('gun_time')},'HH24:MI:SS') AS "gunTime",
+    to_char(${c('net_time')},'HH24:MI:SS') AS "netTime",
+    ${c('net_distance_km')}::text AS "netDistanceKm",
+    ${c('elevation_gain_m')}::text AS "elevationGainM",
+    ${c('elevation_loss_m')}::text AS "elevationLossM",
+    ${c('track_key')} AS "trackKey",${c('track_name')} AS "trackName",${c('itra_score')} AS "itraScore",
+    ${c('gear_id')}::text AS "gearId",
+    ${c('rank_overall_gun')} AS "rankOverallGun",
+    CASE WHEN ${c('race_type')} IS DISTINCT FROM 'trail' THEN COALESCE(${c('rank_overall_net')}, ${c('rank_overall')}) ELSE ${c('rank_overall_net')} END AS "rankOverallNet",
+    ${c('rank_gender_gun')} AS "rankGenderGun",
+    CASE WHEN ${c('race_type')} IS DISTINCT FROM 'trail' THEN COALESCE(${c('rank_gender_net')}, ${c('rank_gender')}) ELSE ${c('rank_gender_net')} END AS "rankGenderNet",
+    ${c('total_overall')} AS "totalOverall",
+    ${c('total_gender')} AS "totalGender",
+    ${c('total_group')} AS "totalGroup",
+    ${c('rank_overall')} AS "rankOverall",
+    ${c('rank_gender')} AS "rankGender",${c('rank_group')} AS "rankGroup",${c('status')},${c('notes')},${c('source')},
+    ${c('source_note')} AS "sourceNote",${c('source_url')} AS "sourceUrl",${c('verified')},
+    ${c('created_at')} AS "createdAt",${c('updated_at')} AS "updatedAt"`
 }
 
 async function save(client, id, payload, create, options = {}) {
@@ -327,6 +457,11 @@ export function isolatedStore(pool, reads, allowSetup) {
       FROM public.race_my_races WHERE user_id=$1 AND race_id=$2`, [userId, raceId])
     return rows[0] ? myRaceRecord(rows[0]) : null
   }
+  async function findGearRow(userId, id) {
+    if (!GEAR_ID_RE.test(String(id))) return null
+    const { rows } = await pool.query(`${GEAR_SELECT} WHERE g.id=$1 AND g.user_id=$2`, [id, userId])
+    return rows[0] ? gearRecord(rows[0]) : null
+  }
   return {
     ...reads, allowSetup,
     importRace,
@@ -421,29 +556,10 @@ export function isolatedStore(pool, reads, allowSetup) {
     },
     async listResults(userId, raceId) {
       const filter = typeof raceId === 'string' && raceId.trim() ? raceId.trim() : null
-      const { rows } = await pool.query(`SELECT id::text AS id,race_id AS "raceId",race_name AS "raceName",
-          race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
-          group_name AS "groupName",standard_group AS "standardGroup",bib_no AS "bibNo",
-          to_char(finish_time,'HH24:MI:SS') AS "finishTime",
-          to_char(gun_time,'HH24:MI:SS') AS "gunTime",
-          to_char(net_time,'HH24:MI:SS') AS "netTime",
-          net_distance_km::text AS "netDistanceKm",
-          elevation_gain_m::text AS "elevationGainM",
-          elevation_loss_m::text AS "elevationLossM",
-          track_key AS "trackKey",track_name AS "trackName",itra_score AS "itraScore",
-
-          rank_overall_gun AS "rankOverallGun",
-          CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_overall_net, rank_overall) ELSE rank_overall_net END AS "rankOverallNet",
-          rank_gender_gun AS "rankGenderGun",
-          CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_gender_net, rank_gender) ELSE rank_gender_net END AS "rankGenderNet",
-          total_overall AS "totalOverall",
-          total_gender AS "totalGender",
-          total_group AS "totalGroup",
-          rank_overall AS "rankOverall",
-          rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
-          source_note AS "sourceNote",source_url AS "sourceUrl",verified,created_at AS "createdAt",updated_at AS "updatedAt"
-        FROM public.race_results WHERE user_id=$1${filter ? ' AND race_id=$2' : ''}
-        ORDER BY event_date DESC NULLS LAST, created_at DESC`, filter ? [userId, filter] : [userId])
+      const { rows } = await pool.query(`SELECT ${resultColumns('r')},gr.name AS "gearName"
+        FROM public.race_results r LEFT JOIN public.race_gear gr ON gr.id=r.gear_id
+        WHERE r.user_id=$1${filter ? ' AND r.race_id=$2' : ''}
+        ORDER BY r.event_date DESC NULLS LAST, r.created_at DESC`, filter ? [userId, filter] : [userId])
       return rows.map((row) => ({ ...row, trackFileUrl: row.trackKey ? `/api/v1/results/${row.id}/track/file` : '' }))
     },
     async createResult(userId, input) {
@@ -464,39 +580,19 @@ export function isolatedStore(pool, reads, allowSetup) {
             )
             if (existing.length) throw duplicateRaceError()
           }
-          const { rows } = await client.query(`INSERT INTO public.race_results(user_id,race_id,race_name,race_type,event_date,
+          const { rows } = await client.query(`INSERT INTO public.race_results AS r(user_id,race_id,race_name,race_type,event_date,
               group_name,bib_no,finish_time,gun_time,net_time,
               net_distance_km,elevation_gain_m,elevation_loss_m,track_key,track_name,
-              rank_overall,rank_gender,rank_group,status,notes,source,source_note,itra_score,rank_overall_gun,rank_overall_net,rank_gender_gun,rank_gender_net,total_overall,total_gender,total_group,source_url,verified,standard_group)
+              rank_overall,rank_gender,rank_group,status,notes,source,source_note,itra_score,rank_overall_gun,rank_overall_net,rank_gender_gun,rank_gender_net,total_overall,total_gender,total_group,source_url,verified,standard_group,gear_id)
             VALUES($1,$2,$3,$4,$5,$6,$7,$8::interval,$9::interval,$10::interval,
-              $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$29,$30,$21,$22,$23,$24,$25,$26,$27,$28,$31,$32,$33)
-            RETURNING id::text AS id,race_id AS "raceId",race_name AS "raceName",
-              race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
-              group_name AS "groupName",standard_group AS "standardGroup",bib_no AS "bibNo",
-              to_char(finish_time,'HH24:MI:SS') AS "finishTime",
-              to_char(gun_time,'HH24:MI:SS') AS "gunTime",
-              to_char(net_time,'HH24:MI:SS') AS "netTime",
-              net_distance_km::text AS "netDistanceKm",
-              elevation_gain_m::text AS "elevationGainM",
-              elevation_loss_m::text AS "elevationLossM",
-              track_key AS "trackKey",track_name AS "trackName",itra_score AS "itraScore",
-
-              rank_overall_gun AS "rankOverallGun",
-              CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_overall_net, rank_overall) ELSE rank_overall_net END AS "rankOverallNet",
-              rank_gender_gun AS "rankGenderGun",
-              CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_gender_net, rank_gender) ELSE rank_gender_net END AS "rankGenderNet",
-              total_overall AS "totalOverall",
-              total_gender AS "totalGender",
-              total_group AS "totalGroup",
-              rank_overall AS "rankOverall",
-              rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
-              source_note AS "sourceNote",source_url AS "sourceUrl",verified,created_at AS "createdAt",updated_at AS "updatedAt"`,
+              $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$29,$30,$21,$22,$23,$24,$25,$26,$27,$28,$31,$32,$33,$34)
+            RETURNING ${resultColumns('r')},(SELECT gr.name FROM public.race_gear gr WHERE gr.id=r.gear_id) AS "gearName"`,
             [userId, input.raceId, input.raceName, input.raceType, input.eventDate, input.groupName, input.bibNo,
               input.finishTime, input.gunTime, input.netTime,
               input.netDistanceKm, input.elevationGainM, input.elevationLossM, input.trackKey, input.trackName,
               input.rankOverall, input.rankGender, input.rankGroup, input.status, input.notes, input.itraScore,
               input.rankOverallGun ?? null, input.rankOverallNet ?? null, input.rankGenderGun ?? null, input.rankGenderNet ?? null, input.totalOverall ?? null, input.totalGender ?? null, input.totalGroup ?? null,
-              source, sourceNote, sourceUrl, verified, input.standardGroup ?? null])
+              source, sourceNote, sourceUrl, verified, input.standardGroup ?? null, input.gearId ?? null])
           return rows[0]
         })
       } catch (error) {
@@ -507,28 +603,9 @@ export function isolatedStore(pool, reads, allowSetup) {
     },
     async findResult(userId, id) {
       if (!/^\d+$/.test(String(id))) return null
-      const { rows } = await pool.query(`SELECT id::text AS id,race_id AS "raceId",race_name AS "raceName",
-          race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
-          group_name AS "groupName",standard_group AS "standardGroup",bib_no AS "bibNo",
-          to_char(finish_time,'HH24:MI:SS') AS "finishTime",
-          to_char(gun_time,'HH24:MI:SS') AS "gunTime",
-          to_char(net_time,'HH24:MI:SS') AS "netTime",
-          net_distance_km::text AS "netDistanceKm",
-          elevation_gain_m::text AS "elevationGainM",
-          elevation_loss_m::text AS "elevationLossM",
-          track_key AS "trackKey",track_name AS "trackName",itra_score AS "itraScore",
-
-          rank_overall_gun AS "rankOverallGun",
-          CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_overall_net, rank_overall) ELSE rank_overall_net END AS "rankOverallNet",
-          rank_gender_gun AS "rankGenderGun",
-          CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_gender_net, rank_gender) ELSE rank_gender_net END AS "rankGenderNet",
-          total_overall AS "totalOverall",
-          total_gender AS "totalGender",
-          total_group AS "totalGroup",
-          rank_overall AS "rankOverall",
-          rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
-          source_note AS "sourceNote",source_url AS "sourceUrl",verified,created_at AS "createdAt",updated_at AS "updatedAt"
-        FROM public.race_results WHERE id=$1 AND user_id=$2`, [id, userId])
+      const { rows } = await pool.query(`SELECT ${resultColumns('r')},gr.name AS "gearName"
+        FROM public.race_results r LEFT JOIN public.race_gear gr ON gr.id=r.gear_id
+        WHERE r.id=$1 AND r.user_id=$2`, [id, userId])
       return rows[0] ? { ...rows[0], trackFileUrl: rows[0].trackKey ? `/api/v1/results/${rows[0].id}/track/file` : '' } : null
     },
     async updateResult(userId, id, input, fields = Object.keys(input)) {
@@ -542,34 +619,19 @@ export function isolatedStore(pool, reads, allowSetup) {
         rankOverallNet: 'rank_overall_net', rankGenderGun: 'rank_gender_gun', rankGenderNet: 'rank_gender_net',
         totalOverall: 'total_overall', totalGender: 'total_gender', totalGroup: 'total_group', status: 'status', notes: 'notes',
         source: 'source', sourceNote: 'source_note', sourceUrl: 'source_url', verified: 'verified',
+        gearId: 'gear_id',
       }
       const keys = [...new Set(fields)].filter(key => Object.hasOwn(columns, key))
       const assignments = keys.map((key, i) => `${columns[key]}=$${i + 3}`)
       assignments.push("updated_at=GREATEST(date_trunc('milliseconds', clock_timestamp()), date_trunc('milliseconds', updated_at) + interval '1 millisecond')")
       let rows
       try {
-        ;({ rows } = await pool.query(`UPDATE public.race_results SET ${assignments.join(',')} WHERE id=$1 AND user_id=$2
-        RETURNING id::text AS id,race_id AS "raceId",race_name AS "raceName",
-          race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
-          group_name AS "groupName",standard_group AS "standardGroup",bib_no AS "bibNo",
-          to_char(finish_time,'HH24:MI:SS') AS "finishTime",
-          to_char(gun_time,'HH24:MI:SS') AS "gunTime",
-          to_char(net_time,'HH24:MI:SS') AS "netTime",
-          net_distance_km::text AS "netDistanceKm",
-          elevation_gain_m::text AS "elevationGainM",
-          elevation_loss_m::text AS "elevationLossM",
-          track_key AS "trackKey",track_name AS "trackName",itra_score AS "itraScore",
-
-          rank_overall_gun AS "rankOverallGun",
-          CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_overall_net, rank_overall) ELSE rank_overall_net END AS "rankOverallNet",
-          rank_gender_gun AS "rankGenderGun",
-          CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_gender_net, rank_gender) ELSE rank_gender_net END AS "rankGenderNet",
-          total_overall AS "totalOverall",
-          total_gender AS "totalGender",
-          total_group AS "totalGroup",
-          rank_overall AS "rankOverall",
-          rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
-          source_note AS "sourceNote",source_url AS "sourceUrl",verified,created_at AS "createdAt",updated_at AS "updatedAt"`, [id, userId, ...keys.map(key => input[key])]))
+        ;({ rows } = await pool.query(`WITH updated AS (
+          UPDATE public.race_results SET ${assignments.join(',')} WHERE id=$1 AND user_id=$2
+          RETURNING *
+        )
+        SELECT ${resultColumns('r')},gr.name AS "gearName"
+        FROM updated r LEFT JOIN public.race_gear gr ON gr.id=r.gear_id`, [id, userId, ...keys.map(key => input[key])]))
       } catch (error) {
         // 修改 raceId 撞到同一用户已有赛事的唯一索引时同样返回 409，不泄漏 500。
         if (isUniqueViolation(error)) throw duplicateRaceError()
@@ -579,30 +641,14 @@ export function isolatedStore(pool, reads, allowSetup) {
     },
     async setResultTrack(userId, id, trackKey, trackName) {
       if (!/^\d+$/.test(String(id))) return null
-      const { rows } = await pool.query(`UPDATE public.race_results
-        SET track_key=$3,track_name=$4,updated_at=GREATEST(date_trunc('milliseconds', clock_timestamp()), date_trunc('milliseconds', updated_at) + interval '1 millisecond')
-        WHERE id=$1 AND user_id=$2 AND race_type='trail'
-        RETURNING id::text AS id,race_id AS "raceId",race_name AS "raceName",
-          race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
-          group_name AS "groupName",standard_group AS "standardGroup",bib_no AS "bibNo",
-          to_char(finish_time,'HH24:MI:SS') AS "finishTime",
-          to_char(gun_time,'HH24:MI:SS') AS "gunTime",
-          to_char(net_time,'HH24:MI:SS') AS "netTime",
-          net_distance_km::text AS "netDistanceKm",
-          elevation_gain_m::text AS "elevationGainM",
-          elevation_loss_m::text AS "elevationLossM",
-          track_key AS "trackKey",track_name AS "trackName",itra_score AS "itraScore",
-
-          rank_overall_gun AS "rankOverallGun",
-          CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_overall_net, rank_overall) ELSE rank_overall_net END AS "rankOverallNet",
-          rank_gender_gun AS "rankGenderGun",
-          CASE WHEN race_type IS DISTINCT FROM 'trail' THEN COALESCE(rank_gender_net, rank_gender) ELSE rank_gender_net END AS "rankGenderNet",
-          total_overall AS "totalOverall",
-          total_gender AS "totalGender",
-          total_group AS "totalGroup",
-          rank_overall AS "rankOverall",
-          rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
-          source_note AS "sourceNote",source_url AS "sourceUrl",verified,created_at AS "createdAt",updated_at AS "updatedAt"`,
+      const { rows } = await pool.query(`WITH updated AS (
+          UPDATE public.race_results
+          SET track_key=$3,track_name=$4,updated_at=GREATEST(date_trunc('milliseconds', clock_timestamp()), date_trunc('milliseconds', updated_at) + interval '1 millisecond')
+          WHERE id=$1 AND user_id=$2 AND race_type='trail'
+          RETURNING *
+        )
+        SELECT ${resultColumns('r')},gr.name AS "gearName"
+        FROM updated r LEFT JOIN public.race_gear gr ON gr.id=r.gear_id`,
         [id, userId, trackKey, trackName])
       return rows[0] ? { ...rows[0], trackFileUrl: rows[0].trackKey ? `/api/v1/results/${rows[0].id}/track/file` : '' } : null
     },
@@ -761,32 +807,32 @@ export function isolatedStore(pool, reads, allowSetup) {
       const from = typeof range.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(range.from) ? range.from : null
       const to = typeof range.to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(range.to) ? range.to : null
       const params = [userId]
-      const clauses = ['user_id=$1']
-      if (from) { params.push(from); clauses.push(`training_date >= $${params.length}::date`) }
-      if (to) { params.push(to); clauses.push(`training_date <= $${params.length}::date`) }
-      const { rows } = await pool.query(`SELECT id::text AS id,to_char(training_date,'YYYY-MM-DD') AS date,
-          training_type AS type,distance_km::text AS "distanceKm",duration_min AS "durationMin",
-          elevation_gain_m AS "elevationGainM",rpe,notes,created_at AS "createdAt",updated_at AS "updatedAt"
-        FROM public.race_trainings WHERE ${clauses.join(' AND ')}
-        ORDER BY training_date DESC, created_at DESC, id DESC`, params)
+      const clauses = ['t.user_id=$1']
+      if (from) { params.push(from); clauses.push(`t.training_date >= $${params.length}::date`) }
+      if (to) { params.push(to); clauses.push(`t.training_date <= $${params.length}::date`) }
+      const { rows } = await pool.query(`SELECT ${trainingColumns('t')},gr.name AS "gearName"
+        FROM public.race_trainings t LEFT JOIN public.race_gear gr ON gr.id=t.gear_id
+        WHERE ${clauses.join(' AND ')}
+        ORDER BY t.training_date DESC, t.created_at DESC, t.id DESC`, params)
       return rows
     },
     async createTraining(userId, input) {
-      const { rows } = await pool.query(`INSERT INTO public.race_trainings(user_id,training_date,training_type,
-          distance_km,duration_min,elevation_gain_m,rpe,notes)
-        VALUES($1,$2::date,$3,$4,$5,$6,$7,$8)
-        RETURNING id::text AS id,to_char(training_date,'YYYY-MM-DD') AS date,training_type AS type,
-          distance_km::text AS "distanceKm",duration_min AS "durationMin",
-          elevation_gain_m AS "elevationGainM",rpe,notes,created_at AS "createdAt",updated_at AS "updatedAt"`,
-        [userId, input.date, input.type, input.distanceKm, input.durationMin, input.elevationGainM, input.rpe, input.notes])
+      const { rows } = await pool.query(`WITH inserted AS (
+          INSERT INTO public.race_trainings(user_id,training_date,training_type,
+            distance_km,duration_min,elevation_gain_m,rpe,notes,gear_id)
+          VALUES($1,$2::date,$3,$4,$5,$6,$7,$8,$9)
+          RETURNING *
+        )
+        SELECT ${trainingColumns('t')},gr.name AS "gearName"
+        FROM inserted t LEFT JOIN public.race_gear gr ON gr.id=t.gear_id`,
+        [userId, input.date, input.type, input.distanceKm, input.durationMin, input.elevationGainM, input.rpe, input.notes, input.gearId ?? null])
       return rows[0]
     },
     async findTraining(userId, id) {
       if (!/^\d+$/.test(String(id))) return null
-      const { rows } = await pool.query(`SELECT id::text AS id,to_char(training_date,'YYYY-MM-DD') AS date,
-          training_type AS type,distance_km::text AS "distanceKm",duration_min AS "durationMin",
-          elevation_gain_m AS "elevationGainM",rpe,notes,created_at AS "createdAt",updated_at AS "updatedAt"
-        FROM public.race_trainings WHERE id=$1 AND user_id=$2`, [id, userId])
+      const { rows } = await pool.query(`SELECT ${trainingColumns('t')},gr.name AS "gearName"
+        FROM public.race_trainings t LEFT JOIN public.race_gear gr ON gr.id=t.gear_id
+        WHERE t.id=$1 AND t.user_id=$2`, [id, userId])
       return rows[0] || null
     },
     async updateTraining(userId, id, input, fields = Object.keys(input)) {
@@ -794,15 +840,18 @@ export function isolatedStore(pool, reads, allowSetup) {
       const columns = {
         date: 'training_date', type: 'training_type', distanceKm: 'distance_km',
         durationMin: 'duration_min', elevationGainM: 'elevation_gain_m', rpe: 'rpe', notes: 'notes',
+        gearId: 'gear_id',
       }
       const keys = [...new Set(fields)].filter(key => Object.hasOwn(columns, key))
       const assignments = keys.map((key, i) => `${columns[key]}=$${i + 3}${key === 'date' ? '::date' : ''}`)
       assignments.push("updated_at=GREATEST(date_trunc('milliseconds', clock_timestamp()), date_trunc('milliseconds', updated_at) + interval '1 millisecond')")
-      const { rows } = await pool.query(`UPDATE public.race_trainings SET ${assignments.join(',')}
-        WHERE id=$1 AND user_id=$2
-        RETURNING id::text AS id,to_char(training_date,'YYYY-MM-DD') AS date,training_type AS type,
-          distance_km::text AS "distanceKm",duration_min AS "durationMin",
-          elevation_gain_m AS "elevationGainM",rpe,notes,created_at AS "createdAt",updated_at AS "updatedAt"`,
+      const { rows } = await pool.query(`WITH updated AS (
+          UPDATE public.race_trainings SET ${assignments.join(',')}
+          WHERE id=$1 AND user_id=$2
+          RETURNING *
+        )
+        SELECT ${trainingColumns('t')},gr.name AS "gearName"
+        FROM updated t LEFT JOIN public.race_gear gr ON gr.id=t.gear_id`,
         [id, userId, ...keys.map(key => input[key])])
       return rows[0] || null
     },
@@ -810,6 +859,120 @@ export function isolatedStore(pool, reads, allowSetup) {
       if (!/^\d+$/.test(String(id))) return false
       const result = await pool.query('DELETE FROM public.race_trainings WHERE id=$1 AND user_id=$2', [id, userId])
       return result.rowCount > 0
+    },
+    // 装备管理：仅本人可见，累计里程/爬升/次数在单条 SQL 内聚合，避免 N+1。
+    async listGear(userId, { status = '', category = '' } = {}) {
+      const params = [userId]
+      const clauses = ['g.user_id=$1']
+      if (status) { params.push(status); clauses.push(`g.status=$${params.length}`) }
+      if (category) { params.push(category); clauses.push(`g.category=$${params.length}`) }
+      const { rows } = await pool.query(`${GEAR_SELECT} WHERE ${clauses.join(' AND ')}
+        ORDER BY (g.status='active') DESC, g.created_at DESC, g.id DESC`, params)
+      return rows.map(gearRecord)
+    },
+    findGear: findGearRow,
+    async createGear(userId, input) {
+      const { rows } = await pool.query(`INSERT INTO public.race_gear(user_id,name,brand,model,category,
+          purchase_date,price_cny,lifespan_km,lifespan_elevation_m,status,notes)
+        VALUES($1,$2,$3,$4,$5,$6::date,$7,$8,$9,$10,$11)
+        RETURNING id::text AS id`,
+        [userId, input.name, input.brand, input.model, input.category, input.purchaseDate,
+          input.priceCny, input.lifespanKm, input.lifespanElevationM, input.status, input.notes])
+      return findGearRow(userId, rows[0].id)
+    },
+    async updateGear(userId, id, input) {
+      if (!GEAR_ID_RE.test(String(id))) return null
+      const { rows } = await pool.query(`UPDATE public.race_gear SET name=$3,brand=$4,model=$5,category=$6,
+          purchase_date=$7::date,price_cny=$8,lifespan_km=$9,lifespan_elevation_m=$10,status=$11,notes=$12,
+          updated_at=GREATEST(date_trunc('milliseconds', clock_timestamp()), date_trunc('milliseconds', updated_at) + interval '1 millisecond')
+        WHERE id=$1 AND user_id=$2 RETURNING id`,
+        [id, userId, input.name, input.brand, input.model, input.category, input.purchaseDate,
+          input.priceCny, input.lifespanKm, input.lifespanElevationM, input.status, input.notes])
+      if (!rows.length) return null
+      return findGearRow(userId, id)
+    },
+    async deleteGear(userId, id) {
+      if (!GEAR_ID_RE.test(String(id))) return false
+      const result = await pool.query('DELETE FROM public.race_gear WHERE id=$1 AND user_id=$2', [id, userId])
+      return result.rowCount > 0
+    },
+    async assertGearOwned(userId, gearId) {
+      const id = typeof gearId === 'number' ? String(gearId) : String(gearId ?? '').trim()
+      if (!GEAR_ID_RE.test(id) || Number(id) <= 0)
+        throw Object.assign(Error('装备不存在或不可用。'), { status: 422 })
+      const { rows } = await pool.query('SELECT 1 FROM public.race_gear WHERE id=$1 AND user_id=$2', [id, userId])
+      if (!rows.length) throw Object.assign(Error('装备不存在或不可用。'), { status: 422 })
+      return id
+    },
+    async gearUsage(userId, id) {
+      const gear = await findGearRow(userId, id)
+      if (!gear) return null
+      const { rows } = await pool.query(`SELECT * FROM (
+          SELECT 'training' AS kind,t.id::text AS id,to_char(t.training_date,'YYYY-MM-DD') AS date,
+            t.training_type AS type,t.distance_km::text AS "distanceKm",
+            t.duration_min AS "durationMin",t.elevation_gain_m::text AS "elevationGainM",
+            t.rpe AS rpe,t.notes AS notes,
+            NULL::text AS "raceId",NULL::text AS "raceName",NULL::text AS "raceType",
+            NULL::text AS "groupName",NULL::text AS "netTime",NULL::text AS "finishTime",
+            NULL::text AS "netDistanceKm",NULL::text AS "resultStatus",
+            t.created_at AS "createdAt",t.id AS "rawId"
+          FROM public.race_trainings t
+          WHERE t.gear_id=$1 AND t.user_id=$2
+          UNION ALL
+          SELECT 'result' AS kind,r.id::text AS id,to_char(r.event_date,'YYYY-MM-DD') AS date,
+            NULL::text AS type,NULL::text AS "distanceKm",
+            NULL::integer AS "durationMin",r.elevation_gain_m::text AS "elevationGainM",
+            NULL::integer AS rpe,NULL::text AS notes,
+            r.race_id AS "raceId",r.race_name AS "raceName",r.race_type::text AS "raceType",
+            r.group_name AS "groupName",to_char(r.net_time,'HH24:MI:SS') AS "netTime",
+            to_char(r.finish_time,'HH24:MI:SS') AS "finishTime",
+            r.net_distance_km::text AS "netDistanceKm",r.status AS "resultStatus",
+            r.created_at AS "createdAt",r.id AS "rawId"
+          FROM public.race_results r
+          WHERE r.gear_id=$1 AND r.user_id=$2
+        ) gear_items
+        ORDER BY date DESC NULLS LAST,"createdAt" DESC,"rawId" DESC,kind`, [id, userId])
+      return { gear, items: rows.map(gearUsageItem) }
+    },
+    // 强制装备清单：从赛事公开详情（与 GET /api/v1/races/:id 同源的可见性口径）解析，
+    // 勾选状态仅读当前用户自己的记录。
+    async gearChecklist(userId, raceId, group) {
+      const row = await reads.find(raceId, false)
+      if (!row) return null
+      const payload = JSON.parse(row.payload)
+      const groups = Array.isArray(payload?.form?.groups) ? payload.form.groups
+        : Array.isArray(payload?.groups) ? payload.groups : []
+      const target = group ? groups.find((item) => String(item?.name ?? '').trim() === group) : null
+      const rawText = target
+        ? [target.qualifying, target.experience, target.description, target.other]
+          .map((value) => typeof value === 'string' ? value.trim() : '')
+          .filter(Boolean)
+          .join('\n')
+        : ''
+      const parsed = rawText ? parseMandatoryGear(rawText) : []
+      const checkedMap = new Map()
+      if (parsed.length) {
+        const { rows } = await pool.query(`SELECT item,checked FROM public.race_gear_checklist
+          WHERE user_id=$1 AND race_id=$2 AND group_name=$3`, [userId, row.id, group])
+        for (const checkedRow of rows) checkedMap.set(checkedRow.item, Boolean(checkedRow.checked))
+      }
+      const items = parsed.map((item) => ({ item, checked: checkedMap.get(item) ?? false }))
+      return {
+        raceId: row.id,
+        group,
+        rawText,
+        items,
+        readyCount: items.filter((entry) => entry.checked).length,
+        total: items.length,
+      }
+    },
+    async saveGearChecklist(userId, { raceId, group, item, checked }) {
+      await pool.query(`INSERT INTO public.race_gear_checklist(user_id,race_id,group_name,item,checked)
+        VALUES($1,$2,$3,$4,$5)
+        ON CONFLICT (user_id,race_id,group_name,item)
+        DO UPDATE SET checked=EXCLUDED.checked,updated_at=now()`,
+        [userId, raceId, group, item, checked])
+      return { raceId, group, item, checked }
     },
     async accountById(id) {
       if (!id || !UUID_PATTERN.test(id)) return null

@@ -49,7 +49,7 @@ test('训练字段校验：必填、枚举、边界与合并更新', () => {
 
   // 合并更新：未提交字段沿用当前值，提交空值清空；不能把日期改成未来日期
   const current = { date: '2026-05-11', type: 'run', distanceKm: '8.00', durationMin: 40, elevationGainM: 50, rpe: 6, notes: '旧备注' }
-  assert.deepEqual(input({ distanceKm: '10.00' }, current), { ...current, distanceKm: '10.00' })
+  assert.deepEqual(input({ distanceKm: '10.00' }, current), { ...current, distanceKm: '10.00', gearId: null })
   assert.equal(input({ distanceKm: '', rpe: null, notes: '' }, current).distanceKm, null)
   assert.equal(input({ distanceKm: '', rpe: null, notes: '' }, current).rpe, null)
   assert.equal(input({ distanceKm: '', rpe: null, notes: '' }, current).notes, '')

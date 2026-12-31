@@ -3,6 +3,8 @@
 // 客户端只能提交 sourceUrl（http/https、≤500 字符），其余来源字段一律忽略。
 // 枪声成绩 gunTime 与净成绩 netTime 分开维护；历史 finishTime 等价于 netTime。
 // 越野赛专属字段（净距离、净爬升、净下降、GPX 轨迹、单场 ITRA 表现分）仅对 trail 类型维护。
+// 装备关联（gearId）选填：null/空串表示清除，数字或数字字符串由路由层校验归属。
+import { normalizeGearId, existingGearId } from './gear.mjs'
 export const STATUSES = ['finished', 'dnf', 'dns', 'dq']
 export const RACE_TYPES = ['trail', 'marathon']
 export const RESULT_SOURCES = ['manual', 'ai_import', 'web_import']
@@ -338,6 +340,8 @@ export function buildResultInput(data, current = {}, options = {}) {
     status = data.status
   }
 
+  const gearId = has('gearId') ? normalizeGearId(data.gearId) : existingGearId(current?.gearId)
+
   return {
     raceId,
     raceName,
@@ -357,6 +361,7 @@ export function buildResultInput(data, current = {}, options = {}) {
     status,
     notes,
     sourceUrl,
+    gearId,
   }
 }
 
