@@ -1,5 +1,5 @@
-// 装备管理（事项 296）：装备 CRUD、使用聚合与强制装备清单接口。
-// 字段契约与后端 backend/gear.mjs、worker-backend.md「二、接口契约」一致：
+// 装备管理：装备 CRUD、使用聚合与强制装备清单接口。
+// 字段契约与后端 backend/gear.mjs、backend/gear-up.sql 一致：
 // 装备对象由服务端返回聚合字段（usageKm/usageElevationM/useCount/remainingKm/lifespanPercent/wearState）。
 import { request } from '../apiClient.js'
 
@@ -29,7 +29,7 @@ export const GEAR_LIMITS = {
   notes: 500,
   priceMax: 99999999.99,
   lifespanKmMax: 999999.99,
-  lifespanElevationMMax: 2000000,
+  lifespanElevationMMax: 2147483647,
 }
 
 export const WEAR_STATES = [
@@ -45,7 +45,7 @@ export function gearCategoryMeta(value) {
 }
 
 export function gearStatusMeta(value) {
-  return GEAR_STATUS_MAP[value] || { value: value || '', label: value === 'retired' ? '退役' : '在用', tone: value === 'retired' ? 's' : 'g' }
+  return GEAR_STATUS_MAP[value] || { value: value || '', label: value || '未知状态', tone: 's' }
 }
 
 export function wearStateLabel(value) {
@@ -246,15 +246,27 @@ export function gearSelectValue(record) {
 
 // 下拉选项：不关联装备 + 仅 active 装备；当前已关联的退役/不可用装备追加为单独选项，
 // 避免编辑已有记录时静默丢失关联（用户可保留或改回「不关联装备」清除）。
-export function gearSelectOptions(items, { currentGearId = '', currentGearName = '' } = {}) {
+// - loading：加载中禁用占位，已有当前关联时保留当前名称；
+// - listLoaded=false（列表加载失败）：无法判断当前装备是否退役/不可用，仅保留当前名称占位，不误标状态。
+export function gearSelectOptions(items, {
+  currentGearId = '',
+  currentGearName = '',
+  loading = false,
+  listLoaded = true,
+} = {}) {
+  const id = currentGearId === null || currentGearId === undefined ? '' : String(currentGearId).trim()
+  const fallbackName = String(currentGearName ?? '').trim()
+  if (loading) {
+    if (id) return [{ value: id, label: fallbackName || '当前关联装备', disabled: true }]
+    return [{ value: '', label: '正在加载装备…', disabled: true }]
+  }
   const list = gearItemsFrom(items)
   const options = [{ value: '', label: '不关联装备' }, ...activeGearOptions(list)]
-  const id = currentGearId === null || currentGearId === undefined ? '' : String(currentGearId).trim()
   if (id && !options.some((option) => option.value === id)) {
     const found = list.find((gear) => String(gear?.id) === id)
-    const fallbackName = String(currentGearName ?? '').trim()
     let label
     if (found) label = `${gearDisplayName(found)}${found.status === 'retired' ? '（已退役）' : '（不可用）'}`
+    else if (!listLoaded) label = fallbackName || '当前关联装备'
     else if (fallbackName) label = `${fallbackName}（已退役或不可用）`
     else label = `当前关联装备（#${id}，已退役或不可用）`
     // 兜底选项仅用于保留/展示当前关联，禁止重新选中，避免把已退役装备关联到新记录。

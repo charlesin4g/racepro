@@ -356,23 +356,19 @@ export default function GearDrawer({
               {fieldError('notes')}
             </div>
 
-            {record && (
-              <>
-                <span className="training-form-label">状态</span>
-                <div className="training-field gear-status-row">
-                  <span className={`pill ${statusMeta.tone}`}>{statusMeta.label}</span>
-                  <button
-                    type="button"
-                    className={retired ? 'btn sm' : 'btn sm training-delete-btn'}
-                    onClick={() => update('status', retired ? 'active' : 'retired')}
-                    disabled={saving || keyboardDisabled}
-                  >
-                    {retired ? '恢复为在用' : '退役该装备'}
-                  </button>
-                  {fieldError('status')}
-                </div>
-              </>
-            )}
+            <span className="training-form-label">状态</span>
+            <div className="training-field gear-status-row">
+              <span className={`pill ${statusMeta.tone}`}>{statusMeta.label}</span>
+              <button
+                type="button"
+                className={retired ? 'btn sm' : 'btn sm training-delete-btn'}
+                onClick={() => update('status', retired ? 'active' : 'retired')}
+                disabled={saving || keyboardDisabled}
+              >
+                {retired ? '恢复为在用' : record ? '退役该装备' : '设为退役'}
+              </button>
+              {fieldError('status')}
+            </div>
           </div>
           <div className="training-drawer-actions">
             <span />

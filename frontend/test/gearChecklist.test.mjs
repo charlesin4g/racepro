@@ -1,4 +1,4 @@
-// 强制装备清单与个人成绩装备关联（事项 296）：
+// 强制装备清单与个人成绩装备关联：
 // - GearChecklist：无组别不请求、有组别并行拉取、items/rawText 两种展示、加载/错误/重试、勾选乐观更新与失败回滚重试
 // - MyRaceDetail：清单区块位置（RaceResults 与 RacePrep 之间）、成绩表单装备下拉、查看卡片装备名称与 /#gear?detail 链接
 import test from 'node:test'
@@ -399,7 +399,7 @@ async function setupRace(t, { initial = [], gearItems = GEAR_ITEMS, listGearImpl
     'PersonalPercentile', 'RaceReviewSection',
     'IconAlert', 'IconCalendar', 'IconChevronDown', 'IconChevronRight', 'IconClock', 'IconDownload', 'IconEdit', 'IconExpand', 'IconInfo', 'IconMountain', 'IconPlus', 'IconRoute', 'IconTrash',
     'IconTrophy', 'fetchResultsSummary', 'formatSummaryTime', 'recommendStandardGroup', 'resultSourceLabel', 'standardGroupLabel', 'STANDARD_GROUPS',
-    'listGear', 'gearNameForRecord', 'gearSelectValue', 'gearSelectOptions',
+    'listGear', 'gearItemsFrom', 'gearNameForRecord', 'gearSelectValue', 'gearSelectOptions',
   ]
   const vals = [
     React, LinkStub, React.useEffect, React.useId, React.useRef, React.useState,
@@ -416,7 +416,7 @@ async function setupRace(t, { initial = [], gearItems = GEAR_ITEMS, listGearImpl
     ...Array(13).fill(Icon),
     Icon, async () => ({ totals: { results: 0, finished: 0 }, groups: [] }),
     results.formatSummaryTime, results.recommendStandardGroup, results.resultSourceLabel, results.standardGroupLabel, results.STANDARD_GROUPS,
-    (...args) => api.listGear(...args), gear.gearNameForRecord, gear.gearSelectValue, gear.gearSelectOptions,
+    (...args) => api.listGear(...args), gear.gearItemsFrom, gear.gearNameForRecord, gear.gearSelectValue, gear.gearSelectOptions,
   ]
   const RaceResults = new Function(...names, `${code}; return RaceResults`)(...vals)
   const root = createRoot(dom.window.document.getElementById('root'))
@@ -614,12 +614,60 @@ test('成绩表单编辑加载中保留当前装备名称占位且禁用', async
   assert.deepEqual([...select.querySelectorAll('option')].map((option) => option.textContent), ['Nike Vaporfly 3'])
 })
 
-test('成绩表单装备列表加载失败静默降级为不关联装备，不阻塞表单', async (t) => {
+test('成绩表单装备列表加载失败：轻提示 role=status、不阻塞保存，新记录仍只有不关联装备', async (t) => {
   const failing = await setupRace(t, { initial: [], listGearImpl: async () => { throw new Error('装备列表加载失败') } })
   await failing.click(failing.button('记录成绩'))
   const select = failing.gearSelect()
   assert.ok(select)
   assert.equal(select.disabled, false)
   assert.deepEqual([...select.querySelectorAll('option')].map((option) => option.textContent), ['不关联装备'])
+  const hint = failing.doc.querySelector('.personal-result-form .gear-select-hint[role="status"]')
+  assert.ok(hint)
+  assert.match(text(hint), /装备列表加载失败，不影响保存其他内容，稍后可重试。/)
+  assert.equal(select.getAttribute('aria-describedby'), hint.id)
   assert.equal(failing.doc.querySelector('.personal-result-form [role="alert"]'), null)
+  let created = null
+  failing.api.create = async (...args) => { created = args[0]; return { ...BASE_RECORD, id: '9' } }
+  await failing.submitForm()
+  assert.ok(created)
+  assert.equal(created.gearId, '')
+})
+
+test('成绩表单编辑加载失败：保留当前装备名称、不误标已退役、可保留原值或解除关联', async (t) => {
+  const initial = [{ ...BASE_RECORD, id: '2', raceName: '有装备赛', gearId: 2, gearName: 'Old Shoe' }]
+  const failing = await setupRace(t, { initial, listGearImpl: async () => { throw new Error('装备列表加载失败') } })
+  await failing.click(failing.doc.querySelector('[data-result-top-edit]'))
+  let select = failing.gearSelect()
+  assert.ok(select)
+  assert.equal(select.disabled, false)
+  assert.equal(select.value, '2')
+  const options = [...select.querySelectorAll('option')].map((option) => ({
+    value: option.getAttribute('value'),
+    label: option.textContent,
+    disabled: option.disabled,
+  }))
+  assert.deepEqual(options.map((option) => option.value), ['', '2'])
+  assert.equal(options[1].label, 'Old Shoe')
+  assert.equal(options[1].disabled, true)
+  assert.equal(options.some((option) => option.label.includes('已退役')), false)
+  const hint = failing.doc.querySelector('.personal-result-form .gear-select-hint[role="status"]')
+  assert.ok(hint)
+  assert.match(text(hint), /装备列表加载失败，不影响保存其他内容，稍后可重试。/)
+  assert.equal(select.getAttribute('aria-describedby'), hint.id)
+
+  let unchangedPayload = null
+  failing.api.update = async (...args) => { unchangedPayload = args[4] }
+  await failing.submitForm()
+  assert.ok(unchangedPayload)
+  assert.equal(Object.hasOwn(unchangedPayload, 'gearId'), false)
+
+  // 用户仍可主动改回「不关联装备」解除关联
+  await failing.click(failing.doc.querySelector('[data-result-top-edit]'))
+  select = failing.gearSelect()
+  await failing.changeSelect(select, '')
+  let clearedPayload = null
+  failing.api.update = async (...args) => { clearedPayload = args[4] }
+  await failing.submitForm()
+  assert.ok(clearedPayload)
+  assert.equal(clearedPayload.gearId, null)
 })

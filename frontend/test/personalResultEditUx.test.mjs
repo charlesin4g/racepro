@@ -87,7 +87,7 @@ async function setup(t, initial = [base]) {
     'PersonalPercentile', 'RaceReviewSection',
     'IconAlert', 'IconCalendar', 'IconChevronDown', 'IconChevronRight', 'IconClock', 'IconDownload', 'IconEdit', 'IconExpand', 'IconInfo', 'IconMountain', 'IconPlus', 'IconRoute', 'IconTrash',
     'IconTrophy', 'fetchResultsSummary', 'formatSummaryTime', 'recommendStandardGroup', 'resultSourceLabel', 'standardGroupLabel', 'STANDARD_GROUPS',
-    'listGear', 'gearNameForRecord', 'gearSelectValue', 'gearSelectOptions',
+    'listGear', 'gearItemsFrom', 'gearNameForRecord', 'gearSelectValue', 'gearSelectOptions',
   ]
   const LinkStub = ({ to, children, ...rest }) => React.createElement('a', { href: to, ...rest }, children)
   const vals = [
@@ -103,7 +103,7 @@ async function setup(t, initial = [base]) {
     ...Array(13).fill(Icon),
     Icon, async () => ({ totals: { results: 0, finished: 0 }, groups: [] }),
     results.formatSummaryTime, results.recommendStandardGroup, results.resultSourceLabel, results.standardGroupLabel, results.STANDARD_GROUPS,
-    async () => ({ items: [] }), gear.gearNameForRecord, gear.gearSelectValue, gear.gearSelectOptions,
+    async () => ({ items: [] }), gear.gearItemsFrom, gear.gearNameForRecord, gear.gearSelectValue, gear.gearSelectOptions,
   ]
   const RaceResults = new Function(...names, `${code}; return RaceResults`)(...vals)
   const root = createRoot(document.getElementById('root'))

@@ -1,4 +1,4 @@
-// 装备管理页 /#gear（事项 296）：路由守卫/入口、列表卡片与筛选、空/错/加载态、
+// 装备管理页 /#gear：路由守卫/入口、列表卡片与筛选、空/错/加载态、
 // 新建/编辑抽屉（校验、422、退役/恢复、脏数据关闭确认）、详情抽屉（关联明细、删除二次确认、URL 定位）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -368,6 +368,7 @@ test('加载态 → 卡片渲染：名称/类别/里程/次数/寿命进度/磨�
   assert.match(text(shoe), /剩余 ≈ 476\.55 km/)
   const shoeBar = shoe.querySelector('[role="progressbar"]')
   assert.ok(shoeBar)
+  assert.equal(shoe.querySelector('button [role="progressbar"]'), null)
   assert.equal(shoeBar.getAttribute('aria-valuemin'), '0')
   assert.equal(shoeBar.getAttribute('aria-valuemax'), '100')
   assert.equal(shoeBar.getAttribute('aria-valuenow'), '20.6')
@@ -501,7 +502,10 @@ test('新建抽屉：字段/校验/422 顶部错误/payload/保存后刷新关�
   for (const label of ['名称 *', '品牌', '型号', '类别 *', '购入日期', '价格（¥）', '寿命里程 (km)', '寿命爬升 (m)', '备注']) {
     assert.ok(labelControl(doc, label), label)
   }
-  assert.equal(dialog.textContent.includes('退役该装备'), false)
+  const statusRow = dialog.querySelector('.gear-status-row')
+  assert.ok(statusRow)
+  assert.match(text(statusRow), /在用/)
+  assert.ok([...statusRow.querySelectorAll('button')].some((button) => text(button) === '设为退役'))
   assert.match(dialog.textContent, /0 \/ 500/)
 
   const form = dialog.querySelector('form')
@@ -559,6 +563,31 @@ test('新建抽屉：字段/校验/422 顶部错误/payload/保存后刷新关�
   assert.match(doc.body.textContent, /装备已保存。/)
   assert.match(doc.body.textContent, /Nike Pegasus 41/)
   assert.equal(api.calls.list.length, 2)
+})
+
+test('新建抽屉状态控件：默认在用，可设为退役后提交 retired，也可恢复为在用', async (t) => {
+  const { win, doc, api } = await setup(t)
+  await click(doc.querySelector('.gear-add-btn'), win)
+  const dialog = doc.querySelector('[role="dialog"]')
+  assert.ok(dialog)
+  assert.match(text(dialog.querySelector('.gear-status-row')), /在用/)
+  const retire = [...dialog.querySelectorAll('.gear-status-row button')].find((button) => text(button) === '设为退役')
+  assert.ok(retire)
+  await click(retire, win)
+  assert.match(text(dialog.querySelector('.gear-status-row')), /退役/)
+  const restore = [...dialog.querySelectorAll('.gear-status-row button')].find((button) => text(button) === '恢复为在用')
+  assert.ok(restore)
+  await click(restore, win)
+  assert.match(text(dialog.querySelector('.gear-status-row')), /在用/)
+
+  await change(win, labelControl(doc, '名称 *'), '退役收藏鞋')
+  await change(win, labelControl(doc, '类别 *'), 'running_shoe')
+  await click(retire, win)
+  await submitForm(win, dialog.querySelector('form'))
+  await flush()
+  assert.equal(api.calls.create.length, 1)
+  assert.equal(api.calls.create[0].status, 'retired')
+  assert.equal(api.calls.create[0].name, '退役收藏鞋')
 })
 
 test('编辑抽屉：?edit 自动打开回填、退役/恢复切换、脏数据关闭确认与 Esc', async (t) => {
@@ -700,6 +729,7 @@ test('详情：?detail 打开、关联明细倒序与不计入累计标注、退
   assert.match(text(dialog), /5 次/)
   assert.match(text(dialog), /剩余 ≈ 476\.55 km/)
   assert.match(text(dialog), /比赛日/)
+  assert.equal(dialog.querySelector('.gear-detail-progress [role="progressbar"]').getAttribute('aria-valuenow'), '20.6')
 
   // 退役 -> 恢复
   const retire = [...dialog.querySelectorAll('.gear-detail-actions button')].find((button) => text(button) === '退役该装备')

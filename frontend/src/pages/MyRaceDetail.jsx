@@ -41,7 +41,7 @@ import { normalizeSourceUrl, resultSourceMeta, validateSourceUrl } from '../data
 import { runPhotoBatch } from '../data/photoBatch'
 import RacePrep from '../components/RacePrep'
 import GearChecklist from '../components/GearChecklist'
-import { gearNameForRecord, gearSelectOptions, gearSelectValue, listGear } from '../data/gear'
+import { gearItemsFrom, gearNameForRecord, gearSelectOptions, gearSelectValue, listGear } from '../data/gear'
 import {
   MAX_PHOTOS_PER_RACE,
   deletePhoto,
@@ -206,6 +206,7 @@ function ResultForm({
   sourceNotice = '',
   gearItems = [],
   gearLoading = false,
+  gearError = '',
   gearName = '',
 }) {
   const stats = officialStats || {}
@@ -220,6 +221,14 @@ function ResultForm({
   }, [])
 
   const sourceUrlError = validateSourceUrl(form.sourceUrl)
+  const gearValue = gearSelectValue(form)
+  const gearOptions = gearSelectOptions(gearItems, {
+    currentGearId: gearValue,
+    currentGearName: gearName,
+    loading: gearLoading,
+    listLoaded: !gearError,
+  })
+  const showGearError = Boolean(gearError) && !gearLoading
 
   useEffect(() => {
     if (!errorFocusKey) return
@@ -429,33 +438,21 @@ function ResultForm({
           </div>
           <div className="field-block personal-result-gear-field">
             <label htmlFor="result-gear">装备（选填）</label>
-            {gearLoading ? (
-              <select
-                id="result-gear"
-                value={form.gearId ? gearSelectValue(form) : ''}
-                onChange={() => {}}
-                disabled
-              >
-                {form.gearId ? (
-                  <option value={gearSelectValue(form)}>{gearName || '当前关联装备'}</option>
-                ) : (
-                  <option value="">正在加载装备…</option>
-                )}
-              </select>
-            ) : (
-              <select
-                id="result-gear"
-                value={gearSelectValue(form)}
-                onChange={(event) => onFieldChange('gearId', event.target.value)}
-                disabled={saving}
-              >
-                {gearSelectOptions(gearItems, {
-                  currentGearId: gearSelectValue(form),
-                  currentGearName: gearName,
-                }).map((option) => (
-                  <option key={option.value} value={option.value} disabled={Boolean(option.disabled)}>{option.label}</option>
-                ))}
-              </select>
+            <select
+              id="result-gear"
+              value={gearValue}
+              onChange={(event) => onFieldChange('gearId', event.target.value)}
+              disabled={saving || gearLoading}
+              aria-describedby={showGearError ? 'result-gear-hint' : undefined}
+            >
+              {gearOptions.map((option) => (
+                <option key={option.value} value={option.value} disabled={Boolean(option.disabled)}>{option.label}</option>
+              ))}
+            </select>
+            {showGearError && (
+              <p id="result-gear-hint" className="gear-select-hint" role="status">
+                装备列表加载失败，不影响保存其他内容，稍后可重试。
+              </p>
             )}
           </div>
         </div>
@@ -849,6 +846,7 @@ function RaceResults({ item, liveRace, groups }) {
   const [importNotice, setImportNotice] = useState('')
   const [gearItems, setGearItems] = useState([])
   const [gearLoading, setGearLoading] = useState(false)
+  const [gearError, setGearError] = useState('')
   // 本次编辑会话中刚上传成功的轨迹所属成绩：卡片挂载/更新后自动展开，显示地图与分段。
   const [autoExpandTrackId, setAutoExpandTrackId] = useState('')
   const creationBlocked = useRef(false)
@@ -987,21 +985,27 @@ function RaceResults({ item, liveRace, groups }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.loading, isLoggedIn, item.raceId])
 
-  // 装备下拉数据：登录后加载一次；失败静默降级为「不关联装备」，不影响成绩记录与保存。
+  // 装备下拉数据：登录后加载一次；失败仅给出轻提示，不阻塞成绩保存。
   useEffect(() => {
     if (session.loading || !isLoggedIn) {
       setGearItems([])
       setGearLoading(false)
+      setGearError('')
       return undefined
     }
     let active = true
     setGearLoading(true)
+    setGearError('')
     listGear().then(
       (data) => {
         if (!active) return
-        setGearItems(Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [])
+        setGearItems(gearItemsFrom(data))
       },
-      () => { if (active) setGearItems([]) },
+      (err) => {
+        if (!active) return
+        setGearItems([])
+        setGearError(err?.message || '装备列表加载失败，请稍后重试。')
+      },
     ).finally(() => { if (active) setGearLoading(false) })
     return () => { active = false }
   }, [session.loading, isLoggedIn])
@@ -1478,6 +1482,7 @@ function RaceResults({ item, liveRace, groups }) {
     sourceNotice: importNotice,
     gearItems,
     gearLoading,
+    gearError,
     gearName: editingRecord?.gearName || '',
   }
 

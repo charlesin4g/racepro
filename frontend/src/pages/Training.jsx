@@ -27,7 +27,7 @@ import {
   trainingTypeMeta,
   updateTraining,
 } from '../data/trainings'
-import { listGear } from '../data/gear'
+import { gearItemsFrom, listGear } from '../data/gear'
 import {
   WEEKDAY_LABELS,
   filterTrainings,
@@ -105,6 +105,7 @@ function TrainingCalendar({ items, month, onMonthChange, onEdit, onAddDate }) {
                     <div className="training-day-items">
                       {(byDate.get(date) || []).map((item) => {
                         const meta = trainingTypeMeta(item.type)
+                        const gearName = String(item.gearName ?? '').trim()
                         const detail = [
                           item.distanceKm !== null && item.distanceKm !== undefined && item.distanceKm !== ''
                             ? `${Number(item.distanceKm).toFixed(2)}k` : '',
@@ -117,11 +118,12 @@ function TrainingCalendar({ items, month, onMonthChange, onEdit, onAddDate }) {
                             type="button"
                             className="training-chip"
                             onClick={() => onEdit(item)}
-                            aria-label={`编辑 ${date} 的${meta.label}打卡${detail ? '：' + detail : ''}`}
+                            aria-label={`编辑 ${date} 的${meta.label}打卡${detail ? '：' + detail : ''}${gearName ? `，装备 ${gearName}` : ''}`}
                           >
                             <span className={`training-dot training-dot-${meta.tone}`} aria-hidden="true" />
                             <span className="training-chip-type">{meta.label}</span>
                             {detail && <span className="training-chip-value">{detail}</span>}
+                            {gearName && <span className="training-chip-gear">{gearName}</span>}
                           </button>
                         )
                       })}
@@ -156,6 +158,7 @@ function TrainingList({ items, loading, onEdit, onDelete }) {
           <ul className="training-list" role="list">
             {group.entries.map((item) => {
               const meta = trainingTypeMeta(item.type)
+              const gearName = String(item.gearName ?? '').trim()
               const details = [
                 item.distanceKm !== null && item.distanceKm !== undefined && item.distanceKm !== ''
                   ? `${Number(item.distanceKm).toFixed(2)} km` : '',
@@ -173,6 +176,7 @@ function TrainingList({ items, loading, onEdit, onDelete }) {
                       <span className="training-list-details">{details || '仅记录类型'}</span>
                     </div>
                     {item.notes && <p className="training-list-notes">{item.notes}</p>}
+                    {gearName && <p className="training-list-gear">装备：{gearName}</p>}
                   </div>
                   <div className="training-list-actions">
                     <button type="button" className="btn sm" onClick={() => onEdit(item)}>
@@ -281,9 +285,7 @@ export default function Training() {
     setGearError('')
     try {
       const data = await listGear()
-      if (mounted.current) {
-        setGearItems(Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [])
-      }
+      if (mounted.current) setGearItems(gearItemsFrom(data))
     } catch (err) {
       if (mounted.current) setGearError(err?.message || '装备列表加载失败，请稍后重试。')
     } finally {

@@ -68,16 +68,73 @@ function formatMoney(value) {
   return `¥${(Math.round(number * 100) / 100).toFixed(2)}`
 }
 
+function GearProgress({ lifespanPercent, wearState, remainingKm = null, variant = 'card' }) {
+  const percentText = formatGearPercent(lifespanPercent)
+  const hasPercent = percentText !== ''
+  const wearLabel = wearStateLabel(wearState)
+  const wearTone = wearStateTone(wearState)
+  const barWidth = hasPercent ? clampPercent(lifespanPercent) : 0
+  const rawRemaining = remainingKm === null || remainingKm === undefined ? null : Number(remainingKm)
+  const remaining = rawRemaining !== null && Number.isFinite(rawRemaining) ? Math.max(0, rawRemaining) : null
+  const progress = hasPercent ? (
+    <div
+      className={`gear-progress gear-progress-${wearTone}`}
+      role="progressbar"
+      aria-label="寿命进度"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={barWidth}
+      aria-valuetext={`${percentText}（${wearLabel}）`}
+    >
+      <span className="gear-progress-fill" style={{ width: `${barWidth}%` }} />
+    </div>
+  ) : null
+  const head = (
+    <div className="gear-progress-head">
+      <span>寿命进度</span>
+      <span className={`gear-progress-value${hasPercent ? '' : ' gear-progress-none'}`}>
+        {hasPercent ? percentText : '未设置寿命阈值'}
+      </span>
+    </div>
+  )
+  if (variant === 'detail') {
+    return (
+      <div className="gear-detail-progress">
+        {head}
+        {progress}
+        <p className="gear-detail-wear-note">
+          {hasPercent
+            ? `当前磨损状态：${wearLabel}${remaining !== null ? `，剩余 ≈ ${formatGearKm(remaining)} km` : ''}`
+            : '设置寿命里程或寿命爬升后，将显示寿命进度与更换提示。'}
+        </p>
+      </div>
+    )
+  }
+  return (
+    <div className="gear-progress-block">
+      {head}
+      {hasPercent ? (
+        <>
+          {progress}
+          <div className="gear-card-wear">
+            <span className={`pill ${wearTone}`}>{wearLabel}</span>
+            {remaining !== null && (
+              <span className="gear-card-remaining">剩余 ≈ {formatGearKm(remaining)} km</span>
+            )}
+          </div>
+        </>
+      ) : (
+        <div className="gear-card-wear">
+          <span className={`pill ${wearTone}`}>{wearLabel}</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function GearCard({ gear, onOpen }) {
   const category = gearCategoryMeta(gear.category)
   const status = gearStatusMeta(gear.status)
-  const percentText = formatGearPercent(gear.lifespanPercent)
-  const hasPercent = percentText !== ''
-  const wearLabel = wearStateLabel(gear.wearState)
-  const wearTone = wearStateTone(gear.wearState)
-  const barWidth = hasPercent ? clampPercent(gear.lifespanPercent) : 0
-  const rawRemaining = gear.remainingKm === null || gear.remainingKm === undefined ? null : Number(gear.remainingKm)
-  const remaining = rawRemaining !== null && Number.isFinite(rawRemaining) ? Math.max(0, rawRemaining) : null
   return (
     <article className="gear-card">
       <button type="button" className="gear-card-btn" onClick={() => onOpen(gear)}>
@@ -98,40 +155,12 @@ function GearCard({ gear, onOpen }) {
             <span className="gear-metric-value">{Number(gear.useCount) || 0} 次</span>
           </span>
         </span>
-        <span className="gear-progress-block">
-          <span className="gear-progress-head">
-            <span>寿命进度</span>
-            <span className={`gear-progress-value${hasPercent ? '' : ' gear-progress-none'}`}>
-              {hasPercent ? percentText : '未设置寿命阈值'}
-            </span>
-          </span>
-          {hasPercent ? (
-            <>
-              <span
-                className={`gear-progress gear-progress-${wearTone}`}
-                role="progressbar"
-                aria-label="寿命进度"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={barWidth}
-                aria-valuetext={`${percentText}（${wearLabel}）`}
-              >
-                <span className="gear-progress-fill" style={{ width: `${barWidth}%` }} />
-              </span>
-              <span className="gear-card-wear">
-                <span className={`pill ${wearTone}`}>{wearLabel}</span>
-                {remaining !== null && (
-                  <span className="gear-card-remaining">剩余 ≈ {formatGearKm(remaining)} km</span>
-                )}
-              </span>
-            </>
-          ) : (
-            <span className="gear-card-wear">
-              <span className={`pill ${wearTone}`}>{wearLabel}</span>
-            </span>
-          )}
-        </span>
       </button>
+      <GearProgress
+        lifespanPercent={gear.lifespanPercent}
+        wearState={gear.wearState}
+        remainingKm={gear.remainingKm}
+      />
     </article>
   )
 }
@@ -278,9 +307,6 @@ function GearDetailDrawer({
   const status = gearStatusMeta(gear.status)
   const wearLabel = wearStateLabel(gear.wearState)
   const wearTone = wearStateTone(gear.wearState)
-  const percentText = formatGearPercent(gear.lifespanPercent)
-  const hasPercent = percentText !== ''
-  const barWidth = hasPercent ? clampPercent(gear.lifespanPercent) : 0
   const rawRemaining = gear.remainingKm === null || gear.remainingKm === undefined ? null : Number(gear.remainingKm)
   const remaining = rawRemaining !== null && Number.isFinite(rawRemaining) ? Math.max(0, rawRemaining) : null
   const priceText = gear.priceCny === null || gear.priceCny === undefined || gear.priceCny === ''
@@ -351,32 +377,12 @@ function GearDetailDrawer({
             </div>
           </dl>
 
-          <div className="gear-detail-progress">
-            <div className="gear-progress-head">
-              <span>寿命进度</span>
-              <span className={`gear-progress-value${hasPercent ? '' : ' gear-progress-none'}`}>
-                {hasPercent ? percentText : '未设置寿命阈值'}
-              </span>
-            </div>
-            {hasPercent && (
-              <div
-                className={`gear-progress gear-progress-${wearTone}`}
-                role="progressbar"
-                aria-label="寿命进度"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={barWidth}
-                aria-valuetext={`${percentText}（${wearLabel}）`}
-              >
-                <span className="gear-progress-fill" style={{ width: `${barWidth}%` }} />
-              </div>
-            )}
-            <p className="gear-detail-wear-note">
-              {hasPercent
-                ? `当前磨损状态：${wearLabel}${remaining !== null ? `，剩余 ≈ ${formatGearKm(remaining)} km` : ''}`
-                : '设置寿命里程或寿命爬升后，将显示寿命进度与更换提示。'}
-            </p>
-          </div>
+          <GearProgress
+            variant="detail"
+            lifespanPercent={gear.lifespanPercent}
+            wearState={gear.wearState}
+            remainingKm={gear.remainingKm}
+          />
 
           <dl className="gear-detail-meta">
             <div><dt>购入日期</dt><dd>{gear.purchaseDate || '未填写'}</dd></div>

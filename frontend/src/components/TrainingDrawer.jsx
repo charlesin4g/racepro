@@ -158,11 +158,12 @@ export default function TrainingDrawer({
   const invalid = (key) => (errors[key] ? true : undefined)
   const describedBy = (key) => (errors[key] ? `${idPrefix}-${key}-error` : undefined)
   const errorList = FIELD_ORDER.filter((key) => errors[key])
-  const gearOptions = gearLoading
-    ? (form.gearId
-      ? [{ value: form.gearId, label: record?.gearName || '当前关联装备', disabled: true }]
-      : [{ value: '', label: '正在加载装备…', disabled: true }])
-    : gearSelectOptions(gearItems, { currentGearId: form.gearId, currentGearName: record?.gearName || '' })
+  const gearOptions = gearSelectOptions(gearItems, {
+    currentGearId: form.gearId,
+    currentGearName: record?.gearName || '',
+    loading: gearLoading,
+    listLoaded: !gearError,
+  })
 
   return createPortal(
     <div

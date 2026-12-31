@@ -47,7 +47,7 @@ const ConfirmDialog = new Function(
   `${confirmDialogCode}; return ConfirmDialog`,
 )(React, useEffect, useRef, createPortal, () => null)
 
-const names = ['React','Link','useEffect','useId','useRef','useState','useApp','createResult','deleteResult','deleteResultTrack','emptyResultForm','fetchResultTrackSplits','fetchResults','resultStatusMeta','resultFormFromRecord','trackFileUrl','updateResult','uploadResultTrack','TRACK_ACCEPT','TRACK_CONTENT_TYPES','trackMapUrl','hasResultValue','rankMetrics','ROAD_RANK_GROUPS','TRAIL_RANK_GROUPS','validateRankFields','officialStatsForGroup','TRACK_FIELDS','backfillMessage','creationPayload','dirtyPayload','mergeConflict','Dropdown','ResultTimePicker','TrackMap','TrackSplits','TrailProfileChart','ConfirmDialog','ResultSourceImport','PersonalPercentile','RaceReviewSection','validateSourceUrl','resultSourceMeta','normalizeSourceUrl','IconAlert','IconCalendar','IconChevronDown','IconChevronRight','IconClock','IconDownload','IconEdit','IconExpand','IconMountain','IconPlus','IconRoute','IconTrash','IconInfo','IconTrophy','fetchResultsSummary','formatSummaryTime','recommendStandardGroup','resultSourceLabel','standardGroupLabel','STANDARD_GROUPS','listGear','gearNameForRecord','gearSelectValue','gearSelectOptions']
+const names = ['React','Link','useEffect','useId','useRef','useState','useApp','createResult','deleteResult','deleteResultTrack','emptyResultForm','fetchResultTrackSplits','fetchResults','resultStatusMeta','resultFormFromRecord','trackFileUrl','updateResult','uploadResultTrack','TRACK_ACCEPT','TRACK_CONTENT_TYPES','trackMapUrl','hasResultValue','rankMetrics','ROAD_RANK_GROUPS','TRAIL_RANK_GROUPS','validateRankFields','officialStatsForGroup','TRACK_FIELDS','backfillMessage','creationPayload','dirtyPayload','mergeConflict','Dropdown','ResultTimePicker','TrackMap','TrackSplits','TrailProfileChart','ConfirmDialog','ResultSourceImport','PersonalPercentile','RaceReviewSection','validateSourceUrl','resultSourceMeta','normalizeSourceUrl','IconAlert','IconCalendar','IconChevronDown','IconChevronRight','IconClock','IconDownload','IconEdit','IconExpand','IconMountain','IconPlus','IconRoute','IconTrash','IconInfo','IconTrophy','fetchResultsSummary','formatSummaryTime','recommendStandardGroup','resultSourceLabel','standardGroupLabel','STANDARD_GROUPS','listGear','gearItemsFrom','gearNameForRecord','gearSelectValue','gearSelectOptions']
 
 const file = { name: 'run.gpx', size: 100, type: 'application/gpx+xml' }
 const baseRecord = {
@@ -92,7 +92,7 @@ function makeTree(api) {
     ...Array(13).fill(Icon),
     Icon, async () => ({ totals: { results: 0, finished: 0 }, groups: [] }),
     results.formatSummaryTime, results.recommendStandardGroup, results.resultSourceLabel, results.standardGroupLabel, results.STANDARD_GROUPS,
-    async () => ({ items: [] }), gear.gearNameForRecord, gear.gearSelectValue, gear.gearSelectOptions,
+    async () => ({ items: [] }), gear.gearItemsFrom, gear.gearNameForRecord, gear.gearSelectValue, gear.gearSelectOptions,
   ]
   return new Function(...names, `${raceResultsCode}; return RaceResults`)(...vals)
 }

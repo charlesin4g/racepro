@@ -2337,6 +2337,7 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
 .training-chip:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
 .training-chip-type { font-weight: 700; flex-shrink: 0; }
 .training-chip-value { color: var(--muted); font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.training-chip-gear { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .training-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--muted); }
 .training-dot-b { background: var(--primary); }
 .training-dot-a { background: var(--cta); }
@@ -2358,6 +2359,7 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
 .training-list-summary { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .training-list-details { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text); }
 .training-list-notes { margin: 0; font-size: var(--text-sm); color: var(--muted); overflow-wrap: anywhere; }
+.training-list-gear { margin: 0; font-size: var(--text-sm); color: var(--muted); overflow-wrap: anywhere; }
 .training-list-actions { display: flex; gap: var(--space-2); flex-shrink: 0; }
 .training-week-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
 .training-week-card {
@@ -2878,13 +2880,13 @@ button.training-chart-col.on { background: var(--primary-light); box-shadow: ins
 .hero-action-btn.is-active { background: rgba(255, 255, 255, .9); border-color: var(--on-hero); color: var(--primary-hover); }
 .hero-compare-message { position: relative; z-index: 1; margin-top: var(--space-2); font-size: var(--text-xs); color: var(--on-hero-amber); }
 
-/* ---------- 装备管理（事项 296：装备库 + 训练/成绩关联 + 强制装备清单） ---------- */
+/* ---------- 装备管理（装备库 + 训练/成绩关联 + 强制装备清单） ---------- */
 .gear-hero { flex-wrap: wrap; align-items: flex-end; }
 .gear-add-btn { align-self: flex-end; }
 .gear-toolbar { margin-bottom: var(--space-4); }
 .gear-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-4); }
 .gear-card {
-  padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md);
+  display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md);
   background: var(--surface);
   transition: border-color var(--motion-base), box-shadow var(--motion-base);
 }

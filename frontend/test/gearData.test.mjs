@@ -1,4 +1,4 @@
-// 装备管理数据层（事项 296）：常量、表单校验/payload、展示、下拉共用纯函数与接口路径契约。
+// 装备管理数据层：常量、表单校验/payload、展示、下拉共用纯函数与接口路径契约。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -72,7 +72,7 @@ test('常量：7 类装备、状态、限制与磨损状态标签', () => {
     notes: 500,
     priceMax: 99999999.99,
     lifespanKmMax: 999999.99,
-    lifespanElevationMMax: 2000000,
+    lifespanElevationMMax: 2147483647,
   })
   assert.deepEqual(WEAR_STATES.map((item) => [item.value, item.label]), [
     ['ok', '状态正常'],
@@ -93,6 +93,10 @@ test('常量：7 类装备、状态、限制与磨损状态标签', () => {
   assert.equal(gearCategoryMeta('nope').tone, 's')
   assert.equal(gearStatusMeta('retired').label, '退役')
   assert.equal(gearStatusMeta('active').tone, 'g')
+  assert.equal(gearStatusMeta('weird').label, 'weird')
+  assert.equal(gearStatusMeta('weird').tone, 's')
+  assert.equal(gearStatusMeta('').label, '未知状态')
+  assert.equal(gearStatusMeta('').tone, 's')
 })
 
 test('emptyGearForm / gearFormFromRecord：数值与空值回填一致', () => {
@@ -158,8 +162,8 @@ test('validateGearForm：错误文案与后端 422 口径一致', () => {
   assert.equal(validateGearForm({ ...valid, lifespanKm: '0.5' }).lifespanKm, undefined)
   assert.equal(validateGearForm({ ...valid, lifespanElevationM: '0' }).lifespanElevationM, '寿命爬升应为大于 0 的整数。')
   assert.equal(validateGearForm({ ...valid, lifespanElevationM: '12.5' }).lifespanElevationM, '寿命爬升应为大于 0 的整数。')
-  assert.equal(validateGearForm({ ...valid, lifespanElevationM: '2000001' }).lifespanElevationM, '寿命爬升应为大于 0 的整数。')
-  assert.equal(validateGearForm({ ...valid, lifespanElevationM: '2000000' }).lifespanElevationM, undefined)
+  assert.equal(validateGearForm({ ...valid, lifespanElevationM: '2147483648' }).lifespanElevationM, '寿命爬升应为大于 0 的整数。')
+  assert.equal(validateGearForm({ ...valid, lifespanElevationM: '2147483647' }).lifespanElevationM, undefined)
   assert.equal(validateGearForm({ ...valid, notes: 'x'.repeat(501) }).notes, '备注不能超过 500 个字符。')
   assert.equal(validateGearForm({ ...valid, status: 'lost' }).status, '装备状态无效。')
   assert.equal(validateGearForm({ ...valid, notes: ' ' }).notes, undefined)
@@ -293,6 +297,24 @@ test('列表筛选、明细排序与装备下拉共用函数', () => {
   assert.equal(missing.at(-1).disabled, true)
   assert.equal(gearSelectOptions(items, { currentGearId: '99' }).at(-1).label, '当前关联装备（#99，已退役或不可用）')
   assert.equal(gearSelectOptions(items, { currentGearId: '1' }).length, 3)
+
+  // 加载中：无当前关联时占位禁选；有当前关联时保留名称且禁选
+  assert.deepEqual(gearSelectOptions([], { loading: true }), [{ value: '', label: '正在加载装备…', disabled: true }])
+  assert.deepEqual(gearSelectOptions(items, { currentGearId: '2', currentGearName: '旧鞋', loading: true }), [
+    { value: '2', label: '旧鞋', disabled: true },
+  ])
+  assert.deepEqual(gearSelectOptions([], { currentGearId: '9', loading: true }), [
+    { value: '9', label: '当前关联装备', disabled: true },
+  ])
+
+  // 列表加载失败（listLoaded=false）：当前关联只保留名称，不误标已退役/不可用
+  const unavailable = gearSelectOptions([], { currentGearId: '9', currentGearName: '旧鞋', listLoaded: false })
+  assert.deepEqual(unavailable, [
+    { value: '', label: '不关联装备' },
+    { value: '9', label: '旧鞋', disabled: true },
+  ])
+  const unavailableNoName = gearSelectOptions([], { currentGearId: '9', listLoaded: false })
+  assert.deepEqual(unavailableNoName.at(-1), { value: '9', label: '当前关联装备', disabled: true })
 
   assert.equal(gearNameForRecord({ gearId: '1', gearName: 'Server Name' }, items), 'Server Name')
   assert.equal(gearNameForRecord({ gearId: '2' }, items), 'B')

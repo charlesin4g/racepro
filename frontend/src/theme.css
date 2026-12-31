@@ -359,7 +359,7 @@
 [data-theme="trail"] .fit-empty,
 [data-theme="trail"] .decision-empty { color: var(--dim); }
 
-/* 装备管理（事项 296）：山野日历主题 */
+/* 装备管理：山野日历主题 */
 [data-theme="trail"] .gear-card,
 [data-theme="trail"] .gear-checklist-group,
 [data-theme="trail"] .gear-detail-stat,

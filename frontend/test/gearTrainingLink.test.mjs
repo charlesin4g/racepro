@@ -1,4 +1,4 @@
-// 训练与装备关联（事项 296）：训练表单 gearId 契约、TrainingDrawer 装备下拉（只列 active / 清空 / 回填 /
+// 训练与装备关联：训练表单 gearId 契约、TrainingDrawer 装备下拉（只列 active / 清空 / 回填 /
 // 已退役与缺失兜底 / 加载与失败轻提示 / 422 顶部错误）、训练页加载与保存删除后刷新装备列表。
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -19,7 +19,7 @@ import {
   todayISO,
   trainingTypeMeta,
 } from '../src/data/trainings.js'
-import { gearSelectOptions } from '../src/data/gear.js'
+import { gearItemsFrom, gearSelectOptions } from '../src/data/gear.js'
 import {
   WEEKDAY_LABELS,
   filterTrainings,
@@ -294,8 +294,26 @@ test('TrainingDrawer 装备加载中禁用占位；加载失败轻提示不阻�
   assert.equal(ui.saved[0].gearId, null)
   assert.equal(ui.saved[0].date, '2026-05-12')
 
+  // 加载失败且已有当前关联：保留当前装备名称，不误标已退役/不可用，原值可提交
+  await ui.render({
+    record: { id: 9, date: '2026-05-11', type: 'run', gearId: 2, gearName: '旧跑鞋', notes: '' },
+    gearLoading: false,
+    gearItems: [],
+    gearError: '装备列表加载失败，请稍后重试。',
+  })
+  dialog = ui.dom.window.document.querySelector('[role="dialog"]')
+  select = dialog.querySelector('select[id$="-gearId"]')
+  assert.equal(select.value, '2')
+  const fallbackOptions = optionTexts(select)
+  assert.deepEqual(fallbackOptions.map((option) => option.label), ['不关联装备', '旧跑鞋'])
+  assert.equal(fallbackOptions.at(-1).disabled, true)
+  assert.equal(fallbackOptions.some((option) => option.label.includes('已退役')), false)
+  await submitDrawer(ui.dom, dialog)
+  assert.equal(ui.saved.length, 2)
+  assert.equal(ui.saved[1].gearId, '2')
+
   // 保存 422：顶部 role=alert 展示服务端中文消息，抽屉保持
-  await ui.render({ serverError: '装备不存在或已退役。', gearError: '' })
+  await ui.render({ record: null, serverError: '装备不存在或已退役。', gearError: '' })
   dialog = ui.dom.window.document.querySelector('[role="dialog"]')
   const banner = dialog.querySelector('.success-banner.error[role="alert"]')
   assert.ok(banner)
@@ -311,8 +329,8 @@ test('训练页加载装备列表并传给抽屉；保存/删除成功后重新�
   globalThis.document = dom.window.document
   const { React, act, createRoot } = await loadReact()
   try {
-    const state = { drawer: null, listGearCalls: 0, failGear: false, created: [], deleted: [], trainings: [
-      { id: 5, date: '2026-05-10', type: 'run', distanceKm: '8.00', durationMin: 40, elevationGainM: null, rpe: 6, gearId: 1, notes: '' },
+    const state = { drawer: null, listGearCalls: 0, failGear: false, created: [], deleted: [], hash: '#training?view=list&range=all', trainings: [
+      { id: 5, date: '2026-05-10', type: 'run', distanceKm: '8.00', durationMin: 40, elevationGainM: null, rpe: 6, gearId: 1, gearName: 'Nike Vaporfly 3', notes: '' },
     ] }
     const TrainingDrawerStub = (props) => { state.drawer = props; return null }
     const ConfirmDialogStub = (props) => (props.open
@@ -325,7 +343,7 @@ test('训练页加载装备列表并传给抽屉；保存/删除成功后重新�
       useMemo: React.useMemo,
       useRef: React.useRef,
       useCallback: React.useCallback,
-      useLocation: () => ({ hash: '#training?view=list&range=all' }),
+      useLocation: () => ({ hash: state.hash }),
       useNavigate: () => () => {},
       IconAlert: () => null, IconCalendar: () => null, IconChart: () => null, IconEdit: () => null,
       IconList: () => null, IconPlus: () => null, IconRunner: () => null, IconTrash: () => null,
@@ -340,6 +358,7 @@ test('训练页加载装备列表并传给抽屉；保存/删除成功后重新�
         if (state.failGear) throw new Error('装备列表加载失败，请稍后重试。')
         return { items: TEXT_GEAR.map((item) => ({ ...item })) }
       },
+      gearItemsFrom,
       formatAverageRpe, formatDistance, formatDuration, sortedByDateDesc, summarizeTrainings, todayISO, trainingTypeMeta,
       updateTraining: async () => ({}),
       WEEKDAY_LABELS, filterTrainings, formatDateLabel, groupByDate, groupByWeek, monthGrid, monthItems, monthLabel,
@@ -359,6 +378,9 @@ test('训练页加载装备列表并传给抽屉；保存/删除成功后重新�
     assert.equal(state.drawer.gearItems.length, 3)
     assert.equal(state.drawer.gearLoading, false)
     assert.equal(state.drawer.gearError, '')
+    const gearLine = dom.window.document.querySelector('.training-list-gear')
+    assert.ok(gearLine)
+    assert.equal(gearLine.textContent, '装备：Nike Vaporfly 3')
 
     // 打开手动打卡并保存 → 刷新训练列表 + 重新拉取装备
     const addButton = [...dom.window.document.querySelectorAll('button')].find((button) => button.textContent.includes('手动打卡'))
@@ -401,6 +423,23 @@ test('训练页加载装备列表并传给抽屉；保存/删除成功后重新�
     assert.equal(state.drawer.gearLoading, false)
     assert.match(dom.window.document.body.textContent, /训练记录/)
     await act(async () => { root2.unmount() })
+
+    // 默认日历视图：有 gearName 的记录在打卡芯片上显示装备名，无 gearName 不显示
+    state.failGear = false
+    state.hash = '#training'
+    state.trainings = [
+      { id: 7, date: todayISO(), type: 'run', distanceKm: '8.00', durationMin: 40, elevationGainM: null, rpe: 6, gearId: 1, gearName: 'Nike Vaporfly 3', notes: '' },
+      { id: 8, date: todayISO(), type: 'trail', distanceKm: '12.00', durationMin: 70, elevationGainM: 300, rpe: 7, gearId: null, notes: '' },
+    ]
+    const root3 = createRoot(dom.window.document.getElementById('root'))
+    await act(async () => { root3.render(React.createElement(fn.TrainingPage)) })
+    await flush()
+    const chipGears = [...dom.window.document.querySelectorAll('.training-chip-gear')]
+    assert.deepEqual(chipGears.map((node) => node.textContent), ['Nike Vaporfly 3'])
+    const chip = chipGears[0].closest('.training-chip')
+    assert.ok(chip)
+    assert.match(chip.getAttribute('aria-label'), /装备 Nike Vaporfly 3/)
+    await act(async () => { root3.unmount() })
   } finally {
     if (hadWindow) globalThis.window = oldWindow
     else delete globalThis.window

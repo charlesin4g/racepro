@@ -36,7 +36,7 @@ import {
   weekdayIndex,
 } from '../src/data/trainingCalendar.js'
 import { resolveHashRoute } from '../src/data/roles.js'
-import { gearSelectOptions } from '../src/data/gear.js'
+import { gearItemsFrom, gearSelectOptions } from '../src/data/gear.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -324,6 +324,7 @@ test('训练页面渲染：空态、手动打卡按钮与视图切换可访问�
       createTraining: async () => ({}), deleteTraining: async () => ({}),
       fetchTrainings: async () => [],
       listGear: async () => ({ items: [] }),
+      gearItemsFrom,
       formatAverageRpe, formatDistance, formatDuration, sortedByDateDesc, summarizeTrainings, todayISO, trainingTypeMeta,
       updateTraining: async () => ({}),
       WEEKDAY_LABELS, filterTrainings, formatDateLabel, groupByDate, groupByWeek, monthGrid, monthItems, monthLabel,
