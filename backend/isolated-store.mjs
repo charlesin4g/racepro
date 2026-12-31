@@ -423,7 +423,7 @@ export function isolatedStore(pool, reads, allowSetup) {
       const filter = typeof raceId === 'string' && raceId.trim() ? raceId.trim() : null
       const { rows } = await pool.query(`SELECT id::text AS id,race_id AS "raceId",race_name AS "raceName",
           race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
-          group_name AS "groupName",bib_no AS "bibNo",
+          group_name AS "groupName",standard_group AS "standardGroup",bib_no AS "bibNo",
           to_char(finish_time,'HH24:MI:SS') AS "finishTime",
           to_char(gun_time,'HH24:MI:SS') AS "gunTime",
           to_char(net_time,'HH24:MI:SS') AS "netTime",
@@ -467,12 +467,12 @@ export function isolatedStore(pool, reads, allowSetup) {
           const { rows } = await client.query(`INSERT INTO public.race_results(user_id,race_id,race_name,race_type,event_date,
               group_name,bib_no,finish_time,gun_time,net_time,
               net_distance_km,elevation_gain_m,elevation_loss_m,track_key,track_name,
-              rank_overall,rank_gender,rank_group,status,notes,source,source_note,itra_score,rank_overall_gun,rank_overall_net,rank_gender_gun,rank_gender_net,total_overall,total_gender,total_group,source_url,verified)
+              rank_overall,rank_gender,rank_group,status,notes,source,source_note,itra_score,rank_overall_gun,rank_overall_net,rank_gender_gun,rank_gender_net,total_overall,total_gender,total_group,source_url,verified,standard_group)
             VALUES($1,$2,$3,$4,$5,$6,$7,$8::interval,$9::interval,$10::interval,
-              $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$29,$30,$21,$22,$23,$24,$25,$26,$27,$28,$31,$32)
+              $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$29,$30,$21,$22,$23,$24,$25,$26,$27,$28,$31,$32,$33)
             RETURNING id::text AS id,race_id AS "raceId",race_name AS "raceName",
               race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
-              group_name AS "groupName",bib_no AS "bibNo",
+              group_name AS "groupName",standard_group AS "standardGroup",bib_no AS "bibNo",
               to_char(finish_time,'HH24:MI:SS') AS "finishTime",
               to_char(gun_time,'HH24:MI:SS') AS "gunTime",
               to_char(net_time,'HH24:MI:SS') AS "netTime",
@@ -496,7 +496,7 @@ export function isolatedStore(pool, reads, allowSetup) {
               input.netDistanceKm, input.elevationGainM, input.elevationLossM, input.trackKey, input.trackName,
               input.rankOverall, input.rankGender, input.rankGroup, input.status, input.notes, input.itraScore,
               input.rankOverallGun ?? null, input.rankOverallNet ?? null, input.rankGenderGun ?? null, input.rankGenderNet ?? null, input.totalOverall ?? null, input.totalGender ?? null, input.totalGroup ?? null,
-              source, sourceNote, sourceUrl, verified])
+              source, sourceNote, sourceUrl, verified, input.standardGroup ?? null])
           return rows[0]
         })
       } catch (error) {
@@ -509,7 +509,7 @@ export function isolatedStore(pool, reads, allowSetup) {
       if (!/^\d+$/.test(String(id))) return null
       const { rows } = await pool.query(`SELECT id::text AS id,race_id AS "raceId",race_name AS "raceName",
           race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
-          group_name AS "groupName",bib_no AS "bibNo",
+          group_name AS "groupName",standard_group AS "standardGroup",bib_no AS "bibNo",
           to_char(finish_time,'HH24:MI:SS') AS "finishTime",
           to_char(gun_time,'HH24:MI:SS') AS "gunTime",
           to_char(net_time,'HH24:MI:SS') AS "netTime",
@@ -535,7 +535,7 @@ export function isolatedStore(pool, reads, allowSetup) {
       if (!/^\d+$/.test(String(id))) return null
       const columns = {
         raceId: 'race_id', raceName: 'race_name', raceType: 'race_type', eventDate: 'event_date',
-        groupName: 'group_name', bibNo: 'bib_no', finishTime: 'finish_time', gunTime: 'gun_time', netTime: 'net_time',
+        groupName: 'group_name', standardGroup: 'standard_group', bibNo: 'bib_no', finishTime: 'finish_time', gunTime: 'gun_time', netTime: 'net_time',
         netDistanceKm: 'net_distance_km', elevationGainM: 'elevation_gain_m', elevationLossM: 'elevation_loss_m',
         trackKey: 'track_key', trackName: 'track_name', itraScore: 'itra_score', rankOverall: 'rank_overall',
         rankGender: 'rank_gender', rankGroup: 'rank_group', rankOverallGun: 'rank_overall_gun',
@@ -551,7 +551,7 @@ export function isolatedStore(pool, reads, allowSetup) {
         ;({ rows } = await pool.query(`UPDATE public.race_results SET ${assignments.join(',')} WHERE id=$1 AND user_id=$2
         RETURNING id::text AS id,race_id AS "raceId",race_name AS "raceName",
           race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
-          group_name AS "groupName",bib_no AS "bibNo",
+          group_name AS "groupName",standard_group AS "standardGroup",bib_no AS "bibNo",
           to_char(finish_time,'HH24:MI:SS') AS "finishTime",
           to_char(gun_time,'HH24:MI:SS') AS "gunTime",
           to_char(net_time,'HH24:MI:SS') AS "netTime",
@@ -584,7 +584,7 @@ export function isolatedStore(pool, reads, allowSetup) {
         WHERE id=$1 AND user_id=$2 AND race_type='trail'
         RETURNING id::text AS id,race_id AS "raceId",race_name AS "raceName",
           race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
-          group_name AS "groupName",bib_no AS "bibNo",
+          group_name AS "groupName",standard_group AS "standardGroup",bib_no AS "bibNo",
           to_char(finish_time,'HH24:MI:SS') AS "finishTime",
           to_char(gun_time,'HH24:MI:SS') AS "gunTime",
           to_char(net_time,'HH24:MI:SS') AS "netTime",
@@ -605,6 +605,39 @@ export function isolatedStore(pool, reads, allowSetup) {
           source_note AS "sourceNote",source_url AS "sourceUrl",verified,created_at AS "createdAt",updated_at AS "updatedAt"`,
         [id, userId, trackKey, trackName])
       return rows[0] ? { ...rows[0], trackFileUrl: rows[0].trackKey ? `/api/v1/results/${rows[0].id}/track/file` : '' } : null
+    },
+    // 个人成绩汇总（阶段 04-A）：单次聚合查询，不产生 N+1。
+    // 口径：只统计 finished 且 COALESCE(net_time, gun_time) 非空的成绩；PB 取每个标准距离组别的
+    // 最短用时（按秒比较，EXTRACT(EPOCH ...) 支持 >24h），standard_group 为空不参与 PB。
+    // 并列最佳时按 event_date 倒序、id 倒序取第一条，保证结果稳定。
+    async summaryResults(userId) {
+      const { rows } = await pool.query(`WITH usable AS (
+          SELECT id,race_id,race_name,race_type,to_char(event_date,'YYYY-MM-DD') AS event_date,
+            group_name,standard_group,
+            to_char(net_time,'HH24:MI:SS') AS net_time,
+            to_char(gun_time,'HH24:MI:SS') AS gun_time,
+            EXTRACT(EPOCH FROM COALESCE(net_time, gun_time)) AS time_seconds,
+            source,verified,
+            ROW_NUMBER() OVER (
+              PARTITION BY standard_group
+              ORDER BY EXTRACT(EPOCH FROM COALESCE(net_time, gun_time)) ASC, event_date DESC NULLS LAST, id DESC
+            ) AS rn,
+            COUNT(*) OVER (PARTITION BY standard_group) AS group_count
+          FROM public.race_results
+          WHERE user_id=$1 AND status='finished'
+            AND COALESCE(net_time, gun_time) IS NOT NULL
+            AND standard_group IS NOT NULL AND standard_group <> ''
+        )
+        SELECT 'best' AS kind,id::text AS id,race_id AS "raceId",race_name AS "raceName",
+          event_date AS "eventDate",race_type AS "raceType",net_time AS "netTime",gun_time AS "gunTime",
+          time_seconds::bigint::text AS "timeSeconds",standard_group AS "standardGroup",
+          group_name AS "groupName",source,verified,group_count::text AS "groupCount",NULL::text AS "totalsTotal",NULL::text AS "totalsFinished"
+        FROM usable WHERE rn=1
+        UNION ALL
+        SELECT 'totals',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,
+          count(*)::text,count(*) FILTER (WHERE status='finished')::text
+        FROM public.race_results WHERE user_id=$1`, [userId])
+      return rows
     },
     async deleteResult(userId, id) {
       if (!/^\d+$/.test(String(id))) return false

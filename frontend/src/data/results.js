@@ -1,6 +1,59 @@
 // 个人成绩：仅登录用户本人可见，手动录入/编辑/删除，不做姓名或身份证号匹配，也不做管理员录入。
 // source/sourceNote/verified 由服务端固定写入；前端只提交用户填写的 sourceUrl（空串表示手动来源）。
 export const RESULTS_API = '/api/v1/results'
+// 标准距离组别（阶段 04-A）：与后端 backend/results.mjs 的 STANDARD_GROUPS 保持一致。
+export const STANDARD_GROUPS = ['5', '10', '半马', '全马', '50', '100', '其他']
+const STANDARD_GROUP_LABELS = { 5: '5 km', 10: '10 km', 半马: '半马', 全马: '全马', 50: '50 km', 100: '100 km', 其他: '其他' }
+
+export function standardGroupLabel(group) {
+  return STANDARD_GROUP_LABELS[group] || String(group || '')
+}
+
+// 按距离推荐标准距离组别；范围按产品口径：约 5km、约 10km、20.5–22.5 半马、41.5–43.5 全马、45–55 50、90–110 100，其余归「其他」。
+// 距离文本可能来自官方赛事/组别（如 "42.195" 或 "42.195 / 21.0975"），取第一个数值。
+// 距离未知（空或无数值）时返回空字符串：不替用户猜「其他」，保留「未选择（不参与 PB）」。
+export function recommendStandardGroup(distance) {
+  const text = String(distance ?? '').trim()
+  const match = /\d+(?:\.\d+)?/.exec(text)
+  if (!match) return ''
+  const km = Number(match[0])
+  if (!Number.isFinite(km) || km <= 0) return ''
+  if (km >= 4.5 && km <= 5.5) return '5'
+  if (km >= 9 && km <= 11) return '10'
+  if (km >= 20.5 && km <= 22.5) return '半马'
+  if (km >= 41.5 && km <= 43.5) return '全马'
+  if (km >= 45 && km <= 55) return '50'
+  if (km >= 90 && km <= 110) return '100'
+  return '其他'
+}
+
+export function resultSourceLabel(source) {
+  if (source === 'ai_import') return 'AI 识别'
+  return '手动录入'
+}
+
+// PB 展示用时：把接口返回的 HH:MM:SS 去掉小时前导零（03:45:12 → 3:45:12）；超过 24 小时保持原样。
+export function formatSummaryTime(time) {
+  const text = String(time ?? '').trim()
+  const match = /^(\d{1,2}):([0-5]\d):([0-5]\d)$/.exec(text)
+  if (!match) return text || '—'
+  return `${Number(match[1])}:${match[2]}:${match[3]}`
+}
+
+// 我的赛事 hero 的 PB 概览卡：优先展示全马，其次按组别顺序取第一个；无成绩返回 null（不渲染卡片）。
+export function summaryHeadline(summary) {
+  const groups = Array.isArray(summary?.groups) ? summary.groups : []
+  if (!groups.length) return null
+  const preferred = groups.find((item) => item.group === '全马') || groups[0]
+  const best = preferred.best || {}
+  const time = best.netTime || best.gunTime || ''
+  if (!time) return null
+  return {
+    label: `最佳${standardGroupLabel(preferred.group)}`,
+    time: formatSummaryTime(time),
+    covered: groups.length,
+  }
+}
 export const MAX_TRACK_BYTES = 8 * 1024 * 1024
 export const TRACK_ACCEPT = '.gpx,application/gpx+xml,application/xml,text/xml'
 // 部分浏览器/系统对 .gpx 不识别 MIME，会给空类型或 application/octet-stream；
@@ -23,6 +76,7 @@ export function emptyResultForm() {
     raceType: '',
     eventDate: '',
     groupName: '',
+    standardGroup: '',
     bibNo: '',
     gunTime: '',
     netTime: '',
@@ -51,6 +105,7 @@ export function resultFormFromRecord(record, fallback = {}) {
     raceType: record.raceType || fallback.raceType || '',
     eventDate: record.eventDate || '',
     groupName: record.groupName || '',
+    standardGroup: record.standardGroup || '',
     bibNo: record.bibNo || '',
     gunTime: record.gunTime || '',
     netTime: record.netTime || record.finishTime || '',
@@ -97,6 +152,7 @@ export function payloadFromForm(form, isTrail = false, fallbackRaceType = '') {
     raceName: form.raceName?.trim() || '',
     eventDate: form.eventDate?.trim() ? form.eventDate.trim() : null,
     groupName: form.groupName?.trim() || '',
+    standardGroup: form.standardGroup?.trim() || null,
     bibNo: form.bibNo?.trim() || '',
     gunTime: form.gunTime?.trim() ? form.gunTime.trim() : null,
     netTime: form.netTime?.trim() ? form.netTime.trim() : null,
@@ -137,6 +193,21 @@ export async function fetchResults(raceId) {
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.error || '加载成绩记录失败。')
   return Array.isArray(data) ? data : []
+}
+
+// 个人成绩汇总（阶段 04-A）：按标准距离组别的 PB 与总完赛数，仅当前登录用户。
+export async function fetchResultsSummary() {
+  const res = await fetch(RESULTS_API + '/summary', { credentials: 'same-origin' })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error || '加载个人最佳失败。')
+  const groups = Array.isArray(data.groups) ? data.groups : []
+  return {
+    totals: {
+      results: Number(data.totals?.results || 0),
+      finished: Number(data.totals?.finished || 0),
+    },
+    groups,
+  }
 }
 
 export async function createResult(form, isTrail = false, fallbackRaceType = '', payloadOverride) {

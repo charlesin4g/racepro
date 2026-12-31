@@ -12,7 +12,7 @@ import { buildResultStats } from './result-stats.mjs'
 import { ADMIN_QUALITY_FILTERS } from './public-store.mjs'
 import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES, uploadPhoto, readPhoto, deletePhoto, isPhotoKey, MAX_PHOTO_BYTES, uploadTrack, readTrack, deleteTrack, isTrackKey, MAX_TRACK_BYTES, GENERIC_TRACK_CONTENT_TYPES, normalizeTrackContentType } from './s3.mjs'
 import { buildProfileUpdate, maskIdCard } from './profile.mjs'
-import { buildResultInput, resolveResultSource } from './results.mjs'
+import { buildResultInput, resolveResultSource, summarizeResults } from './results.mjs'
 import { buildTrainingInput } from './trainings.mjs'
 import { createUrlImporter, UrlImportError } from './url-import.mjs'
 import {
@@ -430,6 +430,12 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
   if (url.pathname === '/api/v1/results' && req.method === 'GET') {
     const user = await auth.requireUser(req)
     return db.listResults(user.id, url.searchParams.get('raceId'))
+  }
+  // 个人成绩汇总（阶段 04-A）：按标准距离组别的 PB 与总完赛数，仅当前登录用户本人数据。
+  // 单次聚合查询，不产生 N+1；口径见 backend/isolated-store.mjs summaryResults。
+  if (url.pathname === '/api/v1/results/summary' && req.method === 'GET') {
+    const user = await auth.requireUser(req)
+    return summarizeResults(await db.summaryResults(user.id))
   }
   if (url.pathname === '/api/v1/results' && req.method === 'POST') {
     const user = await auth.requireUser(req)

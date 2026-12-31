@@ -48,7 +48,7 @@ test('成绩字段校验：必填项、格式错误与合并更新', () => {
     status: 'finished',
     notes: '旧备注',
   }
-  assert.deepEqual(buildResultInput({ raceName: '新赛事' }, current), { ...current, raceName: '新赛事', sourceUrl: '', rankOverallGun: null, rankOverallNet: 10, rankGenderGun: null, rankGenderNet: 5, totalOverall: null, totalGender: null, totalGroup: null })
+  assert.deepEqual(buildResultInput({ raceName: '新赛事' }, current), { ...current, raceName: '新赛事', sourceUrl: '', standardGroup: null, rankOverallGun: null, rankOverallNet: 10, rankGenderGun: null, rankGenderNet: 5, totalOverall: null, totalGender: null, totalGroup: null })
   assert.throws(() => buildResultInput({ raceName: '' }, current), /赛事名称/)
   assert.throws(() => buildResultInput({ raceName: 'x', eventDate: '2026-13-01' }), /日期/)
   assert.throws(() => buildResultInput({ raceName: 'x', eventDate: '2026-02-30' }), /日期/)
@@ -101,6 +101,7 @@ test('成绩字段校验：必填项、格式错误与合并更新', () => {
     eventDate: '2026-03-01',
     raceType: 'trail',
     groupName: '女子组',
+    standardGroup: null,
     bibNo: '202',
     gunTime: '04:35:00',
     netTime: '04:30:00',
@@ -666,17 +667,25 @@ test('历史成绩迁移：旧表 finish_time 回填 net_time 且不编造枪声
     `SELECT to_char(finish_time,'HH24:MI:SS') AS "finishTime",
       to_char(gun_time,'HH24:MI:SS') AS "gunTime",
       to_char(net_time,'HH24:MI:SS') AS "netTime",
-      itra_score AS "itraScore" FROM public.race_results`,
+      itra_score AS "itraScore",
+      standard_group AS "standardGroup",verified FROM public.race_results`,
   )
   assert.equal(row.finishTime, '04:22:10')
   assert.equal(row.netTime, '04:22:10')
   assert.equal(row.gunTime, null)
   assert.equal(row.itraScore, null)
+  // 阶段 04-A 新增列：历史成绩回填后标准距离组别为空、verified 默认 false，旧数据不报错。
+  assert.equal(row.standardGroup, null)
+  assert.equal(row.verified, false)
   const { assertResultsSchema } = await import('./results-schema.mjs')
   await assertResultsSchema(database)
   await assert.rejects(
     () => database.query(`UPDATE public.race_results SET itra_score=-1`),
     /race_results_itra_score_check/,
+  )
+  await assert.rejects(
+    () => database.query(`UPDATE public.race_results SET standard_group='马拉松'`),
+    /race_results_standard_group_check/,
   )
 
   // 模拟已包含 3807385 越野字段的旧表升级到 itra_score：重复执行迁移后约束生效。

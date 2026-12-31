@@ -76,7 +76,7 @@ async function setup(t, initial = [base]) {
     ) : null
   )
   const names = [
-    'React', 'useEffect', 'useId', 'useRef', 'useState', 'useApp',
+    'React', 'Link', 'useEffect', 'useId', 'useRef', 'useState', 'useApp',
     'createResult', 'deleteResult', 'deleteResultTrack', 'emptyResultForm', 'fetchResultTrackSplits', 'fetchResults',
     'resultStatusMeta', 'resultFormFromRecord', 'trackFileUrl', 'updateResult', 'uploadResultTrack', 'TRACK_ACCEPT',
     'TRACK_CONTENT_TYPES', 'trackMapUrl', 'hasResultValue', 'rankMetrics', 'ROAD_RANK_GROUPS', 'TRAIL_RANK_GROUPS', 'validateRankFields',
@@ -85,9 +85,11 @@ async function setup(t, initial = [base]) {
     'ResultSourceImport', 'validateSourceUrl', 'resultSourceMeta', 'normalizeSourceUrl',
     'PersonalPercentile', 'RaceReviewSection',
     'IconAlert', 'IconCalendar', 'IconChevronDown', 'IconChevronRight', 'IconClock', 'IconDownload', 'IconEdit', 'IconExpand', 'IconInfo', 'IconMountain', 'IconPlus', 'IconRoute', 'IconTrash',
+    'IconTrophy', 'fetchResultsSummary', 'formatSummaryTime', 'recommendStandardGroup', 'resultSourceLabel', 'standardGroupLabel', 'STANDARD_GROUPS',
   ]
+  const LinkStub = ({ to, children, ...rest }) => React.createElement('a', { href: to, ...rest }, children)
   const vals = [
-    React, React.useEffect, React.useId, React.useRef, React.useState, () => ({ openLogin() {}, isLoggedIn: api.logged, session: { loading: false } }),
+    React, LinkStub, React.useEffect, React.useId, React.useRef, React.useState, () => ({ openLogin() {}, isLoggedIn: api.logged, session: { loading: false } }),
     (...args) => api.create(...args), (...args) => api.remove(...args), (...args) => api.removeTrack(...args),
     results.emptyResultForm, (...args) => api.fetchSplits(...args), (...args) => api.list(...args), results.resultStatusMeta, results.resultFormFromRecord,
     results.trackFileUrl, (...args) => api.update(...args), (...args) => api.upload(...args), results.TRACK_ACCEPT,
@@ -97,6 +99,8 @@ async function setup(t, initial = [base]) {
     () => null, ResultTimePicker, () => null, () => null, ConfirmDialog,
     () => null, resultSource.validateSourceUrl, resultSource.resultSourceMeta, resultSource.normalizeSourceUrl, () => null, () => null,
     ...Array(13).fill(Icon),
+    Icon, async () => ({ totals: { results: 0, finished: 0 }, groups: [] }),
+    results.formatSummaryTime, results.recommendStandardGroup, results.resultSourceLabel, results.standardGroupLabel, results.STANDARD_GROUPS,
   ]
   const RaceResults = new Function(...names, `${code}; return RaceResults`)(...vals)
   const root = createRoot(document.getElementById('root'))

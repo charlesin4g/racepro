@@ -6,6 +6,9 @@
 export const STATUSES = ['finished', 'dnf', 'dns', 'dq']
 export const RACE_TYPES = ['trail', 'marathon']
 export const RESULT_SOURCES = ['manual', 'ai_import', 'web_import']
+// 标准距离组别（阶段 04-A）：PB 按该组别分组取最短用时；空值不参与 PB。
+// 与 race_results.standard_group 的 CHECK 约束保持一致。
+export const STANDARD_GROUPS = ['5', '10', '半马', '全马', '50', '100', '其他']
 export const RESULT_LIMITS = {
   raceName: 100,
   groupName: 50,
@@ -139,6 +142,15 @@ function normalizeTime(value, label) {
   return match[1].padStart(2, '0') + ':' + match[2] + ':' + match[3]
 }
 
+function normalizeStandardGroup(value) {
+  if (value === null || value === undefined) return null
+  if (typeof value !== 'string') throw invalid('标准距离组别无效。')
+  const text = value.trim()
+  if (!text) return null
+  if (!STANDARD_GROUPS.includes(text)) throw invalid('标准距离组别无效。')
+  return text
+}
+
 function normalizeDecimal(value, label, max, integer = false) {
   if (value === null || value === undefined) return null
   if (typeof value === 'boolean' || (typeof value !== 'number' && typeof value !== 'string'))
@@ -188,6 +200,11 @@ export function buildResultInput(data, current = {}, options = {}) {
 
   const raceName = text('raceName', '赛事名称', RESULT_LIMITS.raceName, true)
   const groupName = text('groupName', '组别', RESULT_LIMITS.groupName, false)
+
+  // 标准距离组别：未提交时沿用当前记录；固定枚举，空值表示不参与 PB。
+  let standardGroup = typeof current?.standardGroup === 'string' && STANDARD_GROUPS.includes(current.standardGroup)
+    ? current.standardGroup : null
+  if (has('standardGroup')) standardGroup = normalizeStandardGroup(data.standardGroup)
   const bibNo = text('bibNo', '参赛号码', RESULT_LIMITS.bibNo, false)
   const notes = text('notes', '备注', RESULT_LIMITS.notes, false)
 
@@ -327,6 +344,7 @@ export function buildResultInput(data, current = {}, options = {}) {
     eventDate,
     raceType,
     groupName,
+    standardGroup,
     bibNo,
     gunTime,
     netTime,
@@ -340,4 +358,41 @@ export function buildResultInput(data, current = {}, options = {}) {
     notes,
     sourceUrl,
   }
+}
+
+// 汇总接口（GET /api/v1/results/summary）的行 → 响应体。
+// 数据库返回两类行：kind='totals'（总数与完赛数）与 kind='best'（每组别最佳一条）。
+// 这里统一换算 timeSeconds 为数字、按 5/10/半马/全马/50/100/其他 固定顺序输出，只保留有 best 的组别。
+export function summarizeResults(rows) {
+  const list = Array.isArray(rows) ? rows : []
+  const totalsRow = list.find((row) => row?.kind === 'totals')
+  const totals = {
+    results: Number(totalsRow?.totalsTotal ?? 0),
+    finished: Number(totalsRow?.totalsFinished ?? 0),
+  }
+  const byGroup = new Map()
+  for (const row of list) {
+    if (!row || row.kind !== 'best') continue
+    const group = row.standardGroup
+    if (!STANDARD_GROUPS.includes(group)) continue
+    byGroup.set(group, {
+      group,
+      count: Number(row.groupCount ?? 1),
+      best: {
+        resultId: row.id,
+        raceId: row.raceId ?? null,
+        raceName: row.raceName ?? '',
+        eventDate: row.eventDate ?? null,
+        raceType: row.raceType ?? null,
+        netTime: row.netTime ?? null,
+        gunTime: row.gunTime ?? null,
+        timeSeconds: Number(row.timeSeconds),
+        groupName: row.groupName ?? '',
+        source: row.source ?? 'manual',
+        verified: Boolean(row.verified),
+      },
+    })
+  }
+  const groups = STANDARD_GROUPS.filter((group) => byGroup.has(group)).map((group) => byGroup.get(group))
+  return { totals, groups }
 }

@@ -232,6 +232,18 @@
 [data-theme="trail"] .review-rating { color: var(--cta); }
 [data-theme="trail"] .race-reviews-distribution-bar,
 [data-theme="trail"] .race-stats-bucket-bar { background: var(--slate-bg); }
+/* 阶段 04-A 收尾：PB / 赛前 4 周 / 周柱下钻（山野日历主题） */
+[data-theme="trail"] :is(.personal-pb, .race-prep-stat, .training-week-drill) { background: var(--card); border-color: var(--line); }
+[data-theme="trail"] :is(.personal-pb-error, .race-prep-error) { background: var(--trail-status-red-bg); color: var(--trail-status-red); border-color: var(--trail-status-red); }
+[data-theme="trail"] :is(.personal-pb-card, .personal-pb-error .btn, .race-prep-error .btn) { background: var(--surface); border-color: var(--line); color: var(--text); }
+[data-theme="trail"] .personal-pb-time { color: var(--forest) }
+[data-theme="trail"] .personal-pb-group { color: var(--forest-2) }
+[data-theme="trail"] .personal-pb-title svg { color: var(--cta) }
+[data-theme="trail"] .training-stats-scope { background: var(--slate-bg); border-color: var(--line); color: var(--dim) }
+[data-theme="trail"] button.training-chart-col:hover,
+[data-theme="trail"] button.training-chart-col.on { background: var(--sage) }
+[data-theme="trail"] button.training-chart-col.on { box-shadow: inset 0 0 0 2px var(--forest-2) }
+[data-theme="trail"] .personal-pb-skeleton-card { background: linear-gradient(90deg, var(--slate-bg) 25%, var(--sage) 50%, var(--slate-bg) 75%); background-size: 200% 100% }
 
 /* 阶段 01：个人赛事迁移向导（山野日历主题） */
 [data-theme="trail"] .migration-banner {

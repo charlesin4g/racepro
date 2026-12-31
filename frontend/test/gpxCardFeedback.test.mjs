@@ -46,7 +46,7 @@ const ConfirmDialog = new Function(
   `${confirmDialogCode}; return ConfirmDialog`,
 )(React, useEffect, useRef, createPortal, () => null)
 
-const names = ['React','useEffect','useId','useRef','useState','useApp','createResult','deleteResult','deleteResultTrack','emptyResultForm','fetchResultTrackSplits','fetchResults','resultStatusMeta','resultFormFromRecord','trackFileUrl','updateResult','uploadResultTrack','TRACK_ACCEPT','TRACK_CONTENT_TYPES','trackMapUrl','hasResultValue','rankMetrics','ROAD_RANK_GROUPS','TRAIL_RANK_GROUPS','validateRankFields','officialStatsForGroup','TRACK_FIELDS','backfillMessage','creationPayload','dirtyPayload','mergeConflict','Dropdown','ResultTimePicker','TrackMap','TrackSplits','ConfirmDialog','ResultSourceImport','PersonalPercentile','RaceReviewSection','validateSourceUrl','resultSourceMeta','normalizeSourceUrl','IconAlert','IconCalendar','IconChevronDown','IconChevronRight','IconClock','IconDownload','IconEdit','IconExpand','IconMountain','IconPlus','IconRoute','IconTrash','IconInfo']
+const names = ['React','Link','useEffect','useId','useRef','useState','useApp','createResult','deleteResult','deleteResultTrack','emptyResultForm','fetchResultTrackSplits','fetchResults','resultStatusMeta','resultFormFromRecord','trackFileUrl','updateResult','uploadResultTrack','TRACK_ACCEPT','TRACK_CONTENT_TYPES','trackMapUrl','hasResultValue','rankMetrics','ROAD_RANK_GROUPS','TRAIL_RANK_GROUPS','validateRankFields','officialStatsForGroup','TRACK_FIELDS','backfillMessage','creationPayload','dirtyPayload','mergeConflict','Dropdown','ResultTimePicker','TrackMap','TrackSplits','ConfirmDialog','ResultSourceImport','PersonalPercentile','RaceReviewSection','validateSourceUrl','resultSourceMeta','normalizeSourceUrl','IconAlert','IconCalendar','IconChevronDown','IconChevronRight','IconClock','IconDownload','IconEdit','IconExpand','IconMountain','IconPlus','IconRoute','IconTrash','IconInfo','IconTrophy','fetchResultsSummary','formatSummaryTime','recommendStandardGroup','resultSourceLabel','standardGroupLabel','STANDARD_GROUPS']
 
 const file = { name: 'run.gpx', size: 100, type: 'application/gpx+xml' }
 const baseRecord = {
@@ -77,7 +77,7 @@ function makeTree(api) {
     return null
   }
   const vals = [
-    React, useEffect, useId, useRef, useState,
+    React, ({ to, children, ...rest }) => React.createElement('a', { href: to, ...rest }, children), useEffect, useId, useRef, useState,
     () => ({ openLogin() {}, isLoggedIn: api.logged, session: { loading: false } }),
     (...a) => api.create(...a), (...a) => api.remove(...a), (...a) => api.removeTrack(...a),
     results.emptyResultForm, (...a) => api.fetchSplits(...a), (...a) => api.list(...a),
@@ -89,6 +89,8 @@ function makeTree(api) {
     () => null, () => null, TrackMapStub, TrackSplitsStub, ConfirmDialog,
     () => null, PercentileStub, ReviewStub, resultSource.validateSourceUrl, resultSource.resultSourceMeta, resultSource.normalizeSourceUrl,
     ...Array(13).fill(Icon),
+    Icon, async () => ({ totals: { results: 0, finished: 0 }, groups: [] }),
+    results.formatSummaryTime, results.recommendStandardGroup, results.resultSourceLabel, results.standardGroupLabel, results.STANDARD_GROUPS,
   ]
   return new Function(...names, `${raceResultsCode}; return RaceResults`)(...vals)
 }

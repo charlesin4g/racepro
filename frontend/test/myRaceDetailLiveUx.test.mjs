@@ -40,10 +40,11 @@ async function setup(t, requestImpl) {
     state.photosProps.push(props)
     return React.createElement('div', { 'data-photos-race': props.raceId }, 'photos')
   }
+  const RacePrep = (props) => React.createElement('div', { 'data-prep': props.item?.raceId || '' }, 'prep')
   const PersonalRace = new Function(
-    'React', 'useEffect', 'useState', 'Link', 'request', 'RaceResults', 'RacePhotos',
+    'React', 'useEffect', 'useState', 'Link', 'request', 'RaceResults', 'RacePhotos', 'RacePrep',
     `${code}; return PersonalRace`,
-  )(React, useEffect, useState, Link, request, RaceResults, RacePhotos)
+  )(React, useEffect, useState, Link, request, RaceResults, RacePhotos, RacePrep)
   const root = createRoot(document.getElementById('root'))
   await act(async () => {
     root.render(React.createElement(PersonalRace, {

@@ -13,6 +13,7 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import { useApp } from '../context/AppContext'
 import { request } from '../api'
 import { cardLocation } from '../data/raceLocation'
+import { fetchResultsSummary, summaryHeadline } from '../data/results'
 
 const GROUP_PREVIEW_COUNT = 6
 const MIGRATION_BANNER_DISMISS_KEY = 'racepro-migration-banner-dismissed'
@@ -48,6 +49,8 @@ export default function MyRaces() {
   const [removeNotice, setRemoveNotice] = useState('')
   const [removeFailure, setRemoveFailure] = useState(null)
   const [bannerDismissed, setBannerDismissed] = useState(readBannerDismissed)
+  const [pbSummary, setPbSummary] = useState({ loading: true, summary: null, error: '' })
+  const [pbRetry, setPbRetry] = useState(0)
   const liveRef = useRef(live)
   const requestSeqRef = useRef({})
   const mountedRef = useRef(true)
@@ -69,6 +72,17 @@ export default function MyRaces() {
     mountedRef.current = true
     return () => { mountedRef.current = false }
   }, [])
+
+  // 顶部 PB 概览卡：我的赛事列表与个人最佳（PB）概览同屏，一次请求；失败不阻塞赛事列表。
+  useEffect(() => {
+    let active = true
+    setPbSummary((prev) => ({ ...prev, loading: true, error: '' }))
+    fetchResultsSummary().then(
+      (summary) => { if (active) setPbSummary({ loading: false, summary, error: '' }) },
+      (err) => { if (active) setPbSummary({ loading: false, summary: null, error: err?.message || '个人最佳加载失败。' }) },
+    )
+    return () => { active = false }
+  }, [pbRetry])
 
   function loadLiveRace(raceId) {
     if (!raceId) return
@@ -147,6 +161,7 @@ export default function MyRaces() {
   const joinedCount = myRaces.length
   const loadingCount = items.filter((item) => item.loadStatus === 'loading').length
   const errorCount = items.filter((item) => item.loadStatus === 'error').length
+  const pbHeadline = summaryHeadline(pbSummary.summary)
 
   function toggleGroups(raceId) {
     setExpandedGroups((prev) => ({ ...prev, [raceId]: !prev[raceId] }))
@@ -201,6 +216,20 @@ export default function MyRaces() {
             <div className="n">{joinedCount}</div>
             <div className="l">已加入赛事</div>
           </div>
+          {pbHeadline ? (
+            <div className="stat my-races-pb" aria-label={`个人最佳概览：${pbHeadline.label} ${pbHeadline.time}，已覆盖 ${pbHeadline.covered} 个组别`}>
+              <div className="n">{pbHeadline.time}</div>
+              <div className="l">{pbHeadline.label} · 已覆盖 {pbHeadline.covered} 个组别</div>
+            </div>
+          ) : !pbSummary.loading && pbSummary.error ? (
+            <div className="stat my-races-pb" role="alert">
+              <div className="n">—</div>
+              <div className="l">
+                个人最佳加载失败
+                <button type="button" className="btn sm" onClick={() => setPbRetry((value) => value + 1)}>重试</button>
+              </div>
+            </div>
+          ) : null}
         </div>
       </section>
 

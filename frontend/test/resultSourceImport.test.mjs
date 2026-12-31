@@ -92,7 +92,7 @@ function makeRaceResults(api, mockRequest, calls) {
   )
   const ResultSourceImport = makeResultSourceImport(mockRequest)
   const names = [
-    'React', 'useEffect', 'useId', 'useRef', 'useState', 'useApp',
+    'React', 'Link', 'useEffect', 'useId', 'useRef', 'useState', 'useApp',
     'createResult', 'deleteResult', 'deleteResultTrack', 'emptyResultForm', 'fetchResultTrackSplits', 'fetchResults',
     'resultStatusMeta', 'resultFormFromRecord', 'trackFileUrl', 'updateResult', 'uploadResultTrack', 'TRACK_ACCEPT',
     'TRACK_CONTENT_TYPES', 'trackMapUrl', 'hasResultValue', 'rankMetrics', 'ROAD_RANK_GROUPS', 'TRAIL_RANK_GROUPS', 'validateRankFields',
@@ -101,9 +101,11 @@ function makeRaceResults(api, mockRequest, calls) {
     'Dropdown', 'ResultTimePicker', 'TrackMap', 'TrackSplits', 'ConfirmDialog',
     'PersonalPercentile', 'RaceReviewSection',
     'IconAlert', 'IconCalendar', 'IconChevronDown', 'IconChevronRight', 'IconClock', 'IconDownload', 'IconEdit', 'IconExpand', 'IconInfo', 'IconMountain', 'IconPlus', 'IconRoute', 'IconTrash',
+    'IconTrophy', 'fetchResultsSummary', 'formatSummaryTime', 'recommendStandardGroup', 'resultSourceLabel', 'standardGroupLabel', 'STANDARD_GROUPS',
   ]
+  const LinkStub = ({ to, children, ...rest }) => React.createElement('a', { href: to, ...rest }, children)
   const vals = [
-    React, React.useEffect, React.useId, React.useRef, React.useState,
+    React, LinkStub, React.useEffect, React.useId, React.useRef, React.useState,
     () => ({ openLogin() { calls.login += 1 }, isLoggedIn: api.logged, session: { loading: false } }),
     (...args) => api.create(...args), (...args) => api.remove(...args), (...args) => api.removeTrack(...args),
     results.emptyResultForm, (...args) => api.fetchSplits(...args), (...args) => api.list(...args),
@@ -116,6 +118,9 @@ function makeRaceResults(api, mockRequest, calls) {
     () => null, ResultTimePicker, () => null, () => null, ConfirmDialog,
     () => null, () => null,
     ...Array(13).fill(Icon),
+    Icon,
+    async () => ({ totals: { results: 0, finished: 0 }, groups: [] }),
+    results.formatSummaryTime, results.recommendStandardGroup, results.resultSourceLabel, results.standardGroupLabel, results.STANDARD_GROUPS,
   ]
   assert.equal(names.length, vals.length)
   return new Function(...names, `${raceResultsCode}; return RaceResults`)(...vals)

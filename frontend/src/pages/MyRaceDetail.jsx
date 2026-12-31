@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { request } from '../api.jsx'
 import { useApp } from '../context/AppContext'
-import { IconAlert, IconCalendar, IconCamera, IconChevronDown, IconChevronRight, IconClock, IconDownload, IconEdit, IconExpand, IconImage, IconMountain, IconPlus, IconRoute, IconTrash, IconX } from '../components/Icons'
+import { IconAlert, IconCalendar, IconCamera, IconChevronDown, IconChevronRight, IconClock, IconDownload, IconEdit, IconExpand, IconImage, IconMountain, IconPlus, IconRoute, IconTrash, IconTrophy, IconX } from '../components/Icons'
 import ResultTimePicker from '../components/ResultTimePicker'
 import Dropdown from '../components/Dropdown'
 import TrackMap from '../components/TrackMap'
@@ -17,11 +17,17 @@ import {
   emptyResultForm,
   fetchResultTrackSplits,
   fetchResults,
+  fetchResultsSummary,
+  formatSummaryTime,
+  recommendStandardGroup,
+  resultSourceLabel,
   resultStatusMeta,
   resultFormFromRecord,
+  standardGroupLabel,
   trackFileUrl,
   updateResult,
   uploadResultTrack,
+  STANDARD_GROUPS,
   TRACK_ACCEPT,
   TRACK_CONTENT_TYPES,
 } from '../data/results'
@@ -31,6 +37,7 @@ import { officialStatsForGroup } from '../data/raceOfficialStats'
 import { TRACK_FIELDS, backfillMessage, creationPayload, dirtyPayload, mergeConflict } from '../data/resultDraft'
 import { normalizeSourceUrl, resultSourceMeta, validateSourceUrl } from '../data/resultSource'
 import { runPhotoBatch } from '../data/photoBatch'
+import RacePrep from '../components/RacePrep'
 import {
   MAX_PHOTOS_PER_RACE,
   deletePhoto,
@@ -125,6 +132,7 @@ function PersonalRace({ item }) {
         </div>
       </section>
       <RaceResults item={item} liveRace={liveRace} groups={groups} />
+      <RacePrep item={item} liveRace={liveRace} />
       <RacePhotos raceId={item.raceId} />
     </>
   )
@@ -349,6 +357,20 @@ function ResultForm({
               onChange={(event) => onFieldChange('bibNo', event.target.value)}
               maxLength={20}
             />
+          </div>
+          <div className="field-block personal-result-standard-group-field">
+            <label htmlFor="result-standard-group">标准距离组别</label>
+            <Dropdown
+              id="result-standard-group"
+              value={form.standardGroup || ''}
+              onChange={(value) => onFieldChange('standardGroup', value)}
+              ariaLabel="标准距离组别"
+              options={[
+                { value: '', label: '未选择（不参与 PB）' },
+                ...STANDARD_GROUPS.map((group) => ({ value: group, label: standardGroupLabel(group) })),
+              ]}
+            />
+            <p className="personal-result-official-hint">按赛事距离自动推荐用于个人最佳（PB）的组别，可手动改选「其他」；未选择不参与 PB。</p>
           </div>
           <div className="field-block personal-result-source-field">
             <label htmlFor="result-source-url">来源链接</label>
@@ -733,8 +755,11 @@ function RaceReviewSectionMount({ raceId, results }) {
 }
 
 function RaceResults({ item, liveRace, groups }) {
-  const { openLogin, isLoggedIn, session } = useApp()
+  const { openLogin, isLoggedIn, session, myRaces = [] } = useApp()
   const [state, setState] = useState({ loading: true, results: [], error: '' })
+  const [pbState, setPbState] = useState({ loading: true, groups: [], error: '' })
+  const pbSeq = useRef(0)
+  const standardGroupTouched = useRef(false)
   const [formOpen, setFormOpen] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [form, setForm] = useState(emptyResultForm)
@@ -847,6 +872,21 @@ function RaceResults({ item, liveRace, groups }) {
   const raceTypeFallback = liveRace?.type || item.type || ''
   const isTrail = raceTypeFallback === 'trail'
 
+  // 个人最佳（PB）子区数据：与成绩列表一起加载，保存/删除后随 load() 一起刷新。
+  function loadPb() {
+    const seq = ++pbSeq.current
+    setPbState((prev) => ({ ...prev, loading: true, error: '' }))
+    fetchResultsSummary().then(
+      (summary) => {
+        if (seq !== pbSeq.current) return
+        setPbState({ loading: false, groups: Array.isArray(summary?.groups) ? summary.groups : [], error: '' })
+      },
+      (error) => {
+        if (seq === pbSeq.current) setPbState((prev) => ({ ...prev, loading: false, error: error?.message || '加载个人最佳失败。' }))
+      },
+    )
+  }
+
   function load() {
     const seq = ++generation.current
     setState((prev) => ({ ...prev, loading: true, error: '' }))
@@ -858,15 +898,32 @@ function RaceResults({ item, liveRace, groups }) {
       },
       (error) => { if (seq === generation.current) setState((prev) => ({ ...prev, loading: false, error: error.message || '加载成绩记录失败。' })) },
     )
+    loadPb()
   }
 
   useEffect(() => {
     if (session.loading) return
     if (isLoggedIn) load()
-    else { generation.current += 1; setState({ loading: false, results: [], error: '' }) }
+    else {
+      generation.current += 1
+      pbSeq.current += 1
+      setState({ loading: false, results: [], error: '' })
+      setPbState({ loading: false, groups: [], error: '' })
+    }
     return () => { generation.current += 1 }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.loading, isLoggedIn, item.raceId])
+
+  // 新建表单在赛事详情（实时数据）到达后补一次推荐；用户未手动改选过才生效。
+  useEffect(() => {
+    if (!formOpen || editingId || standardGroupTouched.current) return
+    if (form.standardGroup) return
+    const distance = officialStatsForGroup(liveRace, form.groupName).distanceKm || liveRace?.distance || ''
+    const recommended = recommendStandardGroup(distance)
+    if (!recommended) return
+    setForm((prev) => (prev.standardGroup ? prev : { ...prev, standardGroup: recommended }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveRace, formOpen, editingId])
 
   // 切换赛事或登录态变化时清空分段并作废所有在途请求。
   useEffect(() => {
@@ -930,13 +987,17 @@ function RaceResults({ item, liveRace, groups }) {
     setTrackMessage('')
     setIncompleteTimes({})
     setEditingId(null)
+    const initialGroup = groups[0] || ''
+    standardGroupTouched.current = false
+    const initialDistance = officialStatsForGroup(liveRace, initialGroup).distanceKm || liveRace?.distance || ''
     setForm({
       ...emptyResultForm(),
       raceId: item.raceId,
       raceName: liveRace?.name || item.name || '',
       raceType: raceTypeFallback,
       eventDate: liveRace?.date || item.date || '',
-      groupName: groups[0] || '',
+      groupName: initialGroup,
+      standardGroup: recommendStandardGroup(initialDistance),
     })
     setFormError('')
     setRankError(null)
@@ -959,6 +1020,7 @@ function RaceResults({ item, liveRace, groups }) {
     setFormOpen(false)
     setEditingId(record.id)
     setIncompleteTimes({})
+    standardGroupTouched.current = true
     // 历史成绩可能没有 raceType / raceId，用当前赛事详情补齐，避免编辑越野成绩时被误判为路跑。
     setForm(resultFormFromRecord(record, { raceId: item.raceId, raceType: raceTypeFallback }))
     setFormError('')
@@ -1035,7 +1097,18 @@ function RaceResults({ item, liveRace, groups }) {
     const old = baseline.current ? resultFormFromRecord(baseline.current, { raceId: item.raceId, raceType: raceTypeFallback })[field] : ''
     if (String(value ?? '') === String(old ?? '')) dirty.current.delete(field)
     else dirty.current.add(field)
-    setForm((prev) => ({ ...prev, [field]: value }))
+    if (field === 'standardGroup') standardGroupTouched.current = true
+    if (field === 'groupName' && !standardGroupTouched.current) {
+      // 新建时按所选组别/赛事的距离推荐标准距离组别；用户手动改选后不再自动覆盖。
+      const distance = officialStatsForGroup(liveRace, value).distanceKm || liveRace?.distance || ''
+      const recommended = recommendStandardGroup(distance)
+      const baselineGroup = baseline.current ? String(resultFormFromRecord(baseline.current, { raceId: item.raceId, raceType: raceTypeFallback }).standardGroup ?? '') : ''
+      if (recommended && recommended !== baselineGroup) dirty.current.add('standardGroup')
+      else dirty.current.delete('standardGroup')
+      setForm((prev) => ({ ...prev, [field]: value, standardGroup: recommended }))
+    } else {
+      setForm((prev) => ({ ...prev, [field]: value }))
+    }
     setRankError(null)
     if (field === 'gunTime' || field === 'netTime') clearTimeFieldError(field)
     if (field === 'itraScore') setFormError((prev) => (prev.startsWith('ITRA') ? '' : prev))
@@ -1183,6 +1256,7 @@ function RaceResults({ item, liveRace, groups }) {
         setState((prev) => ({ ...prev, loading: false, results: [...prev.results, record] }))
         setFormOpen(false)
         setEditingId(id)
+        loadPb()
         // 自动创建草稿后卡片保持展开（展示上传进度/失败提示；成功后直接看到地图与分段）。
         setAutoExpandTrackId(id)
         returnFocus.current = { kind: 'edit', id }
@@ -1352,6 +1426,80 @@ function RaceResults({ item, liveRace, groups }) {
           onCancel={() => setImportOpen(false)}
           onLogin={openLogin}
         />
+      )}
+      {!session.loading && isLoggedIn && (
+        <section className="personal-pb" aria-labelledby="personal-pb-heading">
+          <div className="personal-pb-head">
+            <h3 id="personal-pb-heading" className="personal-pb-title"><IconTrophy size={15} aria-hidden="true" /> 个人最佳</h3>
+            <p className="personal-pb-desc">按标准距离组别取最短完赛用时（净成绩优先，缺失回退枪声成绩）；DNF、DNS、DQ 不参与。</p>
+          </div>
+          {pbState.loading ? (
+            <div className="personal-pb-skeleton" role="status" aria-live="polite">
+              <span className="personal-pb-skeleton-card" aria-hidden="true" />
+              <span className="personal-pb-skeleton-card" aria-hidden="true" />
+              <span className="personal-pb-skeleton-card" aria-hidden="true" />
+              <span className="visually-hidden">正在加载个人最佳…</span>
+            </div>
+          ) : pbState.error ? (
+            <div className="personal-pb-error" role="alert">
+              <span>个人最佳加载失败：{pbState.error}</span>
+              <button type="button" className="btn sm" onClick={loadPb}>重试</button>
+            </div>
+          ) : !pbState.groups.length ? (
+            <p className="personal-pb-empty">暂无完赛成绩，记录一场成绩后这里会显示你的个人最佳。</p>
+          ) : (
+            <>
+              <p className="personal-pb-note" role="note">当前按已录入的手动成绩计算，均为自报成绩，尚未验证。</p>
+              <ul className="personal-pb-list">
+                {pbState.groups.map((entry) => {
+                  const best = entry.best || {}
+                  const timeText = best.netTime || best.gunTime || ''
+                  const timeKind = best.netTime ? '净成绩' : '枪声成绩'
+                  const isCurrentRace = Boolean(best.raceId) && best.raceId === item.raceId
+                  const inMyRaces = Boolean(best.raceId) && myRaces.some((race) => race.raceId === best.raceId)
+                  const meta = [best.eventDate, resultSourceLabel(best.source), best.verified ? '已验证' : '未验证'].filter(Boolean).join(' · ')
+                  const cardBody = (
+                    <>
+                      <span className="personal-pb-group">{standardGroupLabel(entry.group)}</span>
+                      <span className="personal-pb-race">{best.raceName || '未命名赛事'}</span>
+                      <span className="personal-pb-meta">{meta}</span>
+                      <span className="personal-pb-time">
+                        <strong>{formatSummaryTime(timeText)}</strong>
+                        <span>{timeKind}</span>
+                      </span>
+                      <span className="personal-pb-badges">
+                        <span className={`pill ${best.verified ? 'g' : 's'}`}>{best.verified ? '已验证' : '未验证'}</span>
+                        {isCurrentRace && <span className="pill g">PB</span>}
+                      </span>
+                    </>
+                  )
+                  return (
+                    <li key={entry.group} className="personal-pb-item">
+                      {inMyRaces ? (
+                        <Link
+                          className="personal-pb-card"
+                          to={`/#my-race/${encodeURIComponent(best.raceId)}`}
+                          aria-label={`查看 ${best.raceName || '赛事'} 的个人赛事详情${isCurrentRace ? '（本场 PB）' : ''}`}
+                        >
+                          {cardBody}
+                        </Link>
+                      ) : (
+                        <div className="personal-pb-card">
+                          {cardBody}
+                          {best.raceId && (
+                            <Link className="personal-pb-public-link" to={`/races/${encodeURIComponent(best.raceId)}`}>
+                              查看公共赛事详情
+                            </Link>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            </>
+          )}
+        </section>
       )}
       {!session.loading && !isLoggedIn ? (
         <div className="personal-result-empty">
@@ -1761,7 +1909,7 @@ function RacePhotos({ raceId }) {
     <section ref={panelRef} tabIndex={-1} className={`panel personal-panel${dragging ? ' personal-photo-dragging' : ''}`} onDragEnter={handleDrag} onDragOver={handleDrag} onDragLeave={handleDrag} onDrop={handleDrag}>
       <div className="panel-h personal-result-head">
         <div className="personal-panel-heading">
-          <span className="personal-panel-eyebrow"><span className="personal-panel-eyebrow-idx">02</span> RACE ALBUM</span>
+          <span className="personal-panel-eyebrow"><span className="personal-panel-eyebrow-idx">03</span> RACE ALBUM</span>
           <h2><IconImage size={16} /> 赛事照片</h2>
         </div>
         {!session.loading && isLoggedIn && (

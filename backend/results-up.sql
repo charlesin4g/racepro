@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS public.race_results (
   gun_time interval,     -- 枪声成绩
   net_time interval,     -- 净成绩（历史 finish_time 回填至此）
   race_type text CHECK (race_type IS NULL OR race_type IN ('trail','marathon')),
+  standard_group text CHECK (standard_group IS NULL OR standard_group IN ('5','10','半马','全马','50','100','其他')),
   net_distance_km numeric(8,2) CHECK (net_distance_km IS NULL OR (net_distance_km > 0 AND net_distance_km <= 1000)),
   elevation_gain_m numeric(8,1) CHECK (elevation_gain_m IS NULL OR (elevation_gain_m >= 0 AND elevation_gain_m <= 50000)),
   elevation_loss_m numeric(8,1) CHECK (elevation_loss_m IS NULL OR (elevation_loss_m >= 0 AND elevation_loss_m <= 50000)),
@@ -36,6 +37,7 @@ ALTER TABLE public.race_results
   ADD COLUMN IF NOT EXISTS gun_time interval,
   ADD COLUMN IF NOT EXISTS net_time interval,
   ADD COLUMN IF NOT EXISTS race_type text,
+  ADD COLUMN IF NOT EXISTS standard_group text,
   ADD COLUMN IF NOT EXISTS net_distance_km numeric(8,2),
   ADD COLUMN IF NOT EXISTS elevation_gain_m numeric(8,1),
   ADD COLUMN IF NOT EXISTS elevation_loss_m numeric(8,1),
@@ -80,6 +82,10 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_race_type_check') THEN
     ALTER TABLE public.race_results ADD CONSTRAINT race_results_race_type_check
       CHECK (race_type IS NULL OR race_type IN ('trail','marathon'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_standard_group_check') THEN
+    ALTER TABLE public.race_results ADD CONSTRAINT race_results_standard_group_check
+      CHECK (standard_group IS NULL OR standard_group IN ('5','10','半马','全马','50','100','其他'));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_net_distance_km_check') THEN
     ALTER TABLE public.race_results ADD CONSTRAINT race_results_net_distance_km_check

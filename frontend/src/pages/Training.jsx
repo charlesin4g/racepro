@@ -278,7 +278,12 @@ export default function Training() {
   }, [notice])
 
   const filtered = useMemo(() => filterTrainings(items, { range, type }), [items, range, type])
-  const filteredIdle = !loading && filtered.length === 0 && items.length > 0
+  // 周汇总统计全部日期的打卡（只受类型筛选影响），不因日期范围筛选结果为空而整体隐藏。
+  const summaryItems = useMemo(
+    () => items.filter((item) => type === 'all' || item.type === type),
+    [items, type],
+  )
+  const filteredIdle = view !== 'summary' && !loading && filtered.length === 0 && items.length > 0
   const thisWeek = useMemo(() => {
     const info = weekInfo(todayISO())
     return summarizeTrainings(items.filter((item) => item.date >= info.start && item.date <= info.end))
@@ -433,7 +438,7 @@ export default function Training() {
       ) : view === 'list' ? (
         <TrainingList items={filtered} loading={loading} onEdit={openEdit} onDelete={setPendingDelete} />
       ) : (
-        <TrainingWeeks items={filtered} loading={loading} statsItems={items.filter((item) => type === 'all' || item.type === type)} />
+        <TrainingWeeks items={summaryItems} loading={loading} statsItems={summaryItems} />
       )}
 
       <TrainingDrawer

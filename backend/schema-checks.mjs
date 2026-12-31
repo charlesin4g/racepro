@@ -13,6 +13,7 @@ const RESULTS_REQUIRED_COLUMNS = [
   'gun_time',
   'net_time',
   'race_type',
+  'standard_group',
   'net_distance_km',
   'elevation_gain_m',
   'elevation_loss_m',
