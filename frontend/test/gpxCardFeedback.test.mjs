@@ -11,6 +11,7 @@ import * as draft from '../src/data/resultDraft.js'
 import * as presentation from '../src/data/resultPresentation.js'
 import * as gpx from '../src/data/gpx.js'
 import * as official from '../src/data/raceOfficialStats.js'
+import * as resultSource from '../src/data/resultSource.js'
 
 // react-dom 在模块加载时探测 DOM 能力（input 事件特性检测），需先把 JSDOM 挂到全局再动态导入。
 const bootstrap = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost' })
@@ -45,7 +46,7 @@ const ConfirmDialog = new Function(
   `${confirmDialogCode}; return ConfirmDialog`,
 )(React, useEffect, useRef, createPortal, () => null)
 
-const names = ['React','useEffect','useId','useRef','useState','useApp','createResult','deleteResult','deleteResultTrack','emptyResultForm','fetchResultTrackSplits','fetchResults','resultStatusMeta','resultFormFromRecord','trackFileUrl','updateResult','uploadResultTrack','TRACK_ACCEPT','TRACK_CONTENT_TYPES','trackMapUrl','hasResultValue','rankMetrics','ROAD_RANK_GROUPS','TRAIL_RANK_GROUPS','validateRankFields','officialStatsForGroup','TRACK_FIELDS','backfillMessage','creationPayload','dirtyPayload','mergeConflict','Dropdown','ResultTimePicker','TrackMap','TrackSplits','ConfirmDialog','IconAlert','IconCalendar','IconChevronDown','IconChevronRight','IconClock','IconDownload','IconEdit','IconExpand','IconMountain','IconPlus','IconRoute','IconTrash','IconInfo']
+const names = ['React','useEffect','useId','useRef','useState','useApp','createResult','deleteResult','deleteResultTrack','emptyResultForm','fetchResultTrackSplits','fetchResults','resultStatusMeta','resultFormFromRecord','trackFileUrl','updateResult','uploadResultTrack','TRACK_ACCEPT','TRACK_CONTENT_TYPES','trackMapUrl','hasResultValue','rankMetrics','ROAD_RANK_GROUPS','TRAIL_RANK_GROUPS','validateRankFields','officialStatsForGroup','TRACK_FIELDS','backfillMessage','creationPayload','dirtyPayload','mergeConflict','Dropdown','ResultTimePicker','TrackMap','TrackSplits','ConfirmDialog','ResultSourceImport','validateSourceUrl','resultSourceMeta','normalizeSourceUrl','IconAlert','IconCalendar','IconChevronDown','IconChevronRight','IconClock','IconDownload','IconEdit','IconExpand','IconMountain','IconPlus','IconRoute','IconTrash','IconInfo']
 
 const file = { name: 'run.gpx', size: 100, type: 'application/gpx+xml' }
 const baseRecord = {
@@ -83,6 +84,7 @@ function makeTree(api) {
     presentation.hasResultValue, presentation.rankMetrics, presentation.ROAD_RANK_GROUPS, presentation.TRAIL_RANK_GROUPS, presentation.validateRankFields,
     official.officialStatsForGroup, draft.TRACK_FIELDS, draft.backfillMessage, draft.creationPayload, draft.dirtyPayload, draft.mergeConflict,
     () => null, () => null, TrackMapStub, TrackSplitsStub, ConfirmDialog,
+    () => null, resultSource.validateSourceUrl, resultSource.resultSourceMeta, resultSource.normalizeSourceUrl,
     ...Array(13).fill(Icon),
   ]
   return new Function(...names, `${raceResultsCode}; return RaceResults`)(...vals)

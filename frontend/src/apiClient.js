@@ -19,6 +19,8 @@ export async function request(path, method = 'GET', data, signal) {
   if (!response.ok) {
     const error = Error(value.error || '请求失败')
     error.status = response.status
+    if (value.code !== undefined) error.code = value.code
+    if (value.retryAfterSeconds !== undefined) error.retryAfterSeconds = value.retryAfterSeconds
     throw error
   }
   return value

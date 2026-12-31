@@ -1,5 +1,5 @@
 // 个人成绩：仅登录用户本人可见，手动录入/编辑/删除，不做姓名或身份证号匹配，也不做管理员录入。
-// source/sourceNote 字段由服务端固定写入，前端不会提交。
+// source/sourceNote/verified 由服务端固定写入；前端只提交用户填写的 sourceUrl（空串表示手动来源）。
 export const RESULTS_API = '/api/v1/results'
 export const MAX_TRACK_BYTES = 8 * 1024 * 1024
 export const TRACK_ACCEPT = '.gpx,application/gpx+xml,application/xml,text/xml'
@@ -38,6 +38,7 @@ export function emptyResultForm() {
     rankOverallGun: '', rankOverallNet: '', rankGenderGun: '', rankGenderNet: '',
     totalOverall: '', totalGender: '', totalGroup: '',
     status: 'finished',
+    sourceUrl: '',
     // 备注界面已移除；保留字段仅用于兼容读取历史数据，不会提交到后端。
     notes: '',
   }
@@ -68,6 +69,7 @@ export function resultFormFromRecord(record, fallback = {}) {
     rankGenderNet: record.rankGenderNet ?? record.rankGender ?? '',
     totalOverall: record.totalOverall ?? '', totalGender: record.totalGender ?? '', totalGroup: record.totalGroup ?? '',
     status: record.status || 'finished',
+    sourceUrl: record.sourceUrl || '',
     // 兼容读取历史备注，界面不展示、保存不提交。
     notes: record.notes || '',
   }
@@ -100,6 +102,8 @@ export function payloadFromForm(form, isTrail = false, fallbackRaceType = '') {
     netTime: form.netTime?.trim() ? form.netTime.trim() : null,
     rankGroup: numeric(form.rankGroup),
     status: form.status || 'finished',
+    // 空串表示手动来源；编辑时清空来源链接即提交空串。
+    sourceUrl: String(form.sourceUrl ?? '').trim(),
   }
   // 仅在能确定赛事类型时提交 raceType；为空时省略字段，让后端按 raceId 查询 races.race_type。
   // 若提交 raceType: null，后端 resolveResultRaceType 会跳过 races 表推断，导致越野赛被误判。

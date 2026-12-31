@@ -9,6 +9,7 @@ import * as draft from '../src/data/resultDraft.js'
 import * as presentation from '../src/data/resultPresentation.js'
 import * as splitUtils from '../src/data/resultSplits.js'
 import * as gpx from '../src/data/gpx.js'
+import * as resultSource from '../src/data/resultSource.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const source = readFileSync(new URL('../src/pages/MyRaceDetail.jsx', import.meta.url), 'utf8')
@@ -45,7 +46,7 @@ const fullBackfill = { status: 'updated', fields: { netDistanceKm: { updated: tr
 async function setup(initial = [], overrides = {}) {
   globalThis.window = { confirm: () => true }
   const api = { logged: true, list: async () => initial, create: async () => ({ ...base, trackKey: '', trackName: '' }), upload: async () => response, update: async () => ({}), remove: async () => ({}), removeTrack: async () => ({ result: { ...base, trackKey: '', trackName: '', updatedAt: 'v2' } }), fetchSplits: async () => null, ...overrides }
-  const names = ['React','useEffect','useId','useRef','useState','useApp','createResult','deleteResult','deleteResultTrack','emptyResultForm','fetchResultTrackSplits','fetchResults','resultStatusMeta','resultFormFromRecord','trackFileUrl','updateResult','uploadResultTrack','TRACK_ACCEPT','TRACK_CONTENT_TYPES','trackMapUrl','hasResultValue','rankMetrics','ROAD_RANK_GROUPS','TRAIL_RANK_GROUPS','validateRankFields','officialStatsForGroup','TRACK_FIELDS','backfillMessage','creationPayload','dirtyPayload','mergeConflict','Dropdown','ResultTimePicker','TrackMap','TrackSplits','ConfirmDialog','IconAlert','IconCalendar','IconChevronDown','IconChevronRight','IconClock','IconDownload','IconEdit','IconExpand','IconMountain','IconPlus','IconRoute','IconTrash','IconInfo']
+  const names = ['React','useEffect','useId','useRef','useState','useApp','createResult','deleteResult','deleteResultTrack','emptyResultForm','fetchResultTrackSplits','fetchResults','resultStatusMeta','resultFormFromRecord','trackFileUrl','updateResult','uploadResultTrack','TRACK_ACCEPT','TRACK_CONTENT_TYPES','trackMapUrl','hasResultValue','rankMetrics','ROAD_RANK_GROUPS','TRAIL_RANK_GROUPS','validateRankFields','officialStatsForGroup','TRACK_FIELDS','backfillMessage','creationPayload','dirtyPayload','mergeConflict','Dropdown','ResultTimePicker','TrackMap','TrackSplits','ConfirmDialog','ResultSourceImport','validateSourceUrl','resultSourceMeta','normalizeSourceUrl','IconAlert','IconCalendar','IconChevronDown','IconChevronRight','IconClock','IconDownload','IconEdit','IconExpand','IconMountain','IconPlus','IconRoute','IconTrash','IconInfo']
   const Icon = () => null
   const ConfirmDialog = ({ open, confirmLabel = '确认', cancelLabel = '取消', onConfirm, onCancel }) => (
     open ? React.createElement(
@@ -56,7 +57,7 @@ async function setup(initial = [], overrides = {}) {
     ) : null
   )
   const TrackMapStub = (props) => React.createElement('div', { 'data-track-map': props.trackUrl || '', 'data-track-name': props.trackName || '' })
-  const vals = [React,useEffect,useId,useRef,useState,() => ({ openLogin(){}, isLoggedIn:api.logged, session:{ loading:false } }), (...a)=>api.create(...a),(...a)=>api.remove(...a),(...a)=>api.removeTrack(...a),results.emptyResultForm,(...a)=>api.fetchSplits(...a),(...a)=>api.list(...a),results.resultStatusMeta,results.resultFormFromRecord,results.trackFileUrl,(...a)=>api.update(...a),(...a)=>api.upload(...a),results.TRACK_ACCEPT,results.TRACK_CONTENT_TYPES,gpx.trackMapUrl,presentation.hasResultValue,presentation.rankMetrics,presentation.ROAD_RANK_GROUPS,presentation.TRAIL_RANK_GROUPS,presentation.validateRankFields,()=>({}),draft.TRACK_FIELDS,draft.backfillMessage,draft.creationPayload,draft.dirtyPayload,draft.mergeConflict,()=>null,()=>null,TrackMapStub,TrackSplits,ConfirmDialog,...Array(13).fill(Icon)]
+  const vals = [React,useEffect,useId,useRef,useState,() => ({ openLogin(){}, isLoggedIn:api.logged, session:{ loading:false } }), (...a)=>api.create(...a),(...a)=>api.remove(...a),(...a)=>api.removeTrack(...a),results.emptyResultForm,(...a)=>api.fetchSplits(...a),(...a)=>api.list(...a),results.resultStatusMeta,results.resultFormFromRecord,results.trackFileUrl,(...a)=>api.update(...a),(...a)=>api.upload(...a),results.TRACK_ACCEPT,results.TRACK_CONTENT_TYPES,gpx.trackMapUrl,presentation.hasResultValue,presentation.rankMetrics,presentation.ROAD_RANK_GROUPS,presentation.TRAIL_RANK_GROUPS,presentation.validateRankFields,()=>({}),draft.TRACK_FIELDS,draft.backfillMessage,draft.creationPayload,draft.dirtyPayload,draft.mergeConflict,()=>null,()=>null,TrackMapStub,TrackSplits,ConfirmDialog,()=>null,resultSource.validateSourceUrl,resultSource.resultSourceMeta,resultSource.normalizeSourceUrl,...Array(13).fill(Icon)]
   const RaceResults = new Function(...names, `${code}; return RaceResults`)(...vals)
   let renderer
   await act(async () => { renderer = create(React.createElement(RaceResults, { item:{raceId:'race',name:'赛事',date:'2026-01-01',type:'trail'}, liveRace:null, groups:[] })) })

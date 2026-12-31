@@ -8,6 +8,7 @@ import Dropdown from '../components/Dropdown'
 import TrackMap from '../components/TrackMap'
 import TrackSplits from '../components/TrackSplits'
 import ConfirmDialog from '../components/ConfirmDialog'
+import ResultSourceImport from '../components/ResultSourceImport'
 import {
   createResult,
   deleteResult,
@@ -27,6 +28,7 @@ import { trackMapUrl } from '../data/gpx'
 import { hasResultValue, rankMetrics, ROAD_RANK_GROUPS, TRAIL_RANK_GROUPS, validateRankFields } from '../data/resultPresentation'
 import { officialStatsForGroup } from '../data/raceOfficialStats'
 import { TRACK_FIELDS, backfillMessage, creationPayload, dirtyPayload, mergeConflict } from '../data/resultDraft'
+import { normalizeSourceUrl, resultSourceMeta, validateSourceUrl } from '../data/resultSource'
 import { runPhotoBatch } from '../data/photoBatch'
 import {
   MAX_PHOTOS_PER_RACE,
@@ -158,6 +160,7 @@ function ResultForm({
   editing = false,
   timeErrorField = '',
   errorFocusKey = 0,
+  sourceNotice = '',
 }) {
   const stats = officialStats || {}
   const headRef = useRef(null)
@@ -170,9 +173,14 @@ function ResultForm({
     if (node && typeof node.focus === 'function') node.focus()
   }, [])
 
+  const sourceUrlError = validateSourceUrl(form.sourceUrl)
+
   useEffect(() => {
     if (!errorFocusKey) return
-    const node = summaryRef.current
+    let node = summaryRef.current
+    if (sourceUrlError && typeof document !== 'undefined') {
+      node = document.getElementById('result-source-url') || node
+    }
     if (node && typeof node.focus === 'function') node.focus()
   }, [errorFocusKey])
 
@@ -207,6 +215,9 @@ function ResultForm({
   }
   if (rankErrorText && !summaryErrors.some((item) => item.message === rankErrorText)) {
     summaryErrors.push({ key: 'rank', message: rankErrorText, target: rankTargetId(rankErrorField) })
+  }
+  if (sourceUrlError && errorFocusKey > 0 && !summaryErrors.some((item) => item.message === sourceUrlError)) {
+    summaryErrors.push({ key: 'source', message: sourceUrlError, target: 'result-source-url' })
   }
   const hasErrorSummary = summaryErrors.length > 0
   const itraError = formError.startsWith('ITRA')
@@ -303,6 +314,7 @@ function ResultForm({
           </ul>
         </div>
       )}
+      {sourceNotice && <p className="personal-result-source-notice" role="status">{sourceNotice}</p>}
       <section className="personal-result-section" aria-labelledby="result-section-basic">
         <h3 id="result-section-basic" className="personal-result-section-title">完赛信息与参赛组别</h3>
         <div className="personal-result-fields">
@@ -336,6 +348,24 @@ function ResultForm({
               onChange={(event) => onFieldChange('bibNo', event.target.value)}
               maxLength={20}
             />
+          </div>
+          <div className="field-block personal-result-source-field">
+            <label htmlFor="result-source-url">来源链接</label>
+            <input
+              id="result-source-url"
+              type="url"
+              inputMode="url"
+              value={form.sourceUrl || ''}
+              onChange={(event) => onFieldChange('sourceUrl', event.target.value)}
+              placeholder="可选，原成绩页链接"
+              autoComplete="off"
+              spellCheck={false}
+              aria-invalid={sourceUrlError ? true : undefined}
+              aria-describedby={sourceUrlError ? 'result-source-url-error' : 'result-source-url-hint'}
+            />
+            {sourceUrlError
+              ? <p id="result-source-url-error" className="field-error" role="alert">{sourceUrlError}</p>
+              : <p id="result-source-url-hint" className="personal-result-field-hint">链接会随成绩一起保存，方便日后核对。</p>}
           </div>
         </div>
       </section>
@@ -713,6 +743,8 @@ function RaceResults({ item, liveRace, groups }) {
   const [errorFocusNonce, setErrorFocusNonce] = useState(0)
   const [deleteConfirm, setDeleteConfirm] = useState(null)
   const [splitsByResult, setSplitsByResult] = useState({})
+  const [importOpen, setImportOpen] = useState(false)
+  const [importNotice, setImportNotice] = useState('')
   // 本次编辑会话中刚上传成功的轨迹所属成绩：卡片挂载/更新后自动展开，显示地图与分段。
   const [autoExpandTrackId, setAutoExpandTrackId] = useState('')
   const creationBlocked = useRef(false)
@@ -837,6 +869,8 @@ function RaceResults({ item, liveRace, groups }) {
     splitsByResultRef.current = {}
     splitsLoadedRace.current = ''
     setSplitsByResult({})
+    setImportOpen(false)
+    setImportNotice('')
     return () => { splitsEpoch.current += 1 }
   }, [item.raceId, isLoggedIn])
 
@@ -880,6 +914,8 @@ function RaceResults({ item, liveRace, groups }) {
 
   function openCreate() {
     if (busy.current || creationBlocked.current) return
+    setImportOpen(false)
+    setImportNotice('')
     createdHere.current = false
     activeId.current = null
     baseline.current = null
@@ -906,6 +942,8 @@ function RaceResults({ item, liveRace, groups }) {
 
   function openEdit(record) {
     if (busy.current) return
+    setImportOpen(false)
+    setImportNotice('')
     createdHere.current = false
     activeId.current = record.id
     baseline.current = record
@@ -932,6 +970,8 @@ function RaceResults({ item, liveRace, groups }) {
     returnFocus.current = null
     setFormOpen(false)
     setEditingId(null)
+    setImportOpen(false)
+    setImportNotice('')
     setAutoExpandTrackId('')
     setIncompleteTimes({})
     setFormError('')
@@ -939,6 +979,50 @@ function RaceResults({ item, liveRace, groups }) {
     setSubmittedTimeError('')
     setErrorFocusNonce(0)
     if (refresh) load()
+  }
+
+  // 把导入候选/来源链接写入当前表单；编辑态按 baseline 维护 dirty，确保提交时带上改动。
+  function applyFieldsToForm(patch) {
+    const baselineForm = baseline.current
+      ? resultFormFromRecord(baseline.current, { raceId: item.raceId, raceType: raceTypeFallback })
+      : null
+    for (const [field, value] of Object.entries(patch)) {
+      if (baselineForm && String(value ?? '') === String(baselineForm[field] ?? '')) dirty.current.delete(field)
+      else dirty.current.add(field)
+    }
+    setForm((prev) => ({ ...prev, ...patch }))
+    setFormError('')
+    setRankError(null)
+    setSubmittedTimeError('')
+    setErrorFocusNonce(0)
+  }
+
+  function applyImport({ sourceUrl, fields }) {
+    if (busy.current) return
+    if (!activeId.current && !formOpen && !results.length && creationBlocked.current) return
+    const patch = { ...(fields || {}) }
+    const url = normalizeSourceUrl(sourceUrl)
+    if (url) patch.sourceUrl = url
+    if (!activeId.current && !formOpen) {
+      if (results.length > 0) openEdit(results[0])
+      else openCreate()
+    }
+    applyFieldsToForm(patch)
+    setImportOpen(false)
+    setImportNotice('')
+  }
+
+  function applyManualSource(sourceUrl, message = '') {
+    if (busy.current) return
+    if (!activeId.current && !formOpen && !results.length && creationBlocked.current) return
+    const url = normalizeSourceUrl(sourceUrl)
+    if (!activeId.current && !formOpen) {
+      if (results.length > 0) openEdit(results[0])
+      else openCreate()
+    }
+    if (url) applyFieldsToForm({ sourceUrl: url })
+    setImportOpen(false)
+    setImportNotice(message || (url ? '已保留来源链接，请手动填写其余成绩信息。' : ''))
   }
 
   function setField(field, value) {
@@ -962,6 +1046,11 @@ function RaceResults({ item, liveRace, groups }) {
     }
     setSubmittedTimeError('')
     setFormError('')
+    const sourceUrlValidation = validateSourceUrl(form.sourceUrl)
+    if (sourceUrlValidation) {
+      setErrorFocusNonce((value) => value + 1)
+      return
+    }
     const rankValidation = validateRankFields(form, isTrail)
     setRankError(rankValidation)
     if (rankValidation) {
@@ -1214,6 +1303,7 @@ function RaceResults({ item, liveRace, groups }) {
     editing: Boolean(editingId),
     timeErrorField: submittedTimeError,
     errorFocusKey: errorFocusNonce,
+    sourceNotice: importNotice,
   }
 
   return (
@@ -1224,17 +1314,39 @@ function RaceResults({ item, liveRace, groups }) {
           <h2 id="personal-results-heading" tabIndex={-1}>我的成绩</h2>
         </div>
         {!session.loading && isLoggedIn && !loading && (
-          results.length > 0 ? (
-            <button type="button" className="btn primary" disabled={saving} onClick={() => openEdit(results[0])} data-result-top-edit>
-              <IconEdit size={16} /> 修正成绩
+          <div className="personal-result-head-actions">
+            <button
+              type="button"
+              className="btn"
+              disabled={saving}
+              onClick={() => { if (!busy.current) setImportOpen(true) }}
+              data-result-import-trigger
+            >
+              <IconDownload size={16} aria-hidden="true" /> 从成绩页导入
             </button>
-          ) : (
-            <button type="button" className="btn primary" disabled={saving || creationUncertain} onClick={openCreate} data-result-create-trigger>
-              <IconPlus size={16} /> 记录成绩
-            </button>
-          )
+            {results.length > 0 ? (
+              <button type="button" className="btn primary" disabled={saving} onClick={() => openEdit(results[0])} data-result-top-edit>
+                <IconEdit size={16} /> 修正成绩
+              </button>
+            ) : (
+              <button type="button" className="btn primary" disabled={saving || creationUncertain} onClick={openCreate} data-result-create-trigger>
+                <IconPlus size={16} /> 记录成绩
+              </button>
+            )}
+          </div>
         )}
       </div>
+      {importOpen && !session.loading && isLoggedIn && (
+        <ResultSourceImport
+          raceId={item.raceId}
+          isTrail={isTrail}
+          disabled={saving}
+          onApply={applyImport}
+          onManual={applyManualSource}
+          onCancel={() => setImportOpen(false)}
+          onLogin={openLogin}
+        />
+      )}
       {!session.loading && !isLoggedIn ? (
         <div className="personal-result-empty">
           <IconAlert size={20} />
@@ -1273,6 +1385,7 @@ function RaceResults({ item, liveRace, groups }) {
                 const trackUrl = trackFileUrl(record)
                 // 查看态只使用能匹配到赛事官方组别的数据：无组别或匹配不到时不显示，也不回退赛事级。
                 const viewOfficial = officialStatsForGroup(liveRace, record.groupName, { requireGroup: true })
+                const sourceInfo = resultSourceMeta(record)
                 return (
                   <li key={record.id} className="personal-result-card">
                     <div className="personal-result-card-head">
@@ -1388,6 +1501,29 @@ function RaceResults({ item, liveRace, groups }) {
                           ))}
                         </div>
                       </section>
+                    )}
+
+                    {sourceInfo.visible && (
+                      <div className="personal-result-source" role="group" aria-label="成绩来源">
+                        {sourceInfo.url ? (
+                          <a
+                            className="personal-result-source-link"
+                            href={sourceInfo.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={sourceInfo.url}
+                            aria-label={`来源：${sourceInfo.host || sourceInfo.url}（${sourceInfo.url}）`}
+                          >
+                            <span className="personal-result-source-label">来源：</span>{sourceInfo.host || sourceInfo.url}
+                          </a>
+                        ) : sourceInfo.label ? (
+                          <span className="personal-result-source-text">来源：{sourceInfo.label}{sourceInfo.note ? `（${sourceInfo.note}）` : ''}</span>
+                        ) : null}
+                        {sourceInfo.url && sourceInfo.label && sourceInfo.source !== 'web_import' && sourceInfo.source !== 'manual' && (
+                          <span className="personal-result-source-note">{sourceInfo.label}{sourceInfo.note ? `（${sourceInfo.note}）` : ''}</span>
+                        )}
+                        {sourceInfo.pending && <span className="pill warn">待验证</span>}
+                      </div>
                     )}
                   </li>
                 )

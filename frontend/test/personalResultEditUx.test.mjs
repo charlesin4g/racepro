@@ -8,6 +8,7 @@ import * as results from '../src/data/results.js'
 import * as draft from '../src/data/resultDraft.js'
 import * as presentation from '../src/data/resultPresentation.js'
 import * as resultTime from '../src/data/resultTime.js'
+import * as resultSource from '../src/data/resultSource.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -81,6 +82,7 @@ async function setup(t, initial = [base]) {
     'TRACK_CONTENT_TYPES', 'trackMapUrl', 'hasResultValue', 'rankMetrics', 'ROAD_RANK_GROUPS', 'TRAIL_RANK_GROUPS', 'validateRankFields',
     'officialStatsForGroup', 'TRACK_FIELDS', 'backfillMessage', 'creationPayload', 'dirtyPayload', 'mergeConflict',
     'Dropdown', 'ResultTimePicker', 'TrackMap', 'TrackSplits', 'ConfirmDialog',
+    'ResultSourceImport', 'validateSourceUrl', 'resultSourceMeta', 'normalizeSourceUrl',
     'IconAlert', 'IconCalendar', 'IconChevronDown', 'IconChevronRight', 'IconClock', 'IconDownload', 'IconEdit', 'IconExpand', 'IconInfo', 'IconMountain', 'IconPlus', 'IconRoute', 'IconTrash',
   ]
   const vals = [
@@ -92,6 +94,7 @@ async function setup(t, initial = [base]) {
     presentation.TRAIL_RANK_GROUPS, presentation.validateRankFields, () => ({}),
     draft.TRACK_FIELDS, draft.backfillMessage, draft.creationPayload, draft.dirtyPayload, draft.mergeConflict,
     () => null, ResultTimePicker, () => null, () => null, ConfirmDialog,
+    () => null, resultSource.validateSourceUrl, resultSource.resultSourceMeta, resultSource.normalizeSourceUrl,
     ...Array(13).fill(Icon),
   ]
   const RaceResults = new Function(...names, `${code}; return RaceResults`)(...vals)

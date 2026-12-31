@@ -234,3 +234,17 @@
 [data-theme="trail"] .profile-migration p { color: var(--dim); }
 [data-theme="trail"] .profile-migration .btn { background: var(--surface); border-color: var(--forest); color: var(--forest); }
 [data-theme="trail"] .profile-migration .btn:hover { background: var(--sage); color: var(--forest); }
+/* 成绩来源导入（经典/山野双主题） */
+[data-theme="trail"] .result-import-panel { background: var(--card); border-color: var(--line); }
+[data-theme="trail"] .result-import-field input { background: var(--card); border-color: var(--control-border); color: var(--ink); }
+[data-theme="trail"] .result-import-field input:focus { border-color: var(--trail-focus); box-shadow: 0 0 0 3px var(--trail-focus-ring) }
+[data-theme="trail"] .result-import-candidate { background: var(--paper); border-color: var(--line); }
+[data-theme="trail"] .result-import-candidate:hover { border-color: var(--primary) }
+[data-theme="trail"] .result-import-error { background: var(--trail-status-red-bg); color: var(--trail-status-red) }
+[data-theme="trail"] .result-import-field .field-error { color: var(--trail-status-red) }
+[data-theme="trail"] .pill.warn { background: var(--amber-bg); color: var(--amber); border-color: var(--line) }
+[data-theme="trail"] .personal-result-source-link { color: var(--primary) }
+[data-theme="trail"] .personal-result-source-link:hover { color: var(--primary-hover) }
+[data-theme="trail"] .personal-result-source { border-top-color: var(--line); color: var(--dim) }
+[data-theme="trail"] .personal-result-source-notice { background: var(--primary-light); border-color: var(--line); color: var(--primary) }
+[data-theme="trail"] .result-import-field input[aria-invalid="true"] { border-color: var(--trail-status-red); background: var(--trail-status-red-bg) }
