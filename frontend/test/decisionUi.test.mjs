@@ -603,9 +603,10 @@ test('页面接入：我的赛事导出按钮与倒计时、详情加入日历�
   assert.match(myRaces, /countdownLabel\('race', item\.date\)/)
   assert.match(myRaces, /disabled=\{!joinedCount\}/)
   assert.match(myRaces, /to="\/races"/)
-  assert.match(myRaces, /<RaceCompareBar/)
-  assert.match(myRaces, /<RaceCompareDialog/)
-  assert.match(myRaces, /aria-label={`对比「\$\{item\.name\}」`}/)
+  assert.doesNotMatch(myRaces, /RaceCompareBar/)
+  assert.doesNotMatch(myRaces, /RaceCompareDialog/)
+  assert.doesNotMatch(myRaces, /对比「/)
+  assert.doesNotMatch(myRaces, /race-compare-check/)
   assert.doesNotMatch(myRaces, /#results/)
 
   const raceDetail = read('pages/RaceDetail.jsx')

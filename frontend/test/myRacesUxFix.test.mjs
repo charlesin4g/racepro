@@ -56,23 +56,21 @@ async function setup(t, { races = [], query = '', requestImpl, setQuery, app, se
     setMyRacesQuery: (value) => { state.queries.push(value); setQuery?.(value) },
   })
   const IcsExportDialogStub = () => null
-  const RaceCompareBarStub = () => null
-  const RaceCompareDialogStub = () => null
   const MyRaces = new Function(
     'React', 'useEffect', 'useMemo', 'useRef', 'useState',
     'Link', 'useOutletContext', 'useApp', 'request', 'cardLocation', 'ConfirmDialog',
     'IconCalendar', 'IconCheck', 'IconMountain', 'IconPin', 'IconRunner', 'IconStar', 'IconX',
     'fetchResultsSummary', 'summaryHeadline',
-    'IcsExportDialog', 'RaceCompareBar', 'RaceCompareDialog',
-    'countdownLabel', 'toggleCompareRace', 'removeCompareRace', 'clearCompare', 'refreshCompareRace', 'useCompareEntries', 'MAX_COMPARE_RACES',
+    'IcsExportDialog',
+    'countdownLabel',
     `${code}; return MyRaces`,
   )(
     React, useEffect, useMemo, useRef, useState,
     Link, useOutletContext, useApp, request, () => '杭州 · 浙江', ConfirmDialogStub,
     Icon, Icon, Icon, Icon, Icon, Icon, Icon,
     async () => ({ totals: { results: 0, finished: 0 }, groups: [] }), () => null,
-    IcsExportDialogStub, RaceCompareBarStub, RaceCompareDialogStub,
-    () => ({ text: '距报名截止 10 天' }), () => ({ ok: true }), () => {}, () => {}, () => {}, () => [], 4,
+    IcsExportDialogStub,
+    () => ({ text: '距报名截止 10 天' }),
   )
   const root = createRoot(document.getElementById('root'))
   const render = async () => { await act(async () => root.render(React.createElement(MyRaces))) }
@@ -344,4 +342,24 @@ test('MyRaces 样式：状态提示、移除与展开按钮可触达并适配林
   assert.doesNotMatch(css, /\.my-race-remove-btn\s*\{[^}]*display:\s*none/)
   // 整卡链接（.card-link::after）不得遮挡卡片内的移除/展开/重试控件。
   assert.match(css, /\.my-race-card \.card-foot,\s*\.my-race-card \.my-race-groups-toggle,\s*\.my-race-card \.my-race-load-error \{ position: relative; z-index: 1 \}/)
+})
+
+test('MyRaces 不渲染对比入口：卡片无对比勾选框与「对比」文案，页面无对比浮条', async (t) => {
+  const ui = await setup(t, {
+    races: [
+      { raceId: 'a', name: '比赛A', date: '2026-01-02', selectedGroups: ['10'] },
+      { raceId: 'b', name: '比赛B', date: '2026-01-03', selectedGroups: ['半马'] },
+    ],
+  })
+  assert.equal(document.querySelectorAll('.my-race-card').length, 2)
+  for (const card of document.querySelectorAll('.my-race-card')) {
+    assert.ok(card.querySelector('.card-top'))
+    assert.equal(card.querySelector('.race-compare-check'), null)
+    assert.equal(card.querySelector('input[type="checkbox"]'), null)
+    assert.doesNotMatch(card.textContent, /对比/)
+  }
+  assert.equal(document.querySelector('.compare-bar'), null)
+  assert.equal(document.querySelector('.compare-notice'), null)
+  assert.equal(document.querySelector('[role="dialog"]'), null)
+  assert.doesNotMatch(document.body.textContent, /对比/)
 })

@@ -11,16 +11,11 @@ import {
 } from '../components/Icons'
 import ConfirmDialog from '../components/ConfirmDialog'
 import IcsExportDialog from '../components/IcsExportDialog'
-import RaceCompareBar from '../components/RaceCompareBar'
-import RaceCompareDialog from '../components/RaceCompareDialog'
 import { useApp } from '../context/AppContext'
 import { request } from '../api'
 import { cardLocation } from '../data/raceLocation'
 import { fetchResultsSummary, summaryHeadline } from '../data/results'
 import { countdownLabel } from '../data/raceTime.js'
-import { MAX_COMPARE_RACES } from '../data/raceCompare.js'
-import { clearCompare, refreshCompareRace, removeCompareRace, toggleCompareRace } from '../data/compareStore.js'
-import { useCompareEntries } from '../hooks/useCompare.js'
 
 const GROUP_PREVIEW_COUNT = 6
 const MIGRATION_BANNER_DISMISS_KEY = 'racepro-migration-banner-dismissed'
@@ -59,10 +54,6 @@ export default function MyRaces() {
   const [pbSummary, setPbSummary] = useState({ loading: true, summary: null, error: '' })
   const [pbRetry, setPbRetry] = useState(0)
   const [calendarOpen, setCalendarOpen] = useState(false)
-  const [compareOpen, setCompareOpen] = useState(false)
-  const [compareNotice, setCompareNotice] = useState('')
-  const compareEntries = useCompareEntries()
-  const compareIds = compareEntries.map((entry) => entry.raceId)
   const liveRef = useRef(live)
   const requestSeqRef = useRef({})
   const mountedRef = useRef(true)
@@ -172,13 +163,6 @@ export default function MyRaces() {
       .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'))
   }, [myRaces, live, query])
 
-  // 详情加载完成后把对比条里的赛事数据刷新为最新（从快照/列表加入的赛事补全组别与时间字段）。
-  useEffect(() => {
-    for (const item of items) {
-      if (item.liveRace) refreshCompareRace(item.liveRace)
-    }
-  }, [items])
-
   const joinedCount = myRaces.length
   const loadingCount = items.filter((item) => item.loadStatus === 'loading').length
   const errorCount = items.filter((item) => item.loadStatus === 'error').length
@@ -239,13 +223,6 @@ export default function MyRaces() {
       },
       snapshot: true,
     }
-  }
-
-  function handleCompareToggle(item) {
-    setCompareNotice('')
-    const { race } = exportRaceFor(item)
-    const result = toggleCompareRace(race, { selectedGroups: item.groups })
-    if (result?.ok === false) setCompareNotice(result.message || '最多同时对比 4 场赛事，请先取消一场再添加。')
   }
 
   const calendarItems = items.map((item) => {
@@ -367,19 +344,6 @@ export default function MyRaces() {
                     <span className="my-race-joined" title={addedAtLabel(item.addedAt)}>
                       <IconCheck size={11} /> 已加入
                     </span>
-                    <label
-                      className={`race-compare-check${compareIds.includes(item.raceId) ? ' is-on' : ''}${(!compareIds.includes(item.raceId) && compareIds.length >= MAX_COMPARE_RACES) ? ' is-disabled' : ''}`}
-                      title={!compareIds.includes(item.raceId) && compareIds.length >= MAX_COMPARE_RACES ? '最多同时对比 4 场赛事，请先取消一场再添加' : '加入多赛事对比'}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={compareIds.includes(item.raceId)}
-                        disabled={!compareIds.includes(item.raceId) && compareIds.length >= MAX_COMPARE_RACES}
-                        onChange={() => handleCompareToggle(item)}
-                        aria-label={`对比「${item.name}」`}
-                      />
-                      <span>对比</span>
-                    </label>
                   </div>
                   <h3>
                     <Link className="card-link" to={`/#my-race/${encodeURIComponent(item.raceId)}`}>{item.name}</Link>
@@ -479,24 +443,10 @@ export default function MyRaces() {
           </div>
         )}
       </section>
-      {compareNotice && (
-        <p className="compare-notice" role="alert">{compareNotice}</p>
-      )}
       <IcsExportDialog
         open={calendarOpen}
         items={calendarItems}
         onClose={() => setCalendarOpen(false)}
-      />
-      <RaceCompareBar
-        onStart={() => setCompareOpen(true)}
-        onClear={(raceId) => { setCompareNotice(''); return raceId ? removeCompareRace(raceId) : clearCompare() }}
-      />
-      <RaceCompareDialog
-        open={compareOpen}
-        entries={compareEntries}
-        onClose={() => setCompareOpen(false)}
-        onRemove={(raceId) => removeCompareRace(raceId)}
-        onClear={() => { clearCompare(); setCompareOpen(false) }}
       />
       <ConfirmDialog
         open={Boolean(pendingRemove)}
