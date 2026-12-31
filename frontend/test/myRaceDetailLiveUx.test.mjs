@@ -26,7 +26,7 @@ async function setup(t, requestImpl) {
   globalThis.window = dom.window
   globalThis.document = dom.window.document
   if (!createRoot) createRoot = (await import('react-dom/client')).createRoot
-  const state = { requests: [], resultsProps: [], photosProps: [] }
+  const state = { requests: [], resultsProps: [], photosProps: [], checklistProps: [] }
   const request = (...args) => {
     state.requests.push(args)
     return requestImpl(...args)
@@ -41,12 +41,16 @@ async function setup(t, requestImpl) {
     return React.createElement('div', { 'data-photos-race': props.raceId }, 'photos')
   }
   const RacePrep = (props) => React.createElement('div', { 'data-prep': props.item?.raceId || '' }, 'prep')
+  const GearChecklist = (props) => {
+    state.checklistProps.push(props)
+    return React.createElement('div', { 'data-checklist-race': props.raceId, 'data-checklist-groups': (props.groups || []).join(',') }, 'checklist')
+  }
   const IcsExportDialogStub = () => null
   const IconCalendar = () => null
   const PersonalRace = new Function(
-    'React', 'useEffect', 'useState', 'Link', 'request', 'RaceResults', 'RacePhotos', 'RacePrep', 'IcsExportDialog', 'IconCalendar',
+    'React', 'useEffect', 'useState', 'Link', 'request', 'RaceResults', 'RacePhotos', 'RacePrep', 'GearChecklist', 'IcsExportDialog', 'IconCalendar',
     `${code}; return PersonalRace`,
-  )(React, useEffect, useState, Link, request, RaceResults, RacePhotos, RacePrep, IcsExportDialogStub, IconCalendar)
+  )(React, useEffect, useState, Link, request, RaceResults, RacePhotos, RacePrep, GearChecklist, IcsExportDialogStub, IconCalendar)
   const root = createRoot(document.getElementById('root'))
   await act(async () => {
     root.render(React.createElement(PersonalRace, {

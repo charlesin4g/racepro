@@ -34,6 +34,7 @@ export function emptyTrainingForm() {
     durationMin: '',
     elevationGainM: '',
     rpe: '',
+    gearId: '',
     notes: '',
   }
 }
@@ -46,6 +47,7 @@ export function trainingFormFromRecord(record = {}) {
     durationMin: record.durationMin ?? '',
     elevationGainM: record.elevationGainM ?? '',
     rpe: record.rpe ?? '',
+    gearId: record.gearId !== null && record.gearId !== undefined ? String(record.gearId) : '',
     notes: record.notes || '',
   }
 }
@@ -109,6 +111,7 @@ export function trainingPayload(form) {
     durationMin: value('durationMin') === '' ? null : Number(value('durationMin')),
     elevationGainM: value('elevationGainM') === '' ? null : Number(value('elevationGainM')),
     rpe: value('rpe') === '' ? null : Number(value('rpe')),
+    gearId: value('gearId') || null,
     notes: String(form.notes ?? '').trim(),
   }
 }

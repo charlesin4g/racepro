@@ -93,6 +93,7 @@ export function emptyResultForm() {
     totalOverall: '', totalGender: '', totalGroup: '',
     status: 'finished',
     sourceUrl: '',
+    gearId: '',
     // 备注界面已移除；保留字段仅用于兼容读取历史数据，不会提交到后端。
     notes: '',
   }
@@ -125,6 +126,7 @@ export function resultFormFromRecord(record, fallback = {}) {
     totalOverall: record.totalOverall ?? '', totalGender: record.totalGender ?? '', totalGroup: record.totalGroup ?? '',
     status: record.status || 'finished',
     sourceUrl: record.sourceUrl || '',
+    gearId: record.gearId !== null && record.gearId !== undefined ? String(record.gearId) : '',
     // 兼容读取历史备注，界面不展示、保存不提交。
     notes: record.notes || '',
   }
@@ -160,6 +162,8 @@ export function payloadFromForm(form, isTrail = false, fallbackRaceType = '') {
     status: form.status || 'finished',
     // 空串表示手动来源；编辑时清空来源链接即提交空串。
     sourceUrl: String(form.sourceUrl ?? '').trim(),
+    // 装备（选填）：空串 / null 表示不关联（编辑时清空会解除关联）。
+    gearId: String(form.gearId ?? '').trim() || null,
   }
   // 仅在能确定赛事类型时提交 raceType；为空时省略字段，让后端按 raceId 查询 races.race_type。
   // 若提交 raceType: null，后端 resolveResultRaceType 会跳过 races 表推断，导致越野赛被误判。

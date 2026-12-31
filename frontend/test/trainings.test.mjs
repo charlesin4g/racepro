@@ -36,6 +36,7 @@ import {
   weekdayIndex,
 } from '../src/data/trainingCalendar.js'
 import { resolveHashRoute } from '../src/data/roles.js'
+import { gearSelectOptions } from '../src/data/gear.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -53,7 +54,7 @@ const read = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 
 const NOW = new Date('2026-05-12T10:00:00+08:00')
 
 test('训练表单校验与服务端字段契约一致', () => {
-  assert.deepEqual(emptyTrainingForm(), { date: '', type: 'run', distanceKm: '', durationMin: '', elevationGainM: '', rpe: '', notes: '' })
+  assert.deepEqual(emptyTrainingForm(), { date: '', type: 'run', distanceKm: '', durationMin: '', elevationGainM: '', rpe: '', gearId: '', notes: '' })
   assert.equal(todayISO(NOW), '2026-05-12')
   assert.deepEqual(monthOf('2026-05-12'), { year: 2026, month: 5 })
   assert.equal(TRAINING_TYPES.length, 4)
@@ -76,7 +77,11 @@ test('训练表单校验与服务端字段契约一致', () => {
   assert.ok(validateTrainingForm({ ...emptyTrainingForm(), date: '2026-05-12', notes: 'x'.repeat(1001) }, { now: NOW }).notes)
 
   assert.deepEqual(trainingPayload({ date: '2026-05-12', type: 'run', distanceKm: ' 10.20 ', durationMin: '52', elevationGainM: '', rpe: '7', notes: ' 备注 ' }),
-    { date: '2026-05-12', type: 'run', distanceKm: '10.20', durationMin: 52, elevationGainM: null, rpe: 7, notes: '备注' })
+    { date: '2026-05-12', type: 'run', distanceKm: '10.20', durationMin: 52, elevationGainM: null, rpe: 7, gearId: null, notes: '备注' })
+  assert.equal(trainingPayload({ ...emptyTrainingForm(), gearId: '12' }).gearId, '12')
+  assert.equal(trainingPayload({ ...emptyTrainingForm(), gearId: '' }).gearId, null)
+  assert.equal(trainingFormFromRecord({ gearId: 12 }).gearId, '12')
+  assert.equal(trainingFormFromRecord({ gearId: null }).gearId, '')
   assert.equal(trainingPayload(emptyTrainingForm()).durationMin, null)
   assert.equal(trainingFormFromRecord({ date: '2026-05-11', type: 'rest', distanceKm: null, durationMin: 0, rpe: 6, notes: 'n' }).type, 'rest')
   assert.equal(trainingFormFromRecord({ type: 'bad' }).type, 'run')
@@ -228,6 +233,7 @@ test('训练抽屉在 jsdom 中渲染字段、类型按钮与错误提示', asyn
       ],
       emptyTrainingForm, maxTrainingDate: () => '2026-05-12', todayISO: () => '2026-05-12',
       trainingFormFromRecord, trainingPayload: (f) => f, validateTrainingForm,
+      gearSelectOptions,
     }
     const keys = Object.keys(lib)
     // eslint-disable-next-line no-new-func
@@ -317,6 +323,7 @@ test('训练页面渲染：空态、手动打卡按钮与视图切换可访问�
       TRAINING_TYPES: [{ value: 'run', label: '跑' }, { value: 'trail', label: '越野' }, { value: 'strength', label: '力量' }, { value: 'rest', label: '休息' }],
       createTraining: async () => ({}), deleteTraining: async () => ({}),
       fetchTrainings: async () => [],
+      listGear: async () => ({ items: [] }),
       formatAverageRpe, formatDistance, formatDuration, sortedByDateDesc, summarizeTrainings, todayISO, trainingTypeMeta,
       updateTraining: async () => ({}),
       WEEKDAY_LABELS, filterTrainings, formatDateLabel, groupByDate, groupByWeek, monthGrid, monthItems, monthLabel,

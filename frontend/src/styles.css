@@ -2877,3 +2877,119 @@ button.training-chart-col.on { background: var(--primary-light); box-shadow: ins
 .hero-action-btn:hover { background: rgba(255, 255, 255, .22); border-color: var(--on-hero); color: var(--on-hero); }
 .hero-action-btn.is-active { background: rgba(255, 255, 255, .9); border-color: var(--on-hero); color: var(--primary-hover); }
 .hero-compare-message { position: relative; z-index: 1; margin-top: var(--space-2); font-size: var(--text-xs); color: var(--on-hero-amber); }
+
+/* ---------- 装备管理（事项 296：装备库 + 训练/成绩关联 + 强制装备清单） ---------- */
+.gear-hero { flex-wrap: wrap; align-items: flex-end; }
+.gear-add-btn { align-self: flex-end; }
+.gear-toolbar { margin-bottom: var(--space-4); }
+.gear-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-4); }
+.gear-card {
+  padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md);
+  background: var(--surface);
+  transition: border-color var(--motion-base), box-shadow var(--motion-base);
+}
+.gear-card:hover { border-color: var(--primary-border); box-shadow: var(--shadow); }
+.gear-card-btn {
+  display: grid; gap: var(--space-3); width: 100%; padding: 0; border: 0;
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.gear-card-btn:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 4px; border-radius: var(--radius-sm); }
+.gear-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
+.gear-card-name { font-size: var(--text-base); font-weight: 700; color: var(--text); line-height: 1.4; overflow-wrap: anywhere; }
+.gear-card-tags { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; flex-shrink: 0; }
+.gear-card-metrics { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.gear-metric { display: grid; gap: 2px; }
+.gear-metric-label { font-size: var(--text-xs); color: var(--muted); }
+.gear-metric-value { font-size: var(--text-base); font-weight: 700; font-family: var(--font-mono); color: var(--text); }
+.gear-progress-block { display: grid; gap: 6px; }
+.gear-progress-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-xs); color: var(--dim); }
+.gear-progress-value { font-family: var(--font-mono); font-weight: 700; color: var(--text); }
+.gear-progress-none { font-family: inherit; font-weight: 600; color: var(--muted); }
+.gear-progress { display: block; height: 8px; border-radius: 999px; background: var(--slate-bg); overflow: hidden; }
+.gear-progress-fill { display: block; height: 100%; border-radius: 999px; background: var(--primary); }
+.gear-progress-g .gear-progress-fill { background: var(--green); }
+.gear-progress-a .gear-progress-fill { background: var(--amber); }
+.gear-progress-r .gear-progress-fill { background: var(--red); }
+.gear-progress-s .gear-progress-fill { background: var(--muted); }
+.gear-card-wear { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+.gear-card-remaining { font-size: var(--text-xs); color: var(--muted); font-family: var(--font-mono); }
+.gear-retired-group { margin-top: var(--space-5); display: grid; gap: var(--space-3); }
+.gear-retired-toggle { justify-self: start; display: inline-flex; align-items: center; gap: 6px; }
+.gear-retired-chevron { transition: transform var(--motion-base); }
+.gear-retired-toggle[aria-expanded="true"] .gear-retired-chevron { transform: rotate(90deg); }
+.gear-grid-retired .gear-card { background: var(--bg); }
+.gear-empty { margin-top: var(--space-4); }
+.gear-notes-count { justify-self: end; font-size: 11px; color: var(--muted); font-family: var(--font-mono); }
+.training-field.gear-status-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.gear-select-hint { margin: 0; font-size: var(--text-xs); color: var(--amber); line-height: 1.5; }
+
+.gear-detail-drawer {
+  width: min(560px, 100%); display: flex; flex-direction: column; gap: var(--space-4);
+  overflow: hidden;
+}
+.gear-detail-title-wrap { min-width: 0; }
+.gear-detail-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.gear-detail-body { flex: 1 1 auto; min-height: 0; overflow: auto; display: grid; gap: var(--space-4); align-content: start; }
+.gear-detail-error { margin-bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+.gear-detail-error .btn { margin-left: 0; }
+.gear-detail-stats { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--space-2); }
+.gear-detail-stat { display: grid; gap: 4px; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); }
+.gear-detail-stat dt { font-size: var(--text-xs); color: var(--muted); }
+.gear-detail-stat dd { margin: 0; font-size: var(--text-base); font-weight: 700; font-family: var(--font-mono); color: var(--text); overflow-wrap: anywhere; }
+.gear-detail-progress { display: grid; gap: 6px; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.gear-detail-wear-note { margin: 0; font-size: var(--text-xs); color: var(--muted); line-height: 1.5; }
+.gear-detail-meta { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); }
+.gear-detail-meta > div { display: grid; gap: 2px; min-width: 0; }
+.gear-detail-meta dt { font-size: var(--text-xs); color: var(--muted); }
+.gear-detail-meta dd { margin: 0; font-size: var(--text-sm); font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.gear-detail-notes h3, .gear-usage h3 { margin: 0 0 var(--space-2); font-size: var(--text-sm); font-weight: 700; color: var(--text); font-family: var(--font-head); }
+.gear-detail-notes p { margin: 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); font-size: var(--text-sm); color: var(--text); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gear-detail-actions { flex-shrink: 0; }
+.gear-usage { display: grid; gap: var(--space-2); }
+.gear-usage-loading, .gear-usage-empty { margin: 0; font-size: var(--text-xs); color: var(--muted); }
+.gear-usage-error { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--red-bg); color: var(--red); font-size: var(--text-xs); }
+.gear-usage-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.gear-usage-item { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.gear-usage-main { display: grid; gap: 4px; min-width: 0; }
+.gear-usage-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: var(--text-xs); color: var(--dim); }
+.gear-usage-date { font-family: var(--font-mono); color: var(--muted); }
+.gear-usage-title { font-size: var(--text-sm); font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.gear-usage-kind { font-weight: 600; color: var(--dim); }
+.gear-usage-detail { margin: 0; font-size: var(--text-xs); font-family: var(--font-mono); color: var(--text); line-height: 1.5; overflow-wrap: anywhere; }
+.gear-usage-notes { margin: 0; font-size: var(--text-xs); color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+.gear-usage-uncounted { flex-shrink: 0; }
+
+.gear-checklist { padding: var(--space-5); margin-bottom: var(--space-5); }
+.gear-checklist h2 { display: inline-flex; align-items: center; gap: 6px; }
+.gear-checklist .personal-result-head { margin-bottom: var(--space-4); }
+.gear-checklist-groups { display: grid; gap: var(--space-4); }
+.gear-checklist-group { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); }
+.gear-checklist-group-title { margin: 0; font-size: var(--text-base); font-family: var(--font-head); color: var(--text); overflow-wrap: anywhere; }
+.gear-checklist-loading { margin: 0; font-size: var(--text-xs); color: var(--muted); }
+.gear-checklist-error { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--red-bg); color: var(--red); font-size: var(--text-xs); }
+.gear-checklist-progress-wrap { display: grid; gap: 6px; }
+.gear-checklist-progress { margin: 0; font-size: var(--text-sm); font-weight: 700; color: var(--text); font-family: var(--font-mono); }
+.gear-checklist-bar { display: block; height: 8px; border-radius: 999px; background: var(--slate-bg); overflow: hidden; }
+.gear-checklist-bar-fill { display: block; height: 100%; border-radius: 999px; background: var(--green); }
+.gear-checklist-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.gear-checklist-label { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: var(--text-sm); color: var(--text); cursor: pointer; }
+.gear-checklist-label input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--primary); }
+.gear-checklist-saving { margin-left: auto; font-size: var(--text-xs); color: var(--muted); }
+.gear-checklist-raw { display: grid; gap: var(--space-2); }
+.gear-checklist-raw h4 { margin: 0; font-size: var(--text-sm); font-weight: 700; color: var(--dim); }
+.gear-checklist-raw-text { margin: 0; font-size: var(--text-sm); color: var(--text); line-height: 1.7; white-space: pre-line; overflow-wrap: anywhere; }
+.gear-checklist-empty { margin: 0; font-size: var(--text-sm); color: var(--muted); line-height: 1.6; }
+.gear-checklist-hint { margin: var(--space-3) 0 0; font-size: var(--text-xs); color: var(--dim); }
+
+.personal-result-gear {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px;
+  padding: var(--space-2) var(--space-3); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); background: var(--bg); font-size: var(--text-sm);
+}
+.personal-result-gear-label { color: var(--dim); font-weight: 600; }
+.personal-result-gear-link { color: var(--primary); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.personal-result-gear-link:hover { color: var(--primary-hover); }
+.personal-result-gear-link:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; border-radius: 4px; }
+.personal-result-gear-name { font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.personal-result-card > .personal-result-card-head + .personal-result-gear + .personal-result-section { padding-top: 0; border-top: none; }
+.personal-result-gear-field { grid-column: 1 / -1; }

@@ -27,6 +27,7 @@ import {
   trainingTypeMeta,
   updateTraining,
 } from '../data/trainings'
+import { listGear } from '../data/gear'
 import {
   WEEKDAY_LABELS,
   filterTrainings,
@@ -241,6 +242,9 @@ export default function Training() {
   const [pendingDelete, setPendingDelete] = useState(null)
   const [pendingDiscard, setPendingDiscard] = useState(false)
   const [notice, setNotice] = useState('')
+  const [gearItems, setGearItems] = useState([])
+  const [gearLoading, setGearLoading] = useState(false)
+  const [gearError, setGearError] = useState('')
   const [month, setMonth] = useState(() => {
     const today = todayISO()
     return { year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) }
@@ -270,6 +274,26 @@ export default function Training() {
     ).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [reloadKey, loadItems])
+
+  // 装备下拉数据：整页加载一次；失败不阻塞训练记录与保存，仅在抽屉内给出轻提示。
+  const loadGear = useCallback(async () => {
+    setGearLoading(true)
+    setGearError('')
+    try {
+      const data = await listGear()
+      if (mounted.current) {
+        setGearItems(Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [])
+      }
+    } catch (err) {
+      if (mounted.current) setGearError(err?.message || '装备列表加载失败，请稍后重试。')
+    } finally {
+      if (mounted.current) setGearLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadGear()
+  }, [loadGear])
 
   useEffect(() => {
     if (!notice) return undefined
@@ -328,6 +352,7 @@ export default function Training() {
       if (drawer.record) await updateTraining(drawer.record.id, payload)
       else await createTraining(payload)
       await refresh()
+      loadGear()
       if (mounted.current) {
         setNotice('训练已保存。')
         closeDrawer()
@@ -346,6 +371,7 @@ export default function Training() {
     try {
       await deleteTraining(target.id)
       await refresh()
+      loadGear()
       if (mounted.current) {
         setPendingDelete(null)
         if (drawer?.record?.id === target.id) closeDrawer()
@@ -448,6 +474,9 @@ export default function Training() {
         saving={saving}
         deleting={deleting}
         serverError={drawerError}
+        gearItems={gearItems}
+        gearLoading={gearLoading}
+        gearError={gearError}
         onClose={closeDrawer}
         onSave={save}
         onDelete={(item) => setPendingDelete(item)}

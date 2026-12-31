@@ -358,3 +358,36 @@
 [data-theme="trail"] .fit-note,
 [data-theme="trail"] .fit-empty,
 [data-theme="trail"] .decision-empty { color: var(--dim); }
+
+/* 装备管理（事项 296）：山野日历主题 */
+[data-theme="trail"] .gear-card,
+[data-theme="trail"] .gear-checklist-group,
+[data-theme="trail"] .gear-detail-stat,
+[data-theme="trail"] .gear-detail-progress,
+[data-theme="trail"] .gear-detail-notes p,
+[data-theme="trail"] .gear-usage-item,
+[data-theme="trail"] .personal-result-gear {
+  background: var(--card); border-color: var(--line);
+}
+[data-theme="trail"] .gear-card:hover { border-color: var(--forest-2); box-shadow: var(--panel-shadow); }
+[data-theme="trail"] .gear-grid-retired .gear-card { background: var(--paper); }
+[data-theme="trail"] .gear-card-btn:focus-visible { outline-color: var(--forest-2); }
+[data-theme="trail"] .gear-progress,
+[data-theme="trail"] .gear-checklist-bar { background: var(--slate-bg); }
+[data-theme="trail"] .gear-progress-g .gear-progress-fill,
+[data-theme="trail"] .gear-checklist-bar-fill { background: var(--forest-2); }
+[data-theme="trail"] .gear-progress-a .gear-progress-fill { background: var(--cta); }
+[data-theme="trail"] .gear-progress-r .gear-progress-fill { background: var(--trail-status-red); }
+[data-theme="trail"] .gear-progress-s .gear-progress-fill { background: var(--muted); }
+[data-theme="trail"] .gear-detail-drawer { background: var(--card); border-left-color: var(--line); box-shadow: none; }
+[data-theme="trail"] .gear-detail-error,
+[data-theme="trail"] .gear-checklist-error,
+[data-theme="trail"] .gear-usage-error { background: var(--trail-status-red-bg); color: var(--trail-status-red); border-color: var(--trail-status-red); }
+[data-theme="trail"] .gear-select-hint,
+[data-theme="trail"] .gear-notes-count { color: var(--dim); }
+[data-theme="trail"] .gear-checklist-label input { accent-color: var(--forest); }
+[data-theme="trail"] .gear-checklist .personal-result-head { border-bottom-color: var(--line); }
+[data-theme="trail"] .personal-result-gear-link { color: var(--forest); }
+[data-theme="trail"] .personal-result-gear-link:hover { color: var(--forest-2); }
+[data-theme="trail"] .personal-result-gear-link:focus-visible { outline-color: var(--forest-2); }
+[data-theme="trail"] .gear-retired-toggle[aria-expanded="true"] .gear-retired-chevron { color: var(--forest); }

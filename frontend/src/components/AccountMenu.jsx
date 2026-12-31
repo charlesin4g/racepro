@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
-import { IconDownload, IconEdit, IconLogout, IconRunner, IconSettings, IconShield, IconStar } from './Icons'
+import { IconDownload, IconEdit, IconLogout, IconPackage, IconRunner, IconSettings, IconShield, IconStar } from './Icons'
 import { useApp } from '../context/AppContext'
 import { avatarInitial, avatarSrc } from '../data/profile'
 import { ROLES, ROUTES } from '../data/roles'
@@ -34,6 +34,7 @@ export default function AccountMenu() {
     }] : []),
     ...(isRunner || isAdmin ? [{ key: 'my-races', label: '我的赛事', icon: IconStar, to: '/#my-races' }] : []),
     ...(isRunner || isAdmin ? [{ key: 'training', label: '训练管理', icon: IconRunner, to: '/#training' }] : []),
+    ...(isRunner || isAdmin ? [{ key: 'gear', label: '装备管理', icon: IconPackage, to: '/#gear' }] : []),
     ...(isLoggedIn && (isRunner || isAdmin) && migrationStatus?.migrated !== true
       ? [{ key: 'data-migration', label: '本地数据迁移', icon: IconDownload, to: '/#data-migration' }]
       : []),

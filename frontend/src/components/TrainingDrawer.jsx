@@ -11,8 +11,9 @@ import {
   trainingPayload,
   validateTrainingForm,
 } from '../data/trainings'
+import { gearSelectOptions } from '../data/gear'
 
-const FIELD_ORDER = ['date', 'type', 'distanceKm', 'durationMin', 'elevationGainM', 'rpe', 'notes']
+const FIELD_ORDER = ['date', 'type', 'distanceKm', 'durationMin', 'elevationGainM', 'rpe', 'gearId', 'notes']
 const GRADE_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
 /**
@@ -27,6 +28,9 @@ export default function TrainingDrawer({
   saving = false,
   deleting = false,
   serverError = '',
+  gearItems = [],
+  gearLoading = false,
+  gearError = '',
   onClose,
   onSave,
   onDelete,
@@ -154,6 +158,11 @@ export default function TrainingDrawer({
   const invalid = (key) => (errors[key] ? true : undefined)
   const describedBy = (key) => (errors[key] ? `${idPrefix}-${key}-error` : undefined)
   const errorList = FIELD_ORDER.filter((key) => errors[key])
+  const gearOptions = gearLoading
+    ? (form.gearId
+      ? [{ value: form.gearId, label: record?.gearName || '当前关联装备', disabled: true }]
+      : [{ value: '', label: '正在加载装备…', disabled: true }])
+    : gearSelectOptions(gearItems, { currentGearId: form.gearId, currentGearName: record?.gearName || '' })
 
   return createPortal(
     <div
@@ -286,6 +295,28 @@ export default function TrainingDrawer({
                 ))}
               </select>
               {fieldError('rpe')}
+            </div>
+
+            <label htmlFor={`${idPrefix}-gearId`}>装备（选填）</label>
+            <div className="training-field">
+              <select
+                id={`${idPrefix}-gearId`}
+                value={form.gearId || ''}
+                onChange={(event) => update('gearId', event.target.value)}
+                disabled={saving || gearLoading}
+                aria-invalid={invalid('gearId')}
+                aria-describedby={describedBy('gearId') || (gearError ? `${idPrefix}-gearId-hint` : undefined)}
+              >
+                {gearOptions.map((option) => (
+                  <option key={option.value} value={option.value} disabled={Boolean(option.disabled)}>{option.label}</option>
+                ))}
+              </select>
+              {gearError && (
+                <p className="gear-select-hint" id={`${idPrefix}-gearId-hint`} role="status">
+                  装备列表加载失败，不影响保存其他内容，稍后可重试。
+                </p>
+              )}
+              {fieldError('gearId')}
             </div>
 
             <label htmlFor={`${idPrefix}-notes`}>备注</label>

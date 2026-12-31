@@ -40,6 +40,8 @@ import { TRACK_FIELDS, backfillMessage, creationPayload, dirtyPayload, mergeConf
 import { normalizeSourceUrl, resultSourceMeta, validateSourceUrl } from '../data/resultSource'
 import { runPhotoBatch } from '../data/photoBatch'
 import RacePrep from '../components/RacePrep'
+import GearChecklist from '../components/GearChecklist'
+import { gearNameForRecord, gearSelectOptions, gearSelectValue, listGear } from '../data/gear'
 import {
   MAX_PHOTOS_PER_RACE,
   deletePhoto,
@@ -163,6 +165,7 @@ function PersonalRace({ item }) {
         onClose={() => setCalendarOpen(false)}
       />
       <RaceResults item={item} liveRace={liveRace} groups={groups} />
+      <GearChecklist raceId={item.raceId} groups={groups} />
       <RacePrep item={item} liveRace={liveRace} />
       <RacePhotos raceId={item.raceId} />
     </>
@@ -201,6 +204,9 @@ function ResultForm({
   timeErrorField = '',
   errorFocusKey = 0,
   sourceNotice = '',
+  gearItems = [],
+  gearLoading = false,
+  gearName = '',
 }) {
   const stats = officialStats || {}
   const headRef = useRef(null)
@@ -420,6 +426,37 @@ function ResultForm({
             {sourceUrlError
               ? <p id="result-source-url-error" className="field-error" role="alert">{sourceUrlError}</p>
               : <p id="result-source-url-hint" className="personal-result-field-hint">链接会随成绩一起保存，方便日后核对。</p>}
+          </div>
+          <div className="field-block personal-result-gear-field">
+            <label htmlFor="result-gear">装备（选填）</label>
+            {gearLoading ? (
+              <select
+                id="result-gear"
+                value={form.gearId ? gearSelectValue(form) : ''}
+                onChange={() => {}}
+                disabled
+              >
+                {form.gearId ? (
+                  <option value={gearSelectValue(form)}>{gearName || '当前关联装备'}</option>
+                ) : (
+                  <option value="">正在加载装备…</option>
+                )}
+              </select>
+            ) : (
+              <select
+                id="result-gear"
+                value={gearSelectValue(form)}
+                onChange={(event) => onFieldChange('gearId', event.target.value)}
+                disabled={saving}
+              >
+                {gearSelectOptions(gearItems, {
+                  currentGearId: gearSelectValue(form),
+                  currentGearName: gearName,
+                }).map((option) => (
+                  <option key={option.value} value={option.value} disabled={Boolean(option.disabled)}>{option.label}</option>
+                ))}
+              </select>
+            )}
           </div>
         </div>
       </section>
@@ -810,6 +847,8 @@ function RaceResults({ item, liveRace, groups }) {
   const [splitsByResult, setSplitsByResult] = useState({})
   const [importOpen, setImportOpen] = useState(false)
   const [importNotice, setImportNotice] = useState('')
+  const [gearItems, setGearItems] = useState([])
+  const [gearLoading, setGearLoading] = useState(false)
   // 本次编辑会话中刚上传成功的轨迹所属成绩：卡片挂载/更新后自动展开，显示地图与分段。
   const [autoExpandTrackId, setAutoExpandTrackId] = useState('')
   const creationBlocked = useRef(false)
@@ -947,6 +986,25 @@ function RaceResults({ item, liveRace, groups }) {
     return () => { generation.current += 1 }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.loading, isLoggedIn, item.raceId])
+
+  // 装备下拉数据：登录后加载一次；失败静默降级为「不关联装备」，不影响成绩记录与保存。
+  useEffect(() => {
+    if (session.loading || !isLoggedIn) {
+      setGearItems([])
+      setGearLoading(false)
+      return undefined
+    }
+    let active = true
+    setGearLoading(true)
+    listGear().then(
+      (data) => {
+        if (!active) return
+        setGearItems(Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [])
+      },
+      () => { if (active) setGearItems([]) },
+    ).finally(() => { if (active) setGearLoading(false) })
+    return () => { active = false }
+  }, [session.loading, isLoggedIn])
 
   // 新建表单在赛事详情（实时数据）到达后补一次推荐；用户未手动改选过才生效。
   useEffect(() => {
@@ -1418,6 +1476,9 @@ function RaceResults({ item, liveRace, groups }) {
     timeErrorField: submittedTimeError,
     errorFocusKey: errorFocusNonce,
     sourceNotice: importNotice,
+    gearItems,
+    gearLoading,
+    gearName: editingRecord?.gearName || '',
   }
 
   return (
@@ -1574,6 +1635,8 @@ function RaceResults({ item, liveRace, groups }) {
                 // 查看态只使用能匹配到赛事官方组别的数据：无组别或匹配不到时不显示，也不回退赛事级。
                 const viewOfficial = officialStatsForGroup(liveRace, record.groupName, { requireGroup: true })
                 const sourceInfo = resultSourceMeta(record)
+                const recordGearId = gearSelectValue(record)
+                const recordGearName = gearNameForRecord(record, gearItems)
                 return (
                   <li key={record.id} className="personal-result-card">
                     <div className="personal-result-card-head">
@@ -1587,6 +1650,22 @@ function RaceResults({ item, liveRace, groups }) {
                         </div>
                       </div>
                     </div>
+
+                    {recordGearName && (
+                      <div className="personal-result-gear">
+                        <span className="personal-result-gear-label">装备：</span>
+                        {recordGearId ? (
+                          <Link
+                            className="personal-result-gear-link"
+                            to={`/#gear?detail=${encodeURIComponent(recordGearId)}`}
+                          >
+                            {recordGearName}
+                          </Link>
+                        ) : (
+                          <span className="personal-result-gear-name">{recordGearName}</span>
+                        )}
+                      </div>
+                    )}
 
                     {(hasGroupName || hasBibNo) && (
                       <section className="personal-result-section" aria-label="完赛信息与参赛组别">

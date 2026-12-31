@@ -20,6 +20,7 @@ export const ROUTES = {
   MY_RACE_DETAIL: '/#my-race/:id',
   DATA_MIGRATION: '/#data-migration',
   TRAINING: '/#training',
+  GEAR: '/#gear',
   RELEASES: '/#releases',
   PROFILE: '/profile',
   SETTINGS: '/settings',
@@ -36,6 +37,7 @@ export const ROLE_MATRIX = {
   [ROUTES.MY_RACE_DETAIL]: { roles: [ROLES.RUNNER, ROLES.ADMIN] },
   [ROUTES.DATA_MIGRATION]: { roles: [ROLES.RUNNER, ROLES.ADMIN] },
   [ROUTES.TRAINING]: { roles: [ROLES.RUNNER, ROLES.ADMIN] },
+  [ROUTES.GEAR]: { roles: [ROLES.RUNNER, ROLES.ADMIN] },
   [ROUTES.PROFILE]: { authenticated: true },
   [ROUTES.SETTINGS]: { authenticated: true },
   [ROUTES.CHANGE_PASSWORD]: { authenticated: true },
@@ -61,6 +63,7 @@ export function resolveHashRoute(hash = '') {
   if (normalized === 'my-races') return { name: 'my-races', guard: [ROLES.RUNNER, ROLES.ADMIN], params: {} }
   if (normalized === 'data-migration') return { name: 'data-migration', guard: [ROLES.RUNNER, ROLES.ADMIN], params: {} }
   if (normalized === 'training') return { name: 'training', guard: [ROLES.RUNNER, ROLES.ADMIN], params: {} }
+  if (normalized === 'gear') return { name: 'gear', guard: [ROLES.RUNNER, ROLES.ADMIN], params: {} }
   // Public changelog: no role guard, reachable while logged out.
   if (normalized === 'releases') return { name: 'releases', guard: null, params: {} }
   const race = /^my-race\/(.+)$/.exec(normalized)

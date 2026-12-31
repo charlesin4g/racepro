@@ -9,6 +9,7 @@ import * as presentation from '../src/data/resultPresentation.js'
 import * as draft from '../src/data/resultDraft.js'
 import * as prep from '../src/data/racePrep.js'
 import * as trainings from '../src/data/trainings.js'
+import * as gear from '../src/data/gear.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -192,7 +193,7 @@ test('MyRaces PB 概览卡失败时显示错误与重试，不阻塞赛事列表
 })
 
 // ---- RaceResults 个人最佳子区（在完整 RaceResults 中渲染） ----
-const RACE_RESULTS_NAMES = ['React', 'useEffect', 'useId', 'useRef', 'useState', 'Link', 'useApp', 'createResult', 'deleteResult', 'deleteResultTrack', 'emptyResultForm', 'fetchResultTrackSplits', 'fetchResults', 'resultStatusMeta', 'resultFormFromRecord', 'trackFileUrl', 'updateResult', 'uploadResultTrack', 'TRACK_ACCEPT', 'TRACK_CONTENT_TYPES', 'trackMapUrl', 'hasResultValue', 'rankMetrics', 'ROAD_RANK_GROUPS', 'TRAIL_RANK_GROUPS', 'validateRankFields', 'officialStatsForGroup', 'TRACK_FIELDS', 'backfillMessage', 'creationPayload', 'dirtyPayload', 'mergeConflict', 'Dropdown', 'ResultTimePicker', 'TrackMap', 'TrackSplits', 'ConfirmDialog', 'IconAlert', 'IconCalendar', 'IconChevronDown', 'IconChevronRight', 'IconClock', 'IconDownload', 'IconEdit', 'IconExpand', 'IconMountain', 'IconPlus', 'IconRoute', 'IconTrash', 'IconInfo', 'IconTrophy', 'fetchResultsSummary', 'formatSummaryTime', 'recommendStandardGroup', 'resultSourceLabel', 'standardGroupLabel', 'STANDARD_GROUPS', 'PersonalPercentile', 'RaceReviewSection', 'validateSourceUrl', 'resultSourceMeta', 'normalizeSourceUrl']
+const RACE_RESULTS_NAMES = ['React', 'useEffect', 'useId', 'useRef', 'useState', 'Link', 'useApp', 'createResult', 'deleteResult', 'deleteResultTrack', 'emptyResultForm', 'fetchResultTrackSplits', 'fetchResults', 'resultStatusMeta', 'resultFormFromRecord', 'trackFileUrl', 'updateResult', 'uploadResultTrack', 'TRACK_ACCEPT', 'TRACK_CONTENT_TYPES', 'trackMapUrl', 'hasResultValue', 'rankMetrics', 'ROAD_RANK_GROUPS', 'TRAIL_RANK_GROUPS', 'validateRankFields', 'officialStatsForGroup', 'TRACK_FIELDS', 'backfillMessage', 'creationPayload', 'dirtyPayload', 'mergeConflict', 'Dropdown', 'ResultTimePicker', 'TrackMap', 'TrackSplits', 'ConfirmDialog', 'IconAlert', 'IconCalendar', 'IconChevronDown', 'IconChevronRight', 'IconClock', 'IconDownload', 'IconEdit', 'IconExpand', 'IconMountain', 'IconPlus', 'IconRoute', 'IconTrash', 'IconInfo', 'IconTrophy', 'fetchResultsSummary', 'formatSummaryTime', 'recommendStandardGroup', 'resultSourceLabel', 'standardGroupLabel', 'STANDARD_GROUPS', 'PersonalPercentile', 'RaceReviewSection', 'validateSourceUrl', 'resultSourceMeta', 'normalizeSourceUrl', 'listGear', 'gearNameForRecord', 'gearSelectValue', 'gearSelectOptions']
 
 async function mountRaceResults(t, { summaryImpl, myRaces = [] }) {
   const { React, act, createRoot, dom } = await withDom(t)
@@ -214,6 +215,7 @@ async function mountRaceResults(t, { summaryImpl, myRaces = [] }) {
     noop, noop, noop, noop, noop, ...Array(13).fill(Icon),
     Icon, summaryImpl, results.formatSummaryTime, results.recommendStandardGroup, results.resultSourceLabel, results.standardGroupLabel, results.STANDARD_GROUPS,
     noop, noop, () => '', () => ({ visible: false }), () => '',
+    async () => ({ items: [] }), gear.gearNameForRecord, gear.gearSelectValue, gear.gearSelectOptions,
   ]
   const RaceResults = new Function(...RACE_RESULTS_NAMES, `${code}; return RaceResults`)(...vals)
   const root = createRoot(document.getElementById('root'))

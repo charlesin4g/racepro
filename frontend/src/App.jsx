@@ -12,6 +12,7 @@ import NotFound from './pages/NotFound'
 import RegisterPage from './pages/RegisterPage'
 import Releases from './pages/Releases'
 import Training from './pages/Training'
+import Gear from './pages/Gear'
 import DataMigration from './pages/DataMigration'
 import ChangePassword from './pages/ChangePassword'
 import RequireRole, { GuestOnly } from './components/RequireRole'
@@ -40,6 +41,8 @@ function Root() {
       return <Releases />
     case 'training':
       return <RequireRole role={[ROLES.RUNNER, ROLES.ADMIN]}><Training /></RequireRole>
+    case 'gear':
+      return <RequireRole role={[ROLES.RUNNER, ROLES.ADMIN]}><Gear /></RequireRole>
     case 'data-migration':
       return <RequireRole role={[ROLES.RUNNER, ROLES.ADMIN]}><DataMigration /></RequireRole>
     case 'home':
