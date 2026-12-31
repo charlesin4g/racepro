@@ -76,6 +76,16 @@
 [data-theme="trail"] .brand-mark, [data-theme="trail"] .account-avatar-default { background: linear-gradient(135deg, #163E2E, #2A6B50); box-shadow: none }
 [data-theme="trail"] .site-footer { background:#163E2E; color:#F3EFE5; border-color:#163E2E }
 [data-theme="trail"] .site-footer > span + span::before { color:rgba(243,239,229,.5) }
+[data-theme="trail"] .site-footer-version { color:#FBF8F1; text-decoration-color:rgba(243,239,229,.55) }
+[data-theme="trail"] .site-footer-version:hover { color:#F2B469; text-decoration-color:#F2B469 }
+[data-theme="trail"] .site-footer-version:focus-visible { outline:2px solid #F2B469; outline-offset:2px }
+[data-theme="trail"] .release-timeline::before { background:var(--line) }
+[data-theme="trail"] .release-entry::before { background:var(--card); border-color:var(--forest); box-shadow:0 0 0 3px var(--paper) }
+[data-theme="trail"] .release-entry.is-current::before { background:var(--forest) }
+[data-theme="trail"] .release-card { background:var(--card); border-color:var(--line); box-shadow:var(--panel-shadow) }
+[data-theme="trail"] .release-entry.is-current .release-card { border-color:var(--forest); box-shadow:0 10px 26px rgba(20,32,26,.12) }
+[data-theme="trail"] .release-current-badge { background:var(--sage); color:var(--forest); border-color:var(--line) }
+[data-theme="trail"] .releases-empty { background:var(--card); border-color:var(--line) }
 
 /* 赛事广场 Hero in trail theme (the overview tab has its own forest gradient hero). */
 [data-theme="trail"] .home-hero {

@@ -54,3 +54,12 @@ test('hash route parser preserves existing bookmarks and new register route', ()
   })
   assert.equal(resolveHashRoute('#unknown').name, 'unknown')
 })
+
+test('#releases hash route is public and has no role guard', () => {
+  assert.equal(ROUTES.RELEASES, '/#releases')
+  assert.deepEqual(resolveHashRoute('#releases'), { name: 'releases', guard: null, params: {} })
+  assert.deepEqual(resolveHashRoute('releases'), { name: 'releases', guard: null, params: {} })
+  assert.equal(canAccess(ROUTES.RELEASES, null), true)
+  assert.equal(canAccess(ROUTES.RELEASES, ROLES.RUNNER), true)
+  assert.equal(canAccess(ROUTES.RELEASES, ROLES.ADMIN), true)
+})

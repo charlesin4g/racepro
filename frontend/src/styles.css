@@ -794,6 +794,51 @@ button.stat.selected .l { color: var(--primary); font-weight: 600 }
 /* ---------- Footer ---------- */
 .site-footer { border-top: 1px solid var(--border); padding: 22px 0 34px; color: var(--dim); font-size: var(--text-xs); display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: var(--space-1) 6px; text-align: center }
 .site-footer > span + span::before { content: '·'; margin-right: 6px; opacity: .65 }
+.site-footer-version { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; border-radius: 2px; }
+.site-footer-version:hover { color: var(--primary-hover); text-decoration-thickness: 2px }
+.site-footer-version:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px }
+
+/* ---------- Releases timeline (/ #releases) ---------- */
+.releases-page { padding-bottom: var(--space-8) }
+.releases-hero { padding: var(--space-8) 0 var(--space-5) }
+.release-timeline { list-style: none; position: relative; display: grid; gap: var(--space-5); max-width: 880px; margin: 0; padding: 0 0 0 28px }
+.release-timeline::before { content: ''; position: absolute; left: 7px; top: 10px; bottom: 10px; width: 2px; border-radius: 2px; background: var(--border) }
+.release-entry { position: relative; min-width: 0 }
+.release-entry::before {
+  content: ''; position: absolute; left: -26px; top: 24px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--primary); box-shadow: 0 0 0 3px var(--bg);
+}
+.release-entry.is-current::before { background: var(--primary) }
+.release-card {
+  min-width: 0; padding: var(--space-5); background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-md); box-shadow: var(--shadow);
+}
+.release-entry.is-current .release-card { border-color: var(--primary); box-shadow: 0 8px 24px rgba(37, 99, 235, .12), var(--shadow) }
+.release-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px var(--space-2); margin-bottom: var(--space-3) }
+.release-version { margin: 0; font-family: var(--font-mono); font-size: var(--text-xl); font-weight: 700; line-height: 1.3; color: var(--text); overflow-wrap: anywhere }
+.release-current-badge {
+  display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px;
+  background: var(--primary-light); color: var(--primary); border: 1px solid var(--primary-border);
+  font-size: var(--text-xs); font-weight: 700; line-height: 1.6; white-space: nowrap;
+}
+.release-date { margin-left: auto; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--dim); white-space: nowrap }
+.release-groups { display: grid; gap: var(--space-3) }
+.release-group { min-width: 0 }
+.release-group-title {
+  display: inline-flex; align-items: center; width: fit-content; margin: 0 0 6px; padding: 2px 9px;
+  border-radius: 6px; font-size: var(--text-xs); font-weight: 700; line-height: 1.6; letter-spacing: .3px;
+}
+.release-group-feat .release-group-title { background: var(--green-bg); color: var(--green) }
+.release-group-fix .release-group-title { background: var(--cta-light); color: var(--cta) }
+.release-group-other .release-group-title { background: var(--slate-bg); color: var(--dim) }
+.release-items { list-style: none; display: grid; gap: 6px; margin: 0; padding: 0 }
+.release-item { position: relative; padding-left: 16px; font-size: var(--text-base); line-height: 1.7; color: var(--text); overflow-wrap: anywhere }
+.release-item::before { content: ''; position: absolute; left: 2px; top: .72em; width: 5px; height: 5px; border-radius: 50%; background: var(--muted) }
+.release-group-feat .release-item::before { background: var(--green) }
+.release-group-fix .release-item::before { background: var(--cta) }
+.release-empty-items { margin: 0; font-size: var(--text-sm); color: var(--muted) }
+.releases-empty { padding: var(--space-12) var(--space-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md) }
+.releases-empty h2 { font-size: var(--text-2xl); color: var(--text); margin-bottom: 4px }
 
 /* ---------- Detail: breadcrumb & hero ---------- */
 .crumb { padding: var(--space-5) 0 14px; display: flex; align-items: center; gap: 7px; color: var(--dim); font-size: var(--text-xs); flex-wrap: wrap }
@@ -1145,6 +1190,13 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   .personal-result-item-actions { justify-content: stretch }
   .personal-result-item-actions .btn { flex: 1 1 auto; justify-content: center }
   .callout { padding: 14px }
+  .releases-hero { padding: var(--space-6) 0 var(--space-4) }
+  .release-timeline { gap: var(--space-4); padding-left: 22px }
+  .release-timeline::before { left: 5px }
+  .release-entry::before { left: -21px; top: 21px; width: 10px; height: 10px }
+  .release-card { padding: var(--space-4) }
+  .release-version { font-size: var(--text-lg) }
+  .release-date { margin-left: 0; width: 100% }
 }
 @media (max-width: 420px) {
   .kpis, .kpis.four { grid-template-columns: 1fr }

@@ -3,10 +3,11 @@ import { Link, Outlet, useLocation, useNavigate, useNavigationType } from 'react
 import { IconChart, IconGrid, IconLogo, IconSearch, IconShield, IconStar } from './Icons'
 import { useApp } from '../context/AppContext'
 import { resolveHashRoute } from '../data/roles'
+import { fetchSiteStatus } from '../data/siteStatus'
 import AccountMenu from './AccountMenu'
 import LoginDialog from './LoginDialog'
 
-function documentTitleFor(location) {
+export function documentTitleFor(location) {
   const { pathname, hash } = location
   if (pathname === '/') {
     switch (resolveHashRoute(hash).name) {
@@ -14,6 +15,7 @@ function documentTitleFor(location) {
       case 'register': return '注册 · 赛事助手'
       case 'my-races': return '我的赛事 · 赛事助手'
       case 'my-race-detail': return '我的赛事详情 · 赛事助手'
+      case 'releases': return '版本说明 · 赛事助手'
       default: return '页面不存在 · 赛事助手'
     }
   }
@@ -147,20 +149,30 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
   )
 }
 
-function Footer() {
+export function Footer() {
   const [version, setVersion] = useState('')
   useEffect(() => {
     let cancelled = false
-    fetch('/status.json')
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => { if (!cancelled && data?.version) setVersion(data.version) })
+    fetchSiteStatus()
+      .then((data) => { if (!cancelled && data?.version) setVersion(String(data.version)) })
       .catch(() => {})
     return () => { cancelled = true }
   }, [])
+  const versionLabel = version ? (version.startsWith('v') ? version : `v${version}`) : ''
   return (
     <footer className="site-footer">
       <span>赛事助手 · 越野与马拉松报名信息聚合</span>
-      <span>报名请以主办方公告为准{version ? ` · ${version.startsWith('v') ? version : `v${version}`}` : ''}</span>
+      <span>
+        报名请以主办方公告为准
+        {versionLabel && (
+          <>
+            {' · '}
+            <Link to="/#releases" className="site-footer-version" aria-label={`查看版本说明：${versionLabel}`}>
+              {versionLabel}
+            </Link>
+          </>
+        )}
+      </span>
     </footer>
   )
 }
