@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   compareBaseVersions,
+  groupReleaseItems,
   loadReleases,
   normalizeReleases,
   normalizeReleaseItems,
@@ -70,13 +71,13 @@ function makeReleasesModule({ releases = [], fetchStatus = () => Promise.resolve
   const factory = new Function(
     'React', 'useEffect', 'useMemo', 'useState', 'Link',
     'IconArrowRight', 'IconClock', 'IconList',
-    'loadReleases', 'parseBaseVersion', 'fetchSiteStatus',
+    'loadReleases', 'parseBaseVersion', 'fetchSiteStatus', 'groupReleaseItems',
     `${releasesCode}; return { Releases, ReleaseTimeline, groupReleaseItems }`,
   )
   return factory(
     React, useEffect, useMemo, useState, makeLink(),
     Icon, Icon, Icon,
-    () => releases, parseBaseVersion, fetchStatus,
+    () => releases, parseBaseVersion, fetchStatus, groupReleaseItems,
   )
 }
 

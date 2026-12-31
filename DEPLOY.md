@@ -61,7 +61,7 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 -p 6000 root@127.0.0.1 true
    ```
 
    例如基线 `0.1.17`、区间内 1 个 feat 提交时生成 `v0.1.18-20261229-abcd`。版本号由部署时自动生成，不修改本地或 `origin/main` 的 `VERSION`，也不创建发布提交。
-4. 本地运行 `scripts/generate-releases.mjs --publish` 生成版本说明数据（规则与失败策略见 `docs/versioning.md`）：按 `last-release.json` 的上次发布 `sha` 到本次 `SOURCE_SHA` 的 `feat`/`fix` 提交生成条目，与远端 `release-history.json` 历史合并；若上次发布 `sha` 早于最新历史 `VERSION` 锚点，本次区间从该锚点开始以避免与历史条目重复；若远端元数据为空且属于首次发布，则保留全部历史锚点。生成的 `releases.json` 与更新后的历史以 base64 内嵌到远端部署脚本，远端在 `stage.mjs` 构建前写入待构建源码的 `frontend/src/data/releases.json` 随前端打包。生成失败会在上传源码前终止部署；远端构建目录不需要 `.git`。
+4. 本地运行 `scripts/generate-releases.mjs --publish` 生成版本说明数据（规则与失败策略见 `docs/versioning.md`）：按 `last-release.json` 的上次发布 `sha` 到本次 `SOURCE_SHA` 的 `feat`/`fix` 提交生成条目，与远端 `release-history.json` 历史合并；若上次发布 `sha` 早于最新历史 `VERSION` 锚点，本次区间从该锚点开始以避免与历史条目重复；若远端元数据为空且属于首次发布，则保留全部历史锚点。生成的 `releases.json` 与更新后的历史以 base64 内嵌到远端部署脚本，远端在 `stage.mjs` 构建前写入待构建源码的 `shared/releases.json` 随前端打包。生成失败会在上传源码前终止部署；远端构建目录不需要 `.git`。
 5. 用 `git archive` 打包该提交的完整源码并上传到远端，先解压到临时目录再整体替换 `<REMOTE_ROOT>/staging-dev/source`，避免旧版本遗留文件混入。源码包不包含本地未提交文件、本地未推送提交或 `frontend/.env.local`。
 6. 在远端把生成的发布版本写入待构建源码的 `VERSION`；`stage.mjs` 校验源码 `VERSION` 与本次发布版本一致，并在构建产物中写入 `frontend/dist/status.json`：
 

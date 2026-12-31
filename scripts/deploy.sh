@@ -395,9 +395,9 @@ node -e 'const s = require(process.argv[1]); for (const k of ["open", "soon", "c
 printf '%s\n' "$RELEASE_VERSION" > "$SRC/VERSION"
 log "Source prepared from archive: $SRC (VERSION=$RELEASE_VERSION, SHA=$SOURCE_SHA)"
 if [[ -n "$RELEASES_JSON_B64" ]]; then
-  mkdir -p "$SRC/frontend/src/data"
-  "$BUILD_NODE_BIN" -e 'const fs=require("fs");fs.writeFileSync(process.argv[2],Buffer.from(process.argv[1],"base64"))' "$RELEASES_JSON_B64" "$SRC/frontend/src/data/releases.json"
-  log "Release notes data injected: $SRC/frontend/src/data/releases.json"
+  mkdir -p "$SRC/shared"
+  "$BUILD_NODE_BIN" -e 'const fs=require("fs");fs.writeFileSync(process.argv[2],Buffer.from(process.argv[1],"base64"))' "$RELEASES_JSON_B64" "$SRC/shared/releases.json"
+  log "Release notes data injected: $SRC/shared/releases.json"
 fi
 
 log "Installing npm dependencies (frontend, mobile, backend)"

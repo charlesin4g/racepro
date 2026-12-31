@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Generate frontend/src/data/releases.json (and the persistent release
+// Generate shared/releases.json (and the persistent release
 // history used by scripts/deploy.sh) from git history and published release
 // records. Pure Node.js, no third-party dependencies, deterministic output.
 //
@@ -449,7 +449,7 @@ function usage() {
     '',
     'Options:',
     '  --repo DIR          Git repository root (default: repository containing this script)',
-    '  --out PATH          releases.json path (default: <repo>/frontend/src/data/releases.json)',
+    '  --out PATH          releases.json path (default: <repo>/shared/releases.json)',
     '  --history PATH      Existing release-history.json to merge (optional input)',
     '  --history-out PATH  Output path for updated release history (with --publish)',
     '  --version VERSION   Release version vX.Y.Z-YYYYMMDD-sha (with --publish)',
@@ -519,7 +519,7 @@ function main() {
     return
   }
   const repoDir = resolve(options.repo || defaultRepoDir)
-  const defaultOut = resolve(repoDir, 'frontend', 'src', 'data', 'releases.json')
+  const defaultOut = resolve(repoDir, 'shared', 'releases.json')
   const historyRaw = readHistoryInput(options.history)
 
   if (options.mode === 'publish') {

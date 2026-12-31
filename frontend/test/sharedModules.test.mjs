@@ -33,6 +33,7 @@ import * as sharedReviews from '../../shared/reviews.js'
 import * as sharedStatus from '../../shared/status.js'
 import * as sharedRaceLocation from '../../shared/raceLocation.js'
 import * as sharedMyRaces from '../../shared/myRaces.js'
+import * as sharedReleases from '../../shared/releases.js'
 
 const sharedDir = fileURLToPath(new URL('../../shared/', import.meta.url))
 
@@ -91,6 +92,7 @@ test('frontend/src/data 的薄 re-export 与 shared 指向同一实现（单一�
     reviews: await import('../src/data/reviews.js'),
     status: await import('../src/data/status.js'),
     raceLocation: await import('../src/data/raceLocation.js'),
+    releases: await import('../src/data/releases.js'),
   }
   assert.equal(frontend.roles.validateRegistration, sharedRoles.validateRegistration)
   assert.equal(frontend.roles.PASSWORD_MIN, sharedRoles.PASSWORD_MIN)
@@ -119,6 +121,9 @@ test('frontend/src/data 的薄 re-export 与 shared 指向同一实现（单一�
   assert.equal(frontend.reviews.normalizeReviewList, sharedReviews.normalizeReviewList)
   assert.equal(frontend.status.statusMap, sharedStatus.statusMap)
   assert.equal(frontend.raceLocation.cardLocation, sharedRaceLocation.cardLocation)
+  assert.equal(frontend.releases.normalizeReleases, sharedReleases.normalizeReleases)
+  assert.equal(frontend.releases.groupReleaseItems, sharedReleases.groupReleaseItems)
+  assert.equal(frontend.releases.parseBaseVersion, sharedReleases.parseBaseVersion)
   // PC 专用的 hash 路由表与权限矩阵不得进入 shared。
   assert.equal('ROUTES' in sharedRoles, false)
   assert.equal('canAccess' in sharedRoles, false)

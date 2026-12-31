@@ -229,7 +229,7 @@ test('published releases use last-release..source range, skip missing versions a
   const c0 = commit(repo, 'chore: add VERSION', { date: '2026-12-20T10:00:00+08:00', files: { VERSION: '0.1.17\n' } })
   const c1 = commit(repo, 'feat(frontend): add timeline page', {
     date: '2026-12-29T10:00:00+08:00',
-    files: { 'frontend/src/data/releases.json': '{"schemaVersion":1,"releases":[]}\n' },
+    files: { 'shared/releases.json': '{"schemaVersion":1,"releases":[]}\n' },
   })
   const c2 = commit(repo, 'fix(deploy): internal release plumbing', { date: '2026-12-29T11:00:00+08:00' })
   const c3 = commit(repo, 'fix(frontend): keep timeline dates sorted', { date: '2026-12-29T12:00:00+08:00' })

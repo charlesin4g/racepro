@@ -17,7 +17,7 @@ import {
   currentVersionFromStatus,
   groupReleaseItems,
 } from '../src/releasesView.js'
-import { parseBaseVersion, normalizeReleases } from '../../frontend/src/data/releases.js'
+import { parseBaseVersion, normalizeReleases, groupReleaseItems as sharedGroupReleaseItems } from '../../shared/releases.js'
 import { countdownLabel } from '../../shared/raceTime.js'
 import { STANDARD_GROUPS } from '../../shared/results.js'
 
@@ -154,9 +154,10 @@ test('版本说明分组：feat/fix/other 顺序与标签、空文本丢弃，�
   assert.deepEqual(groupReleaseItems(null), [])
 })
 
-test('版本说明：复用 frontend releases.js 单一来源，当前版本来自 /status.json 可降级', () => {
+test('版本说明：复用 shared/releases 单一来源，当前版本来自 /status.json 可降级', () => {
   const page = readSource('pages/MobileReleases.jsx')
-  assert.match(page, /import \{ loadReleases, parseBaseVersion \} from '\.\.\/\.\.\/\.\.\/frontend\/src\/data\/releases\.js'/)
+  assert.match(page, /import \{ loadReleases \} from '\.\.\/\.\.\/\.\.\/shared\/releasesData\.js'/)
+  assert.match(page, /from '\.\.\/\.\.\/\.\.\/shared\/releases\.js'/)
   assert.doesNotMatch(page, /normalizeReleases/)
   assert.match(page, /fetch\('\/status\.json'/)
   assert.match(page, /\.catch\(\(\) => \{\}\)/)
@@ -185,6 +186,7 @@ test('版本说明：复用 frontend releases.js 单一来源，当前版本来�
   assert.equal(currentVersionFromStatus(null), '')
   assert.equal(currentVersionFromStatus({ version: 123 }), '')
   assert.equal(RELEASE_EMPTY_TEXT, '暂无版本说明')
+  assert.equal(groupReleaseItems, sharedGroupReleaseItems)
 
   const css = readSource('mobile-releases.css')
   assert.ok(css.includes('.mobile-release-timeline'))

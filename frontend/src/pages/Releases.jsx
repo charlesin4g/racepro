@@ -1,22 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { IconArrowRight, IconClock, IconList } from '../components/Icons'
-import { loadReleases, parseBaseVersion } from '../data/releases'
+import { groupReleaseItems, loadReleases, parseBaseVersion } from '../data/releases'
 import { fetchSiteStatus } from '../data/siteStatus'
-
-const GROUP_ORDER = ['feat', 'fix', 'other']
-const GROUP_LABELS = { feat: '新功能', fix: '修复', other: '其他更新' }
-
-export function groupReleaseItems(items = []) {
-  const typeOf = (item) => (item?.type === 'feat' || item?.type === 'fix' ? item.type : 'other')
-  return GROUP_ORDER
-    .map((type) => ({
-      type,
-      label: GROUP_LABELS[type],
-      items: (Array.isArray(items) ? items : []).filter((item) => typeOf(item) === type && item?.text),
-    }))
-    .filter((group) => group.items.length > 0)
-}
 
 export function ReleaseTimeline({ releases = [], currentVersion = '' }) {
   const currentBase = parseBaseVersion(currentVersion)

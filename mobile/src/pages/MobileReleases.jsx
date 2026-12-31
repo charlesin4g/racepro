@@ -2,17 +2,18 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import '../mobile-releases.css'
 import { IconArrowLeft, IconClock } from '../components/Icons'
-import { loadReleases, parseBaseVersion } from '../../../frontend/src/data/releases.js'
+import { loadReleases } from '../../../shared/releasesData.js'
 import {
   RELEASE_EMPTY_TEXT,
   SITE_STATUS_TIMEOUT_MS,
   currentVersionFromStatus,
   groupReleaseItems,
-} from '../releasesView'
+  parseBaseVersion,
+} from '../../../shared/releases.js'
 import { useDocumentTitle } from '../useDocumentTitle'
 
 // 版本说明（/releases）：按基础版本倒序的时间线，条目按 新功能/修复/其他更新 分组。
-// 数据来源单一：直接复用 frontend/src/data/releases.js（loadReleases / parseBaseVersion）；
+// 数据来源单一：纯逻辑在 shared/releases.js，数据加载在 shared/releasesData.js（打包 shared/releases.json）；
 // 当前版本尝试读取部署生成的 /status.json，失败/不存在/超时都静默降级（不显示当前版本徽标）。
 export default function MobileReleases() {
   useDocumentTitle('版本说明')

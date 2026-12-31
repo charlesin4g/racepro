@@ -61,11 +61,11 @@ v0.1.17-20261229-abcd
 
 ## 版本说明（Release Notes）自动生成
 
-`/#releases` 时间线页消费 `frontend/src/data/releases.json`。该文件与远端持久化的发布记录由 `scripts/generate-releases.mjs` 从 **git 提交历史 + 发布记录** 自动生成；项目**不维护任何手写文案文件**，也不需要在发布时人工编辑条目。
+`/#releases` 时间线页消费 `shared/releases.json`。该文件与远端持久化的发布记录由 `scripts/generate-releases.mjs` 从 **git 提交历史 + 发布记录** 自动生成；项目**不维护任何手写文案文件**，也不需要在发布时人工编辑条目。
 
 ### 数据结构
 
-`frontend/src/data/releases.json`（机器生成、提交进仓库，结构固定供前端消费）：
+`shared/releases.json`（机器生成、提交进仓库，结构固定供前端消费）：
 
 ```json
 {
@@ -86,7 +86,7 @@ v0.1.17-20261229-abcd
 - `version`：基础版本 `X.Y.Z`（无 `v` 前缀）；`date`：`YYYY-MM-DD`；`items[].type` 仅 `"feat"` 或 `"fix"`；`items[].text` 为去掉类型/scope 前缀后的标题文本。
 - `releases` 按基础版本号**数值**从新到旧排序（major/minor/patch 逐段比较，例如 `0.1.22 > 0.1.17 > 0.1.9`，不按字符串排序）；版本合并后唯一，排序结果确定。
 - 文件不含生成时间戳等非确定性字段：同一 git 历史与发布记录重复运行输出字节一致；格式固定为 2 空格缩进 + 末尾换行。
-- 仓库中提交的 `frontend/src/data/releases.json` 是历史区间的补录快照（按仓库中修改 `VERSION` 的提交锚点划分，当前覆盖 `0.1.11` 至最新 `VERSION` 锚点），保证本地 `vite dev` / 普通构建无需生成步骤即可显示历史版本；新发布产生的条目由发布流程在构建时注入，不回写仓库文件。
+- 仓库中提交的 `shared/releases.json` 是历史区间的补录快照（按仓库中修改 `VERSION` 的提交锚点划分，当前覆盖 `0.1.11` 至最新 `VERSION` 锚点），保证本地 `vite dev` / 普通构建无需生成步骤即可显示历史版本；新发布产生的条目由发布流程在构建时注入，不回写仓库文件。
 
 远端持久化的 `release-history.json` 是生成器的输入/输出（不提交进仓库，避免改变“部署不产生提交”的约定）：
 
@@ -133,7 +133,7 @@ v0.1.17-20261229-abcd
 2. 以 `node scripts/generate-releases.mjs --publish --repo <本地仓库> --version <发布版本> --source-sha <源码 SHA> [--last-sha <上次发布 SHA>] --history <远端历史> --out <releases.json> --history-out <新历史>` 生成：
    - 本次 `releases.json`：历史补录条目 + 已记录发布条目 + 本次发布条目（同基础版本自动合并、去重）；
    - 更新后的 `release-history.json`：保留全部旧记录并追加本次记录（同版本号重复发布幂等，不覆盖已记录条目）。
-3. 生成结果编码后嵌入远端部署脚本的头部变量：远端源码是 `git archive` 产物、没有 `.git`，不需要在远端执行 git 或生成逻辑。远端在 `stage.mjs` 构建前把生成的 `releases.json` 写入待构建源码的 `frontend/src/data/releases.json`，随 Vite 构建打包进前端产物（静态资源内嵌，不依赖运行环境文件或白名单改动）；`/status.json` 的字段与验收规则保持不变。
+3. 生成结果编码后嵌入远端部署脚本的头部变量：远端源码是 `git archive` 产物、没有 `.git`，不需要在远端执行 git 或生成逻辑。远端在 `stage.mjs` 构建前把生成的 `releases.json` 写入待构建源码的 `shared/releases.json`，随 Vite 构建打包进前端产物（静态资源内嵌，不依赖运行环境文件或白名单改动）；`/status.json` 的字段与验收规则保持不变。
 4. 验收检查全部通过后，远端先把更新后的历史原子写入 `<部署根目录>/staging-dev/release-history.json`，再写 `last-release.json`。发布失败或验收失败时不会更新这两个文件，下一次发布会按旧记录重新生成。
 5. 部署仍**不产生提交、不推送、不修改本地或 `origin/main` 的 `VERSION`/`releases.json`**；持久化只发生在远端 `staging-dev/release-history.json`。因此从一个全新 clone 发版时，只要 `last-release.json` 的 `sha` 及其历史在本地仓库可得，就能通过 SSH 读回全部历史，旧版本条目不丢；不依赖运维手工操作，也不需要额外的 git 凭据。
 6. 失败策略：生成器存在但执行失败（历史文件损坏、git 历史不可用、参数/版本/`sha` 不匹配等）时，`deploy.sh` 在**上传源码与任何远端写操作之前**以非零状态退出并打印原因（不会静默产出坏数据，也不会改动远端历史）；SSH 读取远端元数据失败或响应缺少标记同样在**任何远端写操作之前**中止部署（分别报 `Failed to read remote release metadata …`、`Malformed remote release metadata response …`、`Truncated remote release metadata response …`），不会用空历史覆盖远端 `release-history.json`；若本地仓库缺少 `scripts/generate-releases.mjs`（例如只复制了 `deploy.sh` 的最小化测试仓库），部署会继续，但发布日志记录 `Release notes: skipped: …` 并沿用源码包内已提交的 `releases.json`。
@@ -145,9 +145,9 @@ v0.1.17-20261229-abcd
 # 预览仅由 git 历史补录生成的 releases.json（不发请求、不改文件）
 node scripts/generate-releases.mjs --print
 
-# 校验已提交的 frontend/src/data/releases.json 是否与当前 git 历史补录一致
+# 校验已提交的 shared/releases.json 是否与当前 git 历史补录一致
 node scripts/generate-releases.mjs --check
-# 预期：OK: .../frontend/src/data/releases.json matches generated release notes (<N> releases)，退出码 0；不一致时退出码 1（N 随仓库 VERSION 锚点数量变化，不写死）
+# 预期：OK: .../shared/releases.json matches generated release notes (<N> releases)，退出码 0；不一致时退出码 1（N 随仓库 VERSION 锚点数量变化，不写死）
 
 # 重新生成已提交的历史补录快照（新增历史 VERSION 区间后才需要）
 node scripts/generate-releases.mjs --write
