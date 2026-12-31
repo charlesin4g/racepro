@@ -9,8 +9,10 @@ import { assertGearSchema } from './schema-checks.mjs'
 import {
   buildGearInput,
   deriveGearUsage,
+  existingGearId,
   normalizeGearId,
   normalizeGearFilters,
+  parseGearId,
 } from './gear.mjs'
 
 const PORT = Number(process.env.GEAR_TEST_PORT || 18821)
@@ -119,9 +121,11 @@ test('装备字段校验：必填、枚举、数值范围、日期与合并更�
     assert.throws(() => input({ name: '装备', category: 'other', lifespanKm: bad }),
       /寿命里程应为大于 0 的数字（最多两位小数）。/, String(bad))
 
-  // 寿命爬升：大于 0 的整数、上限 2000000
+  // 寿命爬升：大于 0 的整数，上限与 PostgreSQL integer 一致
   assert.equal(input({ name: '装备', category: 'other', lifespanElevationM: '12000' }).lifespanElevationM, 12000)
-  for (const bad of [0, '0', -1, 1.5, '1.5', 'abc', true, 2000001])
+  assert.equal(input({ name: '装备', category: 'other', lifespanElevationM: '2147483647' }).lifespanElevationM,
+    2147483647)
+  for (const bad of [0, '0', -1, 1.5, '1.5', 'abc', true, 2147483648, '2147483648'])
     assert.throws(() => input({ name: '装备', category: 'other', lifespanElevationM: bad }),
       /寿命爬升应为大于 0 的整数。/, String(bad))
 
@@ -153,8 +157,19 @@ test('装备字段校验：必填、枚举、数值范围、日期与合并更�
   assert.equal(normalizeGearId('  '), null)
   assert.equal(normalizeGearId(12), '12')
   assert.equal(normalizeGearId(' 0012 '), '0012')
-  for (const bad of ['abc', 0, -1, 1.5, true, {}, []])
+  for (const bad of ['abc', '0', 0, -1, 1.5, true, {}, []])
     assert.throws(() => normalizeGearId(bad), /装备不存在或不可用。/)
+  // 归一化口径统一 trim：normalizeGearId / existingGearId / parseGearId 一致
+  assert.equal(existingGearId(' 0012 '), '0012')
+  assert.equal(existingGearId(12), '12')
+  assert.equal(existingGearId(''), null)
+  assert.equal(existingGearId('abc'), null)
+  assert.equal(existingGearId('0'), null)
+  assert.equal(parseGearId(' 0012 '), '0012')
+  assert.equal(parseGearId(12), '12')
+  assert.equal(parseGearId(null), null)
+  assert.equal(parseGearId('0'), null)
+  assert.equal(parseGearId('abc'), null)
   assert.deepEqual(normalizeGearFilters(' active ', ' running_shoe '), { status: 'active', category: 'running_shoe' })
   assert.deepEqual(normalizeGearFilters('', ''), { status: '', category: '' })
   assert.throws(() => normalizeGearFilters('bad', ''), /筛选条件无效。/)
@@ -175,6 +190,18 @@ test('装备寿命推导：剩余里程、百分比与磨损状态', () => {
     { usageKm: 61, usageElevationM: 2620, remainingKm: 39, lifespanPercent: 100, wearState: 'replace' })
   assert.deepEqual(deriveGearUsage({ usageKm: 12.345, usageElevationM: 0, lifespanKm: null, lifespanElevationM: null }),
     { usageKm: 12.35, usageElevationM: 0, remainingKm: null, lifespanPercent: null, wearState: 'unknown' })
+  // 阈值边界按未舍入的原始百分比判定：四舍五入后到 90 / 100 不得提前越档
+  assert.deepEqual(deriveGearUsage({ usageKm: 89.96, usageElevationM: 0, lifespanKm: 100 }),
+    { usageKm: 89.96, usageElevationM: 0, remainingKm: 10.04, lifespanPercent: 90, wearState: 'ok' })
+  assert.deepEqual(deriveGearUsage({ usageKm: 90, usageElevationM: 0, lifespanKm: 100 }),
+    { usageKm: 90, usageElevationM: 0, remainingKm: 10, lifespanPercent: 90, wearState: 'near' })
+  assert.deepEqual(deriveGearUsage({ usageKm: 99.96, usageElevationM: 0, lifespanKm: 100 }),
+    { usageKm: 99.96, usageElevationM: 0, remainingKm: 0.04, lifespanPercent: 100, wearState: 'near' })
+  assert.deepEqual(deriveGearUsage({ usageKm: 100, usageElevationM: 0, lifespanKm: 100 }),
+    { usageKm: 100, usageElevationM: 0, remainingKm: 0, lifespanPercent: 100, wearState: 'replace' })
+  // 爬升阈值同样按原始百分比判定
+  assert.equal(deriveGearUsage({ usageElevationM: 8996, lifespanElevationM: 10000 }).wearState, 'ok')
+  assert.equal(deriveGearUsage({ usageElevationM: 9996, lifespanElevationM: 10000 }).wearState, 'near')
 })
 
 test('装备接口端到端：CRUD、隔离、聚合、训练/成绩关联与删除解绑', async (t) => {
@@ -309,12 +336,21 @@ test('装备接口端到端：CRUD、隔离、聚合、训练/成绩关联与删
   await alice.call('/gear/abc', 'GET', undefined, 404)
   await alice.call('/gear/' + shoe.id + '/extra', 'GET', undefined, 404)
 
-  // 账号隔离：bob 看不到/改不到 alice 的装备；用他人 gearId 建/改训练与成绩 → 422
+  // 账号隔离：bob 看不到/改不到 alice 的装备（他人装备与不存在装备统一 422）；
+  // 用他人 gearId 建/改训练与成绩 → 422
   assert.deepEqual((await bob.call('/gear')).items, [])
-  assert.equal((await bob.call('/gear/' + shoe.id, 'PUT', { name: '篡改' }, 404)).error, '未找到该装备。')
-  assert.equal((await bob.call('/gear/' + shoe.id, 'PATCH', { status: 'retired' }, 404)).error, '未找到该装备。')
-  assert.equal((await bob.call('/gear/' + shoe.id, 'DELETE', undefined, 404)).error, '未找到该装备。')
-  assert.equal((await bob.call('/gear/' + shoe.id + '/usage', 'GET', undefined, 404)).error, '未找到该装备。')
+  for (const [method, path, payload] of [
+    ['PUT', '/gear/' + shoe.id, { name: '篡改' }],
+    ['PATCH', '/gear/' + shoe.id, { status: 'retired' }],
+    ['DELETE', '/gear/' + shoe.id, undefined],
+    ['GET', '/gear/' + shoe.id + '/usage', undefined],
+    ['PATCH', '/gear/999999', { status: 'retired' }],
+    ['DELETE', '/gear/999999', undefined],
+    ['GET', '/gear/999999/usage', undefined],
+  ]) {
+    const rejected = await bob.call(path, method, payload, 422)
+    assert.equal(rejected.error, '装备不存在或不可用。', method + ' ' + path)
+  }
   for (const payload of [
     { date: '2026-05-01', type: 'run', gearId: shoe.id },
     { date: '2026-05-01', type: 'run', gearId: Number(shoe.id) },
@@ -516,9 +552,13 @@ test('装备接口端到端：CRUD、隔离、聚合、训练/成绩关联与删
 
   // 删除装备：只解除关联，训练与成绩保留且 gearId/gearName 为 null
   assert.deepEqual(await alice.call('/gear/' + trailShoe.id, 'DELETE', undefined, 200), { deleted: true })
-  assert.equal((await alice.call('/gear/' + trailShoe.id + '/usage', 'GET', undefined, 404)).error, '未找到该装备。')
-  assert.equal((await alice.call('/gear/' + trailShoe.id, 'DELETE', undefined, 404)).error, '未找到该装备。')
-  assert.equal((await alice.call('/gear/' + trailShoe.id, 'PATCH', { name: 'x' }, 404)).error, '未找到该装备。')
+  for (const [method, path, payload] of [
+    ['GET', '/gear/' + trailShoe.id + '/usage', undefined],
+    ['DELETE', '/gear/' + trailShoe.id, undefined],
+    ['PATCH', '/gear/' + trailShoe.id, { name: 'x' }],
+  ]) {
+    assert.equal((await alice.call(path, method, payload, 422)).error, '装备不存在或不可用。', method + ' ' + path)
+  }
   const trainingsAfter = await alice.call('/trainings')
   assert.equal(trainingsAfter.length, 4)
   for (const id of [run.id, trail.id, strength.id]) {

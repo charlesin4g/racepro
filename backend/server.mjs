@@ -8,7 +8,12 @@ import { fileURLToPath } from 'node:url'
 import { createAuth, hashPassword } from './auth.mjs'
 import { generateTemporaryPassword } from './accounts.mjs'
 import { normalizeReviewInput, containsBlockedContent } from './reviews.mjs'
-import { buildGearInput, normalizeGearFilters, normalizeChecklistEntry } from './gear.mjs'
+import {
+  buildGearInput,
+  gearUnavailableError,
+  normalizeChecklistEntry,
+  normalizeGearFilters,
+} from './gear.mjs'
 import { buildResultStats } from './result-stats.mjs'
 import { ADMIN_QUALITY_FILTERS } from './public-store.mjs'
 import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES, uploadPhoto, readPhoto, deletePhoto, isPhotoKey, MAX_PHOTO_BYTES, uploadTrack, readTrack, deleteTrack, isTrackKey, MAX_TRACK_BYTES, GENERIC_TRACK_CONTENT_TYPES, normalizeTrackContentType } from './s3.mjs'
@@ -600,7 +605,7 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     const user = await auth.requireUser(req)
     if (req.method !== 'GET') fail(405, 'Method not allowed')
     const result = await db.gearUsage(user.id, gearUsageMatch[1])
-    if (!result) fail(404, '未找到该装备。')
+    if (!result) throw gearUnavailableError()
     return result
   }
   const gearMatch = /^\/api\/v1\/gear\/(\d+)$/.exec(url.pathname)
@@ -610,15 +615,15 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     if (req.method === 'PUT' || req.method === 'PATCH') {
       const data = await body(req)
       const current = await db.findGear(user.id, id)
-      if (!current) fail(404, '未找到该装备。')
+      if (!current) throw gearUnavailableError()
       const input = buildGearInput(data, current)
       const updated = await db.updateGear(user.id, id, input)
-      if (!updated) fail(404, '未找到该装备。')
+      if (!updated) throw gearUnavailableError()
       return updated
     }
     if (req.method === 'DELETE') {
       const deleted = await db.deleteGear(user.id, id)
-      if (!deleted) fail(404, '未找到该装备。')
+      if (!deleted) throw gearUnavailableError()
       return { deleted: true }
     }
     fail(405, 'Method not allowed')

@@ -4,11 +4,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { fixture } from './fixture.mjs'
-import {
-  MANDATORY_GEAR_MAX_ITEMS,
-  MANDATORY_GEAR_MAX_ITEM_LENGTH,
-  parseMandatoryGear,
-} from './gear.mjs'
+import { parseMandatoryGear } from './gear.mjs'
 
 const PORT = Number(process.env.GEAR_CHECKLIST_TEST_PORT || 18822)
 
@@ -56,9 +52,6 @@ function client(port = PORT) {
 }
 
 test('强制装备解析：仅提取强制/必备条目，过滤建议、否定与无关文本', () => {
-  assert.equal(MANDATORY_GEAR_MAX_ITEMS, 20)
-  assert.equal(MANDATORY_GEAR_MAX_ITEM_LENGTH, 60)
-
   // 典型真实赛事文本与分隔符
   assert.deepEqual(parseMandatoryGear('参赛要求：强制装备：冲锋衣、头灯、救生毯；建议携带：登山杖。'),
     ['冲锋衣', '头灯', '救生毯'])
@@ -99,19 +92,16 @@ test('强制装备解析：仅提取强制/必备条目，过滤建议、否定�
   assert.deepEqual(parseMandatoryGear('强制携带：冲锋衣、头灯；不强制携带保温毯'),
     ['冲锋衣', '头灯'])
 
-  // 去重保序、超长条目丢弃、最多 20 条
+  // 去重保序；不设静默条数/长度上限（解析不到条列时由页面回退显示原文）
   assert.deepEqual(parseMandatoryGear('强制装备：冲锋衣、头灯；必备：头灯、水袋'),
     ['冲锋衣', '头灯', '水袋'])
-  assert.deepEqual(parseMandatoryGear('强制装备：' + '很'.repeat(61) + '、头灯'), ['头灯'])
-  assert.deepEqual(
-    parseMandatoryGear('强制装备：' + '很'.repeat(60) + '、头灯'),
-    ['很'.repeat(60), '头灯'],
-  )
+  const longItem = '很'.repeat(61)
+  assert.deepEqual(parseMandatoryGear('强制装备：' + longItem + '、头灯'), [longItem, '头灯'])
   const many = parseMandatoryGear('强制装备：' +
-    Array.from({ length: 25 }, (_, i) => '物品' + (i + 1)).join('、'))
-  assert.equal(many.length, 20)
+    Array.from({ length: 30 }, (_, i) => '物品' + (i + 1)).join('、'))
+  assert.equal(many.length, 30)
   assert.equal(many[0], '物品1')
-  assert.equal(many[19], '物品20')
+  assert.equal(many[29], '物品30')
 })
 
 test('强制装备解析：真实风格文案回归（说明句不误判、换行列表、引导词、非装备分句）', () => {
@@ -136,6 +126,40 @@ test('强制装备解析：真实风格文案回归（说明句不误判、换�
     ['冲锋衣', '头灯'])
   assert.deepEqual(parseMandatoryGear('选手须携带水袋、号码布；否则不予参赛。'),
     ['水袋', '号码布'])
+})
+
+test('强制装备解析：否定残留、长条目换行、非装备语境与引导语回归', () => {
+  // C1：「不建议 / 不推荐 / 不要」不产生残余单字，也不进入条目
+  assert.deepEqual(parseMandatoryGear('强制装备：冲锋衣、头灯，不建议携带过多物品。'),
+    ['冲锋衣', '头灯'])
+  assert.deepEqual(parseMandatoryGear('强制装备：冲锋衣、头灯，不推荐携带登山杖。'),
+    ['冲锋衣', '头灯'])
+  assert.deepEqual(parseMandatoryGear('强制装备：冲锋衣、头灯，不要携带宠物。'),
+    ['冲锋衣', '头灯'])
+  assert.deepEqual(parseMandatoryGear('不建议携带过多物品，不推荐携带登山杖，不要携带宠物。'), [])
+
+  // C2：换行条列首条超过 30 字时，后续条目不得静默丢失
+  const longFirstLine = '冲锋衣（防风防水，建议防水指数10000mm以上，带帽压胶工艺，可拆卸内胆）'
+  assert.deepEqual(
+    parseMandatoryGear('强制装备：\n' + longFirstLine + '\n头灯\n救生毯'),
+    [longFirstLine, '头灯', '救生毯'],
+  )
+
+  // C3：报名资格 / 参赛经历等非装备语境中的「必备」「需携带」不误触发
+  assert.deepEqual(parseMandatoryGear('报名资格：必备条件：年满 20 周岁、近两年内完成过全程马拉松。'), [])
+  assert.deepEqual(parseMandatoryGear('参赛经历：需携带报名确认短信、身份证原件领取物资。'), [])
+  assert.deepEqual(parseMandatoryGear('资格要求：需携带：报名确认短信、身份证原件'), [])
+  // 装备语境仍正常解析
+  assert.deepEqual(parseMandatoryGear('必备：水袋（≥1L）、头灯'), ['水袋（≥1L）', '头灯'])
+  assert.deepEqual(parseMandatoryGear('需携带：水袋（2L）、能量胶'), ['水袋（2L）', '能量胶'])
+
+  // C4：引导语（须为：/ 参赛者须全程携带以下物品：）不残留到首条
+  assert.deepEqual(parseMandatoryGear('强制装备须为：冲锋衣、头灯'), ['冲锋衣', '头灯'])
+  assert.deepEqual(
+    parseMandatoryGear('强制装备要求：参赛者须全程携带以下物品：冲锋衣、头灯'),
+    ['冲锋衣', '头灯'],
+  )
+  assert.deepEqual(parseMandatoryGear('强制装备：\n须为：冲锋衣、头灯'), ['冲锋衣', '头灯'])
 })
 
 test('强制装备清单接口：解析、勾选持久化、账号隔离、可见性与校验', async (t) => {

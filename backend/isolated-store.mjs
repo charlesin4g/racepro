@@ -3,7 +3,12 @@ import { mergeScrapedForm, nonEmptyFields, observedFields, hasSourceConflict, ca
 import { AI_IMPORT_KEY_PATTERN, AI_IMPORT_SCOPE, generateAiImportKey, hashAiImportKey } from './ai-import-keys.mjs'
 import { planMyRaceMigration, sameSelectedGroups } from './race-my-races.mjs'
 import { reviewAuthor } from './reviews.mjs'
-import { deriveGearUsage, parseMandatoryGear } from './gear.mjs'
+import {
+  deriveGearUsage,
+  gearUnavailableError,
+  parseGearId,
+  parseMandatoryGear,
+} from './gear.mjs'
 
 export const encode = (salt, digest) => ['racepro-scrypt-v1',salt.toString('hex'),digest.toString('hex')].join('$')
 const DUPLICATE_RACE_MESSAGE = '该赛事已有成绩记录，请直接修正已有成绩'
@@ -82,7 +87,10 @@ function adminReviewRecord(row) {
     updatedAt: isoTime(row.updatedAt),
   }
 }
-const GEAR_ID_RE = /^\d{1,18}$/
+// 计入装备累计里程/爬升/次数的口径：训练仅 run/trail，成绩仅 finished。
+const GEAR_COUNTED_TRAINING_TYPES = ['run', 'trail']
+const GEAR_COUNTED_RESULT_STATUS = 'finished'
+const GEAR_COUNTED_TRAINING_SQL = GEAR_COUNTED_TRAINING_TYPES.map((type) => `'${type}'`).join(',')
 
 // 装备列表/详情的单 SQL 聚合：训练仅 run/trail，成绩仅 finished；一次查询完成，无 N+1。
 const GEAR_SELECT = `SELECT g.id::text AS id,g.name,g.brand,g.model,g.category,
@@ -103,11 +111,11 @@ const GEAR_SELECT = `SELECT g.id::text AS id,g.name,g.brand,g.model,g.category,
     FROM (
       SELECT t.distance_km AS km,t.elevation_gain_m AS elev
       FROM public.race_trainings t
-      WHERE t.gear_id=g.id AND t.user_id=g.user_id AND t.training_type IN ('run','trail')
+      WHERE t.gear_id=g.id AND t.user_id=g.user_id AND t.training_type IN (${GEAR_COUNTED_TRAINING_SQL})
       UNION ALL
       SELECT r.net_distance_km AS km,r.elevation_gain_m AS elev
       FROM public.race_results r
-      WHERE r.gear_id=g.id AND r.user_id=g.user_id AND r.status='finished'
+      WHERE r.gear_id=g.id AND r.user_id=g.user_id AND r.status='${GEAR_COUNTED_RESULT_STATUS}'
     ) x
   ) u ON true`
 
@@ -157,7 +165,7 @@ function gearUsageItem(row) {
       elevationGainM: numberOrNull(row.elevationGainM),
       rpe: numberOrNull(row.rpe),
       notes: row.notes ?? '',
-      counted: row.type === 'run' || row.type === 'trail',
+      counted: GEAR_COUNTED_TRAINING_TYPES.includes(row.type),
     }
   }
   return {
@@ -173,7 +181,7 @@ function gearUsageItem(row) {
     netDistanceKm: numberOrNull(row.netDistanceKm),
     elevationGainM: numberOrNull(row.elevationGainM),
     status: row.resultStatus,
-    counted: row.resultStatus === 'finished',
+    counted: row.resultStatus === GEAR_COUNTED_RESULT_STATUS,
   }
 }
 
@@ -458,8 +466,9 @@ export function isolatedStore(pool, reads, allowSetup) {
     return rows[0] ? myRaceRecord(rows[0]) : null
   }
   async function findGearRow(userId, id) {
-    if (!GEAR_ID_RE.test(String(id))) return null
-    const { rows } = await pool.query(`${GEAR_SELECT} WHERE g.id=$1 AND g.user_id=$2`, [id, userId])
+    const gearId = parseGearId(id)
+    if (!gearId) return null
+    const { rows } = await pool.query(`${GEAR_SELECT} WHERE g.id=$1 AND g.user_id=$2`, [gearId, userId])
     return rows[0] ? gearRecord(rows[0]) : null
   }
   return {
@@ -881,31 +890,32 @@ export function isolatedStore(pool, reads, allowSetup) {
       return findGearRow(userId, rows[0].id)
     },
     async updateGear(userId, id, input) {
-      if (!GEAR_ID_RE.test(String(id))) return null
+      const gearId = parseGearId(id)
+      if (!gearId) return null
       const { rows } = await pool.query(`UPDATE public.race_gear SET name=$3,brand=$4,model=$5,category=$6,
           purchase_date=$7::date,price_cny=$8,lifespan_km=$9,lifespan_elevation_m=$10,status=$11,notes=$12,
           updated_at=GREATEST(date_trunc('milliseconds', clock_timestamp()), date_trunc('milliseconds', updated_at) + interval '1 millisecond')
         WHERE id=$1 AND user_id=$2 RETURNING id`,
-        [id, userId, input.name, input.brand, input.model, input.category, input.purchaseDate,
+        [gearId, userId, input.name, input.brand, input.model, input.category, input.purchaseDate,
           input.priceCny, input.lifespanKm, input.lifespanElevationM, input.status, input.notes])
       if (!rows.length) return null
-      return findGearRow(userId, id)
+      return findGearRow(userId, gearId)
     },
     async deleteGear(userId, id) {
-      if (!GEAR_ID_RE.test(String(id))) return false
-      const result = await pool.query('DELETE FROM public.race_gear WHERE id=$1 AND user_id=$2', [id, userId])
+      const gearId = parseGearId(id)
+      if (!gearId) return false
+      const result = await pool.query('DELETE FROM public.race_gear WHERE id=$1 AND user_id=$2', [gearId, userId])
       return result.rowCount > 0
     },
     async assertGearOwned(userId, gearId) {
-      const id = typeof gearId === 'number' ? String(gearId) : String(gearId ?? '').trim()
-      if (!GEAR_ID_RE.test(id) || Number(id) <= 0)
-        throw Object.assign(Error('装备不存在或不可用。'), { status: 422 })
+      const id = parseGearId(gearId)
+      if (!id) throw gearUnavailableError()
       const { rows } = await pool.query('SELECT 1 FROM public.race_gear WHERE id=$1 AND user_id=$2', [id, userId])
-      if (!rows.length) throw Object.assign(Error('装备不存在或不可用。'), { status: 422 })
-      return id
+      if (!rows.length) throw gearUnavailableError()
     },
     async gearUsage(userId, id) {
-      const gear = await findGearRow(userId, id)
+      const gearId = parseGearId(id)
+      const gear = gearId ? await findGearRow(userId, gearId) : null
       if (!gear) return null
       const { rows } = await pool.query(`SELECT * FROM (
           SELECT 'training' AS kind,t.id::text AS id,to_char(t.training_date,'YYYY-MM-DD') AS date,
@@ -931,7 +941,7 @@ export function isolatedStore(pool, reads, allowSetup) {
           FROM public.race_results r
           WHERE r.gear_id=$1 AND r.user_id=$2
         ) gear_items
-        ORDER BY date DESC NULLS LAST,"createdAt" DESC,"rawId" DESC,kind`, [id, userId])
+        ORDER BY date DESC NULLS LAST,"createdAt" DESC,"rawId" DESC,kind`, [gearId, userId])
       return { gear, items: rows.map(gearUsageItem) }
     },
     // 强制装备清单：从赛事公开详情（与 GET /api/v1/races/:id 同源的可见性口径）解析，

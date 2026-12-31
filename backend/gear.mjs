@@ -8,18 +8,23 @@ export const GEAR_LIMITS = {
   notes: 500,
   priceCnyMax: 99999999.99,
   lifespanKmMax: 999999.99,
-  lifespanElevationMMax: 2000000,
+  // 与 PostgreSQL integer 上限一致（规格只要求大于 0 且为整数）。
+  lifespanElevationMMax: 2147483647,
 }
-export const MANDATORY_GEAR_MAX_ITEMS = 20
-export const MANDATORY_GEAR_MAX_ITEM_LENGTH = 60
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const DECIMAL2_RE = /^\d+(\.\d{1,2})?$/
 const INTEGER_RE = /^\d+$/
 const GEAR_ID_RE = /^\d{1,18}$/
+export const GEAR_UNAVAILABLE_MESSAGE = '装备不存在或不可用。'
 
 function invalid(message) {
   return Object.assign(new Error(message), { status: 422 })
+}
+
+// 装备不存在、不可用或不属于当前用户时的统一 422 错误（不泄漏他人装备是否存在）。
+export function gearUnavailableError() {
+  return invalid(GEAR_UNAVAILABLE_MESSAGE)
 }
 
 function charLength(value) {
@@ -53,29 +58,29 @@ function normalizePositiveInteger(value, message, max) {
   return number
 }
 
+// 装备 ID 归一化：接受正整数或可裁剪的纯数字字符串；非法/空值返回 null。
+export function parseGearId(value) {
+  if (typeof value === 'number')
+    return Number.isInteger(value) && value > 0 && Number.isSafeInteger(value) ? String(value) : null
+  if (typeof value !== 'string') return null
+  const text = value.trim()
+  if (!text || !GEAR_ID_RE.test(text) || Number(text) <= 0) return null
+  return text
+}
+
 // 装备 ID（训练/成绩关联）：null/'' 表示清除关联；数字或数字字符串透传为字符串；
 // 其他形态一律按「装备不存在或不可用」处理，不泄漏他人装备是否存在。
 export function normalizeGearId(value) {
   if (value === null || value === undefined) return null
-  if (typeof value === 'number') {
-    if (Number.isInteger(value) && value > 0 && Number.isSafeInteger(value)) return String(value)
-    throw invalid('装备不存在或不可用。')
-  }
-  if (typeof value === 'string') {
-    const text = value.trim()
-    if (text === '') return null
-    if (GEAR_ID_RE.test(text) && Number(text) > 0) return text
-    throw invalid('装备不存在或不可用。')
-  }
-  throw invalid('装备不存在或不可用。')
+  if (typeof value === 'string' && value.trim() === '') return null
+  const id = parseGearId(value)
+  if (!id) throw gearUnavailableError()
+  return id
 }
 
-// 合并更新时沿用数据库/当前记录里的已有 gearId。
+// 合并更新时沿用数据库/当前记录里的已有 gearId（与 normalizeGearId 同样 trim 归一化）。
 export function existingGearId(value) {
-  if (typeof value === 'number' && Number.isInteger(value) && value > 0 && Number.isSafeInteger(value))
-    return String(value)
-  if (typeof value === 'string' && GEAR_ID_RE.test(value) && Number(value) > 0) return value
-  return null
+  return parseGearId(value)
 }
 
 // 合并更新：未提交的字段沿用当前值，支持新增（current={}）与编辑两种场景；
@@ -237,8 +242,8 @@ function roundTo(value, digits) {
 
 // 装备累计使用与寿命推导：
 // - usageKm 保留 2 位小数；remainingKm 允许为负；
-// - lifespanPercent 有任一阈值时按较大完成率计算并保留 1 位小数；
-// - wearState 按保留 1 位小数后的百分比阈值判定（与页面展示口径一致）。
+// - lifespanPercent 有任一阈值时按较大完成率计算并保留 1 位小数（仅用于展示）；
+// - wearState 按未舍入的原始完成率与 90 / 100 阈值比较，避免四舍五入提前越档。
 export function deriveGearUsage({ usageKm = 0, usageElevationM = 0, lifespanKm = null, lifespanElevationM = null } = {}) {
   const km = roundTo(Number(usageKm) || 0, 2)
   const elevation = Number(usageElevationM) || 0
@@ -252,9 +257,9 @@ export function deriveGearUsage({ usageKm = 0, usageElevationM = 0, lifespanKm =
     rawPercent = rawPercent === null ? elevationPercent : Math.max(rawPercent, elevationPercent)
   }
   const lifespanPercent = rawPercent === null ? null : roundTo(rawPercent, 1)
-  const wearState = lifespanPercent === null ? 'unknown'
-    : lifespanPercent >= 100 ? 'replace'
-      : lifespanPercent >= 90 ? 'near'
+  const wearState = rawPercent === null ? 'unknown'
+    : rawPercent >= 100 ? 'replace'
+      : rawPercent >= 90 ? 'near'
         : 'ok'
   const remainingKm = kmLimit === null || !Number.isFinite(kmLimit) ? null : roundTo(kmLimit - km, 2)
   return { usageKm: km, usageElevationM: elevation, remainingKm, lifespanPercent, wearState }
@@ -266,14 +271,19 @@ export function deriveGearUsage({ usageKm = 0, usageElevationM = 0, lifespanKm =
 const MANDATORY_KEYWORDS = [
   '必须携带', '强制装备', '强制携带', '强制要求', '须携带', '需携带', '必备',
 ]
-const MANDATORY_RE = new RegExp(MANDATORY_KEYWORDS.join('|'), 'g')
+const MANDATORY_KEYWORD_RE = new RegExp(MANDATORY_KEYWORDS.join('|'), 'g')
+// 「必备」「需携带」易出现在报名资格/参赛经历文本中，后接这些非装备语境时不解析。
+const AMBIGUOUS_MANDATORY_KEYWORDS = new Set(['必备', '需携带'])
+const NON_GEAR_KEYWORD_CONTEXT_RE =
+  /^\s*[:：]?\s*(?:条件|资格|材料|证件|证明|资料|报名|参赛经历|经历|经验|须知|说明|短信|确认|领取|领物)/
 // 「建议/可选/非强制/选备」等可选或否定语境在条目段落处截断。
 const OPTIONAL_MARKERS = ['建议', '可选', '选备', '推荐', '自愿']
 const NEGATIVE_MARKERS = [
-  '非强制', '不强制', '无须', '无需', '不必', '不需要', '不须', '非必备', '不要求', '勿需',
+  '非强制', '不强制', '不建议', '不推荐', '不主张', '不提倡', '不要',
+  '无须', '无需', '不必', '不需要', '不须', '非必备', '不要求', '勿需',
 ]
 const NEGATED_PREFIX_RE = /(?:不|非|无|未|免|勿)$/
-const NEGATED_PHRASE_RE = /(?:不是|并非|无需|不必|不用|无须|不需要|没有必要|不要求)$/
+const NEGATED_PHRASE_RE = /(?:不是|并非|无需|不必|不用|无须|不需要|没有必要|不要求|不建议|不推荐|不主张|不提倡|不要)$/
 const LIST_MARKER_RE = /^(?:\d{1,3}\s*[.、)）]|[（(]\s*\d{1,3}\s*[)）]|[①-⑳]|[a-zA-Z]\s*[.、)）]|[-•·*])\s*/
 
 function isNegatedBefore(text, index) {
@@ -288,7 +298,7 @@ function isContextStart(text, index) {
 }
 
 // 说明/否定/规则类小句不是装备条目（如「沿途不提供统一发放的装备」「否则不予参赛」）。
-const NON_ITEM_CLAUSE_RE = /(?:不提供|不发放|不予|否则|禁止|严禁|无需|无须|不必|不需要|不用|不得|不能|请勿|统一发放|缺一不可)/
+const NON_ITEM_CLAUSE_RE = /(?:不提供|不发放|不予|否则|禁止|严禁|不要|不建议|不推荐|无需|无须|不必|不需要|不用|不得|不能|请勿|统一发放|缺一不可)/
 // 时间/资格/费用等规则小句也不是条目（如「关门时间 12 小时」「年满 20 周岁」）。
 const NON_GEAR_CLAUSE_RE = /(?:关门|截止|小时|分钟|周岁|年龄|起跑|检录|费用|名额)/
 
@@ -321,32 +331,88 @@ function keywordIntroducesList(source, endIndex) {
 
 // 关键词后的引导词（如「必备装备：」「强制装备清单如下：」「以下装备：」「（必带）：」）在读取条目前跳过。
 const LEADING_FILLER_UNIT = '(?:以下|如下|下列|强制|装备|物品|清单|列表|要求|包括|包含|含|携带|自备|必带|所需)'
-const LEADING_FILLER_RE = new RegExp(
-  '^(?:[\\s:：\\-—]+|[（(][^）)]{1,20}[）)]\\s*[:：]?|' +
+const LEADING_FILLER_STICKY_RE = new RegExp(
+  '(?:[\\s:：\\-—]+|[（(][^）)]{1,20}[）)]\\s*[:：]?|' +
   LEADING_FILLER_UNIT + '{1,3}(?=[\\s:：\\-—]|$)\\s*[:：]?)',
+  'y',
 )
+// 关键词后的整句引导语（如「须为：」「参赛者须全程携带以下物品：」）只跳过到冒号为止。
+const INTRO_LABEL_RE = /(?:须|需|必须|应|请|以下|如下|下列|物品|装备|清单|列表|包括|包含|携带|自备|必带|所需|要求|准备|备齐)/
 
-// 换行后的下一行是否仍可能是当前条列的条目（短、无冒号/句末标点、非语境或说明性开头）。
+function introLabelLength(text, start) {
+  let depth = 0
+  let hasParen = false
+  for (let i = start; i < text.length && i - start < 60; i++) {
+    const ch = text[i]
+    if (ch === '(' || ch === '（' || ch === '[' || ch === '【') {
+      depth += 1
+      hasParen = true
+      continue
+    }
+    if (ch === ')' || ch === '）' || ch === ']' || ch === '】') {
+      depth = Math.max(0, depth - 1)
+      continue
+    }
+    if (depth > 0) continue
+    if (ch === '\n' || ch === '。' || ch === '！' || ch === '？' || ch === '!' || ch === '?' ||
+        ch === '、' || ch === ',' || ch === '，' || ch === ';' || ch === '；') return 0
+    if (ch === ':' || ch === '：') {
+      if (hasParen || i === start) return 0
+      return INTRO_LABEL_RE.test(text.slice(start, i)) ? i + 1 - start : 0
+    }
+  }
+  return 0
+}
+
+function skipLeadingFiller(text, start) {
+  let i = start
+  while (i < text.length) {
+    LEADING_FILLER_STICKY_RE.lastIndex = i
+    const match = LEADING_FILLER_STICKY_RE.exec(text)
+    if (match && match[0].length > 0) {
+      i += match[0].length
+      continue
+    }
+    const intro = introLabelLength(text, i)
+    if (intro > 0) {
+      i += intro
+      continue
+    }
+    break
+  }
+  return i
+}
+
+// 换行后的下一行是否仍可能是当前条列的条目（无冒号/句末标点、非语境或说明性开头）。
+// 不按长度截断：装备条目可带较长括号说明，后续条目不得因此丢失。
 const NON_ITEM_LINE_START_RE = /^(?:注意|请|以上|所有|选手|参赛|比赛|赛事|组委|关门|报名|其他|说明|备注|提醒|如|若|凡)/
+
+function topLevelText(text) {
+  let out = ''
+  let depth = 0
+  for (const ch of text) {
+    if (ch === '(' || ch === '（' || ch === '[' || ch === '【') { depth += 1; continue }
+    if (ch === ')' || ch === '）' || ch === ']' || ch === '】') { depth = Math.max(0, depth - 1); continue }
+    if (depth === 0) out += ch
+  }
+  return out.trim()
+}
+
 function lineLooksLikeItem(line) {
   const text = String(line || '').trim()
   if (!text) return false
   if (LIST_MARKER_RE.test(text)) return true
-  if (charLength(text) > 30) return false
-  if (/[:：。！？!?]/.test(text)) return false
-  if (NON_ITEM_LINE_START_RE.test(text)) return false
-  if (isContextStart(text, 0)) return false
+  const core = topLevelText(text)
+  if (!core) return false
+  if (/[:：。！？!?]/.test(core)) return false
+  if (NON_ITEM_LINE_START_RE.test(core)) return false
+  if (isContextStart(core, 0)) return false
   return true
 }
 
 // 读取关键词后的条目段落，返回文本与结束位置（用于跳过括号内被误识别的关键词）。
 function readMandatorySegment(text, start) {
-  let i = start
-  while (i < text.length) {
-    const match = LEADING_FILLER_RE.exec(text.slice(i))
-    if (!match) break
-    i += match[0].length
-  }
+  let i = skipLeadingFiller(text, start)
   let out = ''
   let depth = 0
   while (i < text.length) {
@@ -463,20 +529,23 @@ function cleanGearItem(raw) {
   } while (text !== previous)
   text = text.replace(/^[“”"'‘’「」『』]+/, '').replace(/[“”"'‘’「」『』]+$/, '')
   text = text.replace(/^(?:必须|须|需|应|请|随身)?携带|^(?:包括|包含|含)|^自备/, '')
+  text = text.replace(/^(?:须|需|必须|应|请)?(?:为|是)[:：]/, '')
   text = stripItemPunctuation(text)
   text = text.replace(/等+$/u, '')
   text = stripItemPunctuation(text)
   if (!text) return ''
   if (/^\d{1,3}$/.test(text)) return ''
+  if (/^[不非无未勿免]+$/.test(text)) return ''
   if (/^[\p{P}\p{S}\s]+$/u.test(text)) return ''
   if (NON_ITEM_CLAUSE_RE.test(text)) return ''
   return text
 }
 
 // 从公开详情「参赛要求」文本解析强制装备条目：
-// - 识别强制装备/强制携带/须携带/必备/需携带/强制要求/必须携带等语境，忽略否定语境；
+// - 识别强制装备/强制携带/须携带/必备/需携带/强制要求/必须携带等语境，忽略否定语境，
+//   并排除「必备条件」「需携带报名…」等报名资格/参赛经历非装备语境；
 // - 每条语境读取到句号/换行/分号/建议或可选语境处截断，按 、，,；;· 与换行切条；
-// - 清理序号、标点与尾部「等」，去重保序；单条超过 60 字丢弃，最多保留 20 条。
+// - 清理序号、标点、引导语与尾部「等」，去重保序；不设静默条数或长度上限。
 export function parseMandatoryGear(text) {
   const source = typeof text === 'string' ? text.replace(/\r\n?/g, '\n') : ''
   if (!source.trim()) return []
@@ -484,22 +553,21 @@ export function parseMandatoryGear(text) {
   const seen = new Set()
   const addItem = (raw) => {
     const item = cleanGearItem(raw)
-    if (!item) return
-    if (charLength(item) > MANDATORY_GEAR_MAX_ITEM_LENGTH) return
-    if (results.length >= MANDATORY_GEAR_MAX_ITEMS) return
-    if (seen.has(item)) return
+    if (!item || seen.has(item)) return
     seen.add(item)
     results.push(item)
   }
-  MANDATORY_RE.lastIndex = 0
   let cursor = 0
-  let match
-  while ((match = MANDATORY_RE.exec(source))) {
+  for (const match of source.matchAll(MANDATORY_KEYWORD_RE)) {
     if (match.index < cursor) continue
+    const keyword = match[0]
     if (isNegatedBefore(source, match.index)) continue
-    if (!keywordIntroducesList(source, match.index + match[0].length)) continue
-    const segment = readMandatorySegment(source, match.index + match[0].length)
-    cursor = Math.max(segment.end, match.index + match[0].length)
+    const afterKeyword = source.slice(match.index + keyword.length)
+    if (AMBIGUOUS_MANDATORY_KEYWORDS.has(keyword) &&
+        NON_GEAR_KEYWORD_CONTEXT_RE.test(afterKeyword)) continue
+    if (!keywordIntroducesList(source, match.index + keyword.length)) continue
+    const segment = readMandatorySegment(source, match.index + keyword.length)
+    cursor = Math.max(segment.end, match.index + keyword.length)
     for (const raw of splitGearItems(segment.text)) addItem(raw)
   }
   return results
