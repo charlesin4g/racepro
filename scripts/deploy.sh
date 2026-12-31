@@ -438,7 +438,8 @@ for migration in \
   backend/profile-up.sql \
   backend/roles-up.sql \
   backend/results-up.sql \
-  backend/photos-up.sql
+  backend/photos-up.sql \
+  backend/trainings-up.sql
 do
   db_apply "$migration"
 done

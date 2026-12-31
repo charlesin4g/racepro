@@ -581,6 +581,61 @@ export function isolatedStore(pool, reads, allowSetup) {
       const result = await pool.query('DELETE FROM public.race_photos WHERE id=$1::uuid AND user_id=$2', [id, userId])
       return result.rowCount > 0
     },
+    // 训练打卡（阶段 03 首版）：仅手动打卡，与成绩同口径按 user_id 归属、仅本人可见。
+    async listTrainings(userId, range = {}) {
+      const from = typeof range.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(range.from) ? range.from : null
+      const to = typeof range.to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(range.to) ? range.to : null
+      const params = [userId]
+      const clauses = ['user_id=$1']
+      if (from) { params.push(from); clauses.push(`training_date >= $${params.length}::date`) }
+      if (to) { params.push(to); clauses.push(`training_date <= $${params.length}::date`) }
+      const { rows } = await pool.query(`SELECT id::text AS id,to_char(training_date,'YYYY-MM-DD') AS date,
+          training_type AS type,distance_km::text AS "distanceKm",duration_min AS "durationMin",
+          elevation_gain_m AS "elevationGainM",rpe,notes,created_at AS "createdAt",updated_at AS "updatedAt"
+        FROM public.race_trainings WHERE ${clauses.join(' AND ')}
+        ORDER BY training_date DESC, created_at DESC, id DESC`, params)
+      return rows
+    },
+    async createTraining(userId, input) {
+      const { rows } = await pool.query(`INSERT INTO public.race_trainings(user_id,training_date,training_type,
+          distance_km,duration_min,elevation_gain_m,rpe,notes)
+        VALUES($1,$2::date,$3,$4,$5,$6,$7,$8)
+        RETURNING id::text AS id,to_char(training_date,'YYYY-MM-DD') AS date,training_type AS type,
+          distance_km::text AS "distanceKm",duration_min AS "durationMin",
+          elevation_gain_m AS "elevationGainM",rpe,notes,created_at AS "createdAt",updated_at AS "updatedAt"`,
+        [userId, input.date, input.type, input.distanceKm, input.durationMin, input.elevationGainM, input.rpe, input.notes])
+      return rows[0]
+    },
+    async findTraining(userId, id) {
+      if (!/^\d+$/.test(String(id))) return null
+      const { rows } = await pool.query(`SELECT id::text AS id,to_char(training_date,'YYYY-MM-DD') AS date,
+          training_type AS type,distance_km::text AS "distanceKm",duration_min AS "durationMin",
+          elevation_gain_m AS "elevationGainM",rpe,notes,created_at AS "createdAt",updated_at AS "updatedAt"
+        FROM public.race_trainings WHERE id=$1 AND user_id=$2`, [id, userId])
+      return rows[0] || null
+    },
+    async updateTraining(userId, id, input, fields = Object.keys(input)) {
+      if (!/^\d+$/.test(String(id))) return null
+      const columns = {
+        date: 'training_date', type: 'training_type', distanceKm: 'distance_km',
+        durationMin: 'duration_min', elevationGainM: 'elevation_gain_m', rpe: 'rpe', notes: 'notes',
+      }
+      const keys = [...new Set(fields)].filter(key => Object.hasOwn(columns, key))
+      const assignments = keys.map((key, i) => `${columns[key]}=$${i + 3}${key === 'date' ? '::date' : ''}`)
+      assignments.push("updated_at=GREATEST(date_trunc('milliseconds', clock_timestamp()), date_trunc('milliseconds', updated_at) + interval '1 millisecond')")
+      const { rows } = await pool.query(`UPDATE public.race_trainings SET ${assignments.join(',')}
+        WHERE id=$1 AND user_id=$2
+        RETURNING id::text AS id,to_char(training_date,'YYYY-MM-DD') AS date,training_type AS type,
+          distance_km::text AS "distanceKm",duration_min AS "durationMin",
+          elevation_gain_m AS "elevationGainM",rpe,notes,created_at AS "createdAt",updated_at AS "updatedAt"`,
+        [id, userId, ...keys.map(key => input[key])])
+      return rows[0] || null
+    },
+    async deleteTraining(userId, id) {
+      if (!/^\d+$/.test(String(id))) return false
+      const result = await pool.query('DELETE FROM public.race_trainings WHERE id=$1 AND user_id=$2', [id, userId])
+      return result.rowCount > 0
+    },
     async accountById(id) {
       if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null
       const { rows } = await pool.query(

@@ -27,6 +27,8 @@
 !backend/s3.mjs
 !backend/results.mjs
 !backend/results-schema.mjs
+!backend/trainings.mjs
+!backend/trainings-schema.mjs
 !backend/profile.mjs
 !backend/photos-schema.mjs
 !backend/schema-checks.mjs

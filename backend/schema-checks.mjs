@@ -158,6 +158,39 @@ export async function assertPhotosSchema(pool) {
   }
 }
 
+const TRAININGS_REQUIRED_TYPES = {
+  id: 'bigint',
+  user_id: 'uuid',
+  training_date: 'date',
+  training_type: 'text',
+  distance_km: 'numeric',
+  duration_min: 'integer',
+  elevation_gain_m: 'integer',
+  rpe: 'integer',
+  notes: 'text',
+  created_at: 'timestamp with time zone',
+  updated_at: 'timestamp with time zone',
+}
+
+export async function assertTrainingsSchema(pool) {
+  const rows = await fetchColumns(pool, 'race_trainings')
+  if (!rows.length) {
+    throw Error('Missing public.race_trainings table. Apply backend/trainings-up.sql to the target database.')
+  }
+  const { missing, incompatible } = describeTypeMismatches(rows, TRAININGS_REQUIRED_TYPES)
+  if (missing.length || incompatible.length) {
+    throw Error('Incompatible public.race_trainings schema (missing columns: ' +
+      (missing.length ? missing.join(', ') : 'none') + '; incompatible types: ' +
+      (incompatible.length ? incompatible.join(', ') : 'none') + '). ' +
+      'Apply backend/trainings-up.sql after resolving the existing race_trainings table.')
+  }
+  return {
+    table: 'public.race_trainings',
+    columns: rows.length,
+    requiredColumns: Object.keys(TRAININGS_REQUIRED_TYPES).length,
+  }
+}
+
 export async function assertProfileSchema(pool) {
   const rows = await fetchColumns(pool, 'racepro_profiles')
   if (!rows.length) {
@@ -209,6 +242,7 @@ const SCHEMA_CHECKS = [
   ['photos', assertPhotosSchema],
   ['profile', assertProfileSchema],
   ['roles', assertRolesSchema],
+  ['trainings', assertTrainingsSchema],
 ]
 
 // Runs every check in order, stopping at the first failure. The thrown error

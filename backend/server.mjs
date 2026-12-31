@@ -9,6 +9,7 @@ import { createAuth } from './auth.mjs'
 import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES, uploadPhoto, readPhoto, deletePhoto, isPhotoKey, MAX_PHOTO_BYTES, uploadTrack, readTrack, deleteTrack, isTrackKey, MAX_TRACK_BYTES, GENERIC_TRACK_CONTENT_TYPES, normalizeTrackContentType } from './s3.mjs'
 import { buildProfileUpdate, maskIdCard } from './profile.mjs'
 import { buildResultInput } from './results.mjs'
+import { buildTrainingInput } from './trainings.mjs'
 import { parseGpx, analyzeGpx } from './gpx-stats.mjs'
 import { createPrivateAiImportServer, requireAiImportCredential } from './private-ai-import.mjs'
 import { raceIdentityKey, normalizeUniformGroupFees, normalizeUniformGroupSchedule, cleanGroupDescription, cleanPoints } from './ai-import.mjs'
@@ -448,6 +449,51 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     }
     fail(405, 'Method not allowed')
   }
+  // 训练管理（阶段 03 首版）：仅手动打卡，登录用户可用（与成绩同口径：跑者与管理员账号均可使用）。
+  // 以会话中的 user.id 归属，不信任客户端传入的 userId。
+  if (url.pathname === '/api/v1/trainings' && req.method === 'GET') {
+    const user = await auth.requireUser(req)
+    const from = url.searchParams.get('from') || ''
+    const to = url.searchParams.get('to') || ''
+    for (const [value, label] of [[from, '开始日期'], [to, '结束日期']]) {
+      if (!value) continue
+      check(/^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) &&
+        new Date(value + 'T00:00:00.000Z').toISOString().slice(0, 10) === value, `${label}格式应为 YYYY-MM-DD 且为合法日期。`)
+    }
+    if (from && to && from > to) fail(422, '开始日期不能晚于结束日期。')
+    return db.listTrainings(user.id, { from, to })
+  }
+  if (url.pathname === '/api/v1/trainings' && req.method === 'POST') {
+    const user = await auth.requireUser(req)
+    const data = await body(req)
+    const input = buildTrainingInput(data, {})
+    return db.createTraining(user.id, input)
+  }
+  const trainingMatch = /^\/api\/v1\/trainings\/(\d+)$/.exec(url.pathname)
+  if (trainingMatch) {
+    const user = await auth.requireUser(req)
+    const id = trainingMatch[1]
+    if (req.method === 'PUT' || req.method === 'PATCH') {
+      const data = await body(req)
+      const current = await db.findTraining(user.id, id)
+      if (!current) fail(404, '未找到该训练记录')
+      const input = buildTrainingInput(data, current)
+      const fields = Object.keys(data).map((key) => {
+        if (key === 'date' || key === 'trainingDate') return 'date'
+        if (key === 'type' || key === 'trainingType') return 'type'
+        return key
+      })
+      const updated = await db.updateTraining(user.id, id, input, fields.length ? fields : Object.keys(input))
+      if (!updated) fail(404, '未找到该训练记录')
+      return updated
+    }
+    if (req.method === 'DELETE') {
+      const deleted = await db.deleteTraining(user.id, id)
+      if (!deleted) fail(404, '未找到该训练记录')
+      return { deleted: true }
+    }
+    fail(405, 'Method not allowed')
+  }
   const resultTrackMatch = /^\/api\/v1\/results\/(\d+)\/track(?:\/(file|delete|splits))?$/.exec(url.pathname)
   if (resultTrackMatch) {
     const user = await auth.requireUser(req)
@@ -839,7 +885,8 @@ const server = createServer(async (req, res) => {
           url.pathname.endsWith('/races/ai-import') ||
           url.pathname === '/api/v1/auth/register' ||
           url.pathname === '/api/v1/admin/ai-import-keys' ||
-          url.pathname === '/api/v1/results')
+          url.pathname === '/api/v1/results' ||
+          url.pathname === '/api/v1/trainings')
           ? 201
           : 200
       res.end(JSON.stringify(result))
