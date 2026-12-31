@@ -39,11 +39,11 @@ export function ReleaseTimeline({ releases = [], currentVersion = '' }) {
         return (
           <li key={release.version} className={`release-entry${isCurrent ? ' is-current' : ''}`}>
             <article className="release-card" aria-labelledby={titleId} aria-current={isCurrent ? 'true' : undefined}>
-              <header className="release-head">
+              <div className="release-head">
                 <h2 id={titleId} className="release-version">v{release.version}</h2>
                 {isCurrent && <span className="release-current-badge">当前版本</span>}
                 <time className="release-date" dateTime={release.date}>{release.date}</time>
-              </header>
+              </div>
               {groups.length ? (
                 <div className="release-groups">
                   {groups.map((group) => (
@@ -82,13 +82,14 @@ export default function Releases() {
 
   return (
     <div className="releases-page">
-      <header className="hero releases-hero">
+      {/* 这里不能用 header 元素：全局 header 样式是 sticky 导航栏，会让长页面滚动时遮挡内容。 */}
+      <section className="hero releases-hero">
         <div>
           <span className="eyebrow"><IconClock size={12} /> 更新日志</span>
           <h1>版本说明</h1>
           <p>按基础版本从新到旧，记录每次发布的新功能与修复。</p>
         </div>
-      </header>
+      </section>
       <ReleaseTimeline releases={releases} currentVersion={currentVersion} />
     </div>
   )

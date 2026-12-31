@@ -229,6 +229,8 @@ test('时间线 SSR：语义化列表/标题/时间、按基础版本倒序、�
   ))
   assert.match(html, /<ol[^>]*aria-label="版本时间线"/)
   assert.match(html, /<article[^>]*aria-labelledby="release-version-0-1-17"/)
+  // 全局 header 样式是 sticky 导航栏，页面内再用 <header> 会在长列表滚动时吸顶遮挡内容
+  assert.doesNotMatch(html, /<header[\s>]/, 'timeline must not render <header> elements')
   assert.match(html, /<time[^>]*(?:dateTime|datetime)="2026-12-31"[^>]*>2026-12-31<\/time>/)
   assert.doesNotMatch(html, /0\.1\.17-\d{8}/)
   assert.doesNotMatch(html, /0\.1\.99|0\.1\.5-|release-version-0-1-99/)
@@ -318,6 +320,8 @@ test('Releases 页面读取 /status.json 高亮当前版本，取不到时静默
     assert.equal(document.querySelector('.release-current-badge').textContent, '当前版本')
     assert.equal(document.querySelector('h1').textContent, '版本说明')
     assert.equal(document.querySelectorAll('ol.release-timeline > li.release-entry').length, releases.length)
+    assert.equal(document.querySelectorAll('header').length, 0, 'releases page must not render <header> elements')
+    assert.ok(document.querySelector('section.releases-hero'), 'hero must be a section, not sticky header')
   }
   {
     const { Releases } = makeReleasesModule({ releases, fetchStatus: () => Promise.resolve(null) })
@@ -398,6 +402,8 @@ test('路由与标题：/#releases 分发到版本说明页并设置文档标题
   assert.match(releasesPageSource, /fetchSiteStatus/)
   assert.match(releasesPageSource, /loadReleases\(\)/)
   assert.match(layoutSource, /to="\/#releases"/)
+  assert.doesNotMatch(releasesPageSource, /<header[\s>]/, 'global header CSS is sticky; page hero/card headers must not use <header>')
+  assert.match(styles, /^header \{\n  background: var\(--surface\);\n  border-bottom: 1px solid var\(--border\);\n  position: sticky;/m)
 })
 
 test('样式：页脚链接在两套主题下可辨且有 hover/焦点样式，时间线无内部滚动与横向溢出', () => {
