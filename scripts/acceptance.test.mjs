@@ -22,7 +22,6 @@ async function fixtureServer(t, overrides = {}) {
     }
     if (url === '/api/v1/results') { res.writeHead(overrides.resultsStatus ?? 401).end('{}'); return }
     if (url === '/api/v1/trainings') { res.writeHead(overrides.trainingsStatus ?? 401).end('{}'); return }
-    if (url === '/api/v1/my-races') { res.writeHead(overrides.myRacesStatus ?? 401).end('{}'); return }
     if (url === '/api/v1/results/1/track/file') { res.writeHead(overrides.trackFileStatus ?? 401).end('{}'); return }
     if (url === '/api/v1/admin/ai-import-keys') { res.writeHead(overrides.keysStatus ?? 401).end('{}'); return }
     if (url === '/api/v1/races') { res.writeHead(overrides.racesStatus ?? 200, { 'Content-Type': 'application/json' }).end(JSON.stringify([])); return }
@@ -66,7 +65,6 @@ test('acceptance checks pass on a healthy host and send Origin on unauth write p
     ['results_api_unauth', true],
     ['track_file_unauth', true],
     ['trainings_api_unauth', true],
-    ['my_races_api_unauth', true],
     ['key_api_unauth', true],
     ['write_unauth', true],
     ['logs', true],
@@ -82,7 +80,6 @@ test('acceptance checks pass on a healthy host and send Origin on unauth write p
   assert.match(lines, /^amap=OK - VITE_AMAP_JS_KEY: injected in frontend\/dist\/assets\/index-abc\.js$/m)
   assert.match(lines, /^track_file_unauth=401$/m)
   assert.match(lines, /^trainings_api_unauth=401$/m)
-  assert.match(lines, /^my_races_api_unauth=401$/m)
   assert.match(lines, /^write_unauth=401$/m)
   assert.match(lines, /^logs=ok$/m)
 })

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
-import { IconDownload, IconEdit, IconLogout, IconRunner, IconSettings, IconShield, IconStar, IconTrophy } from './Icons'
+import { IconEdit, IconLogout, IconRunner, IconSettings, IconShield, IconStar } from './Icons'
 import { useApp } from '../context/AppContext'
 import { avatarInitial, avatarSrc } from '../data/profile'
 import { ROLES, ROUTES } from '../data/roles'
@@ -12,7 +12,7 @@ import { ROLES, ROUTES } from '../data/roles'
  * 移动端以底部弹层呈现，并 portal 到 body 以避开 sticky header 的 backdrop-filter 包含块。
  */
 export default function AccountMenu() {
-  const { session, profile, logout, isLoggedIn, role, openLogin, localMyRacesCount = 0 } = useApp()
+  const { session, profile, logout, isLoggedIn, role, openLogin } = useApp()
   const location = useLocation()
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
@@ -33,9 +33,7 @@ export default function AccountMenu() {
       state: { from: location.pathname + location.search + location.hash },
     }] : []),
     ...(isRunner || isAdmin ? [{ key: 'my-races', label: '我的赛事', icon: IconStar, to: '/#my-races' }] : []),
-    ...(isRunner || isAdmin ? [{ key: 'results', label: '我的成绩', icon: IconTrophy, to: '/#results' }] : []),
     ...(isRunner || isAdmin ? [{ key: 'training', label: '训练管理', icon: IconRunner, to: '/#training' }] : []),
-    ...(isLoggedIn && localMyRacesCount > 0 ? [{ key: 'data-migration', label: '本地数据迁移', icon: IconDownload, to: '/#data-migration' }] : []),
     ...(isAdmin ? [{ key: 'admin', label: '赛事管理', icon: IconShield, to: '/admin' }] : []),
     ...(isLoggedIn ? [{ key: 'settings', label: '设置', icon: IconSettings, to: ROUTES.SETTINGS }] : []),
     ...(isLoggedIn

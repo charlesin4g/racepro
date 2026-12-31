@@ -10,7 +10,6 @@ import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativ
 import { buildProfileUpdate, maskIdCard } from './profile.mjs'
 import { buildResultInput } from './results.mjs'
 import { buildTrainingInput } from './trainings.mjs'
-import { buildMyRaceInput, normalizeRaceId, normalizeSelectedGroups } from './my-races.mjs'
 import { parseGpx, analyzeGpx } from './gpx-stats.mjs'
 import { createPrivateAiImportServer, requireAiImportCredential } from './private-ai-import.mjs'
 import { raceIdentityKey, normalizeUniformGroupFees, normalizeUniformGroupSchedule, cleanGroupDescription, cleanPoints } from './ai-import.mjs'
@@ -447,41 +446,6 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
         if (current.trackKey) await deleteTrack(current.trackKey)
         return { deleted: true }
       })
-    }
-    fail(405, 'Method not allowed')
-  }
-  // 个人赛事（阶段 01）：按账号保存在服务端，登录用户以会话 user.id 归属，仅本人可见。
-  // 路由 /api/v1/my-races[/:raceId]；raceId 允许任意赛事 id 文本（URL 编码）。
-  if (url.pathname === '/api/v1/my-races' && req.method === 'GET') {
-    const user = await auth.requireUser(req)
-    return db.listMyRaces(user.id)
-  }
-  if (url.pathname === '/api/v1/my-races' && req.method === 'POST') {
-    const user = await auth.requireUser(req)
-    const data = await body(req)
-    const input = buildMyRaceInput(data, {})
-    return db.upsertMyRace(user.id, input.raceId, input.selectedGroups)
-  }
-  const myRaceMatch = /^\/api\/v1\/my-races\/(.+)$/.exec(url.pathname)
-  if (myRaceMatch) {
-    const user = await auth.requireUser(req)
-    let raceId
-    try { raceId = normalizeRaceId(decodeURIComponent(myRaceMatch[1])) } catch { raceId = '' }
-    if (!raceId) fail(400, '赛事 ID 无效。')
-    if (req.method === 'PUT' || req.method === 'PATCH') {
-      const data = await body(req)
-      if (Object.hasOwn(data, 'raceId') && normalizeRaceId(data.raceId) !== raceId)
-        fail(422, '不能修改赛事 ID。')
-      const current = await db.findMyRace(user.id, raceId)
-      const selectedGroups = Object.hasOwn(data, 'selectedGroups')
-        ? normalizeSelectedGroups(data.selectedGroups)
-        : (current?.selectedGroups || [])
-      return db.upsertMyRace(user.id, raceId, selectedGroups)
-    }
-    if (req.method === 'DELETE') {
-      const deleted = await db.deleteMyRace(user.id, raceId)
-      if (!deleted) fail(404, '未找到该个人赛事')
-      return { deleted: true }
     }
     fail(405, 'Method not allowed')
   }
@@ -922,8 +886,7 @@ const server = createServer(async (req, res) => {
           url.pathname === '/api/v1/auth/register' ||
           url.pathname === '/api/v1/admin/ai-import-keys' ||
           url.pathname === '/api/v1/results' ||
-          url.pathname === '/api/v1/trainings' ||
-          url.pathname === '/api/v1/my-races')
+          url.pathname === '/api/v1/trainings')
           ? 201
           : 200
       res.end(JSON.stringify(result))

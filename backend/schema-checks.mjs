@@ -191,41 +191,6 @@ export async function assertTrainingsSchema(pool) {
   }
 }
 
-const MY_RACES_REQUIRED_TYPES = {
-  id: 'bigint',
-  user_id: 'uuid',
-  race_id: 'text',
-  selected_groups: 'jsonb',
-  added_at: 'timestamp with time zone',
-  updated_at: 'timestamp with time zone',
-}
-
-export async function assertMyRacesSchema(pool) {
-  const rows = await fetchColumns(pool, 'race_my_races')
-  if (!rows.length) {
-    throw Error('Missing public.race_my_races table. Apply backend/my-races-up.sql to the target database.')
-  }
-  const { missing, incompatible } = describeTypeMismatches(rows, MY_RACES_REQUIRED_TYPES)
-  if (missing.length || incompatible.length) {
-    throw Error('Incompatible public.race_my_races schema (missing columns: ' +
-      (missing.length ? missing.join(', ') : 'none') + '; incompatible types: ' +
-      (incompatible.length ? incompatible.join(', ') : 'none') + '). ' +
-      'Apply backend/my-races-up.sql after resolving the existing race_my_races table.')
-  }
-  const { rows: indexes } = await pool.query(`
-    SELECT indexname FROM pg_indexes
-    WHERE schemaname = 'public' AND tablename = 'race_my_races'
-      AND indexname = 'race_my_races_user_race_idx'`)
-  if (!indexes.length) {
-    throw Error('Missing public.race_my_races_user_race_idx index. Apply backend/my-races-up.sql to the target database.')
-  }
-  return {
-    table: 'public.race_my_races',
-    columns: rows.length,
-    indexes: ['race_my_races_user_race_idx'],
-  }
-}
-
 export async function assertProfileSchema(pool) {
   const rows = await fetchColumns(pool, 'racepro_profiles')
   if (!rows.length) {
@@ -278,7 +243,6 @@ const SCHEMA_CHECKS = [
   ['profile', assertProfileSchema],
   ['roles', assertRolesSchema],
   ['trainings', assertTrainingsSchema],
-  ['my-races', assertMyRacesSchema],
 ]
 
 // Runs every check in order, stopping at the first failure. The thrown error

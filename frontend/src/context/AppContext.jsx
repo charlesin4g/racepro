@@ -3,16 +3,9 @@ import { request } from '../api'
 import { emptyProfileDetails, avatarSrc, fetchProfileDetails, loadProfile, saveProfile, saveProfileDetails } from '../data/profile'
 import { ROLES } from '../data/roles'
 import { rememberLoginReturn } from '../data/loginReturn'
-import {
-  MY_RACES_LOCAL_KEY,
-  createMyRace as createMyRaceRemote,
-  deleteMyRace as deleteMyRaceRemote,
-  fetchMyRaces as fetchMyRacesRemote,
-  readLocalMyRaces,
-  saveMyRaceGroups as saveMyRaceGroupsRemote,
-} from '../data/myRaces'
 
 const STORAGE_KEY = 'race-assistant-subscriptions-v2'
+const MY_RACES_KEY = 'race-assistant-my-races-v1'
 
 const AppContext = createContext(null)
 
@@ -51,12 +44,7 @@ function defaultReminderLabels(race) {
 
 export function AppProvider({ children }) {
   const [subscriptions, setSubscriptions] = useState(loadSubscriptions)
-  // 阶段 01：个人赛事已服务端化。登录后从 /api/v1/my-races 读取；未登录时为空。
-  // 本地旧数据 race-assistant-my-races-v1 不再自动当作账号数据，交由 /#data-migration 迁移。
-  const [myRaces, setMyRaces] = useState([])
-  const [myRacesLoading, setMyRacesLoading] = useState(false)
-  const [myRacesError, setMyRacesError] = useState('')
-  const [myRacesLoadedFor, setMyRacesLoadedFor] = useState(null)
+  const [myRaces, setMyRaces] = useState(() => loadList(MY_RACES_KEY))
   const [session, setSession] = useState({ loading: true, username: null, role: null, setup: false, needsReset: false })
   const [profile, setProfile] = useState(() => ({ ...emptyProfileDetails(''), ...loadProfile(window.localStorage, null) }))
   const [loginOpen, setLoginOpen] = useState(false)
@@ -137,47 +125,18 @@ export function AppProvider({ children }) {
     }
   }, [subscriptions])
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(MY_RACES_KEY, JSON.stringify(myRaces))
+    } catch {
+      // 忽略写入失败
+    }
+  }, [myRaces])
+
   const isLoggedIn = Boolean(session.username)
   const role = isLoggedIn ? session.role : null
   const isRunner = role === ROLES.RUNNER
   const isAdmin = role === ROLES.ADMIN
-  useEffect(() => {
-    if (!isLoggedIn) {
-      setMyRaces([])
-      setMyRacesLoadedFor(null)
-      setMyRacesError('')
-      setMyRacesLoading(false)
-      return undefined
-    }
-    let active = true
-    setMyRacesLoading(true)
-    setMyRacesError('')
-    fetchMyRacesRemote().then(
-      (list) => {
-        if (!active) return
-        setMyRaces(Array.isArray(list) ? list : [])
-        setMyRacesLoadedFor(session.username)
-      },
-      (error) => { if (active) setMyRacesError(error?.message || '我的赛事加载失败，请稍后重试。') },
-    ).finally(() => { if (active) setMyRacesLoading(false) })
-    return () => { active = false }
-  }, [isLoggedIn, session.username])
-
-  function reloadMyRaces() {
-    if (!isLoggedIn) return Promise.resolve([])
-    return fetchMyRacesRemote().then(
-      (list) => {
-        setMyRaces(Array.isArray(list) ? list : [])
-        setMyRacesError('')
-        return list
-      },
-      (error) => {
-        setMyRacesError(error?.message || '我的赛事加载失败，请稍后重试。')
-        throw error
-      },
-    )
-  }
-
   const openLogin = () => { rememberLoginReturn(window.location); setLoginOpen(true) }
   const closeLogin = () => setLoginOpen(false)
 
@@ -226,65 +185,36 @@ export function AppProvider({ children }) {
   const isSubscribed = (raceId) => subscriptions.some((s) => s.raceId === raceId)
   const isMyRace = (raceId) => myRaces.some((s) => s.raceId === raceId)
 
-  // 服务端写入失败时回滚乐观更新，并把错误暴露给页面。仅登录用户可写入。
-  const addMyRace = async (race) => {
+  const addMyRace = (race) => {
     const raceId = typeof race === 'string' ? race : race?.id
-    if (!raceId || !isLoggedIn) return
-    if (myRaces.some((s) => s.raceId === raceId)) return
-    const now = new Date()
-    const addedAt = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-    const snapshot = typeof race === 'string'
-      ? {}
-      : {
-          name: race.name,
-          date: race.date,
-          location: race.location,
-          region: race.region,
-          status: race.status,
-          type: race.type,
-          deadline: race.deadline,
-        }
-    const optimistic = { raceId, selectedGroups: [], addedAt, ...snapshot }
-    setMyRaces((prev) => prev.some((s) => s.raceId === raceId) ? prev : [...prev, optimistic])
-    try {
-      const saved = await createMyRaceRemote(raceId, [])
-      setMyRaces((prev) => prev.map((item) => item.raceId === raceId ? { ...item, ...saved } : item))
-      setMyRacesError('')
-    } catch (error) {
-      setMyRaces((prev) => prev.filter((item) => item.raceId !== raceId))
-      setMyRacesError(error?.message || '加入我的赛事失败，请稍后重试。')
-    }
+    if (!raceId) return
+    setMyRaces((prev) => {
+      if (prev.some((s) => s.raceId === raceId)) return prev
+      const now = new Date()
+      const addedAt = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+      const snapshot = typeof race === 'string'
+        ? {}
+        : {
+            name: race.name,
+            date: race.date,
+            location: race.location,
+            region: race.region,
+            status: race.status,
+            type: race.type,
+            deadline: race.deadline,
+          }
+      return [...prev, { raceId, addedAt, ...snapshot }]
+    })
   }
 
-  const setMyRaceGroups = async (raceId, groups) => {
-    if (!raceId || !isLoggedIn) return
-    const previous = myRaces.find((item) => item.raceId === raceId)?.selectedGroups
+  const setMyRaceGroups = (raceId, groups) => {
     setMyRaces((prev) => prev.map((item) =>
       item.raceId === raceId ? { ...item, selectedGroups: groups } : item,
     ))
-    try {
-      const saved = await saveMyRaceGroupsRemote(raceId, groups)
-      setMyRaces((prev) => prev.map((item) => item.raceId === raceId ? { ...item, ...saved } : item))
-      setMyRacesError('')
-    } catch (error) {
-      setMyRaces((prev) => prev.map((item) =>
-        item.raceId === raceId ? { ...item, selectedGroups: previous ?? [] } : item,
-      ))
-      setMyRacesError(error?.message || '组别保存失败，请稍后重试。')
-    }
   }
 
-  const removeMyRace = async (raceId) => {
-    if (!raceId || !isLoggedIn) return
-    const previous = myRaces.find((item) => item.raceId === raceId)
+  const removeMyRace = (raceId) => {
     setMyRaces((prev) => prev.filter((s) => s.raceId !== raceId))
-    try {
-      await deleteMyRaceRemote(raceId)
-      setMyRacesError('')
-    } catch (error) {
-      if (previous) setMyRaces((prev) => prev.some((s) => s.raceId === raceId) ? prev : [...prev, previous])
-      setMyRacesError(error?.message || '移出我的赛事失败，请稍后重试。')
-    }
   }
 
   const toggleMyRace = (race) => {
@@ -340,11 +270,6 @@ export function AppProvider({ children }) {
     toggleSubscription,
     toggleReminder,
     myRaces,
-    myRacesLoading,
-    myRacesError,
-    myRacesLoadedFor,
-    reloadMyRaces,
-    localMyRacesCount: readLocalMyRaces(window.localStorage).length,
     isMyRace,
     addMyRace,
     setMyRaceGroups,
