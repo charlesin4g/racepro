@@ -14,15 +14,7 @@ import MobileChangePassword from './pages/MobileChangePassword'
 import MobileTraining from './pages/MobileTraining'
 import MobileGear from './pages/MobileGear'
 import MobileGearDetail from './pages/MobileGearDetail'
-
-function MobileReleasesPlaceholder() {
-  return (
-    <section className="mobile-empty-state" role="status" aria-label="版本说明">
-      <h1>版本说明</h1>
-      <p>功能建设中…</p>
-    </section>
-  )
-}
+import MobileReleases from './pages/MobileReleases'
 
 export default function App() {
   const raceListSnapshot = useRef(null)
@@ -52,7 +44,7 @@ export default function App() {
         <Route path="/profile" element={<MobileProfile />} />
         <Route path="/settings" element={<MobileSettings />} />
         <Route path="/change-password" element={<MobileChangePassword />} />
-        <Route path="/releases" element={<MobileReleasesPlaceholder />} />
+        <Route path="/releases" element={<MobileReleases />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

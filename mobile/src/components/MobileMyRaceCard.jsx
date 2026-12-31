@@ -3,6 +3,7 @@ import MobileGroupRow from './MobileGroupRow'
 import MobileRaceStatus from './MobileRaceStatus'
 import { formatTimestamp } from '../myRaces'
 import { cardLocation } from '../../../shared/raceLocation.js'
+import { countdownLabel } from '../../../shared/raceTime.js'
 
 // 「我的赛事」中的服务端个人赛事卡片：组别逐项勾选实际参加，改动自动保存。
 // 赛事详情补全失败时降级为 raceId + 已选组别卡片，仍可移出/取消勾选，不会消失。
@@ -98,6 +99,21 @@ export default function MobileMyRaceCard({
             >
               重新加载赛事信息
             </button>
+          )}
+        </div>
+      )}
+
+      {race && (race.deadline || race.date) && (
+        <div className="mobile-myrace-countdowns">
+          {race.deadline && (
+            <span className="mobile-myrace-countdown" aria-label="报名截止倒计时">
+              {countdownLabel('deadline', race.deadline).text}
+            </span>
+          )}
+          {race.date && (
+            <span className="mobile-myrace-countdown" aria-label="开赛倒计时">
+              {countdownLabel('race', race.date).text}
+            </span>
           )}
         </div>
       )}

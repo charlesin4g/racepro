@@ -1,0 +1,239 @@
+/* ============================================================
+   我的赛事（/my-races）：PB 概览卡与卡片倒计时
+   仅本页使用；不改 mobile.css，避免与并行任务冲突。
+   ============================================================ */
+
+.mobile-pb-overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+}
+
+.mobile-pb-overview-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.mobile-pb-overview-eyebrow {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--primary);
+}
+
+.mobile-pb-overview-title {
+  margin: 2px 0 0;
+  font-family: var(--font-head);
+  font-size: var(--text-lg);
+  color: var(--text);
+}
+
+.mobile-pb-overview-headline {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+}
+
+.mobile-pb-overview-headline strong {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.mobile-pb-overview-headline span {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.mobile-pb-overview-status {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.mobile-pb-overview-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--red);
+  border-radius: var(--radius-md);
+  background: var(--red-bg);
+  color: var(--red);
+  font-size: var(--text-sm);
+}
+
+.mobile-pb-overview-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--slate-bg);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  color: var(--dim);
+}
+
+.mobile-pb-overview-empty p {
+  margin: 0;
+}
+
+.mobile-pb-overview .mobile-btn,
+.mobile-pb-overview .mobile-retry-btn {
+  min-height: 44px;
+}
+
+.mobile-pb-overview .mobile-btn:focus-visible,
+.mobile-pb-overview .mobile-retry-btn:focus-visible,
+.mobile-pb-overview-card:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+
+.mobile-pb-overview-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-2);
+}
+
+.mobile-pb-overview-item {
+  min-width: 0;
+}
+
+.mobile-pb-overview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 44px;
+  height: 100%;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: inherit;
+}
+
+a.mobile-pb-overview-card:active {
+  background: var(--slate-bg);
+}
+
+.mobile-pb-overview-card.is-empty {
+  justify-content: space-between;
+  background: var(--slate-bg);
+  border-style: dashed;
+}
+
+.mobile-pb-overview-group {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--primary-light);
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+.mobile-pb-overview-time {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.mobile-pb-overview-race {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+.mobile-pb-overview-meta {
+  font-size: 11px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.mobile-pb-overview-none {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.mobile-pb-overview-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: auto;
+}
+
+.mobile-pb-overview-badge {
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.mobile-pb-overview-badge.is-verified {
+  background: var(--green-bg);
+  color: var(--green);
+}
+
+.mobile-pb-overview-badge.is-unverified {
+  background: var(--cta-bg);
+  color: var(--cta);
+}
+
+.mobile-pb-overview-badge.is-kind {
+  background: var(--slate-bg);
+  color: var(--dim);
+}
+
+.mobile-pb-overview-note {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+/* ---------- 我的赛事卡片：报名截止 / 开赛倒计时 ---------- */
+
+.mobile-myrace-countdowns {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mobile-myrace-countdown {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--slate-bg);
+  color: var(--dim);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}

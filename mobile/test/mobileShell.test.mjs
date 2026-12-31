@@ -65,7 +65,10 @@ test('App 路由包含全部新增路由与占位组件', () => {
   assert.match(app, /<Route path="\/gear\/:id" element=\{<MobileGearDetail \/>\} \/>/)
   assert.doesNotMatch(app, /MobileGearPlaceholder/)
   assert.match(readSource('pages/MobileGear.jsx'), /aria-label="装备管理"/)
-  assert.match(app, /aria-label="版本说明"/)
+  assert.match(app, /import MobileReleases from '\.\/pages\/MobileReleases'/)
+  assert.match(app, /<Route path="\/releases" element=\{<MobileReleases \/>\} \/>/)
+  assert.doesNotMatch(app, /MobileReleasesPlaceholder/)
+  assert.match(readSource('pages/MobileReleases.jsx'), /aria-label="版本说明"/)
 })
 
 test('账号菜单：登录后包含个人资料/装备管理/设置/版本说明并保留迁移与退出', () => {

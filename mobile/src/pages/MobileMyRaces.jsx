@@ -1,12 +1,20 @@
-import { useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from 'glisse'
+import '../mobile-myraces-pb.css'
 import MobileRaceCard from '../components/MobileRaceCard'
 import MobileMyRaceCard from '../components/MobileMyRaceCard'
+import MobileMyRacesPbCard from '../components/MobileMyRacesPbCard'
 import MobileBottomBar from '../components/MobileBottomBar'
 import MobileConfirmDialog from '../components/MobileConfirmDialog'
 import { IconBookmark } from '../components/Icons'
+import { request } from '../api'
 import { useMobileAuth } from '../auth'
+import {
+  PB_ERROR_TEXT,
+  RESULTS_SUMMARY_PATH,
+  normalizeResultsSummary,
+} from '../myRacesPb'
 import { ROLES } from '../roles'
 import { useSavedRaces } from '../savedRaces'
 import {
@@ -31,10 +39,34 @@ export default function MobileMyRaces() {
   useDocumentTitle('我的赛事')
   const [expandedId, setExpandedId] = useState(null)
   const [removeTarget, setRemoveTarget] = useState(null)
+  const [pbState, setPbState] = useState({ loading: true, summary: null, error: '' })
+  const [pbRetry, setPbRetry] = useState(0)
 
   useLayoutEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' })
   }, [])
+
+  // 仅登录态请求一次个人最佳汇总（GET /api/v1/results/summary）；失败只影响 PB 卡，不阻塞赛事列表。
+  useEffect(() => {
+    if (session.loading || !isLoggedIn) return undefined
+    let active = true
+    setPbState((prev) => ({ ...prev, loading: true, error: '' }))
+    request(RESULTS_SUMMARY_PATH).then(
+      (data) => {
+        if (active) setPbState({ loading: false, summary: normalizeResultsSummary(data), error: '' })
+      },
+      (error) => {
+        if (active) {
+          setPbState({
+            loading: false,
+            summary: null,
+            error: error?.message || PB_ERROR_TEXT,
+          })
+        }
+      },
+    )
+    return () => { active = false }
+  }, [session.loading, isLoggedIn, pbRetry])
 
   const localRaw = readRawLocalItems(window.localStorage)
   const localCount = localRaw.length
@@ -181,6 +213,14 @@ export default function MobileMyRaces() {
           {items.length}
         </span>
       </section>
+
+      <MobileMyRacesPbCard
+        loading={pbState.loading}
+        summary={pbState.summary}
+        error={pbState.error}
+        myRaceIds={items.map((item) => item.raceId)}
+        onRetry={() => setPbRetry((value) => value + 1)}
+      />
 
       {migrationPending && (
         <section className="mobile-migration-banner" aria-label="本地数据迁移提示">
