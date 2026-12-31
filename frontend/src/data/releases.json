@@ -1,0 +1,665 @@
+{
+  "schemaVersion": 1,
+  "releases": [
+    {
+      "version": "0.1.17",
+      "date": "2026-12-30",
+      "items": [
+        {
+          "type": "fix",
+          "text": "add top spacing to admin AI import key panel"
+        },
+        {
+          "type": "fix",
+          "text": "rename account menu profile entry"
+        },
+        {
+          "type": "feat",
+          "text": "store avatars in RustFS S3 with host-based URLs"
+        },
+        {
+          "type": "feat",
+          "text": "raise avatar limit to 1024KB and crop circular PNG"
+        },
+        {
+          "type": "fix",
+          "text": "trust gateway-forwarded host for public avatar URLs"
+        },
+        {
+          "type": "fix",
+          "text": "manual circular crop and robust S3 avatar delivery"
+        },
+        {
+          "type": "fix",
+          "text": "serve avatars through signed backend proxy"
+        },
+        {
+          "type": "feat",
+          "text": "move personal info maintenance to standalone page"
+        },
+        {
+          "type": "fix",
+          "text": "allow profile.mjs in build context"
+        },
+        {
+          "type": "fix",
+          "text": "normalize legacy S3 URLs to site proxy"
+        },
+        {
+          "type": "fix",
+          "text": "preserve image proportions while cropping"
+        },
+        {
+          "type": "feat",
+          "text": "add trail theme and homepage overview"
+        },
+        {
+          "type": "feat",
+          "text": "add runner self-registration and role permission foundation"
+        },
+        {
+          "type": "feat",
+          "text": "add race overview as default tab"
+        },
+        {
+          "type": "fix",
+          "text": "allow /races plaza route in proxy allowlists"
+        },
+        {
+          "type": "fix",
+          "text": "import Link in RaceList to prevent /races crash"
+        },
+        {
+          "type": "fix",
+          "text": "align open registration and default 7-day range"
+        },
+        {
+          "type": "fix",
+          "text": "clean duplicate group requirements and surface legacy ITRA badge"
+        },
+        {
+          "type": "fix",
+          "text": "enlarge profile typography and avatar sizes"
+        },
+        {
+          "type": "fix",
+          "text": "resolve sticky header overlap, spacing and typography"
+        },
+        {
+          "type": "fix",
+          "text": "enlarge summary avatar to 128px (112px mobile)"
+        },
+        {
+          "type": "fix",
+          "text": "return to current page after login and fix admin/results routes"
+        },
+        {
+          "type": "fix",
+          "text": "restore optional root-path match in pages allowlist"
+        },
+        {
+          "type": "feat",
+          "text": "UI/UX 反馈修复（赛事详情页 + 个人中心）"
+        },
+        {
+          "type": "feat",
+          "text": "add ITRA id/index/performance score fields"
+        },
+        {
+          "type": "feat",
+          "text": "account menu, footer version, admin header feedback"
+        },
+        {
+          "type": "fix",
+          "text": "log full error object instead of just err.code for unclassified 500s"
+        },
+        {
+          "type": "feat",
+          "text": "add ITRA id/index/score inputs to profile form"
+        },
+        {
+          "type": "fix",
+          "text": "resize avatar preview to 200x200 per UI feedback"
+        },
+        {
+          "type": "feat",
+          "text": "click avatar to open edit/upload popup"
+        },
+        {
+          "type": "fix",
+          "text": "赛事管理 Tab 改为 SPA 内路由跳转"
+        },
+        {
+          "type": "feat",
+          "text": "个人成绩手动录入（成绩直接绑定账号，不做身份匹配）"
+        },
+        {
+          "type": "fix",
+          "text": "allow results.mjs in build context"
+        },
+        {
+          "type": "fix",
+          "text": "allow /api/v1/results through public and readonly allowlists"
+        },
+        {
+          "type": "feat",
+          "text": "个人成绩归入个人赛事详情页"
+        },
+        {
+          "type": "feat",
+          "text": "成绩卡片直接展示参赛组别并优化视觉层次"
+        },
+        {
+          "type": "fix",
+          "text": "移除管理后台顶部“赛事管理”品牌导航块"
+        },
+        {
+          "type": "feat",
+          "text": "赛事记录表格按视口自适应行数并请求后端当页数据"
+        },
+        {
+          "type": "fix",
+          "text": "fail fast on legacy race_results schema and cover migration"
+        },
+        {
+          "type": "fix",
+          "text": "赛事状态筛选默认勾选报名中，首屏请求与勾选一致"
+        },
+        {
+          "type": "feat",
+          "text": "管理端赛事列表后端分页接口 GET /api/v1/admin/races"
+        },
+        {
+          "type": "fix",
+          "text": "移除个人赛事详情页「我参加的组别」卡片"
+        },
+        {
+          "type": "fix",
+          "text": "修复 /admin/races 分页改造后记录数显示为 0 的回归"
+        },
+        {
+          "type": "feat",
+          "text": "个人赛事详情新增赛事照片卡片（上传/相册/删除）"
+        },
+        {
+          "type": "feat",
+          "text": "个人成绩拆分枪声/净成绩并支持越野专属字段与 GPX 轨迹"
+        },
+        {
+          "type": "feat",
+          "text": "区分个人历史最高 ITRA 表现分与单场越野成绩 ITRA 表现分"
+        },
+        {
+          "type": "feat",
+          "text": "越野赛事成绩新增单场 ITRA 表现分 itraScore"
+        },
+        {
+          "type": "fix",
+          "text": "赛事卡片地点只展示到省·市或直辖市"
+        },
+        {
+          "type": "fix",
+          "text": "个人成绩与赛事照片面板按设计反馈调整"
+        },
+        {
+          "type": "fix",
+          "text": "赛事卡片地址固定在横虚线上方"
+        },
+        {
+          "type": "fix",
+          "text": "个人资料页 9 项设计反馈调整"
+        },
+        {
+          "type": "fix",
+          "text": "个人成绩编辑表单按 5 项设计反馈调整"
+        },
+        {
+          "type": "fix",
+          "text": "simplify result time inputs"
+        },
+        {
+          "type": "fix",
+          "text": "/profile 性别 radio 样式与选项、ITRA 连字符及选填标记调整"
+        },
+        {
+          "type": "fix",
+          "text": "个人成绩编辑表单按第 2 批 5 项设计反馈调整"
+        },
+        {
+          "type": "fix",
+          "text": "allow hyphens in ITRA ID validation"
+        },
+        {
+          "type": "fix",
+          "text": "防止分页加载时操作旧数据并修复窄屏搜索"
+        },
+        {
+          "type": "fix",
+          "text": "个人成绩查看卡片按编辑表单分组展示"
+        },
+        {
+          "type": "feat",
+          "text": "support road race ranking fields"
+        },
+        {
+          "type": "feat",
+          "text": "support road race rankings"
+        },
+        {
+          "type": "fix",
+          "text": "个人成绩完赛信息分组与 GPX 状态按空值隐藏"
+        },
+        {
+          "type": "fix",
+          "text": "correct rank totals and integer bounds"
+        },
+        {
+          "type": "feat",
+          "text": "support batch race photo uploads"
+        },
+        {
+          "type": "feat",
+          "text": "navigate race photos in lightbox"
+        },
+        {
+          "type": "fix",
+          "text": "manage photo lightbox keyboard focus"
+        },
+        {
+          "type": "fix",
+          "text": "restore photo focus after backdrop click"
+        },
+        {
+          "type": "fix",
+          "text": "align personal result form labels"
+        },
+        {
+          "type": "fix",
+          "text": "align official trail comparisons"
+        },
+        {
+          "type": "feat",
+          "text": "backfill result metrics from GPX tracks"
+        },
+        {
+          "type": "feat",
+          "text": "成绩表单支持 GPX 选择/拖拽上传并自动回填"
+        }
+      ]
+    },
+    {
+      "version": "0.1.16",
+      "date": "2026-12-23",
+      "items": [
+        {
+          "type": "fix",
+          "text": "handle IME composition in search and rename recommendation stamp"
+        },
+        {
+          "type": "feat",
+          "text": "add avatar account menu and local profile editor"
+        },
+        {
+          "type": "fix",
+          "text": "keep portaled account menu interactive outside root"
+        }
+      ]
+    },
+    {
+      "version": "0.1.15",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "type": "fix",
+          "text": "synchronize rollback key mirror atomically"
+        }
+      ]
+    },
+    {
+      "version": "0.1.14",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "type": "feat",
+          "text": "support per-bot import keys with labels, revocation and audit"
+        },
+        {
+          "type": "fix",
+          "text": "keep deadline toggle clear of footer"
+        },
+        {
+          "type": "feat",
+          "text": "three-tab glass nav with my races page"
+        },
+        {
+          "type": "fix",
+          "text": "restore bottom-bar search button without tab overlap"
+        },
+        {
+          "type": "feat",
+          "text": "paginate race feed and anchor deadline toggle to list"
+        },
+        {
+          "type": "fix",
+          "text": "keep deadline toggle visible while scrolling"
+        },
+        {
+          "type": "fix",
+          "text": "reserve space for sticky deadline toggle"
+        },
+        {
+          "type": "feat",
+          "text": "use icons for group distance, elevation and fee"
+        },
+        {
+          "type": "fix",
+          "text": "expose metric icon labels and dim all pending values"
+        },
+        {
+          "type": "feat",
+          "text": "icon-only aligned rows across all group metadata"
+        },
+        {
+          "type": "fix",
+          "text": "restore dimmed styling for pending group values"
+        },
+        {
+          "type": "feat",
+          "text": "generate readable group codes on AI import"
+        },
+        {
+          "type": "fix",
+          "text": "prevent duplicate group codes when carrying identity"
+        },
+        {
+          "type": "fix",
+          "text": "upgrade legacy group codes on reimport"
+        },
+        {
+          "type": "fix",
+          "text": "stop reserving unused sidebar track on single-column .cols"
+        },
+        {
+          "type": "fix",
+          "text": "use Chinese marathon group codes"
+        },
+        {
+          "type": "feat",
+          "text": "make hero stat cards clickable filters"
+        },
+        {
+          "type": "fix",
+          "text": "backfill unambiguous uniform group fees"
+        },
+        {
+          "type": "fix",
+          "text": "backfill unambiguous group start, cutoff and elevation"
+        },
+        {
+          "type": "feat",
+          "text": "backfill ITRA points and polish group cards"
+        },
+        {
+          "type": "feat",
+          "text": "simplify race card footer and detail hero/group fields"
+        },
+        {
+          "type": "fix",
+          "text": "align calendar icon and date text in race card footer"
+        },
+        {
+          "type": "feat",
+          "text": "add persisted 我的赛事 tab and controls"
+        },
+        {
+          "type": "fix",
+          "text": "remove 加入我的赛事 button from race list cards"
+        },
+        {
+          "type": "feat",
+          "text": "gate 我的赛事 behind admin login"
+        },
+        {
+          "type": "fix",
+          "text": "record selected participation groups"
+        },
+        {
+          "type": "fix",
+          "text": "scope navigation search to saved races"
+        },
+        {
+          "type": "feat",
+          "text": "add personal race result details"
+        },
+        {
+          "type": "fix",
+          "text": "keep legacy key table rollback compatible"
+        }
+      ]
+    },
+    {
+      "version": "0.1.13",
+      "date": "2026-12-20",
+      "items": []
+    },
+    {
+      "version": "0.1.12",
+      "date": "2026-12-20",
+      "items": [
+        {
+          "type": "feat",
+          "text": "补充后端核心服务与数据访问层"
+        },
+        {
+          "type": "feat",
+          "text": "补充数据库结构迁移脚本"
+        },
+        {
+          "type": "feat",
+          "text": "补充后端认证与运维工具"
+        },
+        {
+          "type": "feat",
+          "text": "补充 AI 赛事导入与鉴权网关实现"
+        },
+        {
+          "type": "feat",
+          "text": "补充前端基础框架与入口"
+        },
+        {
+          "type": "feat",
+          "text": "补充前端赛事页面与通用组件"
+        },
+        {
+          "type": "feat",
+          "text": "补充前端管理后台"
+        },
+        {
+          "type": "feat",
+          "text": "install glisse skill to .agents/skills/glisse"
+        },
+        {
+          "type": "feat",
+          "text": "add mobile /m race square with dual-tab bottom bar and leftward search"
+        },
+        {
+          "type": "feat",
+          "text": "show data source card with clickable source link on race detail"
+        },
+        {
+          "type": "fix",
+          "text": "link source name directly and remove separate source link row"
+        },
+        {
+          "type": "feat",
+          "text": "show race type badge on list cards and detail page"
+        },
+        {
+          "type": "fix",
+          "text": "move race type badge to top-right of cards"
+        },
+        {
+          "type": "feat",
+          "text": "add race detail info card with level, scale, distance and status"
+        },
+        {
+          "type": "feat",
+          "text": "show full race description in a dedicated detail card"
+        },
+        {
+          "type": "fix",
+          "text": "remove the race detail info card from detail page"
+        },
+        {
+          "type": "fix",
+          "text": "always show race description card with placeholder text"
+        },
+        {
+          "type": "fix",
+          "text": "place groups card above description card"
+        },
+        {
+          "type": "feat",
+          "text": "show registration status tag below race type tag on detail page"
+        },
+        {
+          "type": "feat",
+          "text": "show registration status on list cards and add status filter dropdown"
+        },
+        {
+          "type": "fix",
+          "text": "hide race type tag on list cards, keep status only"
+        },
+        {
+          "type": "feat",
+          "text": "use Glisse TabBar for bottom race type switcher"
+        },
+        {
+          "type": "fix",
+          "text": "make Glisse TabBar visible with light theme and direct flex layout"
+        },
+        {
+          "type": "fix",
+          "text": "use definite tab width so Glisse TabBar labels stop overlapping"
+        },
+        {
+          "type": "fix",
+          "text": "keep Glisse tab layers in sync during selection"
+        },
+        {
+          "type": "feat",
+          "text": "refine race tabs and registration filter"
+        },
+        {
+          "type": "fix",
+          "text": "use a read-only registration combobox"
+        },
+        {
+          "type": "feat",
+          "text": "restore race filters and paginate the feed"
+        },
+        {
+          "type": "fix",
+          "text": "restore the race feed and scroll position on return"
+        },
+        {
+          "type": "feat",
+          "text": "show a Glisse spinner while loading more races"
+        },
+        {
+          "type": "feat",
+          "text": "mark the end of the race list"
+        },
+        {
+          "type": "feat",
+          "text": "display race group metrics by race type"
+        },
+        {
+          "type": "fix",
+          "text": "hide missing race group metrics"
+        },
+        {
+          "type": "fix",
+          "text": "wrap race group metrics as a unit"
+        },
+        {
+          "type": "fix",
+          "text": "share race group wrapping with the list"
+        },
+        {
+          "type": "fix",
+          "text": "reuse race group metric icons in list"
+        },
+        {
+          "type": "fix",
+          "text": "hide marathon group distances in list"
+        },
+        {
+          "type": "fix",
+          "text": "scroll race source with detail content"
+        },
+        {
+          "type": "fix",
+          "text": "keep race feed steady during tab switches"
+        },
+        {
+          "type": "fix",
+          "text": "remove duplicate race registration button"
+        },
+        {
+          "type": "fix",
+          "text": "pin race registration to the viewport bottom"
+        },
+        {
+          "type": "fix",
+          "text": "place race signup above the source footer"
+        },
+        {
+          "type": "fix",
+          "text": "blend the registration bar into the page gradient"
+        },
+        {
+          "type": "feat",
+          "text": "filter races by event date range"
+        },
+        {
+          "type": "feat",
+          "text": "add race date quick filters"
+        },
+        {
+          "type": "fix",
+          "text": "narrow date filter sheet margins"
+        },
+        {
+          "type": "fix",
+          "text": "clarify date range separator"
+        },
+        {
+          "type": "feat",
+          "text": "add Capacitor iOS and Android native projects"
+        },
+        {
+          "type": "fix",
+          "text": "align Capacitor 9 versions and enable native builds"
+        },
+        {
+          "type": "fix",
+          "text": "configure iOS development team for device builds"
+        },
+        {
+          "type": "fix",
+          "text": "修复 iOS 原生包数据加载与玻璃头部渲染"
+        },
+        {
+          "type": "feat",
+          "text": "serve mobile app under /m"
+        }
+      ]
+    },
+    {
+      "version": "0.1.11",
+      "date": "2026-12-16",
+      "items": []
+    }
+  ]
+}

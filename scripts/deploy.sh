@@ -50,6 +50,12 @@ contain the base tables (users, races and race_groups) and the legacy
 public.ai_import_keys table required by editor-details.sql. Builds use Node.js
 24+ from <remote-root>/tools/node24 (override with RACEPRO_BUILD_NODE_BIN), and
 the timestamped deployment log is saved under the remote deployment directory.
+
+Release notes are generated locally by scripts/generate-releases.mjs from git
+history, remote staging-dev/last-release.json and remote
+staging-dev/release-history.json, embedded into the build as
+frontend/dist/assets and recorded back to staging-dev/release-history.json
+after a successful deployment. No commit is created by deployment.
 EOF
 }
 
@@ -86,6 +92,10 @@ semver_gt() {
 source_sha=""
 release_version=""
 version_note=""
+release_from_sha=""
+release_notes_note=""
+releases_json_b64=""
+release_history_json_b64=""
 if [[ "$command_name" == deploy ]]; then
   if [[ $dry_run != 1 ]]; then
     git -C "$REPO_ROOT" fetch origin main
@@ -118,10 +128,18 @@ if [[ "$command_name" == deploy ]]; then
   # release. Any missing or unusable last-release record falls back to no bump.
   base_version="$repo_version"
   last_release_json=""
+  release_history_json=""
   if [[ -n "${RACEPRO_LAST_RELEASE_JSON:-}" ]]; then
     last_release_json="$RACEPRO_LAST_RELEASE_JSON"
+    release_history_json="${RACEPRO_RELEASE_HISTORY_JSON:-}"
   elif [[ $dry_run != 1 ]]; then
-    last_release_json="$(ssh_cmd "cat '$REMOTE_DIR/last-release.json' 2>/dev/null || true" < /dev/null 2>/dev/null || true)"
+    remote_meta="$(ssh_cmd "cat '$REMOTE_DIR/release-history.json' 2>/dev/null || true; printf '\nRACEPRO_META_SEPARATOR\n'; cat '$REMOTE_DIR/last-release.json' 2>/dev/null || true" < /dev/null 2>/dev/null || true)"
+    if printf '%s\n' "$remote_meta" | grep -qx 'RACEPRO_META_SEPARATOR'; then
+      release_history_json="$(printf '%s\n' "$remote_meta" | awk '/^RACEPRO_META_SEPARATOR$/ { exit } { print }')"
+      last_release_json="$(printf '%s\n' "$remote_meta" | awk 'seen { print } /^RACEPRO_META_SEPARATOR$/ { seen = 1 }')"
+    else
+      last_release_json="$remote_meta"
+    fi
   fi
   last_release_json="$(printf '%s' "$last_release_json" | tr -d '\r\n')"
   if [[ -z "$last_release_json" ]]; then
@@ -151,6 +169,7 @@ if [[ "$command_name" == deploy ]]; then
       elif ! git -C "$REPO_ROOT" merge-base --is-ancestor "$last_release_sha" "$source_sha" 2>/dev/null; then
         version_note="no bump: last release commit ${last_release_sha} is not an ancestor of origin/main; base ${base_version} = ${base_floor}"
       else
+        release_from_sha="$last_release_sha"
         feat_count="$(git -C "$REPO_ROOT" log --no-merges --format='%s' "${last_release_sha}..${source_sha}" | grep -ciE '^feat(\([^)]*\))?!?:' || true)"
         if [[ ! "$feat_count" =~ ^[0-9]+$ ]]; then
           feat_count=0
@@ -167,6 +186,41 @@ if [[ "$command_name" == deploy ]]; then
     fi
   fi
   release_version="v${base_version}-${release_date}-${source_sha:0:4}"
+
+  # Generate the release notes timeline locally. The remote build tree is a
+  # git archive without .git, so only the generated JSON is shipped to it.
+  generate_releases_script="$REPO_ROOT/scripts/generate-releases.mjs"
+  if [[ ! -f "$generate_releases_script" ]]; then
+    release_notes_note="skipped: scripts/generate-releases.mjs not found; bundled releases.json kept"
+  else
+    if ! command -v node >/dev/null 2>&1; then
+      echo "Release notes generation requires local Node.js (node not found in PATH)." >&2
+      exit 1
+    fi
+    gen_dir="$(mktemp -d -t racepro-release-notes.XXXXXX)"
+    gen_args=(--publish --repo "$REPO_ROOT" --version "$release_version" --source-sha "$source_sha" --out "$gen_dir/releases.json" --history-out "$gen_dir/release-history.json")
+    if [[ -n "$release_history_json" ]]; then
+      printf '%s\n' "$release_history_json" > "$gen_dir/history-in.json"
+      gen_args+=(--history "$gen_dir/history-in.json")
+    fi
+    if [[ -n "$release_from_sha" ]]; then
+      gen_args+=(--last-sha "$release_from_sha")
+    fi
+    if ! release_notes_summary="$(node "$generate_releases_script" "${gen_args[@]}")"; then
+      rm -rf "$gen_dir"
+      echo "Release notes generation failed; aborting deploy before any remote changes." >&2
+      exit 1
+    fi
+    release_notes_summary="$(printf '%s' "$release_notes_summary" | tr -d '\r\n')"
+    if [[ $dry_run == 1 ]]; then
+      release_notes_note="dry-run preview: $release_notes_summary"
+    else
+      release_notes_note="$release_notes_summary"
+      releases_json_b64="$(node -e 'process.stdout.write(require("fs").readFileSync(process.argv[1]).toString("base64"))' "$gen_dir/releases.json")"
+      release_history_json_b64="$(node -e 'process.stdout.write(require("fs").readFileSync(process.argv[1]).toString("base64"))' "$gen_dir/release-history.json")"
+    fi
+    rm -rf "$gen_dir"
+  fi
 fi
 
 remote_header=$(cat <<EOF
@@ -179,6 +233,9 @@ CMD='$command_name'
 SOURCE_SHA='$source_sha'
 RELEASE_VERSION='$release_version'
 VERSION_NOTE='$version_note'
+RELEASE_NOTES_NOTE='$release_notes_note'
+RELEASES_JSON_B64='$releases_json_b64'
+RELEASE_HISTORY_JSON_B64='$release_history_json_b64'
 EOF
 )
 
@@ -225,6 +282,7 @@ SRC="$DIR/source"
 
 log "Deploy start version=$RELEASE_VERSION sha=$SOURCE_SHA startedAt=$DEPLOY_STARTED_AT"
 log "Version selection: $VERSION_NOTE"
+log "Release notes: $RELEASE_NOTES_NOTE"
 log "Log file: $LOG_FILE"
 
 BUILD_NODE_BIN="${RACEPRO_BUILD_NODE_BIN:-$ROOT/tools/node24/bin/node}"
@@ -272,6 +330,11 @@ rm -f "$SRC/frontend/.env.local"
 node -e 'const s = require(process.argv[1]); for (const k of ["open", "soon", "closed", "full"]) if (!s[k] || typeof s[k].label !== "string") throw Error("Invalid race status mapping: " + k)' "$SRC/backend/status.json"
 printf '%s\n' "$RELEASE_VERSION" > "$SRC/VERSION"
 log "Source prepared from archive: $SRC (VERSION=$RELEASE_VERSION, SHA=$SOURCE_SHA)"
+if [[ -n "$RELEASES_JSON_B64" ]]; then
+  mkdir -p "$SRC/frontend/src/data"
+  "$BUILD_NODE_BIN" -e 'const fs=require("fs");fs.writeFileSync(process.argv[2],Buffer.from(process.argv[1],"base64"))' "$RELEASES_JSON_B64" "$SRC/frontend/src/data/releases.json"
+  log "Release notes data injected: $SRC/frontend/src/data/releases.json"
+fi
 
 log "Installing npm dependencies (frontend, mobile, backend)"
 rm -rf "$SRC/frontend/node_modules" "$SRC/mobile/node_modules" "$SRC/backend/node_modules" 2>/dev/null || true
@@ -401,6 +464,11 @@ printf 'version=%s\nimage=%s\nhealth=%s\npublic_host=%s\nurl=https://%s/\nadmin=
 log "Running online acceptance checks"
 node "$SRC/scripts/acceptance.mjs" --base-url "https://$PUBLIC_HOST" --expected-version "$RELEASE_VERSION" --expected-sha "$SOURCE_SHA" --container "$CONTAINER" --amap-summary-file "$DIR/amap-build-summary.txt"
 log "Online acceptance checks passed"
+if [[ -n "$RELEASE_HISTORY_JSON_B64" ]]; then
+  "$BUILD_NODE_BIN" -e 'const fs=require("fs");fs.writeFileSync(process.argv[2],Buffer.from(process.argv[1],"base64"))' "$RELEASE_HISTORY_JSON_B64" "$DIR/release-history.json.tmp"
+  mv -f "$DIR/release-history.json.tmp" "$DIR/release-history.json"
+  log "Release history recorded: $DIR/release-history.json"
+fi
 printf '{"version":"%s","sha":"%s","image":"racepro:%s","imageId":"%s","deployedAt":"%s"}\n' \
   "$RELEASE_VERSION" "$SOURCE_SHA" "$RELEASE_VERSION" "$IMAGE_ID" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$DIR/last-release.json"
 log "Release metadata recorded: $DIR/last-release.json"
