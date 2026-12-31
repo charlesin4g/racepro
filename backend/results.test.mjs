@@ -48,7 +48,7 @@ test('成绩字段校验：必填项、格式错误与合并更新', () => {
     status: 'finished',
     notes: '旧备注',
   }
-  assert.deepEqual(buildResultInput({ raceName: '新赛事' }, current), { ...current, raceName: '新赛事', rankOverallGun: null, rankOverallNet: 10, rankGenderGun: null, rankGenderNet: 5, totalOverall: null, totalGender: null, totalGroup: null })
+  assert.deepEqual(buildResultInput({ raceName: '新赛事' }, current), { ...current, raceName: '新赛事', sourceUrl: '', rankOverallGun: null, rankOverallNet: 10, rankGenderGun: null, rankGenderNet: 5, totalOverall: null, totalGender: null, totalGroup: null })
   assert.throws(() => buildResultInput({ raceName: '' }, current), /赛事名称/)
   assert.throws(() => buildResultInput({ raceName: 'x', eventDate: '2026-13-01' }), /日期/)
   assert.throws(() => buildResultInput({ raceName: 'x', eventDate: '2026-02-30' }), /日期/)
@@ -118,6 +118,7 @@ test('成绩字段校验：必填项、格式错误与合并更新', () => {
     totalOverall: null, totalGender: null, totalGroup: null,
     status: 'dnf',
     notes: '备注',
+    sourceUrl: '',
   })
 
   // 兼容旧 finishTime 输入：归到净成绩并同步 finish_time。

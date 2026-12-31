@@ -168,6 +168,12 @@ export async function runAcceptanceChecks({
   }
   await request('results_api_unauth', '/api/v1/results', { expectedStatus: 401 })
   await request('track_file_unauth', '/api/v1/results/1/track/file', { expectedStatus: 401 })
+  await request('import_url_unauth', '/api/v1/results/import-url', {
+    method: 'POST',
+    expectedStatus: 401,
+    headers: { Origin: origin },
+    body: JSON.stringify({ url: 'https://example.com/result' }),
+  })
   await request('trainings_api_unauth', '/api/v1/trainings', { expectedStatus: 401 })
   await request('my_races_api_unauth', '/api/v1/me/races', { expectedStatus: 401 })
   await request('key_api_unauth', '/api/v1/admin/ai-import-keys', { expectedStatus: 401 })
@@ -217,6 +223,7 @@ const CLI_LABELS = {
   amap_build: 'amap',
   results_api_unauth: 'results_api_unauth',
   track_file_unauth: 'track_file_unauth',
+  import_url_unauth: 'import_url_unauth',
   trainings_api_unauth: 'trainings_api_unauth',
   my_races_api_unauth: 'my_races_api_unauth',
   key_api_unauth: 'key_api_unauth',

@@ -409,13 +409,18 @@ export function isolatedStore(pool, reads, allowSetup) {
           total_group AS "totalGroup",
           rank_overall AS "rankOverall",
           rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
-          source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"
+          source_note AS "sourceNote",source_url AS "sourceUrl",verified,created_at AS "createdAt",updated_at AS "updatedAt"
         FROM public.race_results WHERE user_id=$1${filter ? ' AND race_id=$2' : ''}
         ORDER BY event_date DESC NULLS LAST, created_at DESC`, filter ? [userId, filter] : [userId])
       return rows.map((row) => ({ ...row, trackFileUrl: row.trackKey ? `/api/v1/results/${row.id}/track/file` : '' }))
     },
     async createResult(userId, input) {
       const raceId = typeof input.raceId === 'string' && input.raceId !== '' ? input.raceId : null
+      // 来源字段由服务端 resolveResultSource 计算；缺省时保持旧行为 manual/''/false。
+      const source = ['manual','ai_import','web_import'].includes(input.source) ? input.source : 'manual'
+      const sourceUrl = typeof input.sourceUrl === 'string' ? input.sourceUrl : ''
+      const sourceNote = typeof input.sourceNote === 'string' ? input.sourceNote : ''
+      const verified = Boolean(input.verified)
       let row
       try {
         row = await withTransaction(pool, async (client) => {
@@ -430,9 +435,9 @@ export function isolatedStore(pool, reads, allowSetup) {
           const { rows } = await client.query(`INSERT INTO public.race_results(user_id,race_id,race_name,race_type,event_date,
               group_name,bib_no,finish_time,gun_time,net_time,
               net_distance_km,elevation_gain_m,elevation_loss_m,track_key,track_name,
-              rank_overall,rank_gender,rank_group,status,notes,source,source_note,itra_score,rank_overall_gun,rank_overall_net,rank_gender_gun,rank_gender_net,total_overall,total_gender,total_group)
+              rank_overall,rank_gender,rank_group,status,notes,source,source_note,itra_score,rank_overall_gun,rank_overall_net,rank_gender_gun,rank_gender_net,total_overall,total_gender,total_group,source_url,verified)
             VALUES($1,$2,$3,$4,$5,$6,$7,$8::interval,$9::interval,$10::interval,
-              $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'manual','',$21,$22,$23,$24,$25,$26,$27,$28)
+              $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$29,$30,$21,$22,$23,$24,$25,$26,$27,$28,$31,$32)
             RETURNING id::text AS id,race_id AS "raceId",race_name AS "raceName",
               race_type AS "raceType",to_char(event_date,'YYYY-MM-DD') AS "eventDate",
               group_name AS "groupName",bib_no AS "bibNo",
@@ -453,12 +458,13 @@ export function isolatedStore(pool, reads, allowSetup) {
               total_group AS "totalGroup",
               rank_overall AS "rankOverall",
               rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
-              source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"`,
+              source_note AS "sourceNote",source_url AS "sourceUrl",verified,created_at AS "createdAt",updated_at AS "updatedAt"`,
             [userId, input.raceId, input.raceName, input.raceType, input.eventDate, input.groupName, input.bibNo,
               input.finishTime, input.gunTime, input.netTime,
               input.netDistanceKm, input.elevationGainM, input.elevationLossM, input.trackKey, input.trackName,
               input.rankOverall, input.rankGender, input.rankGroup, input.status, input.notes, input.itraScore,
-              input.rankOverallGun ?? null, input.rankOverallNet ?? null, input.rankGenderGun ?? null, input.rankGenderNet ?? null, input.totalOverall ?? null, input.totalGender ?? null, input.totalGroup ?? null])
+              input.rankOverallGun ?? null, input.rankOverallNet ?? null, input.rankGenderGun ?? null, input.rankGenderNet ?? null, input.totalOverall ?? null, input.totalGender ?? null, input.totalGroup ?? null,
+              source, sourceNote, sourceUrl, verified])
           return rows[0]
         })
       } catch (error) {
@@ -489,7 +495,7 @@ export function isolatedStore(pool, reads, allowSetup) {
           total_group AS "totalGroup",
           rank_overall AS "rankOverall",
           rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
-          source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"
+          source_note AS "sourceNote",source_url AS "sourceUrl",verified,created_at AS "createdAt",updated_at AS "updatedAt"
         FROM public.race_results WHERE id=$1 AND user_id=$2`, [id, userId])
       return rows[0] ? { ...rows[0], trackFileUrl: rows[0].trackKey ? `/api/v1/results/${rows[0].id}/track/file` : '' } : null
     },
@@ -503,6 +509,7 @@ export function isolatedStore(pool, reads, allowSetup) {
         rankGender: 'rank_gender', rankGroup: 'rank_group', rankOverallGun: 'rank_overall_gun',
         rankOverallNet: 'rank_overall_net', rankGenderGun: 'rank_gender_gun', rankGenderNet: 'rank_gender_net',
         totalOverall: 'total_overall', totalGender: 'total_gender', totalGroup: 'total_group', status: 'status', notes: 'notes',
+        source: 'source', sourceNote: 'source_note', sourceUrl: 'source_url', verified: 'verified',
       }
       const keys = [...new Set(fields)].filter(key => Object.hasOwn(columns, key))
       const assignments = keys.map((key, i) => `${columns[key]}=$${i + 3}`)
@@ -530,7 +537,7 @@ export function isolatedStore(pool, reads, allowSetup) {
           total_group AS "totalGroup",
           rank_overall AS "rankOverall",
           rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
-          source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"`, [id, userId, ...keys.map(key => input[key])]))
+          source_note AS "sourceNote",source_url AS "sourceUrl",verified,created_at AS "createdAt",updated_at AS "updatedAt"`, [id, userId, ...keys.map(key => input[key])]))
       } catch (error) {
         // 修改 raceId 撞到同一用户已有赛事的唯一索引时同样返回 409，不泄漏 500。
         if (isUniqueViolation(error)) throw duplicateRaceError()
@@ -563,7 +570,7 @@ export function isolatedStore(pool, reads, allowSetup) {
           total_group AS "totalGroup",
           rank_overall AS "rankOverall",
           rank_gender AS "rankGender",rank_group AS "rankGroup",status,notes,source,
-          source_note AS "sourceNote",created_at AS "createdAt",updated_at AS "updatedAt"`,
+          source_note AS "sourceNote",source_url AS "sourceUrl",verified,created_at AS "createdAt",updated_at AS "updatedAt"`,
         [id, userId, trackKey, trackName])
       return rows[0] ? { ...rows[0], trackFileUrl: rows[0].trackKey ? `/api/v1/results/${rows[0].id}/track/file` : '' } : null
     },

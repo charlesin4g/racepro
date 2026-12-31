@@ -14,6 +14,7 @@ export const BASE_BACKEND_FILES = [
   's3.mjs',
   'results.mjs',
   'results-schema.mjs',
+  'url-import.mjs',
   'trainings.mjs',
   'trainings-schema.mjs',
   'race-my-races.mjs',

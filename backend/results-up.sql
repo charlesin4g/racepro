@@ -24,8 +24,10 @@ CREATE TABLE IF NOT EXISTS public.race_results (
   rank_group integer CHECK (rank_group IS NULL OR rank_group > 0),
   status text NOT NULL DEFAULT 'finished' CHECK (status IN ('finished','dnf','dns','dq')),
   notes text NOT NULL DEFAULT '' CHECK (char_length(notes) <= 1000),
-  source text NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','ai_import')),
+  source text NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','ai_import','web_import')),
   source_note text NOT NULL DEFAULT '' CHECK (char_length(source_note) <= 200),
+  source_url text NOT NULL DEFAULT '' CHECK (char_length(source_url) <= 500),
+  verified boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -46,9 +48,35 @@ ALTER TABLE public.race_results
   ADD COLUMN IF NOT EXISTS rank_gender_net integer,
   ADD COLUMN IF NOT EXISTS total_overall integer,
   ADD COLUMN IF NOT EXISTS total_gender integer,
-  ADD COLUMN IF NOT EXISTS total_group integer;
+  ADD COLUMN IF NOT EXISTS total_group integer,
+  ADD COLUMN IF NOT EXISTS source_url text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS verified boolean NOT NULL DEFAULT false;
 DO $$
+DECLARE
+  old_source_check record;
 BEGIN
+  -- 成绩来源（阶段 04-B）：旧约束只允许 manual/ai_import，统一替换为允许 web_import 的版本。
+  -- 旧表由行内 CHECK 自动命名为 race_results_source_check；这里按定义识别所有缺少 web_import 的旧来源约束，
+  -- 先删除再重建，重复执行保持幂等。
+  FOR old_source_check IN
+    SELECT conname
+    FROM pg_constraint
+    WHERE conrelid = 'public.race_results'::regclass
+      AND contype = 'c'
+      AND pg_get_constraintdef(oid) LIKE '%''manual''%'
+      AND pg_get_constraintdef(oid) LIKE '%''ai_import''%'
+      AND pg_get_constraintdef(oid) NOT LIKE '%''web_import''%'
+  LOOP
+    EXECUTE format('ALTER TABLE public.race_results DROP CONSTRAINT %I', old_source_check.conname);
+  END LOOP;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_source_check') THEN
+    ALTER TABLE public.race_results ADD CONSTRAINT race_results_source_check
+      CHECK (source IN ('manual','ai_import','web_import'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_source_url_check') THEN
+    ALTER TABLE public.race_results ADD CONSTRAINT race_results_source_url_check
+      CHECK (char_length(source_url) <= 500);
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.race_results'::regclass AND conname = 'race_results_race_type_check') THEN
     ALTER TABLE public.race_results ADD CONSTRAINT race_results_race_type_check
       CHECK (race_type IS NULL OR race_type IN ('trail','marathon'));

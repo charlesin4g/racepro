@@ -1,20 +1,113 @@
 // 个人成绩字段校验：成绩直接绑定当前登录用户，不做姓名/身份证号匹配，不做管理员录入。
-// source/sourceNote 为「AI 识别成绩单上传」预留，这里一律不接受客户端传入。
+// source/sourceNote/verified 由服务端控制（阶段 04-B 起 source 可为 manual/ai_import/web_import），
+// 客户端只能提交 sourceUrl（http/https、≤500 字符），其余来源字段一律忽略。
 // 枪声成绩 gunTime 与净成绩 netTime 分开维护；历史 finishTime 等价于 netTime。
 // 越野赛专属字段（净距离、净爬升、净下降、GPX 轨迹、单场 ITRA 表现分）仅对 trail 类型维护。
 export const STATUSES = ['finished', 'dnf', 'dns', 'dq']
 export const RACE_TYPES = ['trail', 'marathon']
+export const RESULT_SOURCES = ['manual', 'ai_import', 'web_import']
 export const RESULT_LIMITS = {
   raceName: 100,
   groupName: 50,
   bibNo: 20,
   notes: 1000,
   trackName: 200,
+  sourceUrl: 500,
+  sourceNote: 200,
 }
+const SOURCE_URL_MESSAGE = '来源链接需为 http/https 地址且不超过 500 个字符。'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const TIME_RE = /^(\d{1,2}):([0-5]\d):([0-5]\d)$/
 const DECIMAL_RE = /^\d+(\.\d+)?$/
+
+// 来源链接：仅接受 http/https 的合法 URL，trim 后可为空串（表示清除来源链接）。
+export function normalizeSourceUrl(value) {
+  if (typeof value !== 'string') throw invalid(SOURCE_URL_MESSAGE)
+  const text = value.trim()
+  if (!text) return ''
+  if (text.length > RESULT_LIMITS.sourceUrl || !/^https?:\/\//i.test(text)) throw invalid(SOURCE_URL_MESSAGE)
+  let url
+  try {
+    url = new URL(text)
+  } catch {
+    throw invalid(SOURCE_URL_MESSAGE)
+  }
+  if (
+    (url.protocol !== 'http:' && url.protocol !== 'https:') ||
+    !url.hostname || url.username || url.password
+  ) throw invalid(SOURCE_URL_MESSAGE)
+  return text
+}
+
+// 来源域名：取 URL host（含非默认端口时同 host），去掉常见的 www. 前缀，用于展示与 source_note。
+export function sourceHost(value) {
+  const url = value instanceof URL ? value : new URL(value)
+  return url.host.replace(/^www\./i, '')
+}
+
+// 统一按 Asia/Shanghai（UTC+8，无夏令时）取自然日，供来源备注日期与每日限频共用。
+export function shanghaiDate(now = new Date()) {
+  const date = now instanceof Date ? now : new Date(now)
+  return new Date(date.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10)
+}
+
+function buildSourceNote(sourceUrl, now) {
+  const note = `${sourceHost(sourceUrl)} · ${shanghaiDate(now)}`
+  return note.length > RESULT_LIMITS.sourceNote ? note.slice(0, RESULT_LIMITS.sourceNote) : note
+}
+
+// 由服务端决定 source/verified/source_note：
+// - 创建（current 为空/undefined）：sourceUrl 非空 → web_import + 待验证；为空 → manual。
+// - 编辑（仅当提交里显式带 sourceUrl 时由调用方传入）：URL 变化才重新标记待验证，
+//   ai_import 保持来源类型不变（只更新 source_url/source_note）；显式置空时 web_import 降回 manual。
+export function resolveResultSource({ current = null, sourceUrl = '', now = new Date() } = {}) {
+  const nextUrl = normalizeSourceUrl(sourceUrl)
+  if (!current || typeof current !== 'object') {
+    if (nextUrl) {
+      return {
+        source: 'web_import',
+        sourceUrl: nextUrl,
+        sourceNote: buildSourceNote(nextUrl, now),
+        verified: false,
+      }
+    }
+    return { source: 'manual', sourceUrl: '', sourceNote: '', verified: false }
+  }
+  const currentSource = RESULT_SOURCES.includes(current.source) ? current.source : 'manual'
+  const currentUrl = typeof current.sourceUrl === 'string' ? current.sourceUrl : ''
+  const currentNote = typeof current.sourceNote === 'string' ? current.sourceNote : ''
+  const currentVerified = Boolean(current.verified)
+  // URL 未变化：保持现有来源类型、备注与验证状态，不清空也不重置。
+  if (nextUrl && nextUrl === currentUrl) {
+    return {
+      source: currentSource,
+      sourceUrl: nextUrl,
+      sourceNote: currentNote,
+      verified: currentVerified,
+    }
+  }
+  if (!nextUrl) {
+    if (currentSource === 'ai_import') {
+      return { source: 'ai_import', sourceUrl: '', sourceNote: '', verified: currentVerified }
+    }
+    return { source: 'manual', sourceUrl: '', sourceNote: '', verified: false }
+  }
+  if (currentSource === 'ai_import') {
+    return {
+      source: 'ai_import',
+      sourceUrl: nextUrl,
+      sourceNote: buildSourceNote(nextUrl, now),
+      verified: currentVerified,
+    }
+  }
+  return {
+    source: 'web_import',
+    sourceUrl: nextUrl,
+    sourceNote: buildSourceNote(nextUrl, now),
+    verified: false,
+  }
+}
 
 function invalid(message) {
   return Object.assign(new Error(message), { status: 422 })
@@ -97,6 +190,11 @@ export function buildResultInput(data, current = {}, options = {}) {
   const groupName = text('groupName', '组别', RESULT_LIMITS.groupName, false)
   const bibNo = text('bibNo', '参赛号码', RESULT_LIMITS.bibNo, false)
   const notes = text('notes', '备注', RESULT_LIMITS.notes, false)
+
+  // 来源链接：未提交时沿用当前值；提交时必须是字符串（trim 后可为空串）且为合法 http/https URL。
+  // 客户端提交的 source/verified/sourceNote 一律忽略，不进入返回值。
+  let sourceUrl = typeof current?.sourceUrl === 'string' ? current.sourceUrl : ''
+  if (has('sourceUrl')) sourceUrl = normalizeSourceUrl(data.sourceUrl)
 
   let raceId = typeof current?.raceId === 'string' ? current.raceId : null
   if (has('raceId')) {
@@ -240,5 +338,6 @@ export function buildResultInput(data, current = {}, options = {}) {
     ...rankFields,
     status,
     notes,
+    sourceUrl,
   }
 }

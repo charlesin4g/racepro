@@ -27,6 +27,7 @@
 !backend/s3.mjs
 !backend/results.mjs
 !backend/results-schema.mjs
+!backend/url-import.mjs
 !backend/trainings.mjs
 !backend/trainings-schema.mjs
 !backend/race-my-races.mjs

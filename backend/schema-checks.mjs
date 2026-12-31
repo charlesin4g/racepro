@@ -33,6 +33,8 @@ const RESULTS_REQUIRED_COLUMNS = [
   'notes',
   'source',
   'source_note',
+  'source_url',
+  'verified',
   'created_at',
   'updated_at',
 ]
@@ -116,11 +118,31 @@ export async function assertResultsSchema(pool) {
   }
   const missing = RESULTS_REQUIRED_COLUMNS.filter((column) => !Object.hasOwn(types, column))
   const invalidRankTypes = ['rank_overall_gun', 'rank_overall_net', 'rank_gender_gun', 'rank_gender_net', 'total_overall', 'total_gender', 'total_group'].filter((column) => types[column] && types[column] !== 'integer')
-  if (missing.length || invalidRankTypes.length || types.id !== 'bigint') {
+  const invalidSourceTypes = [
+    ['source_url', 'text'],
+    ['verified', 'boolean'],
+  ].filter(([column, expected]) => Object.hasOwn(types, column) && types[column] !== expected)
+    .map(([column]) => column + '=' + types[column])
+  if (missing.length || invalidRankTypes.length || invalidSourceTypes.length || types.id !== 'bigint') {
     throw Error(
       'Incompatible public.race_results schema (missing columns: ' +
-      (missing.length ? missing.join(', ') : 'none') + '; id type: ' + (types.id || 'missing') + '; invalid rank types: ' + (invalidRankTypes.join(', ') || 'none') + '). ' +
+      (missing.length ? missing.join(', ') : 'none') + '; id type: ' + (types.id || 'missing') + '; invalid rank types: ' + (invalidRankTypes.join(', ') || 'none') +
+      '; incompatible source columns: ' + (invalidSourceTypes.join(', ') || 'none') + '). ' +
       'Apply backend/results-up.sql after resolving the legacy race_results table.',
+    )
+  }
+  const { rows: constraints } = await pool.query(`
+    SELECT conname, pg_get_constraintdef(oid) AS definition
+    FROM pg_constraint
+    WHERE conrelid = 'public.race_results'::regclass AND contype = 'c'`)
+  const hasSourceCheck = constraints.some((row) => row.conname === 'race_results_source_check' &&
+    /'manual'/.test(row.definition) && /'ai_import'/.test(row.definition) && /'web_import'/.test(row.definition))
+  const hasSourceUrlCheck = constraints.some((row) => row.conname === 'race_results_source_url_check')
+  if (!hasSourceCheck || !hasSourceUrlCheck) {
+    throw Error(
+      'Incompatible public.race_results schema (missing source/source_url CHECK constraints: ' +
+      [!hasSourceCheck ? 'race_results_source_check' : '', !hasSourceUrlCheck ? 'race_results_source_url_check' : ''].filter(Boolean).join(', ') + '). ' +
+      'Apply backend/results-up.sql to the target database.',
     )
   }
   const { rows: indexes } = await pool.query(`

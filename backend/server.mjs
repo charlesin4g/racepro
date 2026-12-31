@@ -8,8 +8,9 @@ import { fileURLToPath } from 'node:url'
 import { createAuth } from './auth.mjs'
 import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES, uploadPhoto, readPhoto, deletePhoto, isPhotoKey, MAX_PHOTO_BYTES, uploadTrack, readTrack, deleteTrack, isTrackKey, MAX_TRACK_BYTES, GENERIC_TRACK_CONTENT_TYPES, normalizeTrackContentType } from './s3.mjs'
 import { buildProfileUpdate, maskIdCard } from './profile.mjs'
-import { buildResultInput } from './results.mjs'
+import { buildResultInput, resolveResultSource } from './results.mjs'
 import { buildTrainingInput } from './trainings.mjs'
+import { createUrlImporter, UrlImportError } from './url-import.mjs'
 import {
   buildMyRaceCreate,
   buildMyRaceUpdate,
@@ -40,6 +41,14 @@ const db = await openStore(statusMap).catch(error => {
 })
 // Each result has one queue for update, upload and deletion in this server process.
 const resultQueues = new Map()
+// 成绩来源 URL 导入：进程内限频与 24h 缓存（仅保存解析候选，不保存页面原文）。
+// 单次导入总超时默认 8s，可通过 RACEPRO_URL_IMPORT_TIMEOUT_MS 在 5–10s 内调整。
+function urlImportTimeoutMs() {
+  const raw = Number(process.env.RACEPRO_URL_IMPORT_TIMEOUT_MS)
+  if (!Number.isFinite(raw)) return 8000
+  return Math.min(10000, Math.max(5000, Math.trunc(raw)))
+}
+const urlImporter = createUrlImporter({ limits: { timeoutMs: urlImportTimeoutMs() } })
 async function withResultLock(id, fn) {
   const previous = resultQueues.get(id) || Promise.resolve()
   let release
@@ -424,7 +433,24 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
       raceType,
       isValidTrackKey: isTrackKey,
     })
-    return db.createResult(user.id, input)
+    // source/verified/sourceNote 一律由服务端推导；客户端仅可提交 sourceUrl。
+    const source = resolveResultSource({ current: null, sourceUrl: input.sourceUrl })
+    return db.createResult(user.id, { ...input, ...source })
+  }
+  // 成绩来源 URL 导入（阶段 04-B）：仅登录用户本人可用，按会话 user.id 归属，无需 raceId 即可导入。
+  if (url.pathname === '/api/v1/results/import-url') {
+    if (trustedPrivateImport) fail(404, 'Not found')
+    const user = await auth.requireUser(req)
+    if (req.method !== 'POST') fail(405, 'Method not allowed')
+    const data = await body(req)
+    if (
+      data.raceId !== undefined && data.raceId !== null &&
+      (typeof data.raceId !== 'string' || data.raceId.trim().length > 200)
+    ) {
+      throw new UrlImportError('invalid_url', '该来源请求参数无效，请检查后重试或手动填写并附来源链接', { status: 422 })
+    }
+    const raceId = typeof data.raceId === 'string' ? data.raceId.trim() : undefined
+    return urlImporter.importUrl({ userId: user.id, raceId, url: data.url })
   }
   const resultMatch = /^\/api\/v1\/results\/(\d+)$/.exec(url.pathname)
   if (resultMatch) {
@@ -440,7 +466,13 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
         }
         const raceType = await resolveResultRaceType(user.id, data, current)
         const input = buildResultInput(data, current, { raceType, isValidTrackKey: isTrackKey })
-        const fields = Object.keys(data)
+        // 来源字段仅服务端可改：忽略客户端直接提交的 source/verified/sourceNote；
+        // 仅在显式提交 sourceUrl 时重算来源类型、备注与验证状态。
+        const fields = Object.keys(data).filter(key => key !== 'source' && key !== 'verified' && key !== 'sourceNote')
+        if (fields.includes('sourceUrl')) {
+          Object.assign(input, resolveResultSource({ current, sourceUrl: input.sourceUrl }))
+          fields.push('source', 'sourceNote', 'verified')
+        }
         if (fields.includes('netTime') || fields.includes('finishTime')) fields.push('netTime', 'finishTime')
         if (fields.includes('rankOverall') || fields.includes('rankOverallNet')) fields.push('rankOverall', 'rankOverallNet')
         if (fields.includes('rankGender') || fields.includes('rankGenderNet')) fields.push('rankGender', 'rankGenderNet')
@@ -1008,10 +1040,13 @@ const server = createServer(async (req, res) => {
   } catch (err) {
     if (!err.status) console.error(err.stack || err.message || err)
     res.statusCode = err.status || 500
+    if (err.retryAfterSeconds) res.setHeader('Retry-After', String(err.retryAfterSeconds))
     res.end(
       JSON.stringify({
         ...(err.code === 'conflict' ? { ok: false, code: 'conflict', current: err.current } : {}),
         ...(err.code === 'duplicate' ? { code: 'duplicate' } : {}),
+        ...(err.exposeCode ? { code: err.code } : {}),
+        ...(err.exposeCode && err.retryAfterSeconds ? { retryAfterSeconds: err.retryAfterSeconds } : {}),
         error: err.status ? err.message : '服务异常，请稍后重试。',
       }),
     )

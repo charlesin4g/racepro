@@ -627,3 +627,90 @@ test('personal race routes reach the authenticated backend with strict paths and
   }
   assert.equal(upstreamCalls.length, allowed.length * 2)
 })
+
+test('results import-url route is allowlisted through the gateway for POST only, keeping Host/Origin checks', async t => {
+  const upstreamCalls = []
+  const upstream = createServer((req, res) => {
+    const chunks = []
+    req.on('data', chunk => chunks.push(chunk))
+    req.on('end', () => {
+      const body = Buffer.concat(chunks).toString()
+      upstreamCalls.push({ method: req.method, path: req.url, cookie: req.headers.cookie || '', origin: req.headers.origin || '' })
+      res.setHeader('Content-Type', 'application/json')
+      if (req.headers.cookie !== 'racepro_session=valid-runner-session') {
+        res.statusCode = 401
+        return res.end(JSON.stringify({ error: '请先登录' }))
+      }
+      if (req.method !== 'POST') {
+        res.statusCode = 405
+        return res.end(JSON.stringify({ error: 'Method not allowed' }))
+      }
+      res.end(JSON.stringify({ ok: true, parsed: true, sourceUrl: 'https://example.com/r', host: 'example.com', candidates: [], echo: JSON.parse(body) }))
+    })
+  })
+  const publicPort = await listen(upstream)
+  t.after(() => close(upstream))
+  const proxy = createAdminProxy({
+    host: 'www.racepro.run',
+    origins: new Set(['https://www.racepro.run']),
+    publicPort,
+    privatePort: publicPort,
+    lanEnabled: false,
+    lanClients: [],
+  })
+  const port = await listen(proxy)
+  t.after(() => close(proxy))
+
+  const call = (path, method, { cookie = '', origin = 'https://www.racepro.run', body = JSON.stringify({ url: 'https://example.com/r', raceId: 'r1' }) } = {}) =>
+    new Promise((resolve, reject) => {
+      const req = httpRequest({
+        hostname: '127.0.0.1', port, path, method,
+        headers: {
+          host: 'www.racepro.run',
+          ...(origin ? { origin } : {}),
+          'content-type': 'application/json',
+          ...(cookie ? { cookie } : {}),
+        },
+      }, res => {
+        const chunks = []
+        res.on('data', chunk => chunks.push(chunk))
+        res.on('end', () => resolve({
+          status: res.statusCode,
+          body: Buffer.concat(chunks).toString() ? JSON.parse(Buffer.concat(chunks).toString()) : undefined,
+        }))
+      })
+      req.on('error', reject)
+      req.end(method === 'GET' ? undefined : body)
+    })
+
+  const auth = { cookie: 'racepro_session=valid-runner-session' }
+  const unauth = await call('/api/v1/results/import-url', 'POST')
+  assert.equal(unauth.status, 401)
+  assert.deepEqual(unauth.body, { error: '请先登录' })
+  const ok = await call('/api/v1/results/import-url', 'POST', auth)
+  assert.equal(ok.status, 200)
+  assert.equal(ok.body.ok, true)
+  assert.equal(ok.body.parsed, true)
+  assert.deepEqual(ok.body.echo, { url: 'https://example.com/r', raceId: 'r1' })
+  const getMethod = await call('/api/v1/results/import-url', 'GET', auth)
+  assert.equal(getMethod.status, 405)
+  assert.equal(upstreamCalls.at(-1).method, 'GET')
+  assert.equal(upstreamCalls.at(-1).path, '/api/v1/results/import-url')
+  assert.equal(upstreamCalls.at(-1).origin, 'https://www.racepro.run')
+  for (const options of [
+    { ...auth, origin: null },
+    { ...auth, origin: 'https://evil.example' },
+  ]) {
+    const denied = await call('/api/v1/results/import-url', 'POST', options)
+    assert.equal(denied.status, 403, JSON.stringify(options))
+  }
+  for (const [path, method] of [
+    ['/api/v1/results/import-url/extra', 'POST'],
+    ['/api/v1/results/import-urlx', 'POST'],
+    ['/api/v1/results/import-ur', 'POST'],
+  ]) {
+    const missing = await call(path, method, auth)
+    assert.equal(missing.status, 404, `${method} ${path}`)
+  }
+  assert.equal(upstreamCalls.length, 3)
+})
