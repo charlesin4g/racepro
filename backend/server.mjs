@@ -17,7 +17,7 @@ import {
 import { buildResultStats } from './result-stats.mjs'
 import { ADMIN_QUALITY_FILTERS } from './public-store.mjs'
 import { buildAvatarUrl, normalizeAvatarKey, readAvatar, uploadAvatar, isRelativeKey, extractAvatarKeyFromUrl, s3Config, MAX_AVATAR_BYTES, MAX_AVATAR_STORED_LENGTH, uploadPhoto, readPhoto, deletePhoto, isPhotoKey, MAX_PHOTO_BYTES, uploadTrack, readTrack, deleteTrack, isTrackKey, MAX_TRACK_BYTES, GENERIC_TRACK_CONTENT_TYPES, normalizeTrackContentType } from './s3.mjs'
-import { isNativeClientRequest, NATIVE_ORIGINS } from './admin-proxy.mjs'
+import { isNativeClientRequest, NATIVE_ORIGINS } from './native-client.mjs'
 import { buildProfileUpdate, maskIdCard } from './profile.mjs'
 import { buildResultInput, resolveResultSource, summarizeResults } from './results.mjs'
 import { buildTrainingInput } from './trainings.mjs'

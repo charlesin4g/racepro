@@ -28,6 +28,7 @@ export const BASE_BACKEND_FILES = [
   'profile.mjs',
   'gpx-stats.mjs',
   'ai-import.mjs',
+  'native-client.mjs',
   'private-ai-import.mjs',
   'package.json',
   'package-lock.json',

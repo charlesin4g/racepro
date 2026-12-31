@@ -2,14 +2,7 @@ import { createServer, request } from 'node:http'
 
 const importPath = '/api/v1/admin/races/ai-import'
 const normalizeIp = value => value?.startsWith('::ffff:') ? value.slice(7) : value
-// 原生 Capacitor 应用（CapacitorHttp）不受浏览器同源/Origin 约束；通过显式客户端请求头
-// 识别，并与 server.mjs 使用同一判定：仅当请求头为 native 且 Origin 缺失或为本地壳来源时豁免。
-export const NATIVE_CLIENT_HEADER = 'x-racepro-client'
-export const NATIVE_CLIENT_VALUE = 'native'
-export const NATIVE_ORIGINS = new Set(['capacitor://localhost', 'https://localhost', 'http://localhost'])
-export function isNativeClientRequest(headers) {
-  return headers?.[NATIVE_CLIENT_HEADER] === NATIVE_CLIENT_VALUE
-}
+import { isNativeClientRequest, NATIVE_ORIGINS, NATIVE_CLIENT_HEADER, NATIVE_CLIENT_VALUE } from './native-client.mjs'
 
 export function createAdminProxy({ host, lanHost, origins, publicPort, privatePort, lanEnabled, lanClients }) {
   const allowedHosts = new Set([host, lanHost].filter(Boolean))
