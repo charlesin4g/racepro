@@ -196,3 +196,7 @@
 [data-theme="trail"] .migration-panel, [data-theme="trail"] .migration-banner { background: var(--card); border-color: var(--line); }
 [data-theme="trail"] .migration-table thead th { background: var(--paper); }
 [data-theme="trail"] .migration-hint { color: var(--cta) !important; }
+
+/* 我的成绩中心（山野日历主题） */
+[data-theme="trail"] .result-metrics span { background: var(--paper); border-color: var(--line); }
+[data-theme="trail"] .results-pending-list li { border-color: var(--line); }

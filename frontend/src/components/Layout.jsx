@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
-import { IconChart, IconGrid, IconLogo, IconRunner, IconSearch, IconShield, IconStar } from './Icons'
+import { IconChart, IconGrid, IconLogo, IconRunner, IconSearch, IconShield, IconStar, IconTrophy } from './Icons'
 import { useApp } from '../context/AppContext'
 import { resolveHashRoute } from '../data/roles'
 import { fetchSiteStatus } from '../data/siteStatus'
@@ -16,6 +16,7 @@ export function documentTitleFor(location) {
       case 'my-races': return '我的赛事 · 赛事助手'
       case 'my-race-detail': return '我的赛事详情 · 赛事助手'
       case 'training': return '训练管理 · 赛事助手'
+      case 'results': return '我的成绩 · 赛事助手'
       case 'data-migration': return '本地数据迁移 · 赛事助手'
       case 'releases': return '版本说明 · 赛事助手'
       default: return '页面不存在 · 赛事助手'
@@ -42,6 +43,7 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
     (location.pathname === '/' && (location.hash === '#my-races' || location.hash.startsWith('#my-race/')))
   const onMyRacesRoute = onPersonalRoute
   const onTrainingRoute = location.pathname === '/' && resolveHashRoute(location.hash).name === 'training'
+  const onResultsRoute = location.pathname === '/' && resolveHashRoute(location.hash).name === 'results'
   const onOverviewRoute = location.pathname === '/' && resolveHashRoute(location.hash).name === 'home' && !onMyRacesRoute
   const onListRoute = location.pathname === '/races' || location.pathname.startsWith('/races/')
   const onAdminRoute = location.pathname === '/admin' || location.pathname.startsWith('/admin/')
@@ -110,6 +112,16 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
             >
               <IconRunner size={15} />
               训练管理
+            </Link>
+          )}
+          {(isRunner || isAdmin) && (
+            <Link
+              to="/#results"
+              className={`nav-link${onResultsRoute ? ' active' : ''}`}
+              aria-current={onResultsRoute ? 'page' : undefined}
+            >
+              <IconTrophy size={15} />
+              我的成绩
             </Link>
           )}
           {isAdmin && (
