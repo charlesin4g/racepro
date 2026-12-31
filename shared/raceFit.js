@@ -1,7 +1,7 @@
 // 适配度匹配（按我的水平）：确定性、可解释、非认证，全部在浏览器内用本人自填资料与本人成绩计算。
 // 不给百分比、不写「一定适合」、不做报名资格判断；qualifying/description 只展示原文。
 import { parseCutoffHours, parseDateTime } from './raceTime.js'
-import { groupDistanceKm } from './trailProfile.js'
+import { elevationGainLoss, groupDistanceKm } from './trailProfile.js'
 import { groupItraPoints } from './raceDetailUtils.js'
 
 export const FIT_DISCLAIMER = '自填 ITRA 与历史成绩仅在浏览器计算，仅供参考，不构成报名资格判断。'
@@ -258,7 +258,7 @@ export function evaluateRaceFit({ race, group = null, profile = null, results = 
   const raceType = race?.type === 'trail' || race?.type === 'marathon' ? race.type : ''
   const typeLabel = TYPE_LABELS[raceType] || ''
   const groupKm = evaluationGroup ? groupDistanceKm(race, evaluationGroup) : groupDistanceKm(race, null)
-  const groupGainM = num(String(evaluationGroup?.elevation || race?.elevation || '').match(/[+-]?\d+(?:\.\d+)?/)?.[0])
+  const groupGainM = elevationGainLoss(evaluationGroup?.elevation || race?.elevation || '').gain
   const cutoffHours = parseCutoffHours(evaluationGroup?.cutoff)
   const requ = {
     qualifying: String(evaluationGroup?.qualifying || race?.qualifying || '').trim(),

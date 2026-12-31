@@ -313,3 +313,15 @@ test('成绩时间解析与格式化', () => {
   assert.equal(formatSeconds(0), '00:00:00')
   assert.equal(formatSeconds(NaN), '')
 })
+
+test('组别累计爬升使用千分位格式时按完整数值评估（`+9,900 m` 不是 9）', () => {
+  const result = evaluateRaceFit({
+    race: raceWith({ name: '100K', distance: '100', elevation: '+9,900 m', cutoff: '30 小时', startTime: '06:00' }),
+    profile,
+    results: trailResults,
+  })
+  assert.equal(result.status, 'ok')
+  const elevation = result.factors.find((factor) => factor.dimension === 'elevation')
+  assert.match(elevation.text, /组别 9900 m \/ 历史最高 2500 m/)
+  assert.equal(result.factors.some((factor) => /组别 9 m/.test(factor.text)), false)
+})

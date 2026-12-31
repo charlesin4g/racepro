@@ -18,23 +18,30 @@ export function parseOfficialDistanceKm(value) {
   return numbers.join(' / ')
 }
 
+// 数值片段：允许千分位逗号（如 `+9,900 m`、`+12,345 / -10,200`），解析前去掉逗号。
+const ELEVATION_NUMBER = '[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?'
+
+function normalizeElevationNumber(raw) {
+  return normalizeNumber(String(raw ?? '').replace(/,/g, ''))
+}
+
 export function parseOfficialElevation(value) {
   const text = String(value ?? '').trim()
   if (!text) return { gain: '', loss: '' }
-  const gainLabel = /(?:累计)?爬升\s*[:：]?\s*([+-]?\d+(?:\.\d+)?)/.exec(text)
-  const lossLabel = /(?:累计)?下降\s*[:：]?\s*([+-]?\d+(?:\.\d+)?)/.exec(text)
+  const gainLabel = new RegExp('(?:累计)?爬升\\s*[:：]?\\s*(' + ELEVATION_NUMBER + ')').exec(text)
+  const lossLabel = new RegExp('(?:累计)?下降\\s*[:：]?\\s*(' + ELEVATION_NUMBER + ')').exec(text)
   if (gainLabel || lossLabel) {
     return {
-      gain: gainLabel ? normalizeNumber(gainLabel[1]) : '',
-      loss: lossLabel ? normalizeNumber(lossLabel[1]) : '',
+      gain: gainLabel ? normalizeElevationNumber(gainLabel[1]) : '',
+      loss: lossLabel ? normalizeElevationNumber(lossLabel[1]) : '',
     }
   }
-  const pair = /([+-]?\d+(?:\.\d+)?)\s*\/\s*([+-]?\d+(?:\.\d+)?)/.exec(text)
+  const pair = new RegExp('(' + ELEVATION_NUMBER + ')\\s*\\/\\s*(' + ELEVATION_NUMBER + ')').exec(text)
   if (pair) {
-    return { gain: normalizeNumber(pair[1]), loss: normalizeNumber(pair[2]) }
+    return { gain: normalizeElevationNumber(pair[1]), loss: normalizeElevationNumber(pair[2]) }
   }
-  const single = /([+-]?\d+(?:\.\d+)?)/.exec(text)
-  return { gain: single ? normalizeNumber(single[1]) : '', loss: '' }
+  const single = new RegExp('(' + ELEVATION_NUMBER + ')').exec(text)
+  return { gain: single ? normalizeElevationNumber(single[1]) : '', loss: '' }
 }
 
 // 仅当 groupName 能匹配到 race.groups 中的官方组别时才返回该组别数据。

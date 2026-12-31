@@ -36,6 +36,10 @@ test('爬升/下降解析：`+1457 / -198`、`+1233`、缺失与非法文本', (
   assert.deepEqual(elevationGainLoss('爬升 1500 米 / 下降 1200 米'), { gain: 1500, loss: 1200 })
   assert.deepEqual(elevationGainLoss(''), { gain: null, loss: null })
   assert.deepEqual(elevationGainLoss('待公布'), { gain: null, loss: null })
+  // 千分位逗号（真实赛事数据如 `+9,900 m`）不能被解析成 9。
+  assert.deepEqual(elevationGainLoss('+9,900 m'), { gain: 9900, loss: null })
+  assert.deepEqual(elevationGainLoss('+9,900 / -8,800'), { gain: 9900, loss: 8800 })
+  assert.deepEqual(elevationGainLoss('累计爬升 12,345 米，累计下降 11,000 米'), { gain: 12345, loss: 11000 })
 })
 
 test('爬升密度（m/km）：仅当爬升与距离均为正数时可算，否则 null', () => {
