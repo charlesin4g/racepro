@@ -7,13 +7,16 @@ const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
 
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:38080'
-const CHROME = process.env.CHROME_PATH ||
-  '/Users/torolleys/Library/Caches/ms-playwright/chromium-1217/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'
+const CHROME = process.env.CHROME_PATH || ''
 const USERNAME = process.env.RACEPRO_TEST_USERNAME || 'admin'
 const PASSWORD = process.env.RACEPRO_TEST_PASSWORD
 if (!PASSWORD) throw Error('Set RACEPRO_TEST_PASSWORD for the isolated test user')
 
-const browser = await chromium.launch({ headless: true, executablePath: CHROME })
+// 未设置 CHROME_PATH 时不传 executablePath，由 playwright-core 自行查找已安装浏览器。
+const browser = await chromium.launch({
+  headless: true,
+  ...(CHROME ? { executablePath: CHROME } : {}),
+})
 const errors = []
 const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
 const page = await context.newPage()

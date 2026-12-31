@@ -79,7 +79,7 @@ last=""
 for arg in "$@"; do last="$arg"; done
 if [[ "$last" == *RACEPRO_META_BEGIN* ]]; then
   if [[ "\${SSH_META_FAIL:-}" == "fail" ]]; then exit 255; fi
-  printf 'RACEPRO_META_BEGIN\\n'
+  if [[ "\${SSH_META_FAIL:-}" != "no-begin" ]]; then printf 'RACEPRO_META_BEGIN\\n'; fi
   if [[ -f "$SSH_REMOTE_DIR/release-history.json" ]]; then cat "$SSH_REMOTE_DIR/release-history.json"; fi
   printf '\\nRACEPRO_META_SEPARATOR\\n'
   if [[ -f "$SSH_REMOTE_DIR/last-release.json" ]]; then cat "$SSH_REMOTE_DIR/last-release.json"; fi
@@ -439,6 +439,87 @@ test('deploy.sh aborts without touching remote history when SSH metadata read fa
   assert.equal(existsSync(join(capture, 'count')), false)
   assert.equal(readFileSync(join(remote, 'release-history.json'), 'utf8'), remoteHistory)
   assert.deepEqual(readFileSync(join(remote, 'last-release.json')), lastReleaseBefore)
+
+  const missingBegin = runDeploy(work, {
+    remoteDir: remote,
+    captureDir: capture,
+    binDir: bin,
+    date: '20261231',
+    extraEnv: { SSH_META_FAIL: 'no-begin' },
+  })
+  assert.notEqual(missingBegin.result.status, 0)
+  assert.match(missingBegin.result.stderr, /Malformed remote release metadata response \(missing begin marker\)/)
+  assert.equal(missingBegin.sshCalls, 0, 'a response without begin marker must abort before any remote writes')
+  assert.equal(existsSync(join(capture, 'count')), false)
+  assert.equal(readFileSync(join(remote, 'release-history.json'), 'utf8'), remoteHistory)
+  assert.deepEqual(readFileSync(join(remote, 'last-release.json')), lastReleaseBefore)
+})
+
+test('deploy.sh keeps remote release history when RACEPRO_LAST_RELEASE_JSON overrides last-release.json', (t) => {
+  const scenario = createScenario(t)
+  const { upstream, work, bin, capture, remote, c5 } = scenario
+  const c6 = commit(upstream, 'feat(frontend): release after override', { date: '2026-12-29T10:00:00+08:00' })
+  git(upstream, 'push', '-q', 'origin', 'main')
+  const remoteHistory = `${JSON.stringify({
+    schemaVersion: 1,
+    releases: [
+      {
+        version: 'v0.1.13-20261230-aaaa',
+        baseVersion: '0.1.13',
+        date: '2026-12-30',
+        sha: 'a'.repeat(40),
+        fromSha: c5,
+        items: [{ type: 'fix', text: 'remote history fix' }],
+      },
+    ],
+  }, null, 2)}\n`
+  writeFileSync(join(remote, 'release-history.json'), remoteHistory)
+  const override = JSON.stringify({
+    version: `v0.1.12-20261220-${c5.slice(0, 4)}`,
+    sha: c5,
+  })
+
+  // Real deploys must still read the remote history even when last-release is
+  // overridden locally; a failed read aborts instead of overwriting history.
+  const failed = runDeploy(work, {
+    remoteDir: remote,
+    captureDir: capture,
+    binDir: bin,
+    date: '20261231',
+    extraEnv: { RACEPRO_LAST_RELEASE_JSON: override, SSH_META_FAIL: 'fail' },
+  })
+  assert.notEqual(failed.result.status, 0)
+  assert.match(failed.result.stderr, /Failed to read remote release metadata/)
+  assert.match(failed.result.stderr, /aborting deploy before any remote changes/)
+  assert.equal(failed.sshCalls, 0, 'no archive upload or remote script may run when metadata read fails')
+  assert.equal(existsSync(join(capture, 'count')), false)
+  assert.equal(readFileSync(join(remote, 'release-history.json'), 'utf8'), remoteHistory)
+
+  const deployed = runDeploy(work, {
+    remoteDir: remote,
+    captureDir: capture,
+    binDir: bin,
+    date: '20261231',
+    extraEnv: { RACEPRO_LAST_RELEASE_JSON: override },
+  })
+  assert.equal(deployed.result.status, 0, `${deployed.result.stderr}\n${deployed.result.stdout}`)
+  const expectedVersion = `v0.1.13-20261231-${c6.slice(0, 4)}`
+  assert.equal(extractHeader(deployed.remoteScript, 'RELEASE_VERSION'), expectedVersion)
+  assert.match(
+    extractHeader(deployed.remoteScript, 'VERSION_NOTE'),
+    /bump: 1 feat commit\(s\) since [0-9a-f]{7}/,
+  )
+  const history = decodeHistory(deployed.remoteScript)
+  assert.equal(history.doc.releases.length, 2)
+  assert.equal(history.doc.releases[0].version, 'v0.1.13-20261230-aaaa')
+  assert.equal(history.doc.releases[1].version, expectedVersion)
+  const releases = decodeReleases(deployed.remoteScript)
+  const entry = releases.releases.find((release) => release.version === '0.1.13')
+  assert.equal(entry.date, '2026-12-30')
+  assert.deepEqual(entry.items, [
+    { type: 'fix', text: 'remote history fix' },
+    { type: 'feat', text: 'release after override' },
+  ])
 })
 
 test('deploy.sh keeps historical VERSION anchors when the previous release precedes them', (t) => {

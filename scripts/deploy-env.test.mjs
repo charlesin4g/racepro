@@ -390,6 +390,9 @@ if [[ -f "$count_file" ]]; then n=$(( $(cat "$count_file") + 1 )); fi
 printf '%s' "$n" > "$count_file"
 printf '%s\n' "$@" > "$SSH_CAPTURE_DIR/args-$n.txt"
 cat > "$SSH_CAPTURE_DIR/stdin-$n.bin"
+if [[ "$*" == *RACEPRO_META_BEGIN* ]]; then
+  printf 'RACEPRO_META_BEGIN\n\nRACEPRO_META_SEPARATOR\n\nRACEPRO_META_END\n'
+fi
 exit 0
 `)
   chmodSync(ssh, 0o755)
@@ -411,7 +414,7 @@ exit 0
   assert.ok(!result.stdout.includes(forwardedKey) && !result.stderr.includes(forwardedKey))
   assert.ok(!result.stdout.includes(forwardedSecurity) && !result.stderr.includes(forwardedSecurity))
 
-  // 1) last-release read (no record), 2) source tar upload, 3) restricted override upload, 4) remote script on stdin.
+  // 1) remote release metadata read (empty history/last-release), 2) source tar upload, 3) restricted override upload, 4) remote script on stdin.
   const uploadArchive = readFileSync(join(capture, 'stdin-2.bin'))
   const archivePath = join(dir, 'uploaded.tar.gz')
   writeFileSync(archivePath, uploadArchive)

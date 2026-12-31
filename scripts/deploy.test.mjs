@@ -83,6 +83,9 @@ test('unified deploy.sh dry-run documents version, origin/main source, build and
   }
   assert.doesNotMatch(result.stdout, /editor-review-auto-import-backfill\.sql/)
   assert.match(result.stdout, /schema-probe\.mjs/)
+  assert.match(result.stdout, /schema-probe\.json\.tmp/)
+  assert.doesNotMatch(result.stdout, /schema-probe\.mjs" > "\$DIR\/schema-probe\.json"/)
+  assert.match(result.stdout, /LOCK_DIR="\$DIR\/\.deploy\.lock"/)
   assert.match(result.stdout, /to_regclass\('public\.race_editor'\)/)
   assert.match(result.stdout, /to_regclass\('public\.ai_import_keys'\)/)
   assert.match(result.stdout, /legacy table public\.ai_import_keys is missing/)
@@ -197,6 +200,10 @@ n=1
 if [[ -f "$count_file" ]]; then n=$(( $(cat "$count_file") + 1 )); fi
 printf '%s' "$n" > "$count_file"
 printf '%s\\n' "$@" > "$SSH_CAPTURE_DIR/args-$n.txt"
+if [[ "$*" == *RACEPRO_META_BEGIN* ]]; then
+  printf 'RACEPRO_META_BEGIN\\n\\nRACEPRO_META_SEPARATOR\\n\\nRACEPRO_META_END\\n'
+  exit 0
+fi
 cat > "$SSH_CAPTURE_DIR/stdin-$n.bin"
 exit 0
 `)
@@ -429,8 +436,12 @@ function runVersionScenario(t, {
 set -euo pipefail
 last=""
 for arg in "$@"; do last="$arg"; done
-if [[ "$last" == *last-release.json* ]]; then
-  if [[ -f "$SSH_LAST_RELEASE_FILE" ]]; then cat "$SSH_LAST_RELEASE_FILE"; fi
+if [[ "$last" == *RACEPRO_META_BEGIN* ]]; then
+  printf 'RACEPRO_META_BEGIN\\n'
+  if [[ -n "\${SSH_HISTORY_FILE:-}" && -f "$SSH_HISTORY_FILE" ]]; then cat "$SSH_HISTORY_FILE"; fi
+  printf '\\nRACEPRO_META_SEPARATOR\\n'
+  if [[ -n "\${SSH_LAST_RELEASE_FILE:-}" && -f "$SSH_LAST_RELEASE_FILE" ]]; then cat "$SSH_LAST_RELEASE_FILE"; fi
+  printf '\\nRACEPRO_META_END\\n'
   exit 0
 fi
 count_file="$SSH_CAPTURE_DIR/count"
@@ -446,6 +457,7 @@ exit 0
   const env = cleanEnv({
     SSH_CAPTURE_DIR: capture,
     SSH_LAST_RELEASE_FILE: lastReleaseFile,
+    SSH_HISTORY_FILE: join(dir, 'release-history.json'),
     PATH: `${bin}:${process.env.PATH}`,
     RACEPRO_RELEASE_DATE: '20261229',
   })
@@ -640,4 +652,22 @@ test('deploy.sh dry-run previews auto-bump from RACEPRO_LAST_RELEASE_JSON withou
   assert.equal(fallbackHeader.releaseVersion, `v0.1.17-20261229-${fallback.originSha.slice(0, 4)}`)
   assert.match(fallbackHeader.versionNote, /no bump: dry-run did not read remote last-release\.json/)
   assert.equal(existsSync(join(fallback.capture, 'count')), false, 'dry-run must not call ssh')
+})
+
+test('deploy.sh rejects a leading-zero VERSION and safely quotes header values', (t) => {
+  const invalid = runVersionScenario(t, { repoVersion: '01.2.3' })
+  assert.notEqual(invalid.result.status, 0)
+  assert.match(invalid.result.stderr, /Invalid VERSION in origin\/main: 01\.2\.3/)
+
+  const quoted = spawnSync('bash', [deploySh, '--dry-run'], {
+    cwd: repo,
+    encoding: 'utf8',
+    env: cleanEnv({
+      RACEPRO_RELEASE_DATE: '20261229',
+      RACEPRO_TEST_PUBLIC_HOST: "www.example.test'; echo injected; '",
+    }),
+  })
+  assert.equal(quoted.status, 0, quoted.stderr)
+  assert.match(quoted.stdout, /^PUBLIC_HOST='www\.example\.test'.*injected.*'$/m)
+  assert.equal(spawnSync('bash', ['-n'], { input: quoted.stdout, encoding: 'utf8' }).status, 0)
 })

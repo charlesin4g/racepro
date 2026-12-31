@@ -28,6 +28,13 @@ export function buildMigrationPlan(groups) {
   })
 }
 
+export function optionValue(args, name) {
+  const index = args.indexOf(name)
+  if (index === -1) return undefined
+  const value = args[index + 1]
+  return value !== undefined && !value.startsWith('--') ? value : undefined
+}
+
 function loadDotEnv(path) {
   try {
     for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
@@ -40,9 +47,9 @@ function loadDotEnv(path) {
 
 async function main() {
   const args = process.argv.slice(2)
-  const raceId = args[args.indexOf('--race-id') + 1] ||
+  const raceId = optionValue(args, '--race-id') ||
     '607ca073-ed5b-49d4-8f0f-f6d638bbe173'
-  loadDotEnv(args[args.indexOf('--env-file') + 1] || new URL('../backend/.env.local', import.meta.url))
+  loadDotEnv(optionValue(args, '--env-file') || new URL('../backend/.env.local', import.meta.url))
 
   const { readFileSync: read } = await import('node:fs')
   const { postgresPool } = await import('../backend/postgres.mjs')

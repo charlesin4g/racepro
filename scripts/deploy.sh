@@ -116,7 +116,7 @@ if [[ "$command_name" == deploy ]]; then
     exit 1
   fi
   repo_version="$(git -C "$REPO_ROOT" show "$source_sha:VERSION" | tr -d '\r\n')"
-  if [[ ! "$repo_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  if [[ ! "$repo_version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
     echo "Invalid VERSION in origin/main: $repo_version" >&2
     exit 1
   fi
@@ -134,33 +134,51 @@ if [[ "$command_name" == deploy ]]; then
   base_version="$repo_version"
   last_release_json=""
   release_history_json="${RACEPRO_RELEASE_HISTORY_JSON:-}"
-  if [[ -n "${RACEPRO_LAST_RELEASE_JSON:-}" ]]; then
-    last_release_json="$RACEPRO_LAST_RELEASE_JSON"
-  elif [[ $dry_run != 1 ]]; then
+  need_remote_last_release=0
+  need_remote_history=0
+  if [[ $dry_run != 1 ]]; then
+    if [[ -z "${RACEPRO_LAST_RELEASE_JSON:-}" ]]; then
+      need_remote_last_release=1
+    fi
+    if [[ -z "${RACEPRO_RELEASE_HISTORY_JSON:-}" ]]; then
+      need_remote_history=1
+    fi
+  fi
+  remote_last_release_json=""
+  remote_release_history_json=""
+  if (( need_remote_last_release == 1 || need_remote_history == 1 )); then
     # The begin/end markers are printed only after the SSH connection succeeds,
-    # so a failed or truncated metadata read aborts instead of looking like an
-    # empty remote history (which would overwrite release-history.json later).
+    # so a failed, malformed or truncated metadata read aborts instead of looking
+    # like an empty remote history (which would overwrite release-history.json
+    # later). RACEPRO_LAST_RELEASE_JSON only overrides last-release.json and
+    # never skips reading the remote release-history.json.
     if ! remote_meta="$(ssh_cmd "printf 'RACEPRO_META_BEGIN\n'; cat '$REMOTE_DIR/release-history.json' 2>/dev/null || true; printf '\nRACEPRO_META_SEPARATOR\n'; cat '$REMOTE_DIR/last-release.json' 2>/dev/null || true; printf '\nRACEPRO_META_END\n'" < /dev/null)"; then
       echo "Failed to read remote release metadata (release-history.json/last-release.json) over SSH; aborting deploy before any remote changes." >&2
       exit 1
     fi
-    meta_body="$remote_meta"
-    if grep -qx 'RACEPRO_META_BEGIN' <<< "$remote_meta"; then
-      if ! grep -qx 'RACEPRO_META_END' <<< "$remote_meta"; then
-        echo "Truncated remote release metadata response (missing end marker); aborting deploy before any remote changes." >&2
-        exit 1
-      fi
-      meta_body="$(printf '%s\n' "$remote_meta" | awk '/^RACEPRO_META_BEGIN$/ { inside = 1; next } /^RACEPRO_META_END$/ { inside = 0; next } inside { print }')"
+    if ! grep -qx 'RACEPRO_META_BEGIN' <<< "$remote_meta"; then
+      echo "Malformed remote release metadata response (missing begin marker); aborting deploy before any remote changes." >&2
+      exit 1
     fi
-    if grep -qx 'RACEPRO_META_SEPARATOR' <<< "$meta_body"; then
-      remote_history_json="$(printf '%s\n' "$meta_body" | awk '/^RACEPRO_META_SEPARATOR$/ { seen = 1 } !seen { print }')"
-      last_release_json="$(printf '%s\n' "$meta_body" | awk 'seen { print } /^RACEPRO_META_SEPARATOR$/ { seen = 1 }')"
-      if [[ -z "${RACEPRO_RELEASE_HISTORY_JSON:-}" ]]; then
-        release_history_json="$remote_history_json"
-      fi
-    else
-      last_release_json="$meta_body"
+    if ! grep -qx 'RACEPRO_META_END' <<< "$remote_meta"; then
+      echo "Truncated remote release metadata response (missing end marker); aborting deploy before any remote changes." >&2
+      exit 1
     fi
+    meta_body="$(printf '%s\n' "$remote_meta" | awk '/^RACEPRO_META_BEGIN$/ { inside = 1; next } /^RACEPRO_META_END$/ { inside = 0; next } inside { print }')"
+    if ! grep -qx 'RACEPRO_META_SEPARATOR' <<< "$meta_body"; then
+      echo "Malformed remote release metadata response (missing separator); aborting deploy before any remote changes." >&2
+      exit 1
+    fi
+    remote_release_history_json="$(printf '%s\n' "$meta_body" | awk '/^RACEPRO_META_SEPARATOR$/ { seen = 1 } !seen { print }')"
+    remote_last_release_json="$(printf '%s\n' "$meta_body" | awk 'seen { print } /^RACEPRO_META_SEPARATOR$/ { seen = 1 }')"
+  fi
+  if (( need_remote_last_release == 1 )); then
+    last_release_json="$remote_last_release_json"
+  elif [[ -n "${RACEPRO_LAST_RELEASE_JSON:-}" ]]; then
+    last_release_json="${RACEPRO_LAST_RELEASE_JSON}"
+  fi
+  if (( need_remote_history == 1 )); then
+    release_history_json="$remote_release_history_json"
   fi
   last_release_json="$(printf '%s' "$last_release_json" | tr -d '\r\n')"
   if [[ -z "$last_release_json" ]]; then
@@ -252,21 +270,27 @@ if [[ "$command_name" == deploy ]]; then
   fi
 fi
 
-remote_header=$(cat <<EOF
-ROOT='$REMOTE_ROOT'
-DIR='$REMOTE_DIR'
-BASE_ENV='$BASE_ENV'
-CONTAINER='$CONTAINER'
-PUBLIC_HOST='$PUBLIC_HOST'
-CMD='$command_name'
-SOURCE_SHA='$source_sha'
-RELEASE_VERSION='$release_version'
-VERSION_NOTE='$version_note'
-RELEASE_NOTES_NOTE='$release_notes_note'
-RELEASES_JSON_B64='$releases_json_b64'
-RELEASE_HISTORY_JSON_B64='$release_history_json_b64'
-EOF
-)
+# Single-quote a value so it can be embedded safely in the generated remote script.
+sh_quote() {
+  local value="${1-}"
+  value=${value//\'/\'\\\'\'}
+  printf "'%s'" "$value"
+}
+
+remote_header="$(
+  printf 'ROOT=%s\n' "$(sh_quote "$REMOTE_ROOT")"
+  printf 'DIR=%s\n' "$(sh_quote "$REMOTE_DIR")"
+  printf 'BASE_ENV=%s\n' "$(sh_quote "$BASE_ENV")"
+  printf 'CONTAINER=%s\n' "$(sh_quote "$CONTAINER")"
+  printf 'PUBLIC_HOST=%s\n' "$(sh_quote "$PUBLIC_HOST")"
+  printf 'CMD=%s\n' "$(sh_quote "$command_name")"
+  printf 'SOURCE_SHA=%s\n' "$(sh_quote "$source_sha")"
+  printf 'RELEASE_VERSION=%s\n' "$(sh_quote "$release_version")"
+  printf 'VERSION_NOTE=%s\n' "$(sh_quote "$version_note")"
+  printf 'RELEASE_NOTES_NOTE=%s\n' "$(sh_quote "$release_notes_note")"
+  printf 'RELEASES_JSON_B64=%s\n' "$(sh_quote "$releases_json_b64")"
+  printf 'RELEASE_HISTORY_JSON_B64=%s\n' "$(sh_quote "$release_history_json_b64")"
+)"
 
 remote_body=$(cat <<'REMOTE_EOF'
 set -euo pipefail
@@ -287,6 +311,19 @@ if [[ "$CMD" != deploy ]]; then
   exit 2
 fi
 
+LOCK_DIR="$DIR/.deploy.lock"
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+  echo "Another deployment is already running (lock directory $LOCK_DIR exists); refusing concurrent deploy." >&2
+  exit 1
+fi
+cleanup_frontend_env() {
+  [[ -n "${BUILD_ENV_FILE:-}" ]] && rm -f "$BUILD_ENV_FILE"
+  [[ -n "${OVERRIDE_ENV_FILE:-}" ]] && rm -f "$OVERRIDE_ENV_FILE"
+  return 0
+}
+cleanup_deploy_lock() { rmdir "$LOCK_DIR" 2>/dev/null || true; }
+trap 'cleanup_frontend_env; cleanup_deploy_lock' EXIT
+
 DEPLOY_STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 LOG_FILE="$DIR/deploy-${RELEASE_VERSION}.log"
 : > "$LOG_FILE"
@@ -300,8 +337,6 @@ SECRETS_DIR="$DIR/secrets"
 DEPLOY_ENV_FILE="${RACEPRO_DEPLOY_ENV_FILE:-$ROOT/secrets/deploy.env}"
 OVERRIDE_ENV_FILE="$SECRETS_DIR/deploy-override.env"
 BUILD_ENV_FILE="$SECRETS_DIR/frontend-build.env"
-cleanup_frontend_env() { rm -f "$BUILD_ENV_FILE" "$OVERRIDE_ENV_FILE"; }
-trap cleanup_frontend_env EXIT
 
 test -f "$BASE_ENV"
 BASE_DIR=$(dirname "$BASE_ENV")
@@ -476,11 +511,18 @@ if [[ -z "$RACEPRO_DB_HOST" || -z "$RACEPRO_DB_PORT" || -z "$RACEPRO_DB_USER" ||
   exit 1
 fi
 log "Running database schema probe"
-if ! node "$SRC/scripts/schema-probe.mjs" > "$DIR/schema-probe.json"; then
+SCHEMA_PROBE_TMP="$DIR/schema-probe.json.tmp"
+if ! node "$SRC/scripts/schema-probe.mjs" > "$SCHEMA_PROBE_TMP"; then
+  rm -f "$SCHEMA_PROBE_TMP"
   log "ERROR: Database schema check failed" >&2
   exit 1
 fi
-SCHEMA_CHECK=$(node -e 'const fs=require("fs"); const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(!r.ok || !r.readOnly) process.exit(1); console.log("Database schema check: OK (" + r.schema.tableCount + " tables, " + r.schema.columnCount + " columns)")' "$DIR/schema-probe.json")
+if ! SCHEMA_CHECK=$(node -e 'const fs=require("fs"); const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if(!r.ok || !r.readOnly) process.exit(1); console.log("Database schema check: OK (" + r.schema.tableCount + " tables, " + r.schema.columnCount + " columns)")' "$SCHEMA_PROBE_TMP"); then
+  rm -f "$SCHEMA_PROBE_TMP"
+  log "ERROR: Database schema check output is invalid" >&2
+  exit 1
+fi
+mv -f "$SCHEMA_PROBE_TMP" "$DIR/schema-probe.json"
 log "$SCHEMA_CHECK"
 
 log "Updating runtime environment and replacing container $CONTAINER"
@@ -591,8 +633,9 @@ if [[ "$command_name" == deploy ]]; then
     fi
   done
   remote_script_file="$(mktemp -t racepro-remote-script.XXXXXX.sh)"
+  source_archive=""
+  trap 'rm -f ${remote_script_file:+"$remote_script_file"} ${source_archive:+"$source_archive"}' EXIT
   source_archive="$(mktemp -t racepro-source.XXXXXX.tar.gz)"
-  trap 'rm -f "$remote_script_file" "$source_archive"' EXIT
   printf '%s\n' "$remote_script" > "$remote_script_file"
   git -C "$REPO_ROOT" archive --format=tar.gz --output="$source_archive" "$source_sha"
   ssh_cmd "rm -rf '$REMOTE_DIR/source.new' '$REMOTE_DIR/source.old' && mkdir -p '$REMOTE_DIR/source.new' && tar -C '$REMOTE_DIR/source.new' -xzf - && if [ -d '$REMOTE_DIR/source' ]; then mv '$REMOTE_DIR/source' '$REMOTE_DIR/source.old'; fi && mv '$REMOTE_DIR/source.new' '$REMOTE_DIR/source' && rm -rf '$REMOTE_DIR/source.old'" < "$source_archive"

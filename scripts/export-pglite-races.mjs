@@ -5,6 +5,7 @@
 import { createRequire } from 'node:module'
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const [dataDir, outputPath] = process.argv.slice(2)
 if (!dataDir || !outputPath) {
@@ -12,17 +13,22 @@ if (!dataDir || !outputPath) {
   process.exit(2)
 }
 
+const repoRoot = fileURLToPath(new URL('..', import.meta.url))
 const require = createRequire(import.meta.url)
 let PGlite
-try {
-  ;({ PGlite } = require('@electric-sql/pglite'))
-} catch {
+for (const candidate of [
+  process.env.PGLITE_PATH,
+  '@electric-sql/pglite',
+  resolve(repoRoot, 'backend/node_modules/@electric-sql/pglite'),
+].filter(Boolean)) {
   try {
-    ;({ PGlite } = require('/Users/torolleys/orca/workspaces/racepro/sardine/backend/node_modules/@electric-sql/pglite'))
-  } catch {
-    console.error('@electric-sql/pglite is not installed. Install it locally, or use --pglite-sql with a pre-generated SQL file.')
-    process.exit(2)
-  }
+    ;({ PGlite } = require(candidate))
+    break
+  } catch { /* try next candidate */ }
+}
+if (!PGlite) {
+  console.error('@electric-sql/pglite is not installed. Run `npm ci` in backend/, set PGLITE_PATH to a PGlite module, or install @electric-sql/pglite locally.')
+  process.exit(2)
 }
 
 const db = new PGlite(resolve(dataDir))
