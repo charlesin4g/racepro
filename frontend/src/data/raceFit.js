@@ -113,9 +113,19 @@ export function fitAvailability({ loggedIn = false, profile = null, results = []
       showMyRacesLink: true,
     }
   }
+  // 只有自填 ITRA、没有完赛成绩时无法计算距离/爬升/关门等维度，因此不参与分档排序，
+  // 不能标记为 ready（否则页面会宣称已按水平排序，实际所有赛事都无档位）。
+  if (!inputs.hasResults) {
+    return {
+      state: 'limited',
+      message: '仅有自填 ITRA 指数/表现分，缺少完赛成绩，暂无法分档与排序；记录完赛成绩后可查看参考适配。',
+      showProfileLink: false,
+      showMyRacesLink: true,
+    }
+  }
   return {
     state: 'ready',
-    message: inputs.hasResults ? '' : '尚未记录完赛成绩，暂按自填 ITRA 做有限参考。',
+    message: '',
     showProfileLink: false,
     showMyRacesLink: false,
   }

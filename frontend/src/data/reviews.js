@@ -160,7 +160,8 @@ export function validateReviewInput({ rating, content }) {
   const n = Number(rating)
   if (!Number.isInteger(n) || n < REVIEW_RATING_MIN || n > REVIEW_RATING_MAX)
     errors.rating = '请选择 1 至 5 星评分。'
-  const text = String(content ?? '')
+  // 与后端 normalizeReviewInput 一致：先 trim 再按 1000 字符校验。
+  const text = String(content ?? '').trim()
   if (text.length > REVIEW_CONTENT_MAX)
     errors.content = `心得内容不能超过 ${REVIEW_CONTENT_MAX} 个字符。`
   return errors

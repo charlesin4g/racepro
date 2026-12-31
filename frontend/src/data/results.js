@@ -1,5 +1,15 @@
 // 个人成绩：仅登录用户本人可见，手动录入/编辑/删除，不做姓名或身份证号匹配，也不做管理员录入。
 // source/sourceNote/verified 由服务端固定写入；前端只提交用户填写的 sourceUrl（空串表示手动来源）。
+import { notifyUnauthorized } from '../apiClient.js'
+
+function resultHttpError(res, data, fallback) {
+  if (res.status === 401) notifyUnauthorized()
+  const error = new Error(data.error || fallback)
+  error.status = res.status
+  if (data.code !== undefined) error.code = data.code
+  return error
+}
+
 export const RESULTS_API = '/api/v1/results'
 // 标准距离组别（阶段 04-A）：与后端 backend/results.mjs 的 STANDARD_GROUPS 保持一致。
 export const STANDARD_GROUPS = ['5', '10', '半马', '全马', '50', '100', '其他']
@@ -29,6 +39,7 @@ export function recommendStandardGroup(distance) {
 
 export function resultSourceLabel(source) {
   if (source === 'ai_import') return 'AI 识别'
+  if (source === 'web_import') return '成绩页导入'
   return '手动录入'
 }
 
@@ -195,7 +206,7 @@ export async function fetchResults(raceId) {
     : ''
   const res = await fetch(RESULTS_API + query, { credentials: 'same-origin' })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || '加载成绩记录失败。')
+  if (!res.ok) throw resultHttpError(res, data, '加载成绩记录失败。')
   return Array.isArray(data) ? data : []
 }
 
@@ -203,7 +214,7 @@ export async function fetchResults(raceId) {
 export async function fetchResultsSummary() {
   const res = await fetch(RESULTS_API + '/summary', { credentials: 'same-origin' })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || '加载个人最佳失败。')
+  if (!res.ok) throw resultHttpError(res, data, '加载个人最佳失败。')
   const groups = Array.isArray(data.groups) ? data.groups : []
   return {
     totals: {
@@ -233,6 +244,7 @@ export async function createResult(form, isTrail = false, fallbackRaceType = '',
     const fallback = res.status === 409 ? '该赛事已有成绩记录，请直接修正已有成绩。' : '保存成绩失败。'
     const error = new Error(res.status >= 500 ? '成绩是否已保存还不确定，请刷新成绩列表确认后再操作。' : data.error || fallback)
     // 附上 HTTP 状态与可选 code，便于页面区分 409（已有成绩）与 5xx（结果不确定）。
+    if (res.status === 401) notifyUnauthorized()
     error.status = res.status
     if (data.code) error.code = data.code
     if (res.status >= 500) error.uncertain = true
@@ -255,8 +267,7 @@ export async function updateResult(id, form, isTrail = false, fallbackRaceType =
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
-    const error = new Error(data.error || '更新成绩失败。')
-    error.code = data.code
+    const error = resultHttpError(res, data, '更新成绩失败。')
     error.current = data.current
     throw error
   }
@@ -269,7 +280,7 @@ export async function deleteResult(id) {
     credentials: 'same-origin',
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || '删除成绩失败。')
+  if (!res.ok) throw resultHttpError(res, data, '删除成绩失败。')
   return true
 }
 
@@ -293,7 +304,7 @@ export async function uploadResultTrack(resultId, file) {
     throw error
   }
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || '轨迹上传失败，请稍后重试。')
+  if (!res.ok) throw resultHttpError(res, data, '轨迹上传失败，请稍后重试。')
   return data
 }
 
@@ -303,7 +314,7 @@ export async function deleteResultTrack(resultId) {
     credentials: 'same-origin',
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || '删除轨迹失败。')
+  if (!res.ok) throw resultHttpError(res, data, '删除轨迹失败。')
   return data
 }
 
@@ -314,10 +325,6 @@ export async function fetchResultTrackSplits(resultId) {
   })
   if (res.status === 404) return null
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) {
-    const error = new Error(data.error || '加载每公里分段失败。')
-    error.status = res.status
-    throw error
-  }
+  if (!res.ok) throw resultHttpError(res, data, '加载每公里分段失败。')
   return data
 }

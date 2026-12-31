@@ -51,7 +51,7 @@ async function setupRegister(t, options = {}) {
   globalThis.document = dom.window.document
   const calls = { log: [], navigate: [], openLogin: 0, clear: 0, register: 0, validate: 0 }
   let app = {
-    register: async () => { calls.register += 1; return {} },
+    register: options.register || (async () => { calls.register += 1; return {} }),
     role: ROLES.RUNNER,
     openLogin: () => { calls.openLogin += 1; calls.log.push('openLogin') },
     clearRegisterTransition: () => { calls.clear += 1 },
@@ -193,6 +193,41 @@ test('注册成功：保留状态提示并聚焦，文案与目标均为个人�
   assert.equal(ui.calls.clear, 0)
   await ui.unmount()
   assert.equal(ui.calls.clear, 1)
+})
+
+test('注册冲突按 409 状态定位到账号字段并聚焦，其它错误仍落到顶部横幅', async (t) => {
+  const conflict = await setupRegister(t, {
+    register: async () => {
+      throw Object.assign(new Error('账号不可用或注册受限，请更换账号或稍后重试。'), { status: 409 })
+    },
+  })
+  await act(async () => {
+    document.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))
+  })
+  await act(async () => { await Promise.resolve(); await Promise.resolve() })
+  const fieldError = document.getElementById('register-username-error')
+  assert.ok(fieldError)
+  assert.equal(fieldError.getAttribute('role'), 'alert')
+  assert.match(fieldError.textContent, /账号不可用/)
+  assert.equal(document.getElementById('register-username').getAttribute('aria-invalid'), 'true')
+  assert.equal(document.activeElement, document.getElementById('register-username'))
+  assert.equal(document.querySelector('.register-overlay .success-banner.error'), null)
+  await conflict.unmount()
+
+  const other = await setupRegister(t, {
+    register: async () => {
+      throw Object.assign(new Error('注册尝试过于频繁，请一分钟后重试。'), { status: 429 })
+    },
+  })
+  await act(async () => {
+    document.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))
+  })
+  await act(async () => { await Promise.resolve(); await Promise.resolve() })
+  assert.equal(document.getElementById('register-username-error'), null)
+  const banner = document.querySelector('.register-overlay .success-banner.error')
+  assert.ok(banner)
+  assert.match(banner.textContent, /注册尝试过于频繁/)
+  await other.unmount()
 })
 
 test('GuestOnly：注册成功过渡期间渲染注册页，否则按角色给出正确入口与说明', async () => {

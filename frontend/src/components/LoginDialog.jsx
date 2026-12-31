@@ -17,7 +17,9 @@ export default function LoginDialog() {
   const userRef = useRef(null)
   const dialogRef = useRef(null)
   const closeLoginRef = useRef(closeLogin)
+  const busyRef = useRef(busy)
   closeLoginRef.current = closeLogin
+  busyRef.current = busy
 
   useEffect(() => {
     if (!loginOpen) return
@@ -26,7 +28,11 @@ export default function LoginDialog() {
     const previousFocus = document.activeElement
     const timer = window.setTimeout(() => userRef.current?.focus(), 0)
     const onKeyDown = (event) => {
-      if (event.key === 'Escape') { event.preventDefault(); closeLoginRef.current(); return }
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        if (!busyRef.current) closeLoginRef.current()
+        return
+      }
       if (event.key !== 'Tab') return
       const controls = [...(dialogRef.current?.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])') || [])].filter((el) => el.getClientRects().length)
       if (!controls.length) { event.preventDefault(); dialogRef.current?.focus(); return }
@@ -65,7 +71,7 @@ export default function LoginDialog() {
     <div
       className="login-overlay"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) closeLogin()
+        if (event.target === event.currentTarget && !busy) closeLogin()
       }}
     >
       <div
@@ -79,7 +85,8 @@ export default function LoginDialog() {
         <button
           type="button"
           className="login-close"
-          onClick={closeLogin}
+          onClick={() => { if (!busy) closeLogin() }}
+          disabled={busy}
           aria-label="关闭登录窗口"
         >
           <IconX size={16} />

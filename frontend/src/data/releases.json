@@ -2,6 +2,172 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.2.1",
+      "date": "2026-12-31",
+      "items": [
+        {
+          "type": "fix",
+          "text": "allow result track routes through gateway and accept empty MIME uploads"
+        },
+        {
+          "type": "fix",
+          "text": "accept legacy citext usernames in startup checks"
+        },
+        {
+          "type": "fix",
+          "text": "accept legacy citext users columns"
+        },
+        {
+          "type": "feat",
+          "text": "smooth track stats and add per-km splits API"
+        },
+        {
+          "type": "fix",
+          "text": "修复管理后台审计问题（确认、键盘、表单语义与状态）"
+        },
+        {
+          "type": "feat",
+          "text": "GPX 上传反馈优化（地图自动展开、提示精简、每公里分段、移除备注）"
+        },
+        {
+          "type": "fix",
+          "text": "修复公开页与全局主题对比度、焦点与语义问题"
+        },
+        {
+          "type": "fix",
+          "text": "修复移动端对比度、表单语义、搜索与路径问题"
+        },
+        {
+          "type": "fix",
+          "text": "补充主内容区键盘焦点可见轮廓"
+        },
+        {
+          "type": "fix",
+          "text": "修复编辑态 GPX 轨迹块单列布局，避免地图与分段表被挤窄"
+        },
+        {
+          "type": "fix",
+          "text": "修复个人中心与账号相关审计问题"
+        },
+        {
+          "type": "fix",
+          "text": "拦截 NewRace 编辑器浏览器后退/前进丢失未保存内容"
+        },
+        {
+          "type": "fix",
+          "text": "微调位置平滑/去重/锚点参数，黄山净距离由 13.60 更接近 Strava 13.95 km"
+        },
+        {
+          "type": "feat",
+          "text": "GPX 页面展示优化（地图全屏展开、地图分段并排、合并轨迹卡片、移除表单标题行）"
+        },
+        {
+          "type": "fix",
+          "text": "编辑态轨迹缺少文件名时回退为「已上传轨迹」，避免重复卡片标题"
+        },
+        {
+          "type": "feat",
+          "text": "同一用户同一赛事只允许一条个人成绩"
+        },
+        {
+          "type": "feat",
+          "text": "页脚版本号可点击并新增 /#releases 版本说明时间线页"
+        },
+        {
+          "type": "feat",
+          "text": "自动生成版本说明数据并在发布时持久化历史"
+        },
+        {
+          "type": "feat",
+          "text": "GPX 轨迹卡片交互与查看/编辑界面反馈"
+        },
+        {
+          "type": "fix",
+          "text": "版本说明页不再使用 header 元素，避免全局 sticky 导航样式遮挡长列表"
+        },
+        {
+          "type": "fix",
+          "text": "版本说明兜底规则对齐生成器，列表补充 role=list 语义"
+        },
+        {
+          "type": "fix",
+          "text": "加固远端元数据读取并保留重叠历史版本锚点"
+        },
+        {
+          "type": "fix",
+          "text": "修复轨迹卡片收起提示、弹窗服务商标签与等高布局缺陷"
+        },
+        {
+          "type": "feat",
+          "text": "阶段 03 训练管理首版：手动打卡表与接口、桌面页与部署接入"
+        },
+        {
+          "type": "feat",
+          "text": "训练管理页 #/training：日历/列表/周汇总与手动打卡抽屉"
+        },
+        {
+          "type": "feat",
+          "text": "赛事类型筛选实现液态胶囊与悬停滑片双层指示器"
+        },
+        {
+          "type": "feat",
+          "text": "周汇总嵌入周跑量趋势（4 周滚动均值）与训练负荷估算（阶段 04-A 训练侧）"
+        },
+        {
+          "type": "feat",
+          "text": "阶段 01 个人赛事服务端化：race_my_races 表与 /api/v1/my-races 接口"
+        },
+        {
+          "type": "feat",
+          "text": "个人赛事改为服务端读写，#data-migration 本地数据迁移向导"
+        },
+        {
+          "type": "feat",
+          "text": "新增 #results 我的成绩中心列表（筛选 + 跳转维护）"
+        },
+        {
+          "type": "feat",
+          "text": "阶段 01 个人赛事服务端化：race_my_races 与 /api/v1/me/races"
+        },
+        {
+          "type": "feat",
+          "text": "阶段 01 个人赛事改为服务端读写并新增本地数据迁移入口"
+        },
+        {
+          "type": "feat",
+          "text": "阶段 01 个人赛事改为服务端读写并新增本地数据迁移向导"
+        },
+        {
+          "type": "feat",
+          "text": "阶段 04-B 个人赛事成绩来源导入（「我的成绩」面板内）"
+        },
+        {
+          "type": "fix",
+          "text": "完善个人赛事移出确认与卡片控件可点击性"
+        },
+        {
+          "type": "feat",
+          "text": "阶段 04-B 成绩来源字段与成绩页 URL 导入"
+        },
+        {
+          "type": "feat",
+          "text": "社区与运营外延（运营看板 / 账号体系 / 成绩分布 / 跑者评分与完赛心得）"
+        },
+        {
+          "type": "feat",
+          "text": "社区与运营外延后端（质量看板 / 账号体系 / 成绩分布 / 赛事口碑）"
+        },
+        {
+          "type": "feat",
+          "text": "阶段 04-A 补全：标准距离组别 PB、赛前 4 周训练与训练统计收尾"
+        },
+        {
+          "type": "feat",
+          "text": "发现与报名决策四项（日历导出 / 多赛事对比 / 适配度 / 越野剖面与关门）"
+        }
+      ]
+    },
+    {
       "version": "0.1.17",
       "date": "2026-12-30",
       "items": [

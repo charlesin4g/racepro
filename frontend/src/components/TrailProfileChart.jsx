@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { fetchGpxTrack, parseGpxAsync } from '../data/gpx.js'
 import { buildElevationProfile } from '../data/trailProfile.js'
 
@@ -58,7 +58,7 @@ export default function TrailProfileChart({ trackUrl = '', trackName = '' }) {
 
   const profile = useMemo(() => buildElevationProfile(state.points || []), [state.points])
   const chart = useMemo(() => (profile.available ? buildChart(profile) : null), [profile])
-  const titleId = 'personal-trail-profile-title'
+  const titleId = useId()
 
   return (
     <section className="trail-profile" aria-labelledby={titleId}>

@@ -37,12 +37,44 @@ export function loadAmapApi(config, { win = typeof window !== 'undefined' ? wind
   return promise
 }
 
-export function renderAmapTrack(container, points, AMap) {
+// 轨迹配色令牌（定义见 styles.css :root 与 theme.css 山野主题）；高德样式从计算样式读取。
+export const TRACK_COLOR_TOKENS = {
+  line: '--track-line',
+  start: '--track-start',
+  end: '--track-end',
+  markerStroke: '--track-marker-stroke',
+}
+// 无 DOM / 未加载样式表时的安全回退，与 styles.css 的 :root 默认值保持一致。
+export const TRACK_COLOR_FALLBACKS = {
+  line: '#2563EB',
+  start: '#16A34A',
+  end: '#DC2626',
+  markerStroke: '#FFFFFF',
+}
+
+export function readTrackColors(doc = typeof document !== 'undefined' ? document : null) {
+  let styles = null
+  try {
+    const view = doc?.defaultView || (typeof window !== 'undefined' ? window : null)
+    if (doc?.documentElement && view?.getComputedStyle) styles = view.getComputedStyle(doc.documentElement)
+  } catch {
+    styles = null
+  }
+  const read = (token, fallback) => String(styles?.getPropertyValue(token) || '').trim() || fallback
+  return {
+    line: read(TRACK_COLOR_TOKENS.line, TRACK_COLOR_FALLBACKS.line),
+    start: read(TRACK_COLOR_TOKENS.start, TRACK_COLOR_FALLBACKS.start),
+    end: read(TRACK_COLOR_TOKENS.end, TRACK_COLOR_FALLBACKS.end),
+    markerStroke: read(TRACK_COLOR_TOKENS.markerStroke, TRACK_COLOR_FALLBACKS.markerStroke),
+  }
+}
+
+export function renderAmapTrack(container, points, AMap, colors = readTrackColors()) {
   const path = points.map(({ lat, lon }) => [lon, lat])
   const map = new AMap.Map(container, { viewMode: '2D', zoom: 12, center: path[0] })
   const polyline = new AMap.Polyline({
     path,
-    strokeColor: '#2563eb',
+    strokeColor: colors.line,
     strokeWeight: 4,
     strokeOpacity: 0.9,
     lineJoin: 'round',
@@ -54,8 +86,8 @@ export function renderAmapTrack(container, points, AMap) {
       map.add(new AMap.CircleMarker({
         center,
         radius: 5,
-        fillColor: index === 0 ? '#16a34a' : '#dc2626',
-        strokeColor: '#ffffff',
+        fillColor: index === 0 ? colors.start : colors.end,
+        strokeColor: colors.markerStroke,
         strokeWeight: 2,
         fillOpacity: 1,
       }))

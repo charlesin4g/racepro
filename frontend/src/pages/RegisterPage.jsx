@@ -180,8 +180,9 @@ export default function RegisterPage() {
         navigate('/profile')
       }, 900)
     } catch (err) {
-      if (/账号.*(存在|占用)|用户名.*(存在|占用)/.test(err.message || '')) {
-        setErrors((previous) => ({ ...previous, username: err.message }))
+      // 后端仅在账号不可用（重名/受限）时对注册返回 409，直接定位到账号字段。
+      if (err?.status === 409) {
+        setErrors((previous) => ({ ...previous, username: err.message || '账号不可用或注册受限，请更换账号或稍后重试。' }))
         userRef.current?.focus()
       } else setBanner(err.message || '注册失败，请稍后重试。')
       setValues((prev) => ({ ...prev, password: '', confirmPassword: '' }))

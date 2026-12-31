@@ -348,21 +348,39 @@ export default function Training() {
 
   async function save(payload) {
     if (!drawer) return
+    const editingId = drawer.record?.id ?? null
     setSaving(true)
     setDrawerError('')
+    let saved
     try {
-      if (drawer.record) await updateTraining(drawer.record.id, payload)
-      else await createTraining(payload)
-      await refresh()
-      loadGear()
-      if (mounted.current) {
-        setNotice('训练已保存。')
-        closeDrawer()
-      }
+      saved = editingId ? await updateTraining(editingId, payload) : await createTraining(payload)
     } catch (err) {
-      if (mounted.current) setDrawerError(err?.message || '保存失败，请稍后重试。')
-    } finally {
-      if (mounted.current) setSaving(false)
+      if (mounted.current) {
+        setDrawerError(err?.message || '保存失败，请稍后重试。')
+        setSaving(false)
+      }
+      return
+    }
+    // 写入已成功：先用服务端返回记录同步本地列表并关闭抽屉，刷新失败只做非阻断提示，避免重复提交。
+    if (mounted.current) {
+      if (saved && typeof saved === 'object') {
+        setItems((previous) => {
+          if (editingId) {
+            return previous.map((item) => (item.id === editingId ? { ...item, ...saved } : item))
+          }
+          if (saved.id === undefined || saved.id === null) return previous
+          return previous.some((item) => item.id === saved.id) ? previous : [...previous, saved]
+        })
+      }
+      closeDrawer()
+      setNotice('训练已保存。')
+      setSaving(false)
+    }
+    loadGear()
+    try {
+      await refresh()
+    } catch {
+      if (mounted.current) setNotice('训练已保存，但列表刷新失败，请稍后重新加载。')
     }
   }
 
@@ -370,15 +388,10 @@ export default function Training() {
     const target = pendingDelete
     if (!target) return
     setDeleting(true)
+    let deleted = false
     try {
       await deleteTraining(target.id)
-      await refresh()
-      loadGear()
-      if (mounted.current) {
-        setPendingDelete(null)
-        if (drawer?.record?.id === target.id) closeDrawer()
-        setNotice('训练已删除。')
-      }
+      deleted = true
     } catch (err) {
       if (mounted.current) {
         setPendingDelete(null)
@@ -386,6 +399,19 @@ export default function Training() {
       }
     } finally {
       if (mounted.current) setDeleting(false)
+    }
+    if (!deleted) return
+    if (mounted.current) {
+      setItems((previous) => previous.filter((item) => item.id !== target.id))
+      setPendingDelete(null)
+      if (drawer?.record?.id === target.id) closeDrawer()
+      setNotice('训练已删除。')
+    }
+    loadGear()
+    try {
+      await refresh()
+    } catch {
+      if (mounted.current) setNotice('训练已删除，但列表刷新失败，请稍后重新加载。')
     }
   }
 
@@ -483,6 +509,7 @@ export default function Training() {
         onSave={save}
         onDelete={(item) => setPendingDelete(item)}
         onRequestDiscard={() => setPendingDiscard(true)}
+        keyboardDisabled={Boolean(pendingDelete) || pendingDiscard}
       />
 
       <ConfirmDialog

@@ -10,12 +10,15 @@ export default function ModalDialog({
   description = '',
   onClose,
   className = '',
+  busy = false,
   children,
   initialFocusRef = null,
 }) {
   const dialogRef = useRef(null)
   const onCloseRef = useRef(onClose)
+  const busyRef = useRef(busy)
   onCloseRef.current = onClose
+  busyRef.current = busy
 
   useEffect(() => {
     if (!open) return undefined
@@ -36,7 +39,7 @@ export default function ModalDialog({
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
-        onCloseRef.current?.()
+        if (!busyRef.current) onCloseRef.current?.()
         return
       }
       if (event.key !== 'Tab') return
@@ -79,7 +82,7 @@ export default function ModalDialog({
     <div
       className="login-overlay decision-overlay"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose?.()
+        if (event.target === event.currentTarget && !busy) onClose?.()
       }}
     >
       <div
@@ -97,7 +100,7 @@ export default function ModalDialog({
             <h2 id={titleId}>{title}</h2>
             {description && <p id={descriptionId} className="decision-dialog-desc">{description}</p>}
           </div>
-          <button type="button" className="decision-dialog-close" aria-label="关闭弹层" onClick={() => onClose?.()}>
+          <button type="button" className="decision-dialog-close" aria-label="关闭弹层" disabled={busy} onClick={() => { if (!busy) onClose?.() }}>
             <IconX size={18} aria-hidden="true" />
           </button>
         </div>

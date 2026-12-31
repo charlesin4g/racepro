@@ -53,6 +53,9 @@ test('PB 展示辅助：时间格式化、来源标签与概览卡标题', () =>
   assert.equal(formatSummaryTime(''), '—')
   assert.equal(resultSourceLabel('manual'), '手动录入')
   assert.equal(resultSourceLabel('ai_import'), 'AI 识别')
+  assert.equal(resultSourceLabel('web_import'), '成绩页导入')
+  assert.equal(resultSourceLabel(''), '手动录入')
+  assert.equal(resultSourceLabel('unknown'), '手动录入')
 
   // 没有成绩不渲染概览卡
   assert.equal(summaryHeadline(null), null)

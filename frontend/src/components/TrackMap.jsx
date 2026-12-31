@@ -139,9 +139,9 @@ function TrackMapCanvas({ track, provider, adapter, config, trackName, variant, 
       </defs>
       <rect width={projected.width} height={projected.height} fill="var(--bg)" />
       <rect width={projected.width} height={projected.height} fill={`url(#${gridId})`} />
-      <path d={projected.path} fill="none" stroke="var(--primary)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-      {projected.start && <circle cx={projected.start.x} cy={projected.start.y} r="5" fill="#16a34a" stroke="#fff" strokeWidth="2" />}
-      {projected.end && <circle cx={projected.end.x} cy={projected.end.y} r="5" fill="#dc2626" stroke="#fff" strokeWidth="2" />}
+      <path d={projected.path} fill="none" stroke="var(--track-line)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      {projected.start && <circle cx={projected.start.x} cy={projected.start.y} r="5" fill="var(--track-start)" stroke="var(--track-marker-stroke)" strokeWidth="2" />}
+      {projected.end && <circle cx={projected.end.x} cy={projected.end.y} r="5" fill="var(--track-end)" stroke="var(--track-marker-stroke)" strokeWidth="2" />}
     </svg>
   )
 }

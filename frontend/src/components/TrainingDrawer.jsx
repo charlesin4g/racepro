@@ -35,6 +35,7 @@ export default function TrainingDrawer({
   onSave,
   onDelete,
   onRequestDiscard,
+  keyboardDisabled = false,
 }) {
   const idPrefix = useId()
   const dialogRef = useRef(null)
@@ -49,11 +50,13 @@ export default function TrainingDrawer({
   const deletingRef = useRef(deleting)
   const onCloseRef = useRef(onClose)
   const onRequestDiscardRef = useRef(onRequestDiscard)
+  const keyboardDisabledRef = useRef(keyboardDisabled)
   dirtyRef.current = dirty
   savingRef.current = saving
   deletingRef.current = deleting
   onCloseRef.current = onClose
   onRequestDiscardRef.current = onRequestDiscard
+  keyboardDisabledRef.current = keyboardDisabled
 
   useEffect(() => {
     if (!open) return
@@ -79,6 +82,8 @@ export default function TrainingDrawer({
       : dialog
     focusTarget?.focus?.()
     function onKeyDown(event) {
+      // 上层弹层（如删除/放弃确认框）打开时，键盘只由最上层处理。
+      if (keyboardDisabledRef.current) return
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
@@ -169,7 +174,7 @@ export default function TrainingDrawer({
     <div
       className="login-overlay training-overlay"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !saving && !deleting) requestClose()
+        if (event.target === event.currentTarget && !saving && !deleting && !keyboardDisabled) requestClose()
       }}
     >
       <div

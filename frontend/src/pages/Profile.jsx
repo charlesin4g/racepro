@@ -309,6 +309,11 @@ export default function Profile() {
   useEffect(() => {
     if (!avatarEditOpen) return undefined
     const previousFocus = document.activeElement
+    const previousBodyOverflow = document.body.style.overflow
+    const root = document.documentElement
+    const previousRootOverflow = root ? root.style.overflow : ''
+    document.body.style.overflow = 'hidden'
+    if (root) root.style.overflow = 'hidden'
     const timer = window.setTimeout(() => avatarDialogCloseRef.current?.focus(), 0)
     const onKeyDown = (event) => {
       if (event.key === 'Escape') { event.preventDefault(); closeAvatarEditRef.current?.(); return }
@@ -324,6 +329,8 @@ export default function Profile() {
     return () => {
       window.clearTimeout(timer)
       document.removeEventListener('keydown', onKeyDown)
+      document.body.style.overflow = previousBodyOverflow
+      if (root) root.style.overflow = previousRootOverflow
       if (previousFocus?.isConnected) previousFocus.focus()
     }
   }, [avatarEditOpen])
@@ -449,10 +456,21 @@ export default function Profile() {
       if (crop.blob.size > MAX_AVATAR_BYTES) throw new Error('头像图片不能超过 1024 KB。')
       const croppedFile = new File([crop.blob], 'avatar.png', { type: 'image/png' })
       const uploaded = await uploadAvatarFile(croppedFile)
+      // 上传接口会立即写入服务端：同步 details 与快照，避免重置/取消用旧 avatarKey 回写覆盖新头像。
+      setDetails((prev) => ({ ...prev, avatar: uploaded.avatar, avatarKey: uploaded.key }))
       setForm((prev) => ({ ...prev, avatar: uploaded.avatar, avatarKey: uploaded.key }))
+      setInitialSnapshot((prev) => {
+        try {
+          const parsed = JSON.parse(prev)
+          if (!parsed || typeof parsed !== 'object') return prev
+          return JSON.stringify({ ...parsed, avatar: uploaded.avatar, avatarKey: uploaded.key })
+        } catch {
+          return prev
+        }
+      })
       setCrop(null)
       setTransform(INITIAL_CROP)
-      setMessage('圆形头像已上传，请点击「保存个人信息」生效。')
+      setMessage('头像已更新。')
       setAvatarEditOpen(false)
     } catch (err) {
       setAvatarError(err.message || '头像上传失败，请重试。')
@@ -641,7 +659,7 @@ export default function Profile() {
               <div className="profile-avatar-meta">
                 <span className="profile-avatar-hint-inline">点击头像更换或移除</span>
                 {form.avatar && (
-                  <span className="profile-avatar-current">当前头像将随资料保存</span>
+                  <span className="profile-avatar-current">头像上传后立即生效，移除随资料保存</span>
                 )}
               </div>
             </div>
@@ -1068,7 +1086,7 @@ export default function Profile() {
                   )}
                 </div>
                 {form.avatar && (
-                  <span className="profile-avatar-current">当前头像将随资料保存</span>
+                  <span className="profile-avatar-current">头像上传后立即生效，移除随资料保存</span>
                 )}
                 {avatarError && <p id="avatar-error" className="field-error profile-avatar-error" role="alert">{avatarError}</p>}
               </div>

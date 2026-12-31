@@ -151,7 +151,7 @@ export function RaceReviewSection({ raceId, canWrite, hasFinished }) {
       setFormError('请选择 1 至 5 星评分。')
       return
     }
-    if (content.length > 1000) {
+    if (content.trim().length > 1000) {
       setFormError('心得内容不能超过 1000 个字符。')
       return
     }
@@ -294,10 +294,17 @@ export function RaceReviews({ raceId }) {
   const [state, setState] = useState({ loading: true, data: null, error: '' })
   const [loadingMore, setLoadingMore] = useState(false)
   const [moreError, setMoreError] = useState('')
+  const raceIdRef = useRef(raceId)
+  const loadMoreControllerRef = useRef(null)
 
   useEffect(() => {
     let live = true
     const controller = new AbortController()
+    raceIdRef.current = raceId
+    // 切换赛事时中止上一次赛事遗留的「加载更多」，避免旧响应追加到新赛事列表。
+    loadMoreControllerRef.current?.abort()
+    loadMoreControllerRef.current = null
+    setLoadingMore(false)
     setState({ loading: true, data: null, error: '' })
     setMoreError('')
     fetchRaceReviews(raceId, { limit: 10, offset: 0 }, controller.signal).then(
@@ -310,15 +317,25 @@ export function RaceReviews({ raceId }) {
     return () => {
       live = false
       controller.abort()
+      loadMoreControllerRef.current?.abort()
     }
   }, [raceId])
 
   async function loadMore() {
     if (!state.data || loadingMore) return
+    const requestRaceId = raceId
+    const controller = new AbortController()
+    loadMoreControllerRef.current?.abort()
+    loadMoreControllerRef.current = controller
     setLoadingMore(true)
     setMoreError('')
     try {
-      const next = await fetchRaceReviews(raceId, { limit: state.data.limit || 10, offset: state.data.offset + state.data.reviews.length })
+      const next = await fetchRaceReviews(
+        requestRaceId,
+        { limit: state.data.limit || 10, offset: state.data.offset + state.data.reviews.length },
+        controller.signal,
+      )
+      if (controller.signal.aborted || requestRaceId !== raceIdRef.current) return
       setState((prev) => {
         if (!prev.data) return prev
         return {
@@ -330,9 +347,13 @@ export function RaceReviews({ raceId }) {
         }
       })
     } catch (error) {
+      if (controller.signal.aborted || error?.name === 'AbortError' || requestRaceId !== raceIdRef.current) return
       setMoreError(error?.message || '加载更多评价失败，请稍后重试。')
     } finally {
-      setLoadingMore(false)
+      if (requestRaceId === raceIdRef.current) {
+        if (loadMoreControllerRef.current === controller) loadMoreControllerRef.current = null
+        setLoadingMore(false)
+      }
     }
   }
 

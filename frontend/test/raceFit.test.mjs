@@ -1,6 +1,7 @@
 // 适配度匹配（按我的水平）纯函数：三档分档边界、缺数据、样本不足、不可解析维度跳过、非 finished 过滤、空态判定。
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
   FIT_DISCLAIMER,
   FIT_REFERENCE_NOTE,
@@ -124,9 +125,21 @@ test('空态判定：未登录 / 无 ITRA 且无成绩 / 仅 ITRA / 仅成绩', 
   assert.equal(nothing.showProfileLink, true)
   assert.equal(nothing.showMyRacesLink, true)
   const onlyItra = fitAvailability({ loggedIn: true, profile: { itraIndex: 500 }, results: [] })
-  assert.equal(onlyItra.state, 'ready')
+  assert.equal(onlyItra.state, 'limited')
+  assert.match(onlyItra.message, /缺少完赛成绩/)
+  assert.equal(onlyItra.showMyRacesLink, true)
+  assert.equal(onlyItra.showProfileLink, false)
+  // 仅 ITRA 时评估不发档位，状态与可用性一致，不宣称已排序
+  const onlyItraFit = evaluateRaceFit({ race: raceWith({ name: '50K', distance: '50' }), profile: { itraIndex: 500 }, results: [], loggedIn: true })
+  assert.equal(onlyItraFit.status, 'limited')
+  assert.equal(onlyItraFit.tier.key, 'none')
   const onlyResults = fitAvailability({ loggedIn: true, profile: {}, results: trailResults })
   assert.equal(onlyResults.state, 'ready')
+  // 「按我的水平」状态条：limited 走提示分支（不显示已排序文案），且仅 ready 才排序
+  const listSource = readFileSync(new URL('../src/pages/RaceList.jsx', import.meta.url), 'utf8')
+  assert.match(listSource, /fitState === 'empty' \|\| fitState === 'limited'/)
+  assert.match(listSource, /fitState !== 'ready'/)
+  assert.match(listSource, /fitEnabled && fitState === 'ready' && fitByRace/)
 
   // 空态赛事结果：不发结论
   const empty = evaluateRaceFit({ race: raceWith({ name: '50K', distance: '50' }), profile: {}, results: [], loggedIn: true })
@@ -279,8 +292,16 @@ test('固定输入输出稳定；排序：推荐 → 可挑战 → 进阶，无�
   assert.deepEqual(ranked.map((item) => item.race.name), ['中等', '困难'])
   assert.ok(fitSortKey(ranked[0].fit) < fitSortKey(ranked[1].fit))
   const noData = rankRacesByFit([b, { id: 'z', name: '无数据', groups: [] }], { profile, results: [] })
-  assert.equal(noData[0].fit.status, 'no-data')
+  assert.equal(noData[0].fit.status, 'limited')
   assert.equal(noData[0].fit.tier.key, 'none')
+  // 有完赛成绩但缺少任何可解析维度时仍为 no-data，无结论排最后
+  const sparse = evaluateRaceFit({
+    race: { id: 'z', name: '无数据', groups: [] },
+    profile,
+    results: trailResults.slice(0, 1).map((record) => ({ ...record, netDistanceKm: null, elevationGainM: null })),
+  })
+  assert.equal(sparse.status, 'no-data')
+  assert.equal(sparse.tier.key, 'none')
 })
 
 test('成绩时间解析与格式化', () => {

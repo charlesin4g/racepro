@@ -17,7 +17,14 @@ import {
   resolveMapConfig,
   selectMapProvider,
 } from '../src/data/mapAdapter.js'
-import { TRACK_MAP_ADAPTERS, getTrackMapAdapter, renderAmapTrack } from '../src/data/trackMapAdapters.js'
+import {
+  TRACK_COLOR_FALLBACKS,
+  TRACK_COLOR_TOKENS,
+  TRACK_MAP_ADAPTERS,
+  getTrackMapAdapter,
+  readTrackColors,
+  renderAmapTrack,
+} from '../src/data/trackMapAdapters.js'
 import { buildResultInput } from '../../backend/results.mjs'
 
 const root = new URL('../', import.meta.url)
@@ -211,4 +218,70 @@ test('高德地图渲染返回 cleanup.resize，供弹窗打开或容器尺寸�
   assert.equal(created[0].destroyed, true)
   assert.match(trackMapSource, /ResizeObserver/)
   assert.match(trackMapSource, /cleanup\.resize\(\)/)
+})
+
+test('轨迹颜色使用主题令牌：SVG 引用 CSS 变量，高德适配器从计算样式读取令牌', () => {
+  const theme = readFileSync(new URL('src/theme.css', root), 'utf8')
+  for (const token of ['--track-line', '--track-start', '--track-end', '--track-marker-stroke']) {
+    assert.ok(css.includes(`${token}:`), `styles.css 缺少 ${token}`)
+    assert.ok(theme.includes(`${token}:`), `theme.css 缺少 ${token}`)
+  }
+  assert.match(trackMapSource, /stroke="var\(--track-line\)"/)
+  assert.match(trackMapSource, /fill="var\(--track-start\)"/)
+  assert.match(trackMapSource, /fill="var\(--track-end\)"/)
+  assert.match(trackMapSource, /stroke="var\(--track-marker-stroke\)"/)
+  assert.doesNotMatch(trackMapSource, /fill="#16a34a"|fill="#dc2626"|stroke="#fff"/)
+
+  const adapterSource = readFileSync(new URL('src/data/trackMapAdapters.js', root), 'utf8')
+  assert.match(adapterSource, /getPropertyValue\(token\)/)
+  assert.doesNotMatch(adapterSource, /strokeColor: '#|fillColor: index === 0 \? '#/)
+
+  assert.deepEqual(TRACK_COLOR_TOKENS, {
+    line: '--track-line',
+    start: '--track-start',
+    end: '--track-end',
+    markerStroke: '--track-marker-stroke',
+  })
+  assert.match(TRACK_COLOR_FALLBACKS.line, /^#/)
+
+  const tokenValues = {
+    '--track-line': ' #2A6B50 ',
+    '--track-start': '#1E5B3F',
+    '--track-end': '#991B1B',
+    '--track-marker-stroke': '#FBF8F1',
+  }
+  const fakeDocument = {
+    documentElement: {},
+    defaultView: {
+      getComputedStyle: () => ({ getPropertyValue: (name) => tokenValues[name] || '' }),
+    },
+  }
+  assert.deepEqual(readTrackColors(fakeDocument), {
+    line: '#2A6B50',
+    start: '#1E5B3F',
+    end: '#991B1B',
+    markerStroke: '#FBF8F1',
+  })
+  assert.deepEqual(readTrackColors(null), TRACK_COLOR_FALLBACKS)
+  assert.deepEqual(readTrackColors({ documentElement: {}, defaultView: { getComputedStyle: () => ({ getPropertyValue: () => '' }) } }), TRACK_COLOR_FALLBACKS)
+
+  const created = []
+  class FakeMap { constructor(el, opts) { this.el = el; this.opts = opts; created.push(this) } add(item) { created.push(item) } setFitView() {} resize() {} destroy() {} }
+  class FakePolyline { constructor(opts) { this.opts = opts } }
+  class FakeCircleMarker { constructor(opts) { this.opts = opts } }
+  const AMap = { Map: FakeMap, Polyline: FakePolyline, CircleMarker: FakeCircleMarker }
+  const previousDocument = globalThis.document
+  globalThis.document = fakeDocument
+  try {
+    renderAmapTrack({}, [{ lat: 30, lon: 120 }, { lat: 30.2, lon: 120.2 }], AMap)
+  } finally {
+    if (previousDocument === undefined) delete globalThis.document
+    else globalThis.document = previousDocument
+  }
+  const polyline = created.find((item) => item instanceof FakePolyline)
+  const markers = created.filter((item) => item instanceof FakeCircleMarker)
+  assert.equal(polyline.opts.strokeColor, '#2A6B50')
+  assert.equal(markers[0].opts.fillColor, '#1E5B3F')
+  assert.equal(markers[1].opts.fillColor, '#991B1B')
+  assert.equal(markers[0].opts.strokeColor, '#FBF8F1')
 })

@@ -308,6 +308,13 @@ export function AppProvider({ children }) {
 
   const clearPasswordNotice = useCallback(() => setPasswordNotice(''), [])
 
+  // 个人域请求收到 401 时与其他域一致：监听全局 unauthorized 事件清理登录态并回到未登录界面。
+  useEffect(() => {
+    const onUnauthorized = () => clearSession()
+    window.addEventListener('unauthorized', onUnauthorized)
+    return () => window.removeEventListener('unauthorized', onUnauthorized)
+  }, [clearSession])
+
   const updateProfile = async (next) => {
     const username = session.username
     if (!username) return false

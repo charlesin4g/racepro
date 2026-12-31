@@ -111,9 +111,9 @@ const RaceCard = new Function(
 )
 
 const TrailProfileChart = new Function(
-  'React', 'useEffect', 'useMemo', 'useState', 'fetchGpxTrack', 'parseGpxAsync', 'buildElevationProfile',
+  'React', 'useEffect', 'useId', 'useMemo', 'useState', 'fetchGpxTrack', 'parseGpxAsync', 'buildElevationProfile',
   `${compile('components/TrailProfileChart.jsx', ['TrailProfileChart'])}; return TrailProfileChart`,
-)(React, useEffect, useMemo, useState, gpxExports.fetchGpxTrack, gpxExports.parseGpxAsync, profileExports.buildElevationProfile)
+)(React, useEffect, useId, useMemo, useState, gpxExports.fetchGpxTrack, gpxExports.parseGpxAsync, profileExports.buildElevationProfile)
 
 const { TrailGroupMetrics, TrailGroupBars } = new Function(
   'React', 'buildGroupTrailMetrics', 'buildTrailGroupBars',

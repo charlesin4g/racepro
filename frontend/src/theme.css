@@ -16,6 +16,7 @@
   --trail-hero-start: #103627; --trail-hero-end: #1A4534;
   --trail-on-hero: #FBF8F1; --trail-hero-muted: #F3E1CB;
   --trail-status-red: #991B1B; --trail-status-red-bg: #FEE2E2;
+  --track-line: var(--forest-2); --track-start: var(--green); --track-end: var(--trail-status-red); --track-marker-stroke: var(--card);
   --trail-card-gap: 16px; --trail-section-gap: 42px;
   --focus-color: #2A6B50;
   --focus-ring: var(--trail-focus-ring); --accent-ring: rgba(42,107,80,.12);

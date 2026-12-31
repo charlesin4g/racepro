@@ -246,17 +246,23 @@ export function useCalendarRaces(range, from, to, { fetcher = apiRequest } = {})
       setState({ key: 'all', races: [], offset: 0, total: null, hasMore: true })
       setError(null)
       setLoading(false)
-      return
+      if (pending.key !== 'all' || pending.offset !== 0) setPending({ key: 'all', offset: 0 })
+      return undefined
     }
+    let active = true
     const keyChanged = keyRef.current !== key
     keyRef.current = key
-    const offset = pending.key === key ? pending.offset : 0
-    let active = true
     setLoading(true)
     setError(null)
     if (keyChanged) {
       setState({ key, races: [], offset: 0, total: null, hasMore: true })
     }
+    if (keyChanged && (pending.key !== key || pending.offset !== 0)) {
+      // 切范围后丢弃旧范围遗留的翻页偏移，回到第一页；由下一次 effect 拉取。
+      setPending({ key, offset: 0 })
+      return () => { active = false }
+    }
+    const offset = keyChanged || pending.key !== key ? 0 : pending.offset
     fetcherRef.current(calendarPageUrl(from, to, offset)).then(
       (page) => {
         if (!active) return

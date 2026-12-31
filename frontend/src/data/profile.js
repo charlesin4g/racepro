@@ -1,4 +1,14 @@
 // 个人信息：服务端保存头像对象 key 与昵称，本地缓存旧版浏览器资料与草稿。
+import { notifyUnauthorized } from '../apiClient.js'
+
+function profileHttpError(res, data, fallback) {
+  if (res.status === 401) notifyUnauthorized()
+  const error = new Error(data.error || fallback)
+  error.status = res.status
+  if (data.code !== undefined) error.code = data.code
+  return error
+}
+
 export const PROFILE_KEY_PREFIX = 'race-assistant-profile-v1'
 export const MAX_AVATAR_BYTES = 1024 * 1024
 export const AVATAR_CROP_SIZE = 256
@@ -123,7 +133,7 @@ export function avatarInitial(profile, username) {
 export async function fetchProfile() {
   const res = await fetch(PROFILE_API, { credentials: 'same-origin' })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || '加载个人资料失败。')
+  if (!res.ok) throw profileHttpError(res, data, '加载个人资料失败。')
   return {
     nickname: typeof data.nickname === 'string' ? data.nickname : '',
     avatar: avatarSrc(data.avatar),
@@ -319,7 +329,7 @@ export function validatePersonalInfo(form, { hasIdCard = false, editingIdCard = 
 export async function fetchProfileDetails(username = '') {
   const res = await fetch(PROFILE_API, { credentials: 'same-origin' })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || '加载个人资料失败。')
+  if (!res.ok) throw profileHttpError(res, data, '加载个人资料失败。')
   return normalizeProfileDetails(data, username)
 }
 
@@ -348,7 +358,7 @@ export async function saveProfileDetails(profile) {
     body: JSON.stringify(payload),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || '保存个人资料失败。')
+  if (!res.ok) throw profileHttpError(res, data, '保存个人资料失败。')
   return normalizeProfileDetails(data, payload.nickname)
 }
 
@@ -360,7 +370,7 @@ export async function saveServerProfile({ nickname, avatar, avatarKey }) {
     body: JSON.stringify({ nickname, avatar: avatarKeyValue(avatarKey !== undefined ? avatarKey : avatar) }),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || '保存个人资料失败。')
+  if (!res.ok) throw profileHttpError(res, data, '保存个人资料失败。')
   return {
     nickname: data.nickname || nickname,
     avatar: avatarSrc(data.avatar),
@@ -383,7 +393,7 @@ export async function uploadAvatarFile(file) {
     body: form,
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || '头像上传失败，请稍后重试。')
+  if (!res.ok) throw profileHttpError(res, data, '头像上传失败，请稍后重试。')
   return { avatar: avatarSrc(data.avatarUrl), key: avatarKeyValue(data.avatar) }
 }
 

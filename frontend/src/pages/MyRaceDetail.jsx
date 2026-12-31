@@ -1210,34 +1210,40 @@ function RaceResults({ item, liveRace, groups }) {
     if (field === 'itraScore') setFormError((prev) => (prev.startsWith('ITRA') ? '' : prev))
   }
 
-  async function submit(event) {
-    event.preventDefault()
-    if (busy.current || (!activeId.current && creationBlocked.current)) return
+  // 保存前校验（表单提交与 GPX 自动创建共用），避免 creationPayload 静默丢弃未通过校验的字段。
+  function validateFormBeforeSave() {
     if (incompleteTimes.gunTime || incompleteTimes.netTime) {
       setSubmittedTimeError(incompleteTimes.gunTime ? 'gunTime' : 'netTime')
       setFormError(`请完整填写${incompleteTimes.gunTime ? '枪声成绩' : '净成绩'}的小时、分钟和秒。`)
       setErrorFocusNonce((value) => value + 1)
-      return
+      return false
     }
     setSubmittedTimeError('')
     setFormError('')
     const sourceUrlValidation = validateSourceUrl(form.sourceUrl)
     if (sourceUrlValidation) {
       setErrorFocusNonce((value) => value + 1)
-      return
+      return false
     }
     const rankValidation = validateRankFields(form, isTrail)
     setRankError(rankValidation)
     if (rankValidation) {
       setErrorFocusNonce((value) => value + 1)
-      return
+      return false
     }
     const itraScoreText = String(form.itraScore ?? '').trim()
     if (itraScoreText && !/^\d+$/.test(itraScoreText)) {
       setFormError('ITRA 表现分应为非负整数。')
       setErrorFocusNonce((value) => value + 1)
-      return
+      return false
     }
+    return true
+  }
+
+  async function submit(event) {
+    event.preventDefault()
+    if (busy.current || (!activeId.current && creationBlocked.current)) return
+    if (!validateFormBeforeSave()) return
     // 赛事名称、比赛日期与完赛状态均由当前赛事上下文决定，表单不提供编辑入口。
     const submittedForm = {
       ...form,
@@ -1328,6 +1334,9 @@ function RaceResults({ item, liveRace, groups }) {
       setFormError('请选择不超过 8 MB 的 GPX 轨迹文件。')
       return
     }
+    // 无当前记录时 GPX 上传会先创建成绩：必须先通过与「保存成绩」一致的校验，
+    // 避免 creationPayload 静默删除非法/不完整字段后仍创建一条不一致的成绩。
+    if (!activeId.current && !validateFormBeforeSave()) return
     busy.current = true
     const seq = ++generation.current
     setSaving(true)
@@ -1346,9 +1355,11 @@ function RaceResults({ item, liveRace, groups }) {
         activeId.current = id
         baseline.current = record
         const savedForm = resultFormFromRecord(record, { raceId: item.raceId, raceType: raceTypeFallback })
-        for (const key of dirty.current) {
-          if (String(form[key] ?? '') === String(savedForm[key] ?? '')) dirty.current.delete(key)
-        }
+        // 创建成功后表单与已保存内容保持一致，并清空脏标记，避免界面残留被丢弃的输入。
+        dirty.current = new Set()
+        setForm(savedForm)
+        setRankError(null)
+        setSubmittedTimeError('')
         setState((prev) => ({ ...prev, loading: false, results: [...prev.results, record] }))
         setFormOpen(false)
         setEditingId(id)

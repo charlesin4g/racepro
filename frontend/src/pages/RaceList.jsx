@@ -403,7 +403,7 @@ export default function RaceList() {
       </section>
 
       {canUseFit && fitMode && (
-        fitState === 'empty' ? (
+        fitState === 'empty' || fitState === 'limited' ? (
           <div className="fit-mode-bar fit-mode-empty" role="note">
             <p>{fitAvailabilityInfo.message}</p>
             <p className="fit-empty-links">

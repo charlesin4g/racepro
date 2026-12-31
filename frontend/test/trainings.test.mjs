@@ -357,3 +357,205 @@ test('训练页面渲染：空态、手动打卡按钮与视图切换可访问�
     dom.window.close()
   }
 })
+
+async function mountTrainingPage(t, overrides = {}) {
+  const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost', pretendToBeVisual: true })
+  const hadWindow = Object.hasOwn(globalThis, 'window')
+  const oldWindow = globalThis.window
+  const oldDocument = globalThis.document
+  globalThis.window = dom.window
+  globalThis.document = dom.window.document
+  const { React, act, createRoot } = await loadReact()
+  const calls = { create: [], update: [], remove: [], fetch: 0 }
+  const mocks = {
+    fetchTrainings: async () => [],
+    createTraining: async (payload) => ({ id: '9', ...payload }),
+    updateTraining: async (id, payload) => ({ id, ...payload }),
+    deleteTraining: async () => true,
+    ...overrides,
+  }
+  const TrainingDrawer = (props) => props.open
+    ? React.createElement('div', { 'data-testid': 'drawer' },
+        React.createElement('button', { id: 'fake-save', onClick: () => props.onSave({ date: '2026-05-12', type: 'run', distanceKm: '', durationMin: '', elevationGainM: '', rpe: '', gearId: '', notes: '' }) }, '保存打卡'),
+        props.record && React.createElement('button', { id: 'fake-drawer-delete', onClick: () => props.onDelete(props.record) }, '删除'))
+    : null
+  const ConfirmDialog = ({ open, id, onConfirm, onCancel, confirmLabel }) => open
+    ? React.createElement('div', { role: 'alertdialog' },
+        React.createElement('button', { onClick: onCancel }, '取消'),
+        React.createElement('button', { id: `${id}-confirm`, onClick: onConfirm }, confirmLabel))
+    : null
+  const lib = {
+    React,
+    useState: React.useState, useEffect: React.useEffect, useMemo: React.useMemo, useRef: React.useRef, useCallback: React.useCallback,
+    useLocation: () => ({ hash: '#training?view=list' }),
+    useNavigate: () => () => {},
+    IconAlert: () => null, IconCalendar: () => null, IconChart: () => null, IconEdit: () => null,
+    IconList: () => null, IconPlus: () => null, IconRunner: () => null, IconTrash: () => null,
+    ConfirmDialog,
+    TrainingDrawer,
+    TRAINING_TYPES,
+    createTraining: async (payload) => { calls.create.push(payload); return mocks.createTraining(payload) },
+    deleteTraining: async (id) => { calls.remove.push(id); return mocks.deleteTraining(id) },
+    fetchTrainings: async (...args) => { calls.fetch += 1; return mocks.fetchTrainings(...args) },
+    listGear: async () => ({ items: [] }),
+    gearItemsFrom,
+    formatAverageRpe, formatDistance, formatDuration, sortedByDateDesc, summarizeTrainings, todayISO, trainingTypeMeta,
+    updateTraining: async (id, payload) => { calls.update.push([id, payload]); return mocks.updateTraining(id, payload) },
+    WEEKDAY_LABELS, filterTrainings, formatDateLabel, groupByDate, groupByWeek, monthGrid, monthItems, monthLabel,
+    weekInfo, weekLabel,
+  }
+  const keys = Object.keys(lib)
+  const fn = new Function(...keys, `${trainingCode}; return { TrainingPage, parseTrainingQuery }`)(...keys.map((k) => lib[k]))
+  const root = createRoot(document.getElementById('root'))
+  const flush = async () => { await act(async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve() }) }
+  await act(async () => { root.render(React.createElement(fn.TrainingPage)) })
+  await flush()
+  t.after(async () => {
+    await act(async () => root.unmount())
+    if (hadWindow) globalThis.window = oldWindow
+    else delete globalThis.window
+    globalThis.document = oldDocument
+    dom.window.close()
+  })
+  return {
+    dom, calls, flush,
+    click: async (node) => { await act(async () => node.click()) },
+  }
+}
+
+test('训练保存成功后本地立即更新并关闭抽屉；刷新列表失败只做非阻断提示且不重复创建', async (t) => {
+  let fetchCount = 0
+  const saved = { id: '9', date: '2026-05-12', type: 'run', distanceKm: null, durationMin: null, elevationGainM: null, rpe: null, gearId: null, notes: '' }
+  const ui = await mountTrainingPage(t, {
+    fetchTrainings: async () => {
+      fetchCount += 1
+      if (fetchCount === 1) return []
+      throw new Error('列表刷新失败')
+    },
+    createTraining: async () => saved,
+  })
+  await ui.click([...document.querySelectorAll('button')].find((node) => node.textContent.includes('手动打卡')))
+  assert.ok(document.getElementById('fake-save'))
+  await ui.click(document.getElementById('fake-save'))
+  await ui.flush()
+  assert.equal(ui.calls.create.length, 1)
+  assert.equal(ui.calls.fetch, 2)
+  assert.equal(document.getElementById('fake-save'), null, '保存成功后应关闭抽屉')
+  assert.match(document.body.textContent, /训练已保存，但列表刷新失败/)
+  // 列表已用返回记录更新，且不会把刷新失败当成写入失败
+  assert.match(document.body.textContent, /2026 年 5 月 12 日/)
+  assert.doesNotMatch(document.body.textContent, /保存失败/)
+  const notice = document.querySelector('.training-notice')
+  assert.ok(notice)
+  assert.equal(notice.getAttribute('role'), 'status')
+})
+
+test('训练删除成功后即移除本地项并关闭确认框；刷新失败不误报删除失败', async (t) => {
+  let fetchCount = 0
+  const record = { id: '1', date: '2026-05-12', type: 'run', distanceKm: 5, durationMin: 30, elevationGainM: null, rpe: 5, gearId: null, notes: '' }
+  const ui = await mountTrainingPage(t, {
+    fetchTrainings: async () => {
+      fetchCount += 1
+      if (fetchCount === 1) return [record]
+      throw new Error('列表刷新失败')
+    },
+    deleteTraining: async () => true,
+  })
+  assert.match(document.body.textContent, /2026 年 5 月 12 日/)
+  await ui.click(document.querySelector('.training-delete-btn'))
+  await ui.click(document.getElementById('training-delete-confirm-confirm'))
+  await ui.flush()
+  assert.deepEqual(ui.calls.remove, ['1'])
+  assert.equal(ui.calls.fetch, 2)
+  assert.match(document.body.textContent, /训练已删除，但列表刷新失败/)
+  assert.doesNotMatch(document.body.textContent, /删除失败/)
+  assert.match(document.body.textContent, /还没有训练记录/)
+})
+
+test('训练抽屉在上层确认框打开时忽略 Esc，Esc 只关闭最上层确认框', async (t) => {
+  const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost', pretendToBeVisual: true })
+  const hadWindow = Object.hasOwn(globalThis, 'window')
+  const oldWindow = globalThis.window
+  const oldDocument = globalThis.document
+  globalThis.window = dom.window
+  globalThis.document = dom.window.document
+  const { React, act, createRoot } = await loadReact()
+  const { createPortal } = await import('react-dom')
+  const confirmCode = transformSync(read('components/ConfirmDialog.jsx')
+    .replace(STRIP_IMPORT, '')
+    .replace(/^export default /gm, 'const ConfirmDialog = '), { loader: 'jsx' }).code
+  const ConfirmDialog = new Function(
+    'React', 'useEffect', 'useRef', 'createPortal', 'IconAlert',
+    `${confirmCode}; return ConfirmDialog`,
+  )(React, React.useEffect, React.useRef, createPortal, () => null)
+  const drawerLib = {
+    React, useState: React.useState, useEffect: React.useEffect, useId: React.useId, useRef: React.useRef,
+    createPortal, IconSave: () => null, IconTrash: () => null, IconX: () => null,
+    TRAINING_LIMITS: { notes: 1000 },
+    TRAINING_TYPES: [{ value: 'run', label: '跑' }, { value: 'trail', label: '越野' }, { value: 'strength', label: '力量' }, { value: 'rest', label: '休息' }],
+    emptyTrainingForm, maxTrainingDate: () => '2026-05-12', todayISO: () => '2026-05-12',
+    trainingFormFromRecord, trainingPayload: (f) => f, validateTrainingForm,
+    gearSelectOptions,
+  }
+  const drawerKeys = Object.keys(drawerLib)
+  const TrainingDrawer = new Function(...drawerKeys, `${drawerCode}; return TrainingDrawer`)(...drawerKeys.map((k) => drawerLib[k]))
+  const record = { id: '1', date: '2026-05-12', type: 'run', distanceKm: 5, durationMin: 30, elevationGainM: null, rpe: 5, gearId: null, notes: '' }
+  const calls = { close: 0, requestDiscard: 0 }
+  function Harness() {
+    const [pendingDelete, setPendingDelete] = React.useState(false)
+    return React.createElement(
+      React.Fragment,
+      null,
+      React.createElement(TrainingDrawer, {
+        open: true,
+        record,
+        initialDate: '2026-05-12',
+        saving: false,
+        deleting: false,
+        serverError: '',
+        keyboardDisabled: pendingDelete,
+        onClose: () => { calls.close += 1 },
+        onSave: () => {},
+        onDelete: () => setPendingDelete(true),
+        onRequestDiscard: () => { calls.requestDiscard += 1 },
+      }),
+      React.createElement(ConfirmDialog, {
+        open: pendingDelete,
+        id: 'training-delete-confirm',
+        title: '删除训练记录',
+        description: '确定删除吗？',
+        confirmLabel: '确认删除',
+        cancelLabel: '取消',
+        busy: false,
+        onCancel: () => setPendingDelete(false),
+        onConfirm: () => setPendingDelete(false),
+      }),
+    )
+  }
+  const root = createRoot(document.getElementById('root'))
+  await act(async () => { root.render(React.createElement(Harness)) })
+  t.after(async () => {
+    await act(async () => root.unmount())
+    if (hadWindow) globalThis.window = oldWindow
+    else delete globalThis.window
+    globalThis.document = oldDocument
+    dom.window.close()
+  })
+  // 修改备注使抽屉处于 dirty 状态（原始复现条件）
+  const notes = document.querySelector('.training-drawer textarea')
+  const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value').set
+  await act(async () => {
+    setter.call(notes, '已修改')
+    notes.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+  })
+  await act(async () => { document.querySelector('.training-drawer .training-delete-btn').click() })
+  assert.ok(document.querySelector('[role="alertdialog"]'))
+  // Esc 只关闭最上层确认框，不触发抽屉的放弃修改或关闭
+  await act(async () => {
+    document.activeElement.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  })
+  assert.equal(document.querySelector('[role="alertdialog"]'), null)
+  assert.ok(document.querySelector('.training-drawer'))
+  assert.equal(calls.requestDiscard, 0)
+  assert.equal(calls.close, 0)
+})

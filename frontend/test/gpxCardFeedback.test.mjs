@@ -667,6 +667,53 @@ test('新建表单 GPX 自动创建命中 409：不创建第二条记录、不�
   assert.equal(uploads, 0)
 })
 
+test('新建表单 GPX 自动创建前复用保存校验：非法名次/来源链接不静默丢字段且不创建记录', async (t) => {
+  let creates = 0
+  let uploads = 0
+  const createCalls = []
+  const t1 = await setup(t, {
+    initial: [],
+    overrides: {
+      create: async (...args) => { creates += 1; createCalls.push(args); return { ...baseRecord, id: '9' } },
+      upload: async () => { uploads += 1; return { result: { ...baseRecord, id: '9', trackKey: 'new', trackName: 'run.gpx' }, backfill: fullBackfill } },
+    },
+  })
+  await t1.click(t1.button('记录成绩'))
+  await settle()
+  await t1.expandCard()
+
+  // 1) 非法名次：与保存成绩一致给出字段错误，不创建记录
+  await t1.setValue(t1.input('result-rankOverall'), '0')
+  await t1.chooseFile()
+  assert.equal(creates, 0)
+  assert.equal(uploads, 0)
+  assert.ok(document.querySelector('form.personal-result-form'), '表单保持打开')
+  assert.equal(t1.input('result-rankOverall').value, '0', '非法输入保留给用户修改')
+  assert.match(document.getElementById('result-rank-error').textContent, /总名次请输入正整数/)
+
+  // 2) 非法来源链接：阻止自动创建
+  await t1.setValue(t1.input('result-rankOverall'), '3')
+  await t1.setValue(t1.input('result-source-url'), 'ftp://example.com/result')
+  await t1.chooseFile()
+  assert.equal(creates, 0)
+  assert.ok(document.getElementById('result-source-url-error'), '来源链接错误展示在字段旁')
+  assert.equal(t1.input('result-source-url').value, 'ftp://example.com/result')
+
+  // 3) 修正后校验通过才创建并上传，字段完整进入 payload
+  await t1.setValue(t1.input('result-source-url'), 'https://example.com/result')
+  await t1.chooseFile()
+  assert.equal(creates, 1)
+  assert.equal(uploads, 1)
+  const payload = createCalls[0][3]
+  assert.equal(payload.rankOverall, 3)
+  assert.equal(payload.sourceUrl, 'https://example.com/result')
+  // 自动创建复用同一保存校验（含未完成时间），成功后同步 savedForm 并清空脏标记
+  const detailSource = readFileSync(new URL('../src/pages/MyRaceDetail.jsx', import.meta.url), 'utf8')
+  assert.match(detailSource, /if \(!activeId\.current && !validateFormBeforeSave\(\)\) return/)
+  assert.match(detailSource, /if \(incompleteTimes\.gunTime \|\| incompleteTimes\.netTime\) \{/)
+  assert.match(detailSource, /dirty\.current = new Set\(\)\n\s*setForm\(savedForm\)/)
+})
+
 test('编辑态卡片默认收起，拖入 GPX 仍触发上传并在成功后自动展开显示地图与文件名', async (t) => {
   const noTrack = { ...baseRecord, trackKey: '', trackName: '' }
   let uploadArgs = null

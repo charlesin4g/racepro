@@ -75,6 +75,9 @@ test('数据层 reviews：路径构建与校验规则', () => {
   assert.match(reviews.validateReviewInput({ rating: 2.5, content: '' }).rating, /1 至 5 星/)
   assert.match(reviews.validateReviewInput({ rating: 5, content: '字'.repeat(1001) }).content, /1000/)
   assert.deepEqual(reviews.validateReviewInput({ rating: 5, content: '字'.repeat(1000) }), {})
+  // 与后端 normalizeReviewInput 一致：先 trim 再按 1000 字符校验
+  assert.deepEqual(reviews.validateReviewInput({ rating: 5, content: `  ${'字'.repeat(1000)}  \n` }), {})
+  assert.match(reviews.validateReviewInput({ rating: 5, content: '字'.repeat(1001) + '   ' }).content, /1000/)
   assert.equal(reviews.REVIEW_CONTENT_MAX, 1000)
 })
 
@@ -137,6 +140,9 @@ async function mount(t, Component, props) {
   })
   return {
     dom, doc: dom.window.document,
+    rerender: async (nextProps) => {
+      await act(async () => { root.render(React.createElement(Component, nextProps)) })
+    },
     flush: async () => { await act(async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve() }) },
     click: async (node) => { await act(async () => { node.click() }) },
     setValue: async (node, value) => {
@@ -351,6 +357,50 @@ test('RaceDetail 跑者评分：加载更多按 offset 追加列表，失败展�
   await ui.flush()
   assert.match(ui.doc.querySelector('.race-reviews-panel').textContent, /第三页/)
   assert.equal(Boolean([...ui.doc.querySelectorAll('button')].find((b) => b.textContent.includes('加载更多评价'))), false)
+})
+
+test('RaceDetail 跑者评分：切换赛事后，旧赛事挂起的「加载更多」不污染新列表且不遗留 loading 状态', async (t) => {
+  let resolveOldMore
+  const signals = []
+  const { RaceReviews } = loadReviewSection({
+    fetchRaceReviews: (raceId, params, signal) => {
+      signals.push({ raceId, params, signal })
+      if (raceId === 'race-old' && params.offset > 0) {
+        return new Promise((resolve) => { resolveOldMore = resolve })
+      }
+      if (raceId === 'race-new') {
+        return Promise.resolve(reviewListPayload({
+          reviews: [{ id: 21, rating: 4, content: '新赛事评价', author: '跑者新', createdAt: '2026-05-01T00:00:00.000Z', updatedAt: '2026-05-01T00:00:00.000Z', mine: false }],
+          total: 11, limit: 10, offset: 0, hasMore: true,
+        }))
+      }
+      return Promise.resolve(reviewListPayload())
+    },
+  })
+  const ui = await mount(t, RaceReviews, { raceId: 'race-old' })
+  await ui.click([...ui.doc.querySelectorAll('button')].find((b) => b.textContent.includes('加载更多评价')))
+  // 旧赛事翻页请求仍挂起时切换到新赛事
+  await ui.rerender({ raceId: 'race-new' })
+  await ui.flush()
+  const oldMore = signals.find((item) => item.raceId === 'race-old' && item.params.offset > 0)
+  assert.ok(oldMore)
+  assert.equal(oldMore.signal.aborted, true, '切赛事时旧「加载更多」应被中止')
+  assert.match(ui.doc.querySelector('.race-reviews-panel').textContent, /新赛事评价/)
+  // 旧请求随后返回，也不得污染新赛事列表或残留错误
+  if (resolveOldMore) {
+    resolveOldMore(reviewListPayload({
+      raceId: 'race-old',
+      reviews: [{ id: 99, rating: 1, content: '旧赛事泄漏评价', author: '跑者旧', createdAt: '2026-05-01T00:00:00.000Z', updatedAt: '2026-05-01T00:00:00.000Z', mine: false }],
+      total: 11, limit: 10, offset: 10, hasMore: false,
+    }))
+  }
+  await ui.flush()
+  const panel = ui.doc.querySelector('.race-reviews-panel')
+  assert.doesNotMatch(panel.textContent, /旧赛事泄漏评价/)
+  assert.match(panel.textContent, /新赛事评价/)
+  const newMoreButton = [...ui.doc.querySelectorAll('button')].find((b) => b.textContent.includes('加载更多评价'))
+  assert.ok(newMoreButton)
+  assert.equal(newMoreButton.disabled, false, '切换赛事后旧请求的 finally 不应影响新赛事按钮状态')
 })
 
 test('RaceDetail 跑者评分：无评价显示空态「暂无跑者评分」；加载失败展示 alert', async (t) => {

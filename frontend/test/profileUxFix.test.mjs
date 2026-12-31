@@ -55,7 +55,7 @@ function loadProfileModule(overrides = {}) {
     profileData.emptyProfileDetails, overrides.fetchProfileDetails || profileData.fetchProfileDetails,
     profileData.GENDER_OPTIONS, profileData.MAX_AVATAR_BYTES, profileData.normalizeProfileDetails,
     profileData.PROFILE_LIMITS, overrides.readAvatarSource || profileData.readAvatarSource,
-    profileData.uploadAvatarFile, profileData.validatePersonalInfo,
+    overrides.uploadAvatarFile || profileData.uploadAvatarFile, profileData.validatePersonalInfo,
   )
 }
 
@@ -145,6 +145,7 @@ async function setupProfile(t, options = {}) {
     fetchProfileDetails,
     readAvatarSource: (...args) => readAvatarSource(...args),
     cropAvatarToCircle: (...args) => cropAvatarToCircle(...args),
+    uploadAvatarFile: options.uploadAvatarFile,
     useNavigate: () => (to, navOptions) => calls.navigate.push([to, navOptions]),
     useApp: () => ({
       isLoggedIn: true,
@@ -350,4 +351,76 @@ test('Profile 浏览器后退/前进触发确认，取消补回守卫，确认�
   })
   await act(async () => { ui.button('放弃修改并离开').click() })
   assert.equal(ui.calls.back, 1)
+})
+
+test('头像上传即生效：同步 details 与快照，重置/取消不回填旧头像，保存提交新 avatarKey', async (t) => {
+  const uploads = []
+  const ui = await setupProfile(t, {
+    remote: {
+      nickname: '跑者小明', realName: '王小明', gender: 'male', age: 30, height: 175, phone: '13800138000',
+      avatar: '/api/v1/avatars/old/a.png', avatarKey: 'avatars/old/a.png',
+      emergencyContactName: '李四', emergencyContactPhone: '13900139000',
+      hasIdCard: true, idCardMasked: '1101**********002X',
+    },
+    readAvatarSource: async () => ({
+      image: { naturalWidth: 400, naturalHeight: 300 },
+      dataUrl: 'data:image/png;base64,AA==',
+    }),
+    cropAvatarToCircle: async () => new Blob(['preview-bytes'], { type: 'image/png' }),
+    uploadAvatarFile: async (file) => {
+      uploads.push(file)
+      return { avatar: '/api/v1/avatars/new/b.png', key: 'avatars/new/b.png' }
+    },
+  })
+  await ui.flush()
+  const avatarSrcOf = () => document.querySelector('.profile-avatar-preview-btn img')?.getAttribute('src') || ''
+  assert.match(avatarSrcOf(), /avatars\/old\/a\.png/)
+
+  await act(async () => { document.querySelector('.profile-avatar-preview-btn').click() })
+  assert.equal(document.body.style.overflow, 'hidden')
+  assert.equal(document.documentElement.style.overflow, 'hidden')
+  const fileInput = document.getElementById('profile-avatar-input')
+  Object.defineProperty(fileInput, 'files', { value: [{ name: 'good.png', type: 'image/png' }], configurable: true })
+  await act(async () => { fileInput.dispatchEvent(new window.Event('change', { bubbles: true })) })
+  await ui.flush()
+  const confirm = ui.button('确认裁剪并上传')
+  assert.ok(confirm)
+  assert.equal(confirm.disabled, false)
+  await act(async () => { confirm.click() })
+  await ui.flush()
+  assert.equal(uploads.length, 1)
+  assert.equal(document.querySelector('.avatar-edit-dialog'), null)
+  assert.equal(document.body.style.overflow, '')
+  assert.equal(document.documentElement.style.overflow, '')
+  assert.match(avatarSrcOf(), /avatars\/new\/b\.png/)
+  const banner = document.querySelector('.profile-form .success-banner[role="status"]')
+  assert.match(banner.textContent, /头像已更新/)
+  assert.match(document.querySelector('.profile-save-note').textContent, /所有修改已保存/)
+
+  // 重置修改以最新服务端资料为基准，不用旧 details 回填旧头像
+  const nickname = document.getElementById('profile-nickname')
+  await act(async () => { changeValue(nickname, '临时昵称') })
+  assert.match(document.querySelector('.profile-save-note').textContent, /有未保存的修改/)
+  await act(async () => { ui.button('重置修改').click() })
+  assert.equal(nickname.value, '跑者小明')
+  assert.match(avatarSrcOf(), /avatars\/new\/b\.png/)
+
+  // 重新选择裁剪后取消：仍保留新头像
+  await act(async () => { document.querySelector('.profile-avatar-preview-btn').click() })
+  const input2 = document.getElementById('profile-avatar-input')
+  Object.defineProperty(input2, 'files', { value: [{ name: 'good.png', type: 'image/png' }], configurable: true })
+  await act(async () => { input2.dispatchEvent(new window.Event('change', { bubbles: true })) })
+  await ui.flush()
+  await act(async () => { ui.button('取消').click() })
+  assert.match(avatarSrcOf(), /avatars\/new\/b\.png/)
+  await act(async () => { document.querySelector('[aria-label="关闭头像编辑窗口"]').click() })
+
+  // 之后保存个人信息提交的是新 avatarKey，不会把旧 key 写回覆盖新头像
+  await act(async () => {
+    document.querySelector('.profile-form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))
+  })
+  await ui.flush()
+  assert.equal(ui.calls.saved.length, 1)
+  assert.equal(ui.calls.saved[0].avatarKey, 'avatars/new/b.png')
+  assert.match(avatarSrcOf(), /avatars\/new\/b\.png/)
 })

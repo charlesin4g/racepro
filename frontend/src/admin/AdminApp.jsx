@@ -1,7 +1,7 @@
 import Password from '../../admin/Password'
 import PasswordInput from '../components/PasswordInput'
 import { useState, useEffect, useRef, useId } from 'react'
-import { Routes, Route, Navigate, Link, useLocation } from 'react-router-dom'
+import { Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom'
 import '../../admin/admin.css'
 import { request } from '../api'
 import { IconLogo, IconShield, IconEdit, IconDatabase, IconLogout, IconExternal } from '../components/Icons'
@@ -349,6 +349,7 @@ function AdminTopNav() {
 }
 
 export default function AdminApp({ embedded = false }) {
+  const navigate = useNavigate()
   const [notice, notify] = useState('')
   const [session, set] = useState(null)
   const [error, report] = useState('')
@@ -448,7 +449,8 @@ export default function AdminApp({ embedded = false }) {
           <Password
             username={session.username}
             onChanged={() => {
-              history.replaceState(null, '', '/admin/')
+              // 通过 Router 导航回到赛事列表，确保重新登录后不会仍停留在旧的 /admin/password 路由。
+              navigate('/admin', { replace: true })
               notify('密码已更新，请使用新密码登录。')
               window.dispatchEvent(new Event('unauthorized'))
             }}
