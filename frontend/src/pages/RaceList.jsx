@@ -20,6 +20,7 @@ import {
   useOpenNowFeed,
 } from '../data/raceStatusFilter'
 import { todayString, useRaceFeed, useRaceSummary } from '../hooks/useRaceFeed'
+import { useLiquidSeg } from '../hooks/useLiquidSeg'
 
 const localDay = (d) => new Date(d).toLocaleDateString('sv-SE')
 const deadline = (r) =>
@@ -111,6 +112,7 @@ export default function RaceList() {
   }
 
   const [type, setType] = useState('all')
+  const segRef = useLiquidSeg(type)
   const [region, setRegion] = useState('all')
   const [distance, setDistance] = useState('all')
   const [sort, setSort] = useState('deadline')
@@ -274,7 +276,7 @@ export default function RaceList() {
         />
       </div>
       <section className="filters">
-        <div className="seg" role="group" aria-label="赛事类型">
+        <div className="seg seg-liquid" role="group" aria-label="赛事类型" ref={segRef}>
           {[
             ['all', '全部'],
             ['trail', '越野'],
@@ -291,6 +293,9 @@ export default function RaceList() {
               {label}
             </button>
           ))}
+          <span className="nav-glide" aria-hidden="true" />
+          <span className="nav-indicator" aria-hidden="true" />
+          <span className="nav-rubber-ink" aria-hidden="true" />
         </div>
         <div className="fdiv" />
         <Dropdown

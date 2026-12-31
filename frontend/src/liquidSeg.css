@@ -1,0 +1,155 @@
+/* ============================================================
+   Liquid indicator for the /races「赛事类型」segmented control.
+   Everything is scoped to .seg-liquid so .seg.seg-check and the
+   admin .seg / .seg-type controls keep their original styles.
+   ============================================================ */
+
+.seg-liquid {
+  /* Classic has no --ink token (falls back to the light-theme ink);
+     trail provides --ink: #14201A. The inverse text uses --surface
+     (#FFFFFF classic, #FBF8F1 trail) — ≥ 12:1 on both inks. */
+  --nl-ink: var(--ink, #171717);
+  --nl-inverse: var(--surface, #FFFFFF);
+  position: relative;
+  isolation: isolate;
+}
+
+/* Stacking order inside the control:
+   glide (0) → indicator (1) → real buttons (2) → inverse text (3). */
+.seg-liquid.seg-liquid > button {
+  position: relative;
+  z-index: 2;
+}
+
+/* The active button keeps its own DOM/semantics but drops its old filled
+   background, border and shadow: the ink capsule sits underneath instead.
+   Specificity (:root + doubled .seg-liquid) beats both classic glass.css
+   `.seg button.on` and trail `[data-theme="trail"] .seg button.on`. */
+:root .seg-liquid.seg-liquid > button.on {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--dim);
+}
+
+.seg-liquid .nav-glide,
+.seg-liquid .nav-indicator,
+.seg-liquid .nav-rubber-ink {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.seg-liquid .nav-glide {
+  z-index: 0;
+  display: none;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  border-radius: 12px;
+  corner-shape: superellipse(1.6);
+  background: #17171712;
+  background: color-mix(in srgb, var(--nl-ink) 7%, transparent);
+  transform: translate(0, 0);
+}
+
+.seg-liquid .nav-indicator {
+  z-index: 1;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  border-radius: 12px;
+  corner-shape: superellipse(1.6);
+  background: var(--nl-ink);
+  transform: translate(0, 0);
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+/* Revealed by the hook once the first measurement has been applied. */
+.seg-liquid .nav-indicator.is-ready {
+  opacity: 1;
+}
+
+/* Inverse text layer: clones of every label (including the active check
+   icon), clipped by the capsule's rounded rectangle. */
+.seg-liquid .nav-rubber-ink {
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  color: var(--nl-inverse);
+  clip-path: inset(50% 50% 50% 50% round 12px);
+}
+
+:root .seg-liquid.seg-liquid .nav-rubber-ink button,
+:root .seg-liquid.seg-liquid .nav-rubber-ink button.on {
+  position: absolute;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--nl-inverse);
+  pointer-events: none;
+  cursor: default;
+  transition: none;
+  transform: none;
+  filter: none;
+  text-shadow: none;
+}
+
+/* Keyboard focus ring on the real buttons, above the indicator. */
+:root .seg-liquid.seg-liquid > button:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+
+/* Active-press squish (active label only, motion allowed only). */
+@media (prefers-reduced-motion: no-preference) {
+  :root .seg-liquid.seg-liquid > button.on {
+    transition: transform 100ms cubic-bezier(.23, 1, .32, 1);
+  }
+  :root .seg-liquid.seg-liquid > button.on:active {
+    transform: scale(0.96);
+    transition: transform 100ms cubic-bezier(.23, 1, .32, 1);
+  }
+}
+
+/* Hover glide: only on hover-capable fine pointers without reduced motion. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .seg-liquid .nav-glide {
+    display: block;
+    transition:
+      transform 100ms cubic-bezier(.23, 1, .32, 1),
+      width 100ms cubic-bezier(.23, 1, .32, 1),
+      height 100ms cubic-bezier(.23, 1, .32, 1),
+      opacity 80ms;
+  }
+}
+
+@media (forced-colors: active) {
+  .seg-liquid .nav-glide {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root .seg-liquid.seg-liquid button {
+    transition: none !important;
+  }
+  .seg-liquid .nav-glide,
+  .seg-liquid .nav-indicator,
+  .seg-liquid .nav-rubber-ink {
+    transition: none !important;
+  }
+  .seg-liquid .nav-glide {
+    display: none !important;
+  }
+}
+
+/* Measurements must ignore the active press scale on the real buttons. */
+.seg-liquid[data-measuring] > button {
+  transform: none !important;
+}
