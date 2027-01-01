@@ -21,6 +21,21 @@ import {
 } from '../src/data/trainings.js'
 import { gearItemsFrom, gearSelectOptions } from '../src/data/gear.js'
 import {
+  RPE_BANDS,
+  RPE_OPTIONS,
+  formatRpeDisplay,
+  rpeLabel,
+  rpeValue,
+  shiftISODate,
+  trainingClimbRatioText,
+  trainingFormForType,
+  trainingFormPayload,
+  trainingPaceText,
+  trainingSummary,
+  trainingTypeCardMeta,
+  visibleTrainingFields,
+} from '../src/data/trainingForm.js'
+import {
   WEEKDAY_LABELS,
   filterTrainings,
   formatDateLabel,
@@ -114,7 +129,10 @@ async function withDrawer(t, makeProps) {
     IconSave: () => null,
     IconTrash: () => null,
     IconX: () => null,
-    TRAINING_LIMITS: { notes: 1000 },
+    IconRunner: () => null,
+    IconMountain: () => null,
+    IconCheck: () => null,
+    TRAINING_LIMITS: { notes: 1000, distanceKm: 1000, durationMin: 10000, elevationGainM: 50000, rpeMin: 1, rpeMax: 10 },
     TRAINING_TYPES,
     emptyTrainingForm,
     maxTrainingDate: () => '2026-05-12',
@@ -123,6 +141,9 @@ async function withDrawer(t, makeProps) {
     trainingPayload,
     validateTrainingForm,
     gearSelectOptions,
+    RPE_BANDS, RPE_OPTIONS, formatRpeDisplay, rpeLabel, rpeValue, shiftISODate,
+    trainingClimbRatioText, trainingFormForType, trainingFormPayload, trainingPaceText,
+    trainingSummary, trainingTypeCardMeta, visibleTrainingFields,
   }
   const keys = Object.keys(lib)
   // eslint-disable-next-line no-new-func

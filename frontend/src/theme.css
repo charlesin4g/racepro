@@ -181,8 +181,72 @@
 [data-theme="trail"] .training-field .field-error { color: var(--trail-status-red); }
 [data-theme="trail"] .training-delete-btn { color: var(--trail-status-red); }
 [data-theme="trail"] .training-delete-btn:hover:not(:disabled) { background: var(--trail-status-red-bg); border-color: var(--trail-status-red); }
+/* 手动打卡抽屉重新设计：山野日历卡片分组与 sage→amber RPE 色阶 */
+[data-theme="trail"] .training-drawer.training-checkin { background: var(--paper); border-left-color: var(--line); }
+[data-theme="trail"] .training-checkin .tc-head,
+[data-theme="trail"] .training-checkin .tc-footer { border-color: var(--line); }
+[data-theme="trail"] .training-checkin .tc-footer { background: var(--card); }
+[data-theme="trail"] .training-checkin .tc-title { color: var(--ink); }
+[data-theme="trail"] .training-checkin .tc-subtitle { color: var(--muted); }
+[data-theme="trail"] .training-checkin .tc-close { background: var(--card); border-color: var(--line); color: var(--ink); }
+[data-theme="trail"] .training-checkin .tc-close:hover:not(:disabled) { background: var(--sage); border-color: var(--forest); color: var(--forest); }
+[data-theme="trail"] .training-checkin .tc-card { background: var(--card); border-color: var(--line); box-shadow: none; }
+[data-theme="trail"] .training-checkin .tc-section-title { color: var(--ink); }
+[data-theme="trail"] .training-checkin .tc-section-title::before { background: var(--forest-2); }
+[data-theme="trail"] .training-checkin .tc-section-title::after { border-top-color: var(--line); }
+[data-theme="trail"] .training-checkin .tc-label { color: var(--dim); }
+[data-theme="trail"] .training-checkin .tc-required { color: var(--cta); }
+[data-theme="trail"] .training-checkin .tc-optional { color: var(--muted); }
+[data-theme="trail"] .training-checkin .tc-input-shell input,
+[data-theme="trail"] .training-checkin .tc-input-shell select,
+[data-theme="trail"] .training-checkin .tc-input-shell textarea { background: var(--paper); border-color: var(--control-border); color: var(--ink); }
+[data-theme="trail"] .training-checkin .tc-input-shell :is(input, select, textarea):focus-visible { border-color: var(--trail-focus); }
+[data-theme="trail"] .training-checkin .tc-input-shell :is(input, select, textarea)[aria-invalid="true"],
+[data-theme="trail"] .training-checkin .tc-input-shell.is-invalid :is(input, select, textarea) {
+  border-color: var(--trail-status-red); background: var(--trail-status-red-bg);
+}
+[data-theme="trail"] .training-checkin .tc-unit { border-left-color: var(--line); color: var(--dim); }
+[data-theme="trail"] .training-checkin .tc-chip { background: var(--card); border-color: var(--control-border); color: var(--ink); }
+[data-theme="trail"] .training-checkin .tc-chip:hover:not(:disabled) { background: var(--sage); border-color: var(--forest); color: var(--forest); }
+[data-theme="trail"] .training-checkin .tc-chip[aria-pressed="true"] { background: var(--forest); border-color: var(--forest); color: var(--card); }
+[data-theme="trail"] .training-checkin .tc-type-card { background: var(--paper); border-color: var(--line); color: var(--ink); }
+[data-theme="trail"] .training-checkin .tc-type-card:hover:not(:disabled) { border-color: var(--forest); }
+[data-theme="trail"] .training-checkin .tc-type-card.is-selected { background: var(--sage); border-color: var(--forest); box-shadow: inset 0 0 0 1px var(--forest); }
+[data-theme="trail"] .training-checkin .tc-type-icon.tone-b { background: var(--sage); color: var(--forest-2); }
+[data-theme="trail"] .training-checkin .tc-type-icon.tone-a { background: var(--amber-2); color: var(--cta); }
+[data-theme="trail"] .training-checkin .tc-type-icon.tone-g { background: var(--green-bg); color: var(--green); }
+[data-theme="trail"] .training-checkin .tc-type-icon.tone-s { background: var(--slate-bg); color: var(--dim); }
+[data-theme="trail"] .training-checkin .tc-type-name { color: var(--ink); }
+[data-theme="trail"] .training-checkin .tc-type-desc { color: var(--muted); }
+[data-theme="trail"] .training-checkin .tc-type-check { color: var(--forest); }
+[data-theme="trail"] .training-checkin .tc-field-featured { background: var(--amber-2); border-color: var(--line); border-left-color: var(--cta); }
+[data-theme="trail"] .training-checkin .tc-field-featured .tc-label { color: var(--cta); }
+[data-theme="trail"] .training-checkin .tc-inline-note { background: var(--paper); border-color: var(--line); color: var(--dim); }
+[data-theme="trail"] .training-checkin .tc-insight { background: var(--sage); border-color: var(--line); color: var(--forest); }
+[data-theme="trail"] .training-checkin .tc-insight-label { color: var(--dim); }
+[data-theme="trail"] .training-checkin .tc-insight-value { color: var(--forest); }
+[data-theme="trail"] .training-checkin .tc-rpe-current { color: var(--muted); }
+[data-theme="trail"] .training-checkin .tc-rpe-current.is-set { color: var(--forest); }
+[data-theme="trail"] .training-checkin .tc-rpe-clear { background: var(--card); border-color: var(--line); color: var(--dim); }
+[data-theme="trail"] .training-checkin .tc-rpe-clear:hover:not(:disabled) { background: var(--sage); border-color: var(--forest); color: var(--forest); }
+[data-theme="trail"] .training-checkin .tc-rpe-option.band-1 { background: var(--sage); color: var(--forest); }
+[data-theme="trail"] .training-checkin .tc-rpe-option.band-2 { background: var(--moss); color: var(--forest); }
+[data-theme="trail"] .training-checkin .tc-rpe-option.band-3 { background: var(--amber-2); color: var(--cta); }
+[data-theme="trail"] .training-checkin .tc-rpe-option.band-4 { background: var(--hero-highlight); color: var(--ink); }
+[data-theme="trail"] .training-checkin .tc-rpe-option.band-5 { background: var(--cta); color: var(--card); }
+[data-theme="trail"] .training-checkin .tc-rpe-option.is-selected { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--forest); }
+[data-theme="trail"] .training-checkin .tc-rpe-band-label { color: var(--dim); }
+[data-theme="trail"] .training-checkin .tc-notes-count { color: var(--muted); }
+[data-theme="trail"] .training-checkin .tc-notes-count.is-over { color: var(--trail-status-red); }
+[data-theme="trail"] .training-checkin .field-error { color: var(--trail-status-red); }
+[data-theme="trail"] .training-checkin .success-banner.error {
+  background: var(--trail-status-red-bg); color: var(--trail-status-red);
+  border-color: var(--trail-status-red);
+}
+[data-theme="trail"] .training-checkin .tc-summary { color: var(--dim); }
 @media (prefers-reduced-motion:reduce) {
   .training-chip, .training-day-add, .training-delete-btn { transition: none !important; }
+  .training-checkin, .training-checkin-overlay { animation: none !important; }
 }
 
 /* 训练统计（山野日历主题） */

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { transformSync } from 'esbuild'
 import { JSDOM } from 'jsdom'
 import {
+  TRAINING_LIMITS,
   TRAINING_TYPES,
   emptyTrainingForm,
   formatAverageRpe,
@@ -37,6 +38,21 @@ import {
 } from '../src/data/trainingCalendar.js'
 import { resolveHashRoute } from '../src/data/roles.js'
 import { gearItemsFrom, gearSelectOptions } from '../src/data/gear.js'
+import {
+  RPE_BANDS,
+  RPE_OPTIONS,
+  formatRpeDisplay,
+  rpeLabel,
+  rpeValue,
+  shiftISODate,
+  trainingClimbRatioText,
+  trainingFormForType,
+  trainingFormPayload,
+  trainingPaceText,
+  trainingSummary,
+  trainingTypeCardMeta,
+  visibleTrainingFields,
+} from '../src/data/trainingForm.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -177,25 +193,43 @@ test('训练管理页面与抽屉遵循：日历/列表/周汇总三视图、手
   assert.match(page, /#training\?\$\{query\}/)
   assert.match(page, /title="删除训练记录"/)
   assert.match(page, /title="放弃未保存的改动？"/)
-  // 抽屉字段契约
-  for (const label of ['日期 *', '类型 *', '距离 (km)', '时长 (min)', '爬升 (m)', 'RPE (1–10)', '备注']) {
+  // 抽屉字段契约（重新设计后的标签与适应性提示）
+  for (const label of ['日期', '类型', '距离', '时长', '爬升', 'RPE（1–10）', '装备', '备注']) {
     assert.ok(drawer.includes(label), label)
+  }
+  for (const text of ['手动打卡', '编辑训练记录', '补记今天的训练，或回填过去的记录', '保存打卡', '保存修改', '删除训练', '今天', '昨天', '力量训练只记录时长与强度', '休息日不需要记录距离与强度']) {
+    assert.ok(drawer.includes(text), text)
   }
   assert.match(drawer, /aria-modal="true"/)
   assert.match(drawer, /role="dialog"/)
+  assert.match(drawer, /role="radiogroup"/)
   assert.match(drawer, /max=\{maxTrainingDate\(\)\}/)
   assert.match(drawer, /TRAINING_LIMITS\.notes/)
   assert.match(drawer, /role="alert"/)
   assert.match(drawer, /field-error/)
-  assert.match(drawer, /保存打卡/)
+  assert.match(drawer, /aria-busy/)
+  // 类型自适应与即时反馈模块接入
+  assert.match(drawer, /trainingFormForType/)
+  assert.match(drawer, /trainingPaceText/)
+  assert.match(drawer, /trainingClimbRatioText/)
+  assert.match(drawer, /trainingSummary/)
   // 无计划/完成拆分、无设备同步与提醒入口（去掉注释后再检查）
   const stripComments = (source) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
   assert.doesNotMatch(stripComments(page), /设备同步|穿戴|提醒开关|规划中/)
   assert.doesNotMatch(stripComments(drawer), /设备同步|穿戴|计划 vs|提醒/)
   // 样式与双主题
   assert.match(styles, /\.training-calendar-row \{ display: grid; grid-template-columns: repeat\(7, minmax\(0, 1fr\)\)/)
+  assert.match(styles, /\.training-drawer\.training-checkin \{/)
+  assert.match(styles, /prefers-reduced-motion:\s*reduce[\s\S]*training-checkin/)
   assert.match(theme, /\[data-theme="trail"\] \.training-panel \{ background: var\(--card\)/)
   assert.match(theme, /\[data-theme="trail"\] \.training-drawer \{ background: var\(--card\)/)
+  assert.match(theme, /\[data-theme="trail"\] \.training-drawer\.training-checkin \{ background: var\(--paper\)/)
+  assert.match(theme, /\[data-theme="trail"\] \.training-checkin \.tc-rpe-option\.band-1 \{ background: var\(--sage\)/)
+  assert.match(theme, /\[data-theme="trail"\] \.training-checkin \.tc-rpe-option\.band-5 \{ background: var\(--cta\)/)
+  // 抽屉作为定宽 flex 子项，避免长错误文案撑宽网格列导致抽屉位移
+  assert.match(styles, /\.training-checkin-overlay \{ display: flex;/)
+  assert.match(styles, /\.training-drawer\.training-checkin \{\s*flex: none; width: min\(560px, 100%\); max-width: 100%;/)
+  assert.match(theme, /\[data-theme="trail"\] \.training-checkin \.success-banner\.error \{/)
   // 入口：导航、账号菜单、路由与标题
   const layout = read('components/Layout.jsx')
   const account = read('components/AccountMenu.jsx')
@@ -226,14 +260,15 @@ test('训练抽屉在 jsdom 中渲染字段、类型按钮与错误提示', asyn
       useRef: React.useRef,
       createPortal: (node) => node,
       IconSave: () => null, IconTrash: () => null, IconX: () => null,
-      TRAINING_LIMITS: { notes: 1000 },
-      TRAINING_TYPES: [
-        { value: 'run', label: '跑' }, { value: 'trail', label: '越野' },
-        { value: 'strength', label: '力量' }, { value: 'rest', label: '休息' },
-      ],
+      IconRunner: () => null, IconMountain: () => null, IconCheck: () => null,
+      TRAINING_LIMITS,
+      TRAINING_TYPES,
       emptyTrainingForm, maxTrainingDate: () => '2026-05-12', todayISO: () => '2026-05-12',
       trainingFormFromRecord, trainingPayload: (f) => f, validateTrainingForm,
       gearSelectOptions,
+      RPE_BANDS, RPE_OPTIONS, formatRpeDisplay, rpeLabel, rpeValue, shiftISODate,
+      trainingClimbRatioText, trainingFormForType, trainingFormPayload, trainingPaceText,
+      trainingSummary, trainingTypeCardMeta, visibleTrainingFields,
     }
     const keys = Object.keys(lib)
     // eslint-disable-next-line no-new-func
@@ -254,10 +289,11 @@ test('训练抽屉在 jsdom 中渲染字段、类型按钮与错误提示', asyn
     const dateInput = dialog.querySelector('input[type="date"]')
     assert.equal(dateInput.value, '2026-05-12')
     assert.equal(dateInput.max, '2026-05-12')
-    // 四个类型按钮
-    const typeButtons = [...dialog.querySelectorAll('.training-type-seg button')]
-    assert.deepEqual(typeButtons.map((b) => b.textContent), ['跑', '越野', '力量', '休息'])
-    assert.equal(typeButtons[0].getAttribute('aria-pressed'), 'true')
+    // 四个类型卡片（radiogroup / radio）
+    assert.equal(dialog.querySelector('.training-type-seg').getAttribute('role'), 'radiogroup')
+    const typeButtons = [...dialog.querySelectorAll('.training-type-seg [role="radio"]')]
+    assert.deepEqual(typeButtons.map((b) => b.querySelector('.tc-type-name').textContent), ['跑', '越野', '力量', '休息'])
+    assert.equal(typeButtons[0].getAttribute('aria-checked'), 'true')
     // 保存：日期为空时显示字段错误与顶部错误条，不调用 onSave
     const setValue = (input, value) => {
       const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set
@@ -491,11 +527,14 @@ test('训练抽屉在上层确认框打开时忽略 Esc，Esc 只关闭最上层
   const drawerLib = {
     React, useState: React.useState, useEffect: React.useEffect, useId: React.useId, useRef: React.useRef,
     createPortal, IconSave: () => null, IconTrash: () => null, IconX: () => null,
-    TRAINING_LIMITS: { notes: 1000 },
-    TRAINING_TYPES: [{ value: 'run', label: '跑' }, { value: 'trail', label: '越野' }, { value: 'strength', label: '力量' }, { value: 'rest', label: '休息' }],
+    IconRunner: () => null, IconMountain: () => null, IconCheck: () => null,
+    TRAINING_LIMITS, TRAINING_TYPES,
     emptyTrainingForm, maxTrainingDate: () => '2026-05-12', todayISO: () => '2026-05-12',
     trainingFormFromRecord, trainingPayload: (f) => f, validateTrainingForm,
     gearSelectOptions,
+    RPE_BANDS, RPE_OPTIONS, formatRpeDisplay, rpeLabel, rpeValue, shiftISODate,
+    trainingClimbRatioText, trainingFormForType, trainingFormPayload, trainingPaceText,
+    trainingSummary, trainingTypeCardMeta, visibleTrainingFields,
   }
   const drawerKeys = Object.keys(drawerLib)
   const TrainingDrawer = new Function(...drawerKeys, `${drawerCode}; return TrainingDrawer`)(...drawerKeys.map((k) => drawerLib[k]))
