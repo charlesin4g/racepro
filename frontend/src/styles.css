@@ -3000,3 +3000,73 @@ button.training-chart-col.on { background: var(--primary-light); box-shadow: ins
 .personal-result-gear-name { font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
 .personal-result-card > .personal-result-card-head + .personal-result-gear + .personal-result-section { padding-top: 0; border-top: none; }
 .personal-result-gear-field { grid-column: 1 / -1; }
+
+/* ---------- 装备新建/编辑抽屉：四段分区 + 两列栅格 + 吸底操作条 ---------- */
+.gear-drawer {
+  width: min(560px, 100%); padding: 0; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.gear-drawer-head {
+  flex: 0 0 auto; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3);
+  padding: 20px 22px 14px; border-bottom: 1px solid var(--border); background: var(--surface);
+}
+.gear-drawer-heading { display: grid; gap: 4px; min-width: 0; }
+.gear-drawer-eyebrow {
+  font-size: var(--text-xs); font-weight: 700; letter-spacing: .08em; color: var(--muted); text-transform: uppercase;
+}
+.gear-drawer-head h2 { margin: 0; font-size: var(--text-xl); font-family: var(--font-head); line-height: 1.3; color: var(--text); }
+.gear-drawer-sub { margin: 0; font-size: var(--text-xs); color: var(--muted); line-height: 1.55; max-width: 44ch; }
+.gear-drawer .training-drawer-close { flex-shrink: 0; }
+.gear-form {
+  flex: 1 1 auto; min-height: 0; overflow: auto; gap: 18px;
+  padding: 18px 22px 0; background: var(--surface);
+}
+.gear-section { display: grid; gap: var(--space-3); counter-increment: gear-section; }
+.gear-section + .gear-section { padding-top: 16px; border-top: 1px dashed var(--border); }
+.gear-section-title {
+  margin: 0; display: flex; align-items: center; gap: var(--space-2);
+  font-size: var(--text-sm); font-weight: 700; color: var(--text); letter-spacing: .02em;
+}
+.gear-section-title::before {
+  content: counter(gear-section, decimal-leading-zero);
+  display: inline-grid; place-items: center; min-width: 26px; height: 20px; padding: 0 6px;
+  border-radius: 999px; border: 1px solid var(--primary-border); background: var(--primary-light);
+  color: var(--primary); font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+  letter-spacing: 0; font-variant-numeric: tabular-nums;
+}
+.gear-section-title::after {
+  content: ''; flex: 1 1 auto; height: 1px; background: linear-gradient(90deg, var(--border), transparent);
+}
+.gear-section-desc { margin: 0; font-size: var(--text-xs); color: var(--muted); line-height: 1.55; }
+.gear-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-4); align-items: start; }
+.gear-field { display: grid; gap: 5px; min-width: 0; }
+.gear-field-wide { grid-column: 1 / -1; }
+.gear-field > label, .gear-field > .training-form-label { font-size: var(--text-xs); font-weight: 700; color: var(--dim); letter-spacing: .02em; }
+.gear-field .training-field { gap: 4px; }
+.gear-field .training-field input, .gear-field .training-field select, .gear-field .training-field textarea { background: var(--surface); }
+.gear-field .training-field input::placeholder, .gear-field .training-field textarea::placeholder { color: var(--muted); opacity: .75; }
+.gear-field .training-field select {
+  appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--dim) 50%), linear-gradient(135deg, var(--dim) 50%, transparent 50%);
+  background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%;
+  background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
+}
+.training-field.gear-status-row {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap;
+  min-height: 44px; padding: 6px 8px 6px 10px; border: 1px solid var(--control-border); border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+.training-field.gear-status-row .pill { font-size: var(--text-xs); }
+.training-field.gear-status-row .btn.sm { min-height: 32px; }
+.gear-notes-field { position: relative; }
+.gear-notes-field textarea { padding-bottom: 22px; }
+.gear-notes-field .gear-notes-count {
+  position: absolute; right: 10px; bottom: 8px; pointer-events: none;
+  font-size: 11px; color: var(--muted); font-family: var(--font-mono);
+}
+.gear-drawer .gear-drawer-actions {
+  position: sticky; bottom: 0; margin: 0; padding: 12px 0 16px;
+  background: var(--surface); border-top: 1px solid var(--border);
+}
+.gear-drawer .gear-drawer-actions .btn { min-height: 40px; }
+.gear-drawer .success-banner.error { margin: 0; }

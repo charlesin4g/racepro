@@ -40,6 +40,12 @@ const FIELD_LABELS = {
  * 装备新建 / 编辑抽屉。交互口径与 TrainingDrawer 一致：
  * role="dialog" aria-modal、Esc 关闭、Tab 焦点陷阱、关闭后恢复焦点、
  * 未保存改动关闭需二次确认；字段级 .field-error + 顶部 .success-banner.error。
+ *
+ * 布局分四段（编号小节 + 两列栅格）：
+ *   01 基本信息（名称整行；品牌 / 型号；类别 / 状态）
+ *   02 购入记录（购入日期 / 价格）
+ *   03 寿命阈值（寿命里程 / 寿命爬升 + 说明）
+ *   04 备注（整行，带字数计数）
  */
 export default function GearDrawer({
   open,
@@ -170,14 +176,17 @@ export default function GearDrawer({
     <p className="field-error" id={`${idPrefix}-${key}-error`} role="alert">{errors[key]}</p>
   ) : null)
   const invalid = (key) => (errors[key] ? true : undefined)
-  const describedBy = (key) => (errors[key] ? `${idPrefix}-${key}-error` : undefined)
+  const describedBy = (key, hint = false) => {
+    if (errors[key]) return `${idPrefix}-${key}-error`
+    return hint ? `${idPrefix}-${key}-hint` : undefined
+  }
   const errorList = FIELD_ORDER.filter((key) => errors[key])
   const statusMeta = gearStatusMeta(form.status)
   const retired = form.status === 'retired'
 
   return createPortal(
     <div
-      className="login-overlay training-overlay"
+      className="login-overlay training-overlay gear-overlay"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) requestClose()
       }}
@@ -190,13 +199,18 @@ export default function GearDrawer({
         aria-labelledby={`${idPrefix}-title`}
         tabIndex={-1}
       >
-        <div className="training-drawer-head">
-          <h2 id={`${idPrefix}-title`}>{record ? '编辑装备' : '新建装备'}</h2>
+        <header className="gear-drawer-head">
+          <div className="gear-drawer-heading">
+            <span className="gear-drawer-eyebrow">装备库</span>
+            <h2 id={`${idPrefix}-title`}>{record ? '编辑装备' : '新建装备'}</h2>
+            <p className="gear-drawer-sub">填写名称与类别即可建档；设置寿命阈值后，训练和成绩里的使用量会自动累计并提醒更换。</p>
+          </div>
           <button type="button" className="btn sm training-drawer-close" aria-label="关闭" onClick={requestClose} disabled={saving || keyboardDisabled}>
             <IconX size={16} />
           </button>
-        </div>
-        <form className="training-form" onSubmit={submit} noValidate>
+        </header>
+
+        <form className="training-form gear-form" onSubmit={submit} noValidate>
           {serverError && (
             <div className="success-banner error" role="alert">
               {serverError}
@@ -207,170 +221,209 @@ export default function GearDrawer({
               请检查以下字段：{errorList.map((key) => errors[key]).join(' ')}
             </div>
           )}
-          <div className="training-form-grid">
-            <label htmlFor={`${idPrefix}-name`}>名称 *</label>
-            <div className="training-field">
-              <input
-                ref={firstFieldRef}
-                id={`${idPrefix}-name`}
-                type="text"
-                value={form.name}
-                maxLength={GEAR_LIMITS.name}
-                placeholder="如 Vaporfly 3"
-                onChange={(event) => update('name', event.target.value)}
-                onBlur={() => setTouched((prev) => ({ ...prev, name: true }))}
-                aria-required="true"
-                aria-invalid={invalid('name')}
-                aria-describedby={describedBy('name')}
-              />
-              {fieldError('name')}
-            </div>
 
-            <label htmlFor={`${idPrefix}-brand`}>品牌</label>
-            <div className="training-field">
-              <input
-                id={`${idPrefix}-brand`}
-                type="text"
-                value={form.brand}
-                maxLength={GEAR_LIMITS.brand}
-                placeholder="如 Nike"
-                onChange={(event) => update('brand', event.target.value)}
-                onBlur={() => setTouched((prev) => ({ ...prev, brand: true }))}
-                aria-invalid={invalid('brand')}
-                aria-describedby={describedBy('brand')}
-              />
-              {fieldError('brand')}
-            </div>
+          <section className="gear-section" aria-labelledby={`${idPrefix}-sec-basic`}>
+            <h3 id={`${idPrefix}-sec-basic`} className="gear-section-title">基本信息</h3>
+            <div className="gear-grid">
+              <div className="gear-field gear-field-wide">
+                <label htmlFor={`${idPrefix}-name`}>名称 *</label>
+                <div className="training-field">
+                  <input
+                    ref={firstFieldRef}
+                    id={`${idPrefix}-name`}
+                    type="text"
+                    value={form.name}
+                    maxLength={GEAR_LIMITS.name}
+                    placeholder="如 Vaporfly 3"
+                    onChange={(event) => update('name', event.target.value)}
+                    onBlur={() => setTouched((prev) => ({ ...prev, name: true }))}
+                    aria-required="true"
+                    aria-invalid={invalid('name')}
+                    aria-describedby={describedBy('name')}
+                  />
+                  {fieldError('name')}
+                </div>
+              </div>
 
-            <label htmlFor={`${idPrefix}-model`}>型号</label>
-            <div className="training-field">
-              <input
-                id={`${idPrefix}-model`}
-                type="text"
-                value={form.model}
-                maxLength={GEAR_LIMITS.model}
-                placeholder="如 Vaporfly 3"
-                onChange={(event) => update('model', event.target.value)}
-                onBlur={() => setTouched((prev) => ({ ...prev, model: true }))}
-                aria-invalid={invalid('model')}
-                aria-describedby={describedBy('model')}
-              />
-              {fieldError('model')}
-            </div>
+              <div className="gear-field">
+                <label htmlFor={`${idPrefix}-brand`}>品牌</label>
+                <div className="training-field">
+                  <input
+                    id={`${idPrefix}-brand`}
+                    type="text"
+                    value={form.brand}
+                    maxLength={GEAR_LIMITS.brand}
+                    placeholder="如 Nike"
+                    onChange={(event) => update('brand', event.target.value)}
+                    onBlur={() => setTouched((prev) => ({ ...prev, brand: true }))}
+                    aria-invalid={invalid('brand')}
+                    aria-describedby={describedBy('brand')}
+                  />
+                  {fieldError('brand')}
+                </div>
+              </div>
 
-            <label htmlFor={`${idPrefix}-category`}>类别 *</label>
-            <div className="training-field">
-              <select
-                id={`${idPrefix}-category`}
-                value={form.category}
-                onChange={(event) => update('category', event.target.value)}
-                onBlur={() => setTouched((prev) => ({ ...prev, category: true }))}
-                aria-required="true"
-                aria-invalid={invalid('category')}
-                aria-describedby={describedBy('category')}
-              >
-                <option value="">请选择类别</option>
-                {GEAR_CATEGORIES.map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
-              </select>
-              {fieldError('category')}
-            </div>
+              <div className="gear-field">
+                <label htmlFor={`${idPrefix}-model`}>型号</label>
+                <div className="training-field">
+                  <input
+                    id={`${idPrefix}-model`}
+                    type="text"
+                    value={form.model}
+                    maxLength={GEAR_LIMITS.model}
+                    placeholder="如 Vaporfly 3"
+                    onChange={(event) => update('model', event.target.value)}
+                    onBlur={() => setTouched((prev) => ({ ...prev, model: true }))}
+                    aria-invalid={invalid('model')}
+                    aria-describedby={describedBy('model')}
+                  />
+                  {fieldError('model')}
+                </div>
+              </div>
 
-            <label htmlFor={`${idPrefix}-purchaseDate`}>购入日期</label>
-            <div className="training-field">
-              <input
-                id={`${idPrefix}-purchaseDate`}
-                type="date"
-                value={form.purchaseDate}
-                onChange={(event) => update('purchaseDate', event.target.value)}
-                onBlur={() => setTouched((prev) => ({ ...prev, purchaseDate: true }))}
-                aria-invalid={invalid('purchaseDate')}
-                aria-describedby={describedBy('purchaseDate')}
-              />
-              {fieldError('purchaseDate')}
-            </div>
+              <div className="gear-field">
+                <label htmlFor={`${idPrefix}-category`}>类别 *</label>
+                <div className="training-field">
+                  <select
+                    id={`${idPrefix}-category`}
+                    value={form.category}
+                    onChange={(event) => update('category', event.target.value)}
+                    onBlur={() => setTouched((prev) => ({ ...prev, category: true }))}
+                    aria-required="true"
+                    aria-invalid={invalid('category')}
+                    aria-describedby={describedBy('category')}
+                  >
+                    <option value="">请选择类别</option>
+                    {GEAR_CATEGORIES.map((option) => (
+                      <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
+                  </select>
+                  {fieldError('category')}
+                </div>
+              </div>
 
-            <label htmlFor={`${idPrefix}-priceCny`}>价格（¥）</label>
-            <div className="training-field">
-              <input
-                id={`${idPrefix}-priceCny`}
-                type="text"
-                inputMode="decimal"
-                value={form.priceCny}
-                placeholder="如 1299"
-                onChange={(event) => update('priceCny', event.target.value)}
-                onBlur={() => setTouched((prev) => ({ ...prev, priceCny: true }))}
-                aria-invalid={invalid('priceCny')}
-                aria-describedby={describedBy('priceCny')}
-              />
-              {fieldError('priceCny')}
+              <div className="gear-field">
+                <span className="training-form-label" id={`${idPrefix}-status-label`}>状态</span>
+                <div className="training-field gear-status-row" role="group" aria-labelledby={`${idPrefix}-status-label`}>
+                  <span className={`pill ${statusMeta.tone}`}>{statusMeta.label}</span>
+                  <button
+                    type="button"
+                    className={retired ? 'btn sm' : 'btn sm training-delete-btn'}
+                    onClick={() => update('status', retired ? 'active' : 'retired')}
+                    disabled={saving || keyboardDisabled}
+                  >
+                    {retired ? '恢复为在用' : record ? '退役该装备' : '设为退役'}
+                  </button>
+                  {fieldError('status')}
+                </div>
+              </div>
             </div>
+          </section>
 
-            <label htmlFor={`${idPrefix}-lifespanKm`}>寿命里程 (km)</label>
-            <div className="training-field">
-              <input
-                id={`${idPrefix}-lifespanKm`}
-                type="text"
-                inputMode="decimal"
-                value={form.lifespanKm}
-                placeholder="如 800"
-                onChange={(event) => update('lifespanKm', event.target.value)}
-                onBlur={() => setTouched((prev) => ({ ...prev, lifespanKm: true }))}
-                aria-invalid={invalid('lifespanKm')}
-                aria-describedby={describedBy('lifespanKm')}
-              />
-              {fieldError('lifespanKm')}
-            </div>
+          <section className="gear-section" aria-labelledby={`${idPrefix}-sec-purchase`}>
+            <h3 id={`${idPrefix}-sec-purchase`} className="gear-section-title">购入记录</h3>
+            <div className="gear-grid">
+              <div className="gear-field">
+                <label htmlFor={`${idPrefix}-purchaseDate`}>购入日期</label>
+                <div className="training-field">
+                  <input
+                    id={`${idPrefix}-purchaseDate`}
+                    type="date"
+                    value={form.purchaseDate}
+                    onChange={(event) => update('purchaseDate', event.target.value)}
+                    onBlur={() => setTouched((prev) => ({ ...prev, purchaseDate: true }))}
+                    aria-invalid={invalid('purchaseDate')}
+                    aria-describedby={describedBy('purchaseDate')}
+                  />
+                  {fieldError('purchaseDate')}
+                </div>
+              </div>
 
-            <label htmlFor={`${idPrefix}-lifespanElevationM`}>寿命爬升 (m)</label>
-            <div className="training-field">
-              <input
-                id={`${idPrefix}-lifespanElevationM`}
-                type="text"
-                inputMode="numeric"
-                value={form.lifespanElevationM}
-                placeholder="如 20000"
-                onChange={(event) => update('lifespanElevationM', event.target.value)}
-                onBlur={() => setTouched((prev) => ({ ...prev, lifespanElevationM: true }))}
-                aria-invalid={invalid('lifespanElevationM')}
-                aria-describedby={describedBy('lifespanElevationM')}
-              />
-              {fieldError('lifespanElevationM')}
+              <div className="gear-field">
+                <label htmlFor={`${idPrefix}-priceCny`}>价格（¥）</label>
+                <div className="training-field">
+                  <input
+                    id={`${idPrefix}-priceCny`}
+                    type="text"
+                    inputMode="decimal"
+                    value={form.priceCny}
+                    placeholder="如 1299"
+                    onChange={(event) => update('priceCny', event.target.value)}
+                    onBlur={() => setTouched((prev) => ({ ...prev, priceCny: true }))}
+                    aria-invalid={invalid('priceCny')}
+                    aria-describedby={describedBy('priceCny')}
+                  />
+                  {fieldError('priceCny')}
+                </div>
+              </div>
             </div>
+          </section>
 
-            <label htmlFor={`${idPrefix}-notes`}>备注</label>
-            <div className="training-field">
-              <textarea
-                id={`${idPrefix}-notes`}
-                rows={3}
-                value={form.notes}
-                maxLength={GEAR_LIMITS.notes}
-                placeholder="如 比赛日专用，雨天不穿"
-                onChange={(event) => update('notes', event.target.value)}
-                onBlur={() => setTouched((prev) => ({ ...prev, notes: true }))}
-                aria-invalid={invalid('notes')}
-                aria-describedby={describedBy('notes')}
-              />
-              <span className="gear-notes-count" aria-hidden="true">{form.notes.length} / {GEAR_LIMITS.notes}</span>
-              {fieldError('notes')}
-            </div>
+          <section className="gear-section" aria-labelledby={`${idPrefix}-sec-lifespan`}>
+            <h3 id={`${idPrefix}-sec-lifespan`} className="gear-section-title">寿命阈值</h3>
+            <p className="gear-section-desc">选填。达到阈值会标记为「建议更换」；两项都不填则只累计使用量，不计算磨损。</p>
+            <div className="gear-grid">
+              <div className="gear-field">
+                <label htmlFor={`${idPrefix}-lifespanKm`}>寿命里程 (km)</label>
+                <div className="training-field">
+                  <input
+                    id={`${idPrefix}-lifespanKm`}
+                    type="text"
+                    inputMode="decimal"
+                    value={form.lifespanKm}
+                    placeholder="如 800"
+                    onChange={(event) => update('lifespanKm', event.target.value)}
+                    onBlur={() => setTouched((prev) => ({ ...prev, lifespanKm: true }))}
+                    aria-invalid={invalid('lifespanKm')}
+                    aria-describedby={describedBy('lifespanKm')}
+                  />
+                  {fieldError('lifespanKm')}
+                </div>
+              </div>
 
-            <span className="training-form-label">状态</span>
-            <div className="training-field gear-status-row">
-              <span className={`pill ${statusMeta.tone}`}>{statusMeta.label}</span>
-              <button
-                type="button"
-                className={retired ? 'btn sm' : 'btn sm training-delete-btn'}
-                onClick={() => update('status', retired ? 'active' : 'retired')}
-                disabled={saving || keyboardDisabled}
-              >
-                {retired ? '恢复为在用' : record ? '退役该装备' : '设为退役'}
-              </button>
-              {fieldError('status')}
+              <div className="gear-field">
+                <label htmlFor={`${idPrefix}-lifespanElevationM`}>寿命爬升 (m)</label>
+                <div className="training-field">
+                  <input
+                    id={`${idPrefix}-lifespanElevationM`}
+                    type="text"
+                    inputMode="numeric"
+                    value={form.lifespanElevationM}
+                    placeholder="如 20000"
+                    onChange={(event) => update('lifespanElevationM', event.target.value)}
+                    onBlur={() => setTouched((prev) => ({ ...prev, lifespanElevationM: true }))}
+                    aria-invalid={invalid('lifespanElevationM')}
+                    aria-describedby={describedBy('lifespanElevationM')}
+                  />
+                  {fieldError('lifespanElevationM')}
+                </div>
+              </div>
             </div>
-          </div>
-          <div className="training-drawer-actions">
+          </section>
+
+          <section className="gear-section" aria-labelledby={`${idPrefix}-sec-notes`}>
+            <h3 id={`${idPrefix}-sec-notes`} className="gear-section-title">补充说明</h3>
+            <div className="gear-field gear-field-wide">
+              <label htmlFor={`${idPrefix}-notes`} className="visually-hidden">备注</label>
+              <div className="training-field gear-notes-field">
+                <textarea
+                  id={`${idPrefix}-notes`}
+                  rows={3}
+                  value={form.notes}
+                  maxLength={GEAR_LIMITS.notes}
+                  placeholder="如 比赛日专用，雨天不穿"
+                  onChange={(event) => update('notes', event.target.value)}
+                  onBlur={() => setTouched((prev) => ({ ...prev, notes: true }))}
+                  aria-invalid={invalid('notes')}
+                  aria-describedby={describedBy('notes')}
+                />
+                <span className="gear-notes-count" aria-hidden="true">{form.notes.length} / {GEAR_LIMITS.notes}</span>
+                {fieldError('notes')}
+              </div>
+            </div>
+          </section>
+
+          <div className="training-drawer-actions gear-drawer-actions">
             <span />
             <div className="training-drawer-actions-right">
               <button type="button" className="btn" onClick={requestClose} disabled={saving || keyboardDisabled}>取消</button>

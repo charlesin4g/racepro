@@ -36,7 +36,8 @@
 [data-theme="trail"] .dropdown-menu, [data-theme="trail"] .dropdown-trigger, [data-theme="trail"] .field-block input, [data-theme="trail"] .field-block textarea, [data-theme="trail"] .field-block select { background:var(--card); border-color:var(--control-border); color:var(--ink) }
 [data-theme="trail"] .dropdown-option.active { background:var(--sage); color:var(--forest) }
 [data-theme="trail"] .login-icon { background:linear-gradient(135deg,var(--forest),var(--forest-2)); box-shadow:none }
-[data-theme="trail"] :is(.status.open, .race-badges .status.open, .badge.trail, .review-state-reviewed, .success-banner) { background:var(--green-bg); color:var(--green); border-color:var(--border) }
+[data-theme="trail"] :is(.status.open, .badge.trail, .review-state-reviewed, .success-banner) { background:var(--green-bg); color:var(--green); border-color:var(--border) }
+[data-theme="trail"] .race-badges .status.open { background:var(--green-bg); color:var(--green); border-color:var(--border) }
 [data-theme="trail"] :is(.status.soon, .review-state-unreviewed, .note) { background:var(--amber-bg); color:var(--amber); border-color:var(--border) }
 [data-theme="trail"] :is(.status.closed, .review-state:not([class*="review-state-"])) { background:var(--slate-bg); color:var(--dim); border-color:var(--border) }
 [data-theme="trail"] :is(.status.full, .review-state-needs_review, .success-banner.error) { background:var(--trail-status-red-bg); color:var(--trail-status-red); border-color:var(--trail-status-red-bg) }
@@ -392,3 +393,24 @@
 [data-theme="trail"] .personal-result-gear-link:hover { color: var(--forest-2); }
 [data-theme="trail"] .personal-result-gear-link:focus-visible { outline-color: var(--forest-2); }
 [data-theme="trail"] .gear-retired-toggle[aria-expanded="true"] .gear-retired-chevron { color: var(--forest); }
+
+/* 装备新建/编辑抽屉（山野日历主题）：沿用纸色卡片与森林绿小节编号 */
+[data-theme="trail"] .gear-drawer { background: var(--card); border-left-color: var(--line); box-shadow: none; }
+[data-theme="trail"] .gear-drawer-head,
+[data-theme="trail"] .gear-form,
+[data-theme="trail"] .gear-drawer .gear-drawer-actions { background: var(--card); border-color: var(--line); }
+[data-theme="trail"] .gear-drawer-eyebrow { color: var(--forest-2); }
+[data-theme="trail"] .gear-section-title { color: var(--ink); }
+[data-theme="trail"] .gear-section-title::before {
+  background: var(--sage); border-color: var(--line); color: var(--forest);
+}
+[data-theme="trail"] .gear-section-title::after { background: linear-gradient(90deg, var(--line), transparent); }
+[data-theme="trail"] .gear-field > label,
+[data-theme="trail"] .gear-field > .training-form-label { color: var(--dim); }
+[data-theme="trail"] .gear-field .training-field input,
+[data-theme="trail"] .gear-field .training-field select,
+[data-theme="trail"] .gear-field .training-field textarea {
+  background: var(--surface); border-color: var(--control-border); color: var(--ink);
+}
+[data-theme="trail"] .training-field.gear-status-row { background: var(--paper); border-color: var(--control-border); }
+[data-theme="trail"] .gear-drawer .training-drawer-close { border-color: var(--line); background: var(--surface); color: var(--ink); }
