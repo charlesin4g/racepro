@@ -815,11 +815,15 @@ test('卡片点击打开详情、关闭恢复列表；详情 usage 失败可重�
   void realUsage
 })
 
-test('重设计：抽屉按四段分区组织（基本信息/购入记录/寿命阈值/补充说明），状态在基本信息节内，备注计数保留', async (t) => {
+test('重设计：新建/编辑装备为居中弹窗，四段分区（基本信息/购入记录/寿命阈值/补充说明）', async (t) => {
   const { win, doc } = await setup(t)
   await click(doc.querySelector('.gear-add-btn'), win)
+  const overlay = doc.querySelector('.login-overlay.gear-modal-overlay')
+  assert.ok(overlay, '居中弹窗遮罩')
   const dialog = doc.querySelector('[role="dialog"]')
-  assert.ok(dialog.classList.contains('gear-drawer'))
+  assert.ok(dialog.classList.contains('gear-modal'))
+  assert.equal(dialog.classList.contains('gear-drawer'), false)
+  assert.equal(dialog.getAttribute('aria-modal'), 'true')
   assert.ok(dialog.querySelector('.gear-drawer-head'))
   assert.match(text(dialog.querySelector('.gear-drawer-eyebrow')), /装备库/)
   const sections = [...dialog.querySelectorAll('.gear-section')]
@@ -828,38 +832,47 @@ test('重设计：抽屉按四段分区组织（基本信息/购入记录/寿命
     sections.map((section) => text(section.querySelector('.gear-section-title'))),
     ['基本信息', '购入记录', '寿命阈值', '补充说明'],
   )
-  // 基本信息节：名称整行 + 品牌/型号 + 类别/状态 两列
   const basic = sections[0]
-  assert.ok(basic.querySelector('.gear-field-wide #' + labelControl(doc, '名称 *').id.replace(/^.*:/, '')) || basic.querySelector('.gear-field-wide input'))
+  assert.ok(basic.querySelector('.gear-field-wide input'))
   assert.ok(basic.querySelector('.gear-status-row'))
   assert.ok(basic.querySelector('select'))
-  // 购入记录节：日期 + 价格
   const purchase = sections[1]
   assert.ok(purchase.querySelector('input[type="date"]'))
   assert.ok(purchase.querySelector('input[inputmode="decimal"]'))
-  // 寿命阈值节：说明 + 两个数值输入
   const lifespan = sections[2]
   assert.match(text(lifespan.querySelector('.gear-section-desc')), /选填/)
   assert.equal(lifespan.querySelectorAll('input').length, 2)
-  // 备注区：视觉隐藏的 label 仍与 textarea 关联，计数仍在
   const notes = sections[3]
   const notesLabel = notes.querySelector('label.visually-hidden')
   assert.ok(notesLabel)
   assert.equal(notesLabel.getAttribute('for'), notes.querySelector('textarea').id)
   assert.ok(notes.querySelector('.gear-notes-count'))
-  // 吸底操作条在表单内
-  assert.ok(dialog.querySelector('form .gear-drawer-actions .btn.primary'))
+  // 内容区可滚动，底部操作条独立在 form 内且不在滚动内容里
+  const body = dialog.querySelector('.gear-form-body')
+  assert.ok(body)
+  assert.ok(body.querySelectorAll('.gear-section').length === 4)
+  assert.ok(body.querySelector('.gear-drawer-actions') === null)
+  assert.ok(dialog.querySelector('form > .gear-drawer-actions .btn.primary'))
 })
 
-test('重设计：CSS 契约（双列栅格、吸底操作条、山野日历主题覆盖、错误条不再被绿色规则覆盖）', () => {
+test('重设计：CSS 契约（居中弹窗、内部滚动、双列栅格、山野日历主题、错误条回归保护）', () => {
   const styles = read('styles.css')
   const theme = read('theme.css')
+  assert.match(styles, /\.gear-modal-overlay \{ display: flex; align-items: center; justify-content: center;/)
+  assert.match(styles, /\.gear-modal \{[\s\S]*?width: min\(600px, 100%\); max-height: min\(88vh, 820px\)/)
+  assert.match(styles, /\.gear-modal \{[\s\S]*?border-radius: 20px;/)
+  assert.match(styles, /\.gear-form-body \{[\s\S]*?overflow-y: auto;/)
   assert.match(styles, /\.gear-grid \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
   assert.match(styles, /\.gear-field-wide \{ grid-column: 1 \/ -1; \}/)
-  assert.match(styles, /\.gear-drawer \.gear-drawer-actions \{\s*position: sticky; bottom: 0;/)
-  assert.match(styles, /\.gear-section-title::before \{\s*content: counter\(gear-section, decimal-leading-zero\)/)
-  assert.match(theme, /\[data-theme="trail"\] \.gear-drawer \{ background: var\(--card\)/)
-  assert.match(theme, /\[data-theme="trail"\] \.gear-drawer-head,\s*\[data-theme="trail"\] \.gear-form,\s*\[data-theme="trail"\] \.gear-drawer \.gear-drawer-actions \{ background: var\(--card\)/)
+  assert.match(styles, /\.gear-section-title::before \{\s*content: ''; width: 6px; height: 6px; border-radius: 50%; background: var\(--primary\)/)
+  assert.match(styles, /\.gear-section-title::after \{ content: ''; flex: 1; border-top: 1px dashed var\(--border\); \}/)
+  assert.match(styles, /\.gear-drawer-actions \{[\s\S]*?padding: 12px 24px 18px; border-top: 1px dashed var\(--border\)/)
+  assert.match(styles, /\.gear-drawer-actions \.btn \{ min-height: 44px;/)
+  // reduced-motion：放在阶段标记之前既有的 reduced-motion 块里（不得在阶段 01/02 之后新增 @media）
+  const rmBlock = styles.slice(styles.indexOf('@media (prefers-reduced-motion: reduce) {'), styles.indexOf('.training-checkin .tc-head'))
+  assert.match(rmBlock, /\.gear-modal-overlay, \.gear-modal \{ animation: none; \}/)
+  assert.match(theme, /\[data-theme="trail"\] \.gear-modal \{ background: var\(--paper\); border-color: var\(--line\)/)
+  assert.match(theme, /\[data-theme="trail"\] \.gear-section \{ background: var\(--card\); border-color: var\(--line\); box-shadow: none; \}/)
   // 回归：trail 绿色规则不得再包含 .race-badges .status.open 这条高优先级选择器（否则 .success-banner.error 被覆盖成绿色）
   const greenRule = theme.split('\n').find((line) => line.includes('background:var(--green-bg)') && line.includes('success-banner'))
   assert.ok(greenRule)

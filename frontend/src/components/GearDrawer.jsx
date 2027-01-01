@@ -186,38 +186,41 @@ export default function GearDrawer({
 
   return createPortal(
     <div
-      className="login-overlay training-overlay gear-overlay"
+      className="login-overlay gear-modal-overlay"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) requestClose()
       }}
     >
       <div
         ref={dialogRef}
-        className="training-drawer gear-drawer"
+        className="gear-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${idPrefix}-title`}
+        aria-describedby={`${idPrefix}-subtitle`}
         tabIndex={-1}
       >
         <header className="gear-drawer-head">
           <div className="gear-drawer-heading">
             <span className="gear-drawer-eyebrow">装备库</span>
             <h2 id={`${idPrefix}-title`}>{record ? '编辑装备' : '新建装备'}</h2>
-            <p className="gear-drawer-sub">填写名称与类别即可建档；设置寿命阈值后，训练和成绩里的使用量会自动累计并提醒更换。</p>
+            <p id={`${idPrefix}-subtitle`} className="gear-drawer-sub">{record ? '修改信息或寿命阈值；已关联的训练与成绩保持不变。' : '填写名称与类别即可建档；设置寿命阈值后，训练和成绩里的使用量会自动累计并提醒更换。'}</p>
           </div>
-          <button type="button" className="btn sm training-drawer-close" aria-label="关闭" onClick={requestClose} disabled={saving || keyboardDisabled}>
-            <IconX size={16} />
+          <button type="button" className="btn sm training-drawer-close gear-modal-close" aria-label="关闭" onClick={requestClose} disabled={saving || keyboardDisabled}>
+            <IconX size={18} />
           </button>
         </header>
 
-        <form className="training-form gear-form" onSubmit={submit} noValidate>
+        <form className="training-form gear-form" onSubmit={submit} noValidate aria-busy={saving ? 'true' : undefined}>
+          {saving && <p className="visually-hidden" role="status" aria-live="polite">正在保存…</p>}
+          <div className="gear-form-body">
           {serverError && (
-            <div className="success-banner error" role="alert">
+            <div className="success-banner error gear-error-banner" role="alert">
               {serverError}
             </div>
           )}
           {errorList.length > 0 && (
-            <div className="success-banner error" role="alert">
+            <div className="success-banner error gear-error-summary" role="alert">
               请检查以下字段：{errorList.map((key) => errors[key]).join(' ')}
             </div>
           )}
@@ -423,9 +426,10 @@ export default function GearDrawer({
             </div>
           </section>
 
-          <div className="training-drawer-actions gear-drawer-actions">
-            <span />
-            <div className="training-drawer-actions-right">
+          </div>
+          <div className="gear-drawer-actions">
+            <span className="gear-footer-lead" />
+            <div className="gear-footer-right">
               <button type="button" className="btn" onClick={requestClose} disabled={saving || keyboardDisabled}>取消</button>
               <button type="submit" className="btn primary" disabled={saving || keyboardDisabled}>
                 <IconSave size={15} /> {saving ? '保存中…' : '保存装备'}

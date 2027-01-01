@@ -458,23 +458,33 @@
 [data-theme="trail"] .personal-result-gear-link:focus-visible { outline-color: var(--forest-2); }
 [data-theme="trail"] .gear-retired-toggle[aria-expanded="true"] .gear-retired-chevron { color: var(--forest); }
 
-/* 装备新建/编辑抽屉（山野日历主题）：沿用纸色卡片与森林绿小节编号 */
-[data-theme="trail"] .gear-drawer { background: var(--card); border-left-color: var(--line); box-shadow: none; }
+/* 新建/编辑装备弹窗（山野日历主题）：纸色卡片 + 森林绿圆点小节标题 */
+[data-theme="trail"] .gear-modal { background: var(--paper); border-color: var(--line); box-shadow: 0 24px 64px rgba(20, 32, 26, .24); }
 [data-theme="trail"] .gear-drawer-head,
-[data-theme="trail"] .gear-form,
-[data-theme="trail"] .gear-drawer .gear-drawer-actions { background: var(--card); border-color: var(--line); }
+[data-theme="trail"] .gear-drawer-actions { background: var(--paper); border-color: var(--line); }
 [data-theme="trail"] .gear-drawer-eyebrow { color: var(--forest-2); }
+[data-theme="trail"] .gear-drawer-head h2 { color: var(--ink); }
+[data-theme="trail"] .gear-modal-close { background: var(--card); border-color: var(--line); color: var(--ink); }
+[data-theme="trail"] .gear-modal-close:hover:not(:disabled) { background: var(--sage); border-color: var(--forest); color: var(--forest); }
+[data-theme="trail"] .gear-section { background: var(--card); border-color: var(--line); box-shadow: none; }
 [data-theme="trail"] .gear-section-title { color: var(--ink); }
-[data-theme="trail"] .gear-section-title::before {
-  background: var(--sage); border-color: var(--line); color: var(--forest);
-}
-[data-theme="trail"] .gear-section-title::after { background: linear-gradient(90deg, var(--line), transparent); }
+[data-theme="trail"] .gear-section-title::before { background: var(--forest-2); }
+[data-theme="trail"] .gear-section-title::after { border-top-color: var(--line); }
 [data-theme="trail"] .gear-field > label,
 [data-theme="trail"] .gear-field > .training-form-label { color: var(--dim); }
 [data-theme="trail"] .gear-field .training-field input,
 [data-theme="trail"] .gear-field .training-field select,
 [data-theme="trail"] .gear-field .training-field textarea {
-  background: var(--surface); border-color: var(--control-border); color: var(--ink);
+  background: var(--card); border-color: var(--control-border); color: var(--ink);
+}
+[data-theme="trail"] .gear-field .training-field :is(input, select, textarea):focus-visible { border-color: var(--trail-focus); }
+[data-theme="trail"] .gear-field .training-field :is(input, select, textarea)[aria-invalid="true"] {
+  border-color: var(--trail-status-red); background: var(--trail-status-red-bg);
 }
 [data-theme="trail"] .training-field.gear-status-row { background: var(--paper); border-color: var(--control-border); }
-[data-theme="trail"] .gear-drawer .training-drawer-close { border-color: var(--line); background: var(--surface); color: var(--ink); }
+[data-theme="trail"] .gear-notes-field .gear-notes-count { color: var(--dim); }
+[data-theme="trail"] .gear-modal .field-error { color: var(--trail-status-red); }
+[data-theme="trail"] .gear-error-banner,
+[data-theme="trail"] .gear-error-summary {
+  background: var(--trail-status-red-bg); color: var(--trail-status-red); border-color: var(--trail-status-red);
+}
