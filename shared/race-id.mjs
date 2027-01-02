@@ -1,5 +1,5 @@
 // 赛事短码（纯 ESM，前后端通用）：不含 Node 内置模块或浏览器 DOM 依赖。
-// 字符集去掉易混字符 0/o/1/l/i，小写字母数字，共 32 个字符。
+// 字符集去掉易混字符 0/o/1/l/i，小写字母数字，共 31 个字符。
 export const RACE_SHORT_ID_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'
 export const RACE_SHORT_ID_LENGTH = 8
 
