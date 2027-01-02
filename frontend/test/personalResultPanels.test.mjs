@@ -18,7 +18,7 @@ test('反馈 1：无成绩显示「记录成绩」，已有成绩显示「修正
   assert.match(resultsSection, /<IconEdit size=\{16\} \/> 修正成绩/)
   assert.match(resultsSection, /results\.length > 0 \? \(\s*<button[^>]*onClick=\{\(\) => openEdit\(results\[0\]\)\}/)
   assert.match(resultsSection, /onClick=\{openCreate\}/)
-  assert.match(resultsSection, /暂无成绩记录，可点击上方「记录成绩」录入一条。/)
+  assert.doesNotMatch(resultsSection, /暂无成绩记录，可点击上方「记录成绩」录入一条。/)
 })
 
 test('反馈 2：点击编辑原地替换该卡片，保存或取消后回到查看状态，不追加卡片', () => {

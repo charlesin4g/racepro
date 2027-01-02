@@ -238,7 +238,6 @@ export default function MyRaces() {
             <IconStar size={12} /> RacePro · 我的赛事
           </span>
           <h1>我的赛事</h1>
-          <p>把想参加的越野与马拉松加入这里，随时回看赛程与组别。</p>
         </div>
         <div className="stats">
           <div className="stat">

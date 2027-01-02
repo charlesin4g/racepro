@@ -30,6 +30,9 @@ export default function RacePrep({ item, liveRace }) {
 
   const summary = useMemo(() => summarizePrepWindow(state.items), [state.items])
 
+  // 无训练记录时不渲染该面板，避免留下只有标题的空区块。
+  if (range && !state.loading && !state.error && summary.count === 0) return null
+
   return (
     <section id="prep" className="panel personal-panel race-prep-panel" aria-labelledby="race-prep-heading">
       <div className="panel-h personal-result-head">
@@ -47,8 +50,6 @@ export default function RacePrep({ item, liveRace }) {
           <span>{state.error}</span>
           <button type="button" className="btn sm" onClick={() => setRetry((value) => value + 1)}>重试</button>
         </div>
-      ) : summary.count === 0 ? (
-        <p className="race-prep-empty">{range.from} 至 {range.to} 没有训练记录，打卡后这里会显示打卡次数与累计距离。</p>
       ) : (
         <>
           <p className="race-prep-range">统计区间：{range.from} 至 {range.to}</p>

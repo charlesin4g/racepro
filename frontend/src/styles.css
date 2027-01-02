@@ -1605,7 +1605,6 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
 .ov-pill--soon { background: var(--ov-amber-2); color: var(--ov-amber-deep) }
 .ov-pill--ended { background: var(--ov-ended-bg); color: var(--ov-ended-ink) }
 .ov-hint { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap }
-.ov-hint span { display: inline-flex; align-items: center; gap: 6px }
 
 @media (max-width: 940px) {
   .ov-hero-content { grid-template-columns: 1fr; gap: 26px }
@@ -1777,7 +1776,6 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   margin: 0; font-size: var(--text-xs); font-weight: 600; line-height: 1.45;
   color: var(--dim); font-variant-numeric: tabular-nums;
 }
-.result-time-reading[data-empty="true"] { font-weight: 400; color: var(--muted) }
 .personal-result-form .result-time-control > .field-error { margin-top: 0; padding: var(--space-2) var(--space-3) }
 .personal-result-form .result-time-same {
   display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
@@ -2882,9 +2880,7 @@ button.training-chart-col.on { background: var(--primary-light); box-shadow: ins
 .personal-result-head-actions .btn { flex-shrink: 0 }
 
 .personal-result-source-field { grid-column: 1 / -1 }
-.personal-result-form .personal-result-source-field > .field-error,
-.personal-result-form .personal-result-source-field > .personal-result-field-hint { grid-column: 2; margin-top: 0 }
-.personal-result-field-hint { font-size: var(--text-xs); color: var(--dim); margin: 5px 0 0; line-height: 1.45; overflow-wrap: anywhere }
+.personal-result-form .personal-result-source-field > .field-error { grid-column: 2; margin-top: 0 }
 .personal-result-source-notice {
   margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm);
   background: var(--primary-light); color: var(--text); font-size: var(--text-xs); line-height: 1.5;
@@ -3234,7 +3230,6 @@ button.training-chart-col.on { background: var(--primary-light); box-shadow: ins
 .gear-checklist-raw h4 { margin: 0; font-size: var(--text-sm); font-weight: 700; color: var(--dim); }
 .gear-checklist-raw-text { margin: 0; font-size: var(--text-sm); color: var(--text); line-height: 1.7; white-space: pre-line; overflow-wrap: anywhere; }
 .gear-checklist-empty { margin: 0; font-size: var(--text-sm); color: var(--muted); line-height: 1.6; }
-.gear-checklist-hint { margin: var(--space-3) 0 0; font-size: var(--text-xs); color: var(--dim); }
 
 .personal-result-gear {
   display: flex; align-items: center; flex-wrap: wrap; gap: 4px;

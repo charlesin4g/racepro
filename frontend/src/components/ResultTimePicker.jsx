@@ -1,11 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { applyResultTimeInputEdit, formatResultTimeReading, parseResultTimeInput, resultTimeInputState } from '../data/resultTimeInput'
 
-const INPUT_PLACEHOLDER = '3:45:12'
-const READING_PLACEHOLDER = '例如 3 小时 45 分 12 秒'
-
 // 单格时间输入：边输边补冒号（或直接粘贴成绩单原文），失焦规范成 H:MM:SS；
-// 下方实时显示中文读数，非法/半截时给出具体行内错误，并通知父级阻止提交。
+// 下方在时间有效时实时显示中文读数，非法/半截时给出具体行内错误，并通知父级阻止提交。
 export default function ResultTimePicker({
   id,
   label,
@@ -113,11 +110,10 @@ export default function ResultTimePicker({
             inputMode="numeric"
             autoComplete="off"
             spellCheck={false}
-            placeholder={INPUT_PLACEHOLDER}
             value={editState.text}
             readOnly={readOnly}
             aria-invalid={isInvalid ? 'true' : undefined}
-            aria-describedby={message ? errorId : readingId}
+            aria-describedby={message ? errorId : reading ? readingId : undefined}
             onChange={handleChange}
             onBlur={handleBlur}
           />
@@ -125,10 +121,8 @@ export default function ResultTimePicker({
         </div>
         {message
           ? <p id={errorId} className="field-error" role="alert">{message}</p>
-          : (
-            <p id={readingId} className="result-time-reading" data-empty={parsed.status === 'empty' ? 'true' : undefined}>
-              {reading || READING_PLACEHOLDER}
-            </p>
+          : reading && (
+            <p id={readingId} className="result-time-reading">{reading}</p>
           )}
       </div>
     </div>

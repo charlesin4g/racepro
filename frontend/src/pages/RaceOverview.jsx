@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { cardLocation as locationText } from '../data/raceLocation'
-import { IconArrowRight, IconCalendar, IconMountain } from '../components/Icons'
+import { IconArrowRight, IconMountain } from '../components/Icons'
 import { DEFAULT_RANGE, rangeEndDate, todayString, useCalendarRaces, useOpenRaces, useRaceFeed } from '../hooks/useRaceFeed'
 
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 const MS_PER_DAY = 86400000
+const RECENT_MONTH_COUNT = 6
 
 function dayStart(value) {
   const [y, m, d] = String(value || '').split('-').map(Number)
@@ -65,12 +66,10 @@ export default function RaceOverview() {
   const months = useMemo(() => {
     if (!summary?.months?.length) return []
     const counts = Object.fromEntries(summary.months)
-    const start = summary.months[0][0]
-    const end = summary.months.at(-1)[0]
-    const [year, month] = start.split('-').map(Number)
+    const [year, month] = summary.months.at(-1)[0].split('-').map(Number)
     const result = []
-    for (let d = new Date(Date.UTC(year, month - 1, 1)); d.toISOString().slice(0, 7) <= end && result.length < 1200; d.setUTCMonth(d.getUTCMonth() + 1)) {
-      const key = d.toISOString().slice(0, 7)
+    for (let offset = RECENT_MONTH_COUNT - 1; offset >= 0; offset -= 1) {
+      const key = new Date(Date.UTC(year, month - 1 - offset, 1)).toISOString().slice(0, 7)
       result.push([key, counts[key] || 0])
     }
     return result
@@ -238,7 +237,7 @@ export default function RaceOverview() {
               <p>全部收录赛事，按比赛月份 · 单位：场</p>
             </div>
             {months.length ? (
-              <div className="ov-month-chart" tabIndex={0} aria-label="月份分布，可横向滚动查看全部月份">
+              <div className="ov-month-chart" tabIndex={0} aria-label="月份分布，显示最近 6 个月">
                 <div className="ov-month-bars" style={{ minWidth: `${months.length * 72}px` }} role="img" aria-label={`全部赛事按月份统计：${months.map(([month, count]) => `${month}：${count} 场`).join('，')}`}>
                   {months.map(([month, count]) => (
                     <div className="ov-m" key={month} title={`${month}：${count} 场`}>
@@ -254,7 +253,7 @@ export default function RaceOverview() {
             ) : (
               <p className="ov-empty" role="status" aria-live="polite">{feed.loading ? '正在加载赛事…' : '暂无比赛日期数据'}</p>
             )}
-            <p className="ov-note">根据全部收录赛事的比赛日期统计；可横向滚动查看月份。{summary?.months?.length && months.at(-1)?.[0] !== summary.months.at(-1)[0] ? ' 日期跨度过长，仅显示前 1200 个月。' : ''}</p>
+            <p className="ov-note">根据全部收录赛事的比赛日期统计，显示最近 6 个月。</p>
             {months.length > 0 && <details><summary>查看月份数据表</summary><table><thead><tr><th scope="col">月份</th><th scope="col">赛事场数</th></tr></thead><tbody>{months.map(([month, count]) => <tr key={month}><th scope="row">{month}</th><td>{count}</td></tr>)}</tbody></table></details>}
           </article>
           <article className="ov-card">
@@ -285,7 +284,6 @@ export default function RaceOverview() {
       <section id="ov-focus" className="ov-section" aria-labelledby="ov-focus-title">
         <div className="ov-sec-head">
           <h2 id="ov-focus-title"><span className="ov-idx" aria-hidden="true">02</span>{' '}近期焦点赛事</h2>
-          <p>按全部收录赛事的比赛日期排序，点击进入详情</p>
         </div>
         {focusRaces.length ? (
           <div className="ov-focus-grid">
@@ -315,7 +313,6 @@ export default function RaceOverview() {
       <section id="ov-open" className="ov-section" aria-labelledby="ov-open-title">
         <div className="ov-sec-head">
           <h2 id="ov-open-title"><span className="ov-idx" aria-hidden="true">03</span>{' '}正在报名</h2>
-          <p>默认展示 6 场，按报名截止时间排序，请以主办方公告为准</p>
         </div>
         {openVisible.length ? (
           <div className="ov-reg-grid">
@@ -374,7 +371,6 @@ export default function RaceOverview() {
       <section id="ov-calendar" className="ov-section" aria-labelledby="ov-calendar-title">
         <div className="ov-sec-head">
           <h2 id="ov-calendar-title"><span className="ov-idx" aria-hidden="true">04</span>{' '}赛历入口</h2>
-          <p>仅显示已加载赛事；前往赛事广场使用完整筛选、搜索与排序</p>
         </div>
         <div className="ov-filters">
           <div className="ov-chips" role="group" aria-label="时间范围">
@@ -418,7 +414,11 @@ export default function RaceOverview() {
             <button type="button" className="btn" onClick={calendarRetry}>重试</button>
           </div>
         )}
-        <p className="ov-hint"><span><IconCalendar size={12} /> 展示当前筛选的前 {calendarRows.length} 条；更多赛事与筛选请使用赛事广场。</span>{calendarHasMore && !calendarError && <button type="button" className="ov-link-main" disabled={calendarLoading} aria-busy={calendarLoading} onClick={loadCalendarMore}>{calendarLoading ? '加载中…' : '加载下一页'}</button>}</p>
+        {calendarHasMore && !calendarError && (
+          <p className="ov-hint">
+            <button type="button" className="ov-link-main" disabled={calendarLoading} aria-busy={calendarLoading} onClick={loadCalendarMore}>{calendarLoading ? '加载中…' : '加载下一页'}</button>
+          </p>
+        )}
       </section>
     </div>
   )

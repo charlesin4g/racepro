@@ -746,7 +746,9 @@ test('手填表单来源链接：非法 URL 即时提示且提交被拦截，合
   assert.equal(input.getAttribute('inputMode'), 'url')
   assert.equal(input.getAttribute('placeholder'), '可选，原成绩页链接')
   assert.equal(document.querySelector('label[for="result-source-url"]').textContent, '来源链接')
-  assert.match(document.querySelector('.personal-result-field-hint').textContent, /链接会随成绩一起保存/)
+  assert.equal(document.querySelector('.personal-result-field-hint'), null)
+  assert.equal(document.getElementById('result-source-url-hint'), null)
+  assert.equal(input.getAttribute('aria-describedby'), null)
 
   await type(input, 'ftp://example.com/results')
   const fieldError = document.getElementById('result-source-url-error')
@@ -754,6 +756,7 @@ test('手填表单来源链接：非法 URL 即时提示且提交被拦截，合
   assert.equal(fieldError.getAttribute('role'), 'alert')
   assert.equal(fieldError.textContent, '请输入以 http:// 或 https:// 开头的有效链接。')
   assert.equal(input.getAttribute('aria-invalid'), 'true')
+  assert.equal(input.getAttribute('aria-describedby'), 'result-source-url-error')
   await submitResultForm()
   await ui.flush()
   assert.equal(ui.calls.create.length, 0)

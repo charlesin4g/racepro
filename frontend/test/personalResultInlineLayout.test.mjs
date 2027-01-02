@@ -13,7 +13,7 @@ test('shared result form keeps labels beside controls and hints below controls o
   assert.match(css, /\.personal-result-form \.result-time-control \{ grid-column: 2 \}/)
   assert.doesNotMatch(detail, /<textarea|id="result-notes"/)
   assert.match(picker, /<label htmlFor=\{id\} className="result-time-label">\{label\}<\/label>/)
-  assert.match(picker, /aria-describedby=\{message \? errorId : readingId\}/)
+  assert.match(picker, /aria-describedby=\{message \? errorId : reading \? readingId : undefined\}/)
 })
 
 test('desktop official comparison fields place hints in a third column', () => {

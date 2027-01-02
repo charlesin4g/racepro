@@ -75,12 +75,14 @@ test('RacePrep：加载成功显示次数与累计距离，空态与错误重试
   assert.match(text, /累计距离/)
   assert.match(document.querySelector('.race-prep-range').textContent, /2026-05-04 至 2026-05-31/)
 
-  // 空态
+  // 空态：不再展示无训练记录的说明文字，也不留下只有标题的空面板
   mode = 'empty'
   RacePrep = make()
   await act(async () => { root.render(React.createElement(RacePrep, { item: { raceId: 'r2', name: '赛事', date: '2026-06-01' }, liveRace: null })) })
   await act(async () => { await Promise.resolve() })
-  assert.match(document.querySelector('.race-prep-empty').textContent, /没有训练记录/)
+  assert.equal(document.getElementById('prep'), null)
+  assert.equal(document.querySelector('.race-prep-empty'), null)
+  assert.doesNotMatch(document.body.textContent, /没有训练记录|打卡后这里会显示打卡次数与累计距离/)
 
   // 错误态 + 重试
   mode = 'error'
@@ -158,6 +160,7 @@ test('MyRaces 顶部 PB 概览卡：有成绩显示最佳与覆盖组别数，�
   })
   const card = document.querySelector('.my-races-pb')
   assert.ok(card)
+  assert.doesNotMatch(document.querySelector('.hero').textContent, /把想参加的越野与马拉松加入这里/)
   assert.match(card.textContent, /3:45:12/)
   assert.match(card.textContent, /最佳全马/)
   assert.match(card.textContent, /已覆盖 2 个组别/)

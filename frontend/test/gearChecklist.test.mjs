@@ -193,7 +193,8 @@ test('GearChecklist 多组并行拉取、items 勾选与进度、rawText 原文�
   assert.equal(text(thirty.querySelector('.gear-checklist-raw-text')), '30K 组别需携带水壶。')
   assert.doesNotMatch(text(thirty), /公开详情原文/)
 
-  assert.match(text(ui.doc.querySelector('.gear-checklist-hint')), /未勾选不影响报名与成绩记录，仅作赛前提示。/)
+  assert.equal(ui.doc.querySelector('.gear-checklist-hint'), null)
+  assert.doesNotMatch(text(ui.doc.body), /未勾选不影响报名与成绩记录，仅作赛前提示。/)
 })
 
 test('GearChecklist 加载失败组级别 role=alert + 重试；items 为空且 rawText 为空提示', async (t) => {

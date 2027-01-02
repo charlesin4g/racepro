@@ -192,83 +192,80 @@ export default function GearChecklist({ raceId, groups = [] }) {
       {!hasGroups ? (
         <p className="gear-checklist-empty">请先在「我的赛事」中选择参赛组别后查看强制装备清单。</p>
       ) : (
-        <>
-          <div className="gear-checklist-groups">
-            {groupList.map((group, index) => {
-              const state = byGroup[group] || { loading: true, error: '', data: null }
-              const headingId = `gear-checklist-group-${index}`
-              const actionError = actionErrors[group] || ''
-              const failed = failedActions[group] || null
-              const data = state.data
-              return (
-                <article key={group} className="gear-checklist-group" aria-labelledby={headingId}>
-                  <h3 id={headingId} className="gear-checklist-group-title">{group}</h3>
-                  {state.loading ? (
-                    <p className="gear-checklist-loading" role="status" aria-live="polite">
-                      正在加载「{group}」强制装备清单…
-                    </p>
-                  ) : state.error ? (
-                    <div className="gear-checklist-error" role="alert">
-                      <span>{state.error}</span>
-                      <button type="button" className="btn sm" onClick={() => retryGroup(group)}>重试</button>
-                    </div>
-                  ) : data && data.items.length > 0 ? (
-                    <>
-                      <ChecklistProgress data={data} />
-                      {actionError && (
-                        <div className="gear-checklist-error" role="alert">
-                          <span>{actionError}</span>
-                          {failed && (
-                            <button
-                              type="button"
-                              className="btn sm"
-                              onClick={() => toggleItem(group, failed.item, failed.checked)}
-                            >
-                              重试
-                            </button>
-                          )}
-                        </div>
-                      )}
-                      <ul className="gear-checklist-list" role="list">
-                        {data.items.map((entry) => {
-                          const key = `${group}\u0000${entry.item}`
-                          const isPending = Boolean(pending[key])
-                          return (
-                            <li key={entry.item} className="gear-checklist-item">
-                              <label className="gear-checklist-label">
-                                <input
-                                  type="checkbox"
-                                  checked={entry.checked}
-                                  disabled={isPending}
-                                  onChange={(event) => toggleItem(group, entry.item, event.target.checked)}
-                                />
-                                <span>{entry.item}</span>
-                                {isPending && <span className="gear-checklist-saving">保存中…</span>}
-                              </label>
-                            </li>
-                          )
-                        })}
-                      </ul>
-                    </>
-                  ) : (
-                    <div className="gear-checklist-raw">
-                      <p className="gear-checklist-empty">未从公开详情中识别到强制装备条目{data?.rawText?.trim() ? '，以下为参赛要求原文。' : '。'}</p>
-                      {data?.rawText?.trim() ? (
-                        <>
-                          <h4>参赛要求</h4>
-                          <p className="gear-checklist-raw-text">{data.rawText}</p>
-                        </>
-                      ) : (
-                        <p className="gear-checklist-empty">该组别公开详情未提供参赛要求文本。</p>
-                      )}
-                    </div>
-                  )}
-                </article>
-              )
-            })}
-          </div>
-          <p className="gear-checklist-hint">未勾选不影响报名与成绩记录，仅作赛前提示。</p>
-        </>
+        <div className="gear-checklist-groups">
+          {groupList.map((group, index) => {
+            const state = byGroup[group] || { loading: true, error: '', data: null }
+            const headingId = `gear-checklist-group-${index}`
+            const actionError = actionErrors[group] || ''
+            const failed = failedActions[group] || null
+            const data = state.data
+            return (
+              <article key={group} className="gear-checklist-group" aria-labelledby={headingId}>
+                <h3 id={headingId} className="gear-checklist-group-title">{group}</h3>
+                {state.loading ? (
+                  <p className="gear-checklist-loading" role="status" aria-live="polite">
+                    正在加载「{group}」强制装备清单…
+                  </p>
+                ) : state.error ? (
+                  <div className="gear-checklist-error" role="alert">
+                    <span>{state.error}</span>
+                    <button type="button" className="btn sm" onClick={() => retryGroup(group)}>重试</button>
+                  </div>
+                ) : data && data.items.length > 0 ? (
+                  <>
+                    <ChecklistProgress data={data} />
+                    {actionError && (
+                      <div className="gear-checklist-error" role="alert">
+                        <span>{actionError}</span>
+                        {failed && (
+                          <button
+                            type="button"
+                            className="btn sm"
+                            onClick={() => toggleItem(group, failed.item, failed.checked)}
+                          >
+                            重试
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    <ul className="gear-checklist-list" role="list">
+                      {data.items.map((entry) => {
+                        const key = `${group}\u0000${entry.item}`
+                        const isPending = Boolean(pending[key])
+                        return (
+                          <li key={entry.item} className="gear-checklist-item">
+                            <label className="gear-checklist-label">
+                              <input
+                                type="checkbox"
+                                checked={entry.checked}
+                                disabled={isPending}
+                                onChange={(event) => toggleItem(group, entry.item, event.target.checked)}
+                              />
+                              <span>{entry.item}</span>
+                              {isPending && <span className="gear-checklist-saving">保存中…</span>}
+                            </label>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </>
+                ) : (
+                  <div className="gear-checklist-raw">
+                    <p className="gear-checklist-empty">未从公开详情中识别到强制装备条目{data?.rawText?.trim() ? '，以下为参赛要求原文。' : '。'}</p>
+                    {data?.rawText?.trim() ? (
+                      <>
+                        <h4>参赛要求</h4>
+                        <p className="gear-checklist-raw-text">{data.rawText}</p>
+                      </>
+                    ) : (
+                      <p className="gear-checklist-empty">该组别公开详情未提供参赛要求文本。</p>
+                    )}
+                  </div>
+                )}
+              </article>
+            )
+          })}
+        </div>
       )}
     </section>
   )

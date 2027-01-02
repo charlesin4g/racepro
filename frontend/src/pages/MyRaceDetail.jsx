@@ -437,11 +437,9 @@ function ResultForm({
               autoComplete="off"
               spellCheck={false}
               aria-invalid={sourceUrlError ? true : undefined}
-              aria-describedby={sourceUrlError ? 'result-source-url-error' : 'result-source-url-hint'}
+              aria-describedby={sourceUrlError ? 'result-source-url-error' : undefined}
             />
-            {sourceUrlError
-              ? <p id="result-source-url-error" className="field-error" role="alert">{sourceUrlError}</p>
-              : <p id="result-source-url-hint" className="personal-result-field-hint">链接会随成绩一起保存，方便日后核对。</p>}
+            {sourceUrlError && <p id="result-source-url-error" className="field-error" role="alert">{sourceUrlError}</p>}
           </div>
           <div className="field-block personal-result-gear-field">
             <label htmlFor="result-gear">装备（选填）</label>
@@ -1645,9 +1643,6 @@ function RaceResults({ item, liveRace, groups }) {
           {creationUncertain && <p className="field-error" role="alert">成绩是否已保存还不确定，请刷新成绩列表确认后再操作。</p>}
           {loading && <p role="status" aria-live="polite">正在加载成绩记录…</p>}
           {!loading && error && <p role="alert">{error}</p>}
-          {!loading && !error && !results.length && (
-            <p>暂无成绩记录，可点击上方「记录成绩」录入一条。</p>
-          )}
           {!loading && !error && results.length > 0 && (
             <ul className="personal-result-list">
               {results.map((record) => {
