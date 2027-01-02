@@ -29,6 +29,7 @@
 [data-theme="trail"] body { background: var(--paper) }
 [data-theme="trail"] body::before { display:none }
 [data-theme="trail"] header, [data-theme="trail"] .tabs, [data-theme="trail"] .filters { background:var(--card); border-color:var(--line) }
+[data-theme="trail"] #root > header { box-shadow: 0 10px 24px -18px rgba(20, 32, 26, .45) }
 [data-theme="trail"] .btn { background:var(--card); border-color:var(--line); color:var(--text); box-shadow:none }
 [data-theme="trail"] .btn.primary, [data-theme="trail"] .apply { background:var(--forest); border-color:var(--forest); color:#fff; box-shadow:none }
 [data-theme="trail"] .btn.cta { background:var(--cta); border-color:var(--cta); color:#fff; box-shadow:none }

@@ -14,6 +14,13 @@
   outline: 2px solid var(--admin-focus);
   outline-offset: 2px;
 }
+/* 内嵌在站点 Layout（/admin SPA 路由）时，品牌栏已负责吸顶；管理端子头部留在文档流中随内容滚走，
+   避免滚动后覆盖品牌栏。相对定位 + 低于品牌栏的层级，保证其下拉菜单仍高于页面内容。 */
+header.admin-embedded-header {
+  position: relative;
+  top: auto;
+  z-index: calc(var(--z-header) - 1);
+}
 
 ﻿.login {
   display: grid;

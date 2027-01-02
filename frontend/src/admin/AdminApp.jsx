@@ -469,7 +469,7 @@ export default function AdminApp({ embedded = false }) {
   const ContentTag = embedded ? 'div' : 'main'
   return (
     <>
-      <header>
+      <header className={embedded ? 'admin-embedded-header' : undefined}>
         <div className="wrap nav manage">
           <AdminTopNav />
           <div className="nav-account"><AdminAccountMenu username={session.username} logout={logout} /></div>

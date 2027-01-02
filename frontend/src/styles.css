@@ -148,6 +148,8 @@ header {
   top: 0;
   z-index: var(--z-header);
 }
+/* 顶部品牌栏 / 独立管理端顶栏：吸顶时用轻阴影与下方滚动内容分隔（不作用于内嵌管理端子头部与抽屉内 header）。 */
+#root > header { box-shadow: 0 1px 0 rgba(15, 23, 42, .04), 0 10px 22px -18px rgba(15, 23, 42, .35); }
 .nav { height: 64px; display: flex; align-items: center; gap: 28px }
 .brand { display: flex; align-items: center; gap: 10px; flex-shrink: 0 }
 .brand-mark {
