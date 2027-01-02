@@ -36,6 +36,11 @@ export function createAdminProxy({ host, lanHost, origins, publicPort, privatePo
     { pattern: /^\/api\/v1\/gear-photos$/, methods: ['POST'] },
     { pattern: /^\/api\/v1\/gear-photos\/[0-9a-f-]+\/[0-9a-f-]+\.(?:png|jpg|webp|gif)$/i, methods: ['GET'] },
     { pattern: /^\/api\/v1\/results\/summary$/, methods: ['GET'] },
+    // 赛事刷新：管理端 4 个接口 + 执行器 2 个接口（执行器走 Bearer AI 导入 key，Authorization 原样转发）。
+    { pattern: /^\/api\/v1\/admin\/races\/refresh-requests$/, methods: ['GET'] },
+    { pattern: /^\/api\/v1\/admin\/races\/[\w-]+\/refresh-requests$/, methods: ['POST'] },
+    { pattern: /^\/api\/v1\/admin\/races\/[\w-]+\/refresh-requests\/[0-9a-fA-F-]{36}$/, methods: ['GET'] },
+    { pattern: /^\/api\/v1\/admin\/races\/[\w-]+\/refresh-requests\/[0-9a-fA-F-]{36}\/(?:apply|dismiss|result)$/, methods: ['POST'] },
   ]
 
   return createServer((req, res) => {

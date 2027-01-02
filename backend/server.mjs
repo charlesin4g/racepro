@@ -284,6 +284,32 @@ async function body(req, maxBytes = 262144) {
   } catch {}
   fail(400, 'JSON 格式错误')
 }
+// 可选 JSON body：空 body（包括没有 content-type）按 {} 处理，避免 apply 因缺少 JSON 报 415/400。
+async function optionalJsonBody(req, maxBytes = 262144) {
+  const parts = []
+  let size = 0
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > maxBytes) fail(413, '请求过大')
+    parts.push(chunk)
+  }
+  const raw = Buffer.concat(parts).toString()
+  if (!raw.trim()) return {}
+  if (req.headers['content-type']?.split(';')[0] !== 'application/json')
+    fail(415, '需要 JSON')
+  try {
+    const v = JSON.parse(raw)
+    if (v && typeof v === 'object' && !Array.isArray(v)) return v
+  } catch {}
+  fail(400, 'JSON 格式错误')
+}
+function validHttpUrl(value) {
+  let url
+  try {
+    url = new URL(value)
+  } catch {}
+  return Boolean(url && /^https?:\/\/\S+$/i.test(value) && !url.username && !url.password)
+}
 const MAX_UPLOAD_BYTES = MAX_AVATAR_BYTES + 8192
 const MAX_PHOTO_UPLOAD_BYTES = MAX_PHOTO_BYTES + 8192
 const MAX_TRACK_UPLOAD_BYTES = MAX_TRACK_BYTES + 8192
@@ -402,6 +428,7 @@ function profilePayload(row, user, avatarOrigin, avatarConfig) {
 const API_RACE_ID_PATHS = [
   { pattern: /^(\/api\/v1\/races\/)([^/]+)(\/review|\/reviews|\/result-stats)?$/, readRedirect: true },
   { pattern: /^(\/api\/v1\/admin\/races\/)([^/]+)(\/import-evidence)?$/, readRedirect: true },
+  { pattern: /^(\/api\/v1\/admin\/races\/)([^/]+)(\/refresh-requests(?:\/[0-9a-fA-F-]{36}(?:\/(?:apply|dismiss|result))?)?)$/, readRedirect: true },
   { pattern: /^(\/api\/v1\/me\/races\/)([^/]+)()$/, readRedirect: false },
 ]
 function matchApiRacePath(pathname) {
@@ -994,6 +1021,155 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
       payload: JSON.stringify(manual(form, false)), generateCodes: true,
     }), true)
   }
+  // 赛事详情「用 AI 重新抓取」：新路径必须在通用 /api/v1/admin/races/:id 之前匹配，
+  // 尤其是 /api/v1/admin/races/refresh-requests 不能落入 :id。
+  const REFRESH_STATUSES = ['pending', 'ready', 'applied', 'dismissed', 'failed']
+  if (url.pathname === '/api/v1/admin/races/refresh-requests') {
+    // 执行器拉取待处理请求：只接受有效 AI 导入 key，管理员 session 不作为备用认证。
+    await requireAiImportCredential(req, db, trustedPrivateImport)
+    if (req.method !== 'GET') fail(405, 'Method not allowed')
+    const status = url.searchParams.has('status') ? url.searchParams.get('status') : 'pending'
+    check(REFRESH_STATUSES.includes(status), '状态筛选条件无效')
+    const requests = []
+    for (const request of await db.listRefreshRequests(status)) {
+      const raceRow = await db.find(request.raceId, true)
+      if (!raceRow) continue
+      requests.push({
+        requestId: request.requestId,
+        raceId: request.raceId,
+        status: request.status,
+        createdAt: request.createdAt,
+        requestedBy: request.requestedBy,
+        race: record(raceRow, true),
+      })
+    }
+    return { requests }
+  }
+  const refreshCreateMatch = /^\/api\/v1\/admin\/races\/([a-zA-Z0-9_-]+)\/refresh-requests$/.exec(url.pathname)
+  if (refreshCreateMatch) {
+    const actor = await auth.requireAdmin(req)
+    if (req.method !== 'POST') fail(405, 'Method not allowed')
+    const raceId = refreshCreateMatch[1]
+    if (!(await db.find(raceId, true))) fail(404, '赛事不存在')
+    const { request, reused } = await db.createRefreshRequest(raceId, typeof actor === 'string' ? actor : '')
+    if (!request) fail(404, '赛事不存在')
+    res.statusCode = reused ? 200 : 201
+    return { requestId: request.requestId, status: request.status, reused }
+  }
+  const refreshItemMatch = /^\/api\/v1\/admin\/races\/([a-zA-Z0-9_-]+)\/refresh-requests\/([0-9a-fA-F-]{36})(?:\/(apply|dismiss|result))?$/.exec(url.pathname)
+  if (refreshItemMatch) {
+    const [, raceId, requestId, action = ''] = refreshItemMatch
+    if (action === 'result') {
+      // 执行器回填候选或失败原因：只接受有效 AI 导入 key，不写 races 表。
+      await requireAiImportCredential(req, db, trustedPrivateImport)
+      if (req.method !== 'POST') fail(405, 'Method not allowed')
+      const request = await db.findRefreshRequest(raceId, requestId)
+      if (!request) fail(404, '抓取请求不存在')
+      if (!['pending', 'ready'].includes(request.status))
+        fail(409, '该抓取请求已结束，无法回填结果')
+      const data = await body(req)
+      if (data.error !== undefined && data.error !== null) {
+        check(typeof data.error === 'string' && data.error.trim() !== '', '失败原因不能为空')
+        const error = data.error.trim().slice(0, 2000)
+        const updated = await db.updateRefreshRequestResult(raceId, requestId, {
+          status: 'failed', payload: null,
+          sourceName: request.sourceName, sourceUrl: request.sourceUrl, error,
+        })
+        if (!updated) {
+          const current = await db.findRefreshRequest(raceId, requestId)
+          if (!current) fail(404, '抓取请求不存在')
+          fail(409, '该抓取请求已结束，无法回填结果')
+        }
+        return { requestId: updated.requestId, status: 'failed' }
+      }
+      check(data.payload && typeof data.payload === 'object' && !Array.isArray(data.payload), '缺少抓取结果 payload')
+      check(
+        !String(data.payload.description || '').includes('\uFFFD') &&
+          !(Array.isArray(data.payload.groups) && data.payload.groups.some((group) => String(group?.description || '').includes('\uFFFD'))),
+        '赛事简介或组别描述包含替换字符，请核对原始编码并重新采集',
+      )
+      const form = validate({ ...data.payload, aiFetched: true, sourceType: 'AI 抓取' })
+      if (data.sourceUrl !== undefined && data.sourceUrl !== null && typeof data.sourceUrl !== 'string')
+        fail(422, '来源链接格式错误')
+      const sourceUrlInput = typeof data.sourceUrl === 'string' ? data.sourceUrl.trim() : ''
+      if (sourceUrlInput && !validHttpUrl(sourceUrlInput)) fail(422, '请填写有效的 HTTP 或 HTTPS 链接')
+      const sourceUrl = sourceUrlInput || form.sourceUrl || ''
+      const sourceName = typeof data.sourceName === 'string' && data.sourceName.trim()
+        ? data.sourceName.trim().slice(0, 120) : 'AI 抓取'
+      const updated = await db.updateRefreshRequestResult(raceId, requestId, {
+        status: 'ready', payload: manual(form, false), sourceName, sourceUrl, error: '',
+      })
+      if (!updated) {
+        const current = await db.findRefreshRequest(raceId, requestId)
+        if (!current) fail(404, '抓取请求不存在')
+        fail(409, '该抓取请求已结束，无法回填结果')
+      }
+      return { requestId: updated.requestId, status: 'ready', sourceName: updated.sourceName, sourceUrl: updated.sourceUrl }
+    }
+    await auth.requireAdmin(req)
+    if (action === '') {
+      if (req.method !== 'GET') fail(405, 'Method not allowed')
+      const request = await db.findRefreshRequest(raceId, requestId)
+      if (!request) fail(404, '抓取请求不存在')
+      const result = {
+        requestId: request.requestId,
+        status: request.status,
+        sourceName: request.sourceName,
+        sourceUrl: request.sourceUrl,
+        error: request.error,
+        updatedAt: request.updatedAt,
+        createdAt: request.createdAt,
+      }
+      if (request.status === 'ready') {
+        const race = await db.find(raceId, true)
+        if (!race) fail(404, '赛事不存在')
+        result.payload = request.payload
+        result.raceVersion = race.version
+      }
+      return result
+    }
+    if (action === 'dismiss') {
+      if (req.method !== 'POST') fail(405, 'Method not allowed')
+      const request = await db.dismissRefreshRequest(raceId, requestId)
+      if (!request) fail(404, '抓取请求不存在')
+      return { requestId: request.requestId, status: request.status }
+    }
+    // action === 'apply'
+    if (req.method !== 'POST') fail(405, 'Method not allowed')
+    const request = await db.findRefreshRequest(raceId, requestId)
+    if (!request) fail(404, '抓取请求不存在')
+    const raceRow = await db.find(raceId, true)
+    if (!raceRow) fail(404, '赛事不存在')
+    if (request.status !== 'ready') fail(409, '该抓取结果当前不可覆盖，请重新抓取')
+    const data = await optionalJsonBody(req)
+    const currentVersion = raceRow.version
+    let expectedVersion = currentVersion
+    if (Object.hasOwn(data, 'version') && data.version !== undefined && data.version !== null) {
+      check(Number.isSafeInteger(data.version) && data.version > 0, '需要有效的版本号')
+      if (data.version !== currentVersion) fail(409, '赛事数据已被修改，请刷新后重试')
+      expectedVersion = data.version
+    }
+    check(
+      request.payload && typeof request.payload === 'object' && !Array.isArray(request.payload) &&
+        request.payload.form && typeof request.payload.form === 'object' && !Array.isArray(request.payload.form),
+      '抓取结果无效，请重新抓取',
+    )
+    const prev = record(raceRow, true)
+    const form = validate({
+      ...request.payload.form,
+      aiFetched: false,
+      sourceType: 'AI 抓取',
+      reviewStatus: prev.reviewStatus,
+    })
+    const payload = manual(form, !!prev.demo)
+    const applied = await db.applyRefreshRequest({
+      raceId, requestId, payload: JSON.stringify(payload), version: expectedVersion,
+    })
+    if (applied.error === 'not_found') fail(404, '抓取请求不存在')
+    if (applied.error === 'not_ready') fail(409, '该抓取结果当前不可覆盖，请重新抓取')
+    if (applied.error === 'conflict') fail(409, '赛事数据已被修改，请刷新后重试')
+    return record(applied.row, true)
+  }
   const evidenceMatch = /^\/api\/v1\/admin\/races\/([a-zA-Z0-9_-]+)\/import-evidence$/.exec(url.pathname)
   if (evidenceMatch) {
     await auth.requireAdmin(req)
@@ -1325,8 +1501,9 @@ const server = createServer(async (req, res) => {
       req.headers.host = requestHost
       const result = await api(req, url, res, false, requestHost)
       if (res.writableEnded) return
-      if (url.pathname === '/api/v1/me/races' && req.method === 'POST') {
-        // POST 个人赛事由路由按新建/已存在分别设置 201/200。
+      if ((url.pathname === '/api/v1/me/races' && req.method === 'POST') ||
+          (req.method === 'POST' && /\/refresh-requests$/.test(url.pathname))) {
+        // POST 个人赛事与刷新请求由路由按新建/复用（已存在）分别设置 201/200。
       } else {
         res.statusCode =
           req.method === 'POST' &&

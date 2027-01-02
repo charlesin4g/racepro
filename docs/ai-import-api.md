@@ -1,10 +1,10 @@
 # AI 抓取赛事导入 API
 
-专用导入接口只接受管理员生成的 `Authorization: Bearer <API key>`。管理员 session cookie 不能替代 API key；其他后台接口继续使用原有管理员 session。
+专用导入接口只接受管理员生成的 `Authorization: Bearer <API key>`。管理员 session cookie 不能替代 API key；其他后台接口继续使用原有管理员 session。同一把 `scope = ai-import` 密钥既用于 `POST /api/v1/admin/races/ai-import`，也用于赛事详情「用 AI 重新抓取」的执行器回调（拉取待处理刷新请求、回填候选或失败原因，见下文「赛事刷新请求回调」）。
 
 ## 密钥管理
 
-在管理平台登录后打开“AI 导入密钥”。每把密钥都有自己的标签（例如 `racepro-bot` 或某台抓取机名称），只用于 `POST /api/v1/admin/races/ai-import`；不能当作管理员 session 调用其他后台接口。密钥为 256 位随机值（64 位小写十六进制），数据库只保存 SHA-256 摘要，明文只在创建响应和管理页生成时显示一次。复制到调用方的密钥管理设施；页面关闭或刷新后不能再次读取。每把密钥可单独吊销，吊销后立即失效，不影响其他密钥；服务会记录每次鉴权成功的 `last_used_at`，便于识别从未使用或异常使用的密钥。
+在管理平台登录后打开“AI 导入密钥”。每把密钥都有自己的标签（例如 `racepro-bot` 或某台抓取机名称），用于 `POST /api/v1/admin/races/ai-import` 及赛事刷新请求的执行器回调（`GET /api/v1/admin/races/refresh-requests`、`POST /api/v1/admin/races/:id/refresh-requests/:requestId/result`）；不能当作管理员 session 调用其他后台接口。密钥为 256 位随机值（64 位小写十六进制），数据库只保存 SHA-256 摘要，明文只在创建响应和管理页生成时显示一次。复制到调用方的密钥管理设施；页面关闭或刷新后不能再次读取。每把密钥可单独吊销，吊销后立即失效，不影响其他密钥；服务会记录每次鉴权成功的 `last_used_at`，便于识别从未使用或异常使用的密钥。
 
 管理 API 全部要求有效管理员 session：
 
@@ -49,6 +49,44 @@ curl --fail-with-body \
 **组别费用落位**：核实到的报名费应直接写入 `groups[].fee`（以及同组的 `cutoff`/`startTime`/`elevation`）。赛事级 `fee` 在有组别费用时由各组费用最低值派生；仅当组别费用为空、且顶层 `fee` 或 `description` 给出无歧义的统一金额时（单一组别，或明确「统一/均为」且只有一个金额），服务端才会回填空白的 `groups[].fee`。「X元起」、多个不同金额或已有不同的组别费用都不会被盲目复制；多组别不同费用必须逐组填写。
 
 **组别时间/爬升落位**：发枪/起跑时间写 `groups[].startTime`（`HH:MM` 或完整日期时间）；关门时长写纯数字 `groups[].cutoff`（服务端自动补「 小时」），例如 `6` → `6 小时`；「15:00关门」仅在同时给出唯一发枪时间且差值 ≤ 24 小时时换算为时长，否则不猜测。累计爬升写 `groups[].elevation`（如 `"+1233"`）。服务端仅对**全部组别均为空**的 `startTime`/`cutoff`/`elevation`/`itraPoints`/`utmbPoints` 做保守回填：说明中必须只有一个明确的对应值，且无「分波次/分批起跑/多个发车/不同时间/另行通知」等不确定措辞；已有组别值绝不覆盖。积分支持 `ITRA拟N分` / `ITRA N分` / `ITRA积分N分` / `UTMB积分N分`（「拟」为暂定分，仍取数字），出现区间、多个不同值或待定时跳过；混合组别按各组自己的说明或历史 `requirements.itra` 逐组回填，绝不把某组的积分复制到其它组别。
+
+## 赛事刷新请求回调（AI 导入 key）
+
+管理员在赛事详情页点击「用 AI 重新抓取」后，管理端会创建一条 `public.race_refresh_requests` 记录（同一赛事同时最多一条 `pending` / `ready` 请求）。仓库外的抓取执行器使用与 `ai-import` 相同的 `scope = ai-import` 密钥（`Authorization: Bearer <API key>`）轮询并回填候选；管理员 session 不作为这两个接口的备用认证，无有效 key 一律返回 `401 {"error":"Invalid API key"}`。经公网入口调用时与其他写接口一样需发送与 `PUBLIC_HOST` 匹配的 `Origin`（如 `https://<PUBLIC_HOST>`），网关会原样转发 `Authorization`。
+
+### 拉取待处理请求
+
+```sh
+curl --fail-with-body \
+  -H 'Authorization: Bearer <API key>' \
+  'https://<PUBLIC_HOST>/api/v1/admin/races/refresh-requests?status=pending'
+```
+
+- `GET /api/v1/admin/races/refresh-requests?status=pending`：`status` 默认 `pending`，仅允许 `pending` / `ready` / `applied` / `dismissed` / `failed`（其余返回 `422`）。
+- 返回 `200 { "requests": [ { "requestId", "raceId", "status", "createdAt", "requestedBy", "race" } ] }`，按 `created_at` 升序；无匹配请求时返回 `{ "requests": [] }`。
+- `race` 是该赛事的管理端记录（与 `GET /api/v1/admin/races/:id` 同结构，含 `id`、`name`、`date`、`location`、`type`、`status`、`deadline`、`officialUrl`、`sourceUrl`、`description`、`groups`、`form`、`version` 等），供执行器检索与整理候选。`requestId` 为 uuid 字符串，回调路径中的 `:id` 使用 `raceId`（旧 UUID 赛事 id 会自动解析到新短码）。
+
+### 回填候选或失败原因
+
+```sh
+curl --fail-with-body \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer <API key>' \
+  -H 'Origin: https://<PUBLIC_HOST>' \
+  -d @candidate.json \
+  'https://<PUBLIC_HOST>/api/v1/admin/races/<raceId>/refresh-requests/<requestId>/result'
+```
+
+`POST /api/v1/admin/races/:id/refresh-requests/:requestId/result` 只接受 `pending` / `ready` 状态的请求；请求不存在或 `race_id` 不匹配返回 `404`，已 `applied` / `dismissed` / `failed` 的请求返回 `409 {"error":"..."}` 且不改动数据。请求体二选一：
+
+- **成功候选** `{ "payload": { ... }, "sourceName": "...", "sourceUrl": "..." }`：
+  - `payload` 与管理端新增赛事 / `ai-import` 的原始表单字段一致（`name`、`type`、`date`、`location`、`deadline`、`officialUrl`、`sourceUrl`、`description`、`groups[]` 等；组别字段同样支持 `distance`、`actualDistance`、`elevation`、`cutoff`、`startTime`、`fee`、`capacity`、`qualifying`、`experience`、`itraPoints`、`utmbPoints`、`extraPoints` 等）。
+  - 服务端以 `validate({ ...payload, aiFetched: true, sourceType: 'AI 抓取' })` 归一化（例如 `cutoff: "6"` → `"6 小时"`），再以 `manual(form, false)` 存为请求的 `payload`（与管理端赛事 `payload` 同结构，含 `form`，前端差异表读取 `payload.form`）；校验失败返回 `422`，请求保持 `pending` 可重试。
+  - `sourceName` 去除首尾空白后截断至 120 字符，缺省为 `AI 抓取`；`sourceUrl` 须为有效 HTTP(S) 链接，省略时取 `form.sourceUrl`。
+  - 成功后请求置 `status = 'ready'`、`error = ''`，返回 `200 { "requestId", "status": "ready", "sourceName", "sourceUrl" }`；**只回填候选，不写 `races` / `race_editor` 等赛事表**，需管理员在页面确认后由管理端 `apply` 才覆盖赛事。
+- **失败** `{ "error": "<非空字符串>" }`：`error` 去除首尾空白后截断至 2000 字符，请求置 `status = 'failed'`、`error` 为该文本、`payload = NULL`，返回 `200 { "requestId", "status": "failed" }`；同样不写赛事表。空白或非字符串 `error` 返回 `422`；失败后的请求不可再回填（再次调用返回 `409`），管理员重试会创建新请求。
+
+执行器整理候选时沿用上文「调用」与「冲突合并规则」中的字段落位约定（组别费用/时间/爬升/积分写在各组字段，说明不重复结构化数据）；候选本身不可在页面编辑，管理员只能整体确认覆盖或取消。
 
 ## 冲突合并规则
 

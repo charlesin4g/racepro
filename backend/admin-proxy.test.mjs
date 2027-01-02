@@ -1159,3 +1159,125 @@ test('native Capacitor client header allows writes with absent or shell origin o
   assert.equal(evilGet.status, 403)
   assert.equal(upstreamCalls.length, beforeDenied)
 })
+
+test('race refresh routes allow only documented paths and methods and forward Authorization', async t => {
+  const upstreamCalls = []
+  const upstream = createServer((req, res) => {
+    const chunks = []
+    req.on('data', chunk => chunks.push(chunk))
+    req.on('end', () => {
+      upstreamCalls.push({
+        method: req.method,
+        path: req.url,
+        authorization: req.headers.authorization || '',
+        cookie: req.headers.cookie || '',
+        body: Buffer.concat(chunks).toString(),
+      })
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({ ok: true, method: req.method, path: req.url }))
+    })
+  })
+  const publicPort = await listen(upstream)
+  t.after(() => close(upstream))
+  const proxy = createAdminProxy({
+    host: 'www.racepro.run',
+    origins: new Set(['http://www.racepro.run', 'https://www.racepro.run']),
+    publicPort,
+    privatePort: publicPort,
+    lanEnabled: false,
+    lanClients: [],
+  })
+  const port = await listen(proxy)
+  t.after(() => close(proxy))
+
+  const call = (path, method = 'GET', { cookie = '', origin = 'https://www.racepro.run', authorization = '', body = '' } = {}) =>
+    new Promise((resolve, reject) => {
+      const headers = {
+        host: 'www.racepro.run',
+        ...(origin !== null ? { origin } : {}),
+        'content-type': 'application/json',
+        ...(cookie ? { cookie } : {}),
+        ...(authorization ? { authorization } : {}),
+      }
+      const req = httpRequest({ hostname: '127.0.0.1', port, path, method, headers }, res => {
+        const chunks = []
+        res.on('data', chunk => chunks.push(chunk))
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString()
+          resolve({ status: res.statusCode, text, body: text ? JSON.parse(text) : undefined })
+        })
+      })
+      req.on('error', reject)
+      if (method === 'GET') req.end()
+      else req.end(body || '{}')
+    })
+
+  const id = '00000000-0000-4000-8000-000000000000'
+  const bearer = 'Bearer ' + 'a'.repeat(64)
+  const allowed = [
+    ['/api/v1/admin/races/refresh-requests', 'GET'],
+    ['/api/v1/admin/races/refresh-requests?status=pending', 'GET'],
+    ['/api/v1/admin/races/utmb-2027/refresh-requests', 'POST'],
+    [`/api/v1/admin/races/utmb-2027/refresh-requests/${id}`, 'GET'],
+    [`/api/v1/admin/races/utmb-2027/refresh-requests/${id}/apply`, 'POST'],
+    [`/api/v1/admin/races/utmb-2027/refresh-requests/${id}/dismiss`, 'POST'],
+    [`/api/v1/admin/races/utmb-2027/refresh-requests/${id}/result`, 'POST'],
+  ]
+  for (const [path, method] of allowed) {
+    const result = await call(path, method, {
+      authorization: bearer,
+      cookie: 'racepro_session=valid-admin-session',
+    })
+    assert.equal(result.status, 200, `${method} ${path}: ${result.text}`)
+    assert.equal(result.body.ok, true)
+    assert.equal(result.body.method, method)
+    assert.equal(result.body.path, path)
+    const forwarded = upstreamCalls.at(-1)
+    assert.equal(forwarded.authorization, bearer)
+    assert.equal(forwarded.cookie, 'racepro_session=valid-admin-session')
+  }
+  assert.equal(upstreamCalls.length, allowed.length)
+
+  // Unauthenticated executor request is forwarded to the backend (401 there), not gateway 404.
+  const unauthExecutor = await call('/api/v1/admin/races/refresh-requests', 'GET', { cookie: '' })
+  assert.equal(unauthExecutor.status, 200)
+  assert.equal(upstreamCalls.at(-1).authorization, '')
+  assert.equal(upstreamCalls.length, allowed.length + 1)
+
+  for (const [path, method] of [
+    ['/api/v1/admin/races/refresh-requests', 'POST'],
+    ['/api/v1/admin/races/refresh-requests', 'PUT'],
+    ['/api/v1/admin/races/refresh-requests', 'DELETE'],
+    ['/api/v1/admin/races/utmb-2027/refresh-requests', 'GET'],
+    [`/api/v1/admin/races/utmb-2027/refresh-requests/${id}`, 'POST'],
+    [`/api/v1/admin/races/utmb-2027/refresh-requests/${id}`, 'DELETE'],
+    [`/api/v1/admin/races/utmb-2027/refresh-requests/${id}/apply`, 'GET'],
+    [`/api/v1/admin/races/utmb-2027/refresh-requests/${id}/dismiss`, 'GET'],
+    [`/api/v1/admin/races/utmb-2027/refresh-requests/${id}/result`, 'GET'],
+  ]) {
+    const denied = await call(path, method, { authorization: bearer })
+    assert.equal(denied.status, 405, `${method} ${path}`)
+    assert.equal(denied.text, '')
+  }
+  for (const [path, method] of [
+    ['/api/v1/admin/races/refresh-requests/', 'GET'],
+    ['/api/v1/admin/races/refresh-requests/extra', 'GET'],
+    ['/api/v1/admin/races/utmb-2027/refresh-requests/not-a-uuid', 'GET'],
+    [`/api/v1/admin/races/utmb-2027/refresh-requests/${id}/apply/extra`, 'POST'],
+    [`/api/v1/admin/races/utmb-2027/refresh-requests/${id}/other`, 'POST'],
+    ['/api/v1/admin/races/utmb-2027/refresh-requestsx', 'POST'],
+  ]) {
+    const missing = await call(path, method, { authorization: bearer })
+    assert.equal(missing.status, 404, `${method} ${path}`)
+    assert.equal(missing.text, '')
+  }
+  for (const [path, method, options] of [
+    ['/api/v1/admin/races/refresh-requests', 'GET', { origin: 'https://evil.example' }],
+    [`/api/v1/admin/races/utmb-2027/refresh-requests/${id}/apply`, 'POST', { origin: null }],
+    [`/api/v1/admin/races/utmb-2027/refresh-requests/${id}/result`, 'POST', { origin: 'https://evil.example' }],
+  ]) {
+    const forbidden = await call(path, method, { authorization: bearer, ...options })
+    assert.equal(forbidden.status, 403, `${method} ${path}`)
+  }
+  assert.equal(upstreamCalls.length, allowed.length + 1)
+})

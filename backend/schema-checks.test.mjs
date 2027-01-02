@@ -6,6 +6,7 @@ import {
   assertEditorSchema,
   assertGearSchema,
   assertProfileSchema,
+  assertRaceRefreshSchema,
   assertResultsSchema,
   assertRolesSchema,
   runSchemaChecks,
@@ -18,7 +19,7 @@ test('shared schema checks report results, photos, profile and roles', async (t)
   t.after(() => database.close())
   const checks = await runSchemaChecks(database)
   assert.deepEqual(checks.map((check) => check.name),
-    ['results', 'photos', 'profile', 'roles', 'trainings', 'my-races', 'accounts', 'reviews', 'gear', 'short-ids'])
+    ['results', 'photos', 'profile', 'roles', 'trainings', 'my-races', 'accounts', 'reviews', 'gear', 'short-ids', 'race-refresh'])
   assert.ok(checks.every((check) => check.ok))
   assert.equal(checks.find((check) => check.name === 'results').table, 'public.race_results')
   assert.equal(checks.find((check) => check.name === 'profile').table, 'public.racepro_profiles')
@@ -28,8 +29,35 @@ test('shared schema checks report results, photos, profile and roles', async (t)
   assert.equal(checks.find((check) => check.name === 'reviews').table, 'public.race_reviews')
   assert.equal(checks.find((check) => check.name === 'gear').table, 'public.race_gear')
   assert.equal(checks.find((check) => check.name === 'short-ids').table, 'public.race_id_redirects')
+  assert.equal(checks.find((check) => check.name === 'race-refresh').table, 'public.race_refresh_requests')
   assert.match(formatSchemaChecks(checks),
-    /results ok.*photos ok.*profile ok.*roles ok.*trainings ok.*my-races ok.*accounts ok.*reviews ok.*gear ok.*short-ids ok/s)
+    /results ok.*photos ok.*profile ok.*roles ok.*trainings ok.*my-races ok.*accounts ok.*reviews ok.*gear ok.*short-ids ok.*race-refresh ok/s)
+})
+
+test('race refresh schema check requires table, columns, status constraint and both indexes', async (t) => {
+  const database = await fixture()
+  t.after(() => database.close())
+  await assertRaceRefreshSchema(database)
+
+  await database.query('DROP INDEX public.race_refresh_requests_active_idx')
+  await assert.rejects(
+    () => assertRaceRefreshSchema(database),
+    /Missing unique public\.race_refresh_requests_active_idx index.*race-refresh-up\.sql/,
+  )
+  await database.query('DROP TABLE public.race_refresh_requests')
+  await assert.rejects(
+    () => assertRaceRefreshSchema(database),
+    /Missing public\.race_refresh_requests table\. Apply backend\/race-refresh-up\.sql/,
+  )
+  const upSql = readFileSync(new URL('./race-refresh-up.sql', import.meta.url), 'utf8')
+  await database.query(upSql)
+  await database.query(upSql)
+  await assertRaceRefreshSchema(database)
+  await database.query('ALTER TABLE public.race_refresh_requests DROP COLUMN error')
+  await assert.rejects(
+    () => assertRaceRefreshSchema(database),
+    /Incompatible public\.race_refresh_requests schema.*error.*race-refresh-up\.sql/s,
+  )
 })
 
 test('profile schema check rejects missing table/columns and wrong types', async (t) => {

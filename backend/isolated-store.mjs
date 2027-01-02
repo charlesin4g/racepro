@@ -113,6 +113,26 @@ function adminReviewRecord(row) {
     updatedAt: isoTime(row.updatedAt),
   }
 }
+const REFRESH_REQUEST_COLUMNS = `id::text AS "requestId",race_id AS "raceId",
+  requested_by AS "requestedBy",status,payload,source_name AS "sourceName",
+  source_url AS "sourceUrl",error,created_at AS "createdAt",updated_at AS "updatedAt",
+  applied_at AS "appliedAt"`
+function refreshRequestRecord(row) {
+  if (!row) return null
+  return {
+    requestId: row.requestId,
+    raceId: row.raceId,
+    requestedBy: row.requestedBy,
+    status: row.status,
+    payload: row.payload ?? null,
+    sourceName: row.sourceName,
+    sourceUrl: row.sourceUrl,
+    error: row.error,
+    createdAt: isoTime(row.createdAt),
+    updatedAt: isoTime(row.updatedAt),
+    appliedAt: isoTime(row.appliedAt),
+  }
+}
 // 计入装备累计里程/爬升/次数的口径：训练仅 run/trail，成绩仅 finished。
 const GEAR_COUNTED_TRAINING_TYPES = ['run', 'trail']
 const GEAR_COUNTED_RESULT_STATUS = 'finished'
@@ -442,50 +462,58 @@ export function isolatedStore(pool, reads, allowSetup) {
   async function importRace(params) {
     return insertRaceWithShortId(id => importRaceAttempt({ ...params, id }))
   }
+  // 单个事务内的赛事写入；返回 null 表示版本条件不满足（由调用方回滚并决定响应）。
+  async function writeOnClient(client, id, value, version, visibility) {
+    if (version) {
+      await client.query('SELECT id FROM races WHERE id=$1 FOR UPDATE',[id])
+      await client.query('INSERT INTO race_editor(race_id) VALUES($1) ON CONFLICT DO NOTHING',[id])
+      const result = await client.query(`UPDATE race_editor SET version=version+1,
+        hidden=coalesce($3::boolean,hidden) WHERE race_id=$1 AND version=$2`,
+        [id,version,visibility ? Boolean(value) : null])
+      if (!result.rowCount) return null
+    }
+    const oldRow = !visibility && version ? await reads.find(id, true, client) : null
+    if (!visibility) await save(client,id,value,!version)
+    if (!visibility) {
+      const nextPayload = JSON.parse(value)
+      const oldForm = oldRow ? JSON.parse(oldRow.payload).form : null
+      const sourceName = oldForm
+        ? '人工编辑'
+        : (/人工|manual/i.test(nextPayload.form.sourceType || '') ? '人工录入' : '')
+      if (sourceName) {
+        const oldFields = nonEmptyFields(oldForm)
+        const nextFields = nonEmptyFields(nextPayload.form)
+        for (const [field, observed] of Object.entries(nextFields)) {
+          if (oldForm && JSON.stringify(oldFields[field]) === JSON.stringify(observed)) continue
+          await client.query('UPDATE race_import_evidence SET accepted=false WHERE race_id=$1 AND field_name=$2', [id,field])
+          await client.query(`INSERT INTO race_import_evidence
+            (race_id,field_name,source_name,source_url,observed_value,accepted,protected)
+            VALUES($1,$2,$3,$4,$5::jsonb,true,true)`, [id,field,sourceName,nextPayload.form.sourceUrl || null,JSON.stringify(observed)])
+        }
+      }
+    }
+    return reads.find(id,true,client)
+  }
+  function mapRaceWriteError(error) {
+    if (['22003','22007','23514','22008'].includes(error.code)) return Object.assign(Error('请检查日期和数字范围。'),{status:422})
+    if (isRacePrimaryKeyConflict(error)) return error
+    if (error.code === '23505') return Object.assign(Error('Duplicate name or code'), {status:422})
+    return error
+  }
   async function write(id, value, version, visibility) {
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
-      if (version) {
-        await client.query('SELECT id FROM races WHERE id=$1 FOR UPDATE',[id])
-        await client.query('INSERT INTO race_editor(race_id) VALUES($1) ON CONFLICT DO NOTHING',[id])
-        const result = await client.query(`UPDATE race_editor SET version=version+1,
-          hidden=coalesce($3::boolean,hidden) WHERE race_id=$1 AND version=$2`,
-          [id,version,visibility ? Boolean(value) : null])
-        if (!result.rowCount) {
-          await client.query('ROLLBACK')
-          return
-        }
+      const row = await writeOnClient(client, id, value, version, visibility)
+      if (!row) {
+        await client.query('ROLLBACK')
+        return
       }
-      const oldRow = !visibility && version ? await reads.find(id, true, client) : null
-      if (!visibility) await save(client,id,value,!version)
-      if (!visibility) {
-        const nextPayload = JSON.parse(value)
-        const oldForm = oldRow ? JSON.parse(oldRow.payload).form : null
-        const sourceName = oldForm
-          ? '人工编辑'
-          : (/人工|manual/i.test(nextPayload.form.sourceType || '') ? '人工录入' : '')
-        if (sourceName) {
-          const oldFields = nonEmptyFields(oldForm)
-          const nextFields = nonEmptyFields(nextPayload.form)
-          for (const [field, observed] of Object.entries(nextFields)) {
-            if (oldForm && JSON.stringify(oldFields[field]) === JSON.stringify(observed)) continue
-            await client.query('UPDATE race_import_evidence SET accepted=false WHERE race_id=$1 AND field_name=$2', [id,field])
-            await client.query(`INSERT INTO race_import_evidence
-              (race_id,field_name,source_name,source_url,observed_value,accepted,protected)
-              VALUES($1,$2,$3,$4,$5::jsonb,true,true)`, [id,field,sourceName,nextPayload.form.sourceUrl || null,JSON.stringify(observed)])
-          }
-        }
-      }
-      const row = await reads.find(id,true,client)
       await client.query('COMMIT')
       return row
     } catch (error) {
       await client.query('ROLLBACK')
-      if (['22003','22007','23514','22008'].includes(error.code)) throw Object.assign(Error('请检查日期和数字范围。'),{status:422})
-      if (isRacePrimaryKeyConflict(error)) throw error
-      if (error.code === '23505') throw Object.assign(Error('Duplicate name or code'), {status:422})
-      throw error
+      throw mapRaceWriteError(error)
     } finally {
       client.release()
     }
@@ -560,6 +588,98 @@ export function isolatedStore(pool, reads, allowSetup) {
     },
     createRace: (payload) => insertRaceWithShortId(id => write(id, payload)),
     update: (visibility,value,now,id,version) => write(id,value,version,visibility),
+    // 赛事刷新请求：同一赛事最多一个 pending/ready 请求（部分唯一索引兜底并发）。
+    async createRefreshRequest(raceId, requestedBy) {
+      try {
+        const { rows } = await pool.query(
+          `INSERT INTO public.race_refresh_requests(race_id,requested_by) VALUES($1,$2)
+           RETURNING ${REFRESH_REQUEST_COLUMNS}`, [raceId, requestedBy])
+        return { request: refreshRequestRecord(rows[0]), reused: false }
+      } catch (error) {
+        if (error.code === '23503') return { request: null, reused: false }
+        if (error.code !== '23505') throw error
+      }
+      const { rows } = await pool.query(
+        `SELECT ${REFRESH_REQUEST_COLUMNS} FROM public.race_refresh_requests
+         WHERE race_id=$1 AND status IN ('pending','ready')
+         ORDER BY created_at ASC, id ASC LIMIT 1`, [raceId])
+      if (!rows.length) throw Object.assign(Error('并发请求冲突，请重试'), { status: 409 })
+      return { request: refreshRequestRecord(rows[0]), reused: true }
+    },
+    async findRefreshRequest(raceId, requestId) {
+      if (!UUID_PATTERN.test(String(requestId || ''))) return null
+      const { rows } = await pool.query(
+        `SELECT ${REFRESH_REQUEST_COLUMNS} FROM public.race_refresh_requests
+         WHERE id=$1 AND race_id=$2`, [requestId, raceId])
+      return refreshRequestRecord(rows[0])
+    },
+    async listRefreshRequests(status) {
+      const { rows } = await pool.query(
+        `SELECT ${REFRESH_REQUEST_COLUMNS} FROM public.race_refresh_requests
+         WHERE status=$1 ORDER BY created_at ASC, id ASC`, [status])
+      return rows.map(refreshRequestRecord)
+    },
+    async updateRefreshRequestResult(raceId, requestId, { status, payload, sourceName, sourceUrl, error }) {
+      if (!UUID_PATTERN.test(String(requestId || ''))) return null
+      const { rows } = await pool.query(
+        `UPDATE public.race_refresh_requests
+         SET status=$3,payload=$4::jsonb,source_name=$5,source_url=$6,error=$7,updated_at=now()
+         WHERE id=$1 AND race_id=$2 AND status IN ('pending','ready')
+         RETURNING ${REFRESH_REQUEST_COLUMNS}`,
+        [requestId, raceId, status, payload == null ? null : JSON.stringify(payload), sourceName, sourceUrl, error])
+      return refreshRequestRecord(rows[0])
+    },
+    async dismissRefreshRequest(raceId, requestId) {
+      if (!UUID_PATTERN.test(String(requestId || ''))) return null
+      const updated = await pool.query(
+        `UPDATE public.race_refresh_requests SET status='dismissed',updated_at=now()
+         WHERE id=$1 AND race_id=$2 AND status IN ('pending','ready')
+         RETURNING ${REFRESH_REQUEST_COLUMNS}`, [requestId, raceId])
+      if (updated.rows.length) return refreshRequestRecord(updated.rows[0])
+      const { rows } = await pool.query(
+        `SELECT ${REFRESH_REQUEST_COLUMNS} FROM public.race_refresh_requests
+         WHERE id=$1 AND race_id=$2`, [requestId, raceId])
+      return refreshRequestRecord(rows[0])
+    },
+    // 覆盖赛事与置 applied 在同一事务内完成：任一失败回滚，不留半成品。
+    async applyRefreshRequest({ raceId, requestId, payload, version }) {
+      if (!UUID_PATTERN.test(String(requestId || ''))) return { error: 'not_found' }
+      const client = await pool.connect()
+      try {
+        await client.query('BEGIN')
+        const { rows } = await client.query(
+          `SELECT status FROM public.race_refresh_requests WHERE id=$1 AND race_id=$2 FOR UPDATE`,
+          [requestId, raceId])
+        if (!rows.length) {
+          await client.query('ROLLBACK')
+          return { error: 'not_found' }
+        }
+        if (rows[0].status !== 'ready') {
+          await client.query('ROLLBACK')
+          return { error: 'not_ready' }
+        }
+        const exists = await client.query('SELECT id FROM races WHERE id=$1 FOR UPDATE', [raceId])
+        if (!exists.rowCount) {
+          await client.query('ROLLBACK')
+          return { error: 'not_found' }
+        }
+        const row = await writeOnClient(client, raceId, payload, version, false)
+        if (!row) {
+          await client.query('ROLLBACK')
+          return { error: 'conflict' }
+        }
+        await client.query(
+          `UPDATE public.race_refresh_requests SET status='applied',applied_at=now(),updated_at=now()
+           WHERE id=$1 AND race_id=$2`, [requestId, raceId])
+        await client.query('COMMIT')
+        return { row }
+      } catch (error) {
+        await client.query('ROLLBACK')
+        throw mapRaceWriteError(error)
+      } finally {
+        client.release()
+      }
+    },
     async profile(id) {
       const { rows } = await pool.query(`SELECT nickname,avatar,
         real_name AS "realName",phone,gender,age,height,id_card AS "idCard",address,

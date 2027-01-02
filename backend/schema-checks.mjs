@@ -642,6 +642,71 @@ export async function assertRaceShortIdSchema(pool) {
   }
 }
 
+const RACE_REFRESH_REQUIRED_TYPES = {
+  id: 'uuid',
+  race_id: 'text',
+  requested_by: 'text',
+  status: 'text',
+  payload: 'jsonb',
+  source_name: 'text',
+  source_url: 'text',
+  error: 'text',
+  created_at: 'timestamp with time zone',
+  updated_at: 'timestamp with time zone',
+  applied_at: 'timestamp with time zone',
+}
+const RACE_REFRESH_STATUSES = ['pending', 'ready', 'applied', 'dismissed', 'failed']
+
+// 赛事刷新请求表（backend/race-refresh-up.sql）：列类型、状态 CHECK 约束与两个索引。
+export async function assertRaceRefreshSchema(pool) {
+  const rows = await fetchColumns(pool, 'race_refresh_requests')
+  if (!rows.length) {
+    throw Error('Missing public.race_refresh_requests table. Apply backend/race-refresh-up.sql to the target database.')
+  }
+  const { missing, incompatible } = describeTypeMismatches(rows, RACE_REFRESH_REQUIRED_TYPES)
+  if (missing.length || incompatible.length) {
+    throw Error('Incompatible public.race_refresh_requests schema (missing columns: ' +
+      (missing.length ? missing.join(', ') : 'none') + '; incompatible types: ' +
+      (incompatible.length ? incompatible.join(', ') : 'none') + '). ' +
+      'Apply backend/race-refresh-up.sql after resolving the existing race_refresh_requests table.')
+  }
+  const { rows: constraints } = await pool.query(`
+    SELECT contype, pg_get_constraintdef(oid) AS definition
+    FROM pg_constraint
+    WHERE conrelid = 'public.race_refresh_requests'::regclass`)
+  const statusCheck = constraints.find((row) =>
+    row.contype === 'c' && RACE_REFRESH_STATUSES.every((value) => row.definition.includes(`'${value}'`)))
+  if (!statusCheck) {
+    throw Error('Incompatible public.race_refresh_requests schema (missing status CHECK constraint for ' +
+      RACE_REFRESH_STATUSES.join('/') + '). Apply backend/race-refresh-up.sql to the target database.')
+  }
+  const { rows: indexes } = await pool.query(`
+    SELECT c.relname AS name, i.indisunique AS unique, pg_get_indexdef(c.oid) AS definition
+    FROM pg_index i
+    JOIN pg_class c ON c.oid = i.indexrelid
+    JOIN pg_class t ON t.oid = i.indrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'public' AND t.relname = 'race_refresh_requests'`)
+  const indexMap = new Map(indexes.map((row) => [row.name, row]))
+  if (!indexMap.has('race_refresh_requests_race_status_idx')) {
+    throw Error('Missing public.race_refresh_requests_race_status_idx index. Apply backend/race-refresh-up.sql to the target database.')
+  }
+  const active = indexMap.get('race_refresh_requests_active_idx')
+  if (!active) {
+    throw Error('Missing unique public.race_refresh_requests_active_idx index. Apply backend/race-refresh-up.sql to the target database.')
+  }
+  if (!active.unique || !/pending/.test(active.definition) || !/ready/.test(active.definition)) {
+    throw Error('Incompatible public.race_refresh_requests_active_idx index (must be UNIQUE WHERE status IN (\'pending\',\'ready\')). ' +
+      'Apply backend/race-refresh-up.sql to the target database.')
+  }
+  return {
+    table: 'public.race_refresh_requests',
+    columns: rows.length,
+    requiredColumns: Object.keys(RACE_REFRESH_REQUIRED_TYPES).length,
+    indexes: ['race_refresh_requests_race_status_idx', 'race_refresh_requests_active_idx'],
+  }
+}
+
 const SCHEMA_CHECKS = [
   ['results', assertResultsSchema],
   ['photos', assertPhotosSchema],
@@ -653,6 +718,7 @@ const SCHEMA_CHECKS = [
   ['reviews', assertReviewsSchema],
   ['gear', assertGearSchema],
   ['short-ids', assertRaceShortIdSchema],
+  ['race-refresh', assertRaceRefreshSchema],
 ]
 
 // Runs every check in order, stopping at the first failure. The thrown error

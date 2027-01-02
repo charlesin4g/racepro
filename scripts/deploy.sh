@@ -492,7 +492,8 @@ for migration in \
   backend/accounts-up.sql \
   backend/reviews-up.sql \
   backend/gear-up.sql \
-  backend/race-short-ids-up.sql
+  backend/race-short-ids-up.sql \
+  backend/race-refresh-up.sql
 do
   db_apply "$migration"
 done

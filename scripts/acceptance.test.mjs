@@ -30,6 +30,8 @@ async function fixtureServer(t, overrides = {}) {
     if (url === '/api/v1/races/__missing__/reviews') { res.writeHead(overrides.reviewsMissingStatus ?? 404).end('{}'); return }
     if (url === '/api/v1/results/1/track/file') { res.writeHead(overrides.trackFileStatus ?? 401).end('{}'); return }
     if (url === '/api/v1/admin/ai-import-keys') { res.writeHead(overrides.keysStatus ?? 401).end('{}'); return }
+    if (url === '/api/v1/admin/races/__missing__/refresh-requests') { res.writeHead(overrides.refreshCreateStatus ?? 401).end('{}'); return }
+    if (url === '/api/v1/admin/races/refresh-requests') { res.writeHead(overrides.refreshListStatus ?? 401).end('{}'); return }
     if (url === '/api/v1/races') { res.writeHead(overrides.racesStatus ?? 200, { 'Content-Type': 'application/json' }).end(JSON.stringify([])); return }
     if (url === '/status.json') {
       res.writeHead(200, { 'Content-Type': 'application/json' })
@@ -78,6 +80,8 @@ test('acceptance checks pass on a healthy host and send Origin on unauth write p
     ['quality_summary_api_unauth', true],
     ['reviews_api_missing', true],
     ['key_api_unauth', true],
+    ['refresh_create_unauth', true],
+    ['refresh_list_unauth', true],
     ['write_unauth', true],
     ['logs', true],
   ])
@@ -98,6 +102,8 @@ test('acceptance checks pass on a healthy host and send Origin on unauth write p
   assert.match(lines, /^result_stats_api_unauth=401$/m)
   assert.match(lines, /^quality_summary_api_unauth=401$/m)
   assert.match(lines, /^reviews_api_missing=404$/m)
+  assert.match(lines, /^refresh_create_unauth=401$/m)
+  assert.match(lines, /^refresh_list_unauth=401$/m)
   assert.match(lines, /^write_unauth=401$/m)
   assert.match(lines, /^logs=ok$/m)
 })
