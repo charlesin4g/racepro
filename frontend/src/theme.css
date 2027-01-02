@@ -512,3 +512,27 @@
 [data-theme="trail"] .gear-error-summary {
   background: var(--trail-status-red-bg); color: var(--trail-status-red); border-color: var(--trail-status-red);
 }
+
+/* 赛事详情「用 AI 重新抓取」：山野日历主题 */
+[data-theme="trail"] .refresh-dialog { background: var(--paper); border-color: var(--line); color: var(--ink); }
+[data-theme="trail"] .refresh-dialog .decision-dialog-close { background: var(--card); border-color: var(--line); color: var(--ink); }
+[data-theme="trail"] .refresh-source { background: var(--card); border-color: var(--line); }
+[data-theme="trail"] .refresh-table thead th,
+[data-theme="trail"] .refresh-table-caption,
+[data-theme="trail"] .refresh-group-head,
+[data-theme="trail"] .refresh-group-table thead th { background: var(--paper); color: var(--dim); border-color: var(--line); }
+[data-theme="trail"] .refresh-table th,
+[data-theme="trail"] .refresh-table td,
+[data-theme="trail"] .refresh-group-table th,
+[data-theme="trail"] .refresh-group-table td { border-color: var(--line); }
+[data-theme="trail"] .refresh-row-changed td { background: var(--amber-2); }
+[data-theme="trail"] .refresh-row-added td { background: var(--sage); }
+[data-theme="trail"] .refresh-row-removed td { background: var(--trail-status-red-bg); }
+[data-theme="trail"] .refresh-row-same td { color: var(--muted); }
+[data-theme="trail"] .refresh-kind-changed { background: var(--amber-2); color: var(--cta); border-color: var(--line); }
+[data-theme="trail"] .refresh-kind-added { background: var(--green-bg); color: var(--green); border-color: var(--line); }
+[data-theme="trail"] .refresh-kind-same { background: var(--slate-bg); color: var(--dim); }
+[data-theme="trail"] .refresh-kind-removed { background: var(--trail-status-red-bg); color: var(--trail-status-red); border-color: var(--trail-status-red); }
+[data-theme="trail"] .refresh-error.decision-result.is-error { background: var(--trail-status-red-bg); border-color: var(--trail-status-red); color: var(--trail-status-red); }
+[data-theme="trail"] .refresh-dialog .btn.primary { background: var(--forest); border-color: var(--forest); color: #fff; }
+[data-theme="trail"] .refresh-dialog .btn { border-color: var(--line); }

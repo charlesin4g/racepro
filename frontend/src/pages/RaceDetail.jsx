@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { IconCalendar, IconCheck, IconClock, IconMountain, IconPin, IconUsers, IconShare, IconRuler, IconTrendingUp, IconWallet, IconPlayCircle, IconHourglass, IconClipboardList, IconPlus } from '../components/Icons'
+import { IconCalendar, IconCheck, IconClock, IconMountain, IconPin, IconUsers, IconShare, IconRuler, IconTrendingUp, IconWallet, IconPlayCircle, IconHourglass, IconClipboardList, IconPlus, IconRefresh } from '../components/Icons'
 import { Resource, Official } from '../api'
 import { groupDistance, badgeItraPoints, requirementText } from './race-detail-utils.mjs'
 import RecommendationRating from '../components/RecommendationRating'
@@ -9,6 +9,8 @@ import { RaceResultStats, RaceReviews } from '../components/RaceResultStats'
 import IcsExportDialog from '../components/IcsExportDialog'
 import RaceCompareBar from '../components/RaceCompareBar'
 import RaceCompareDialog from '../components/RaceCompareDialog'
+import RaceRefreshDialog from '../components/RaceRefreshDialog'
+import useRaceRefresh from '../hooks/useRaceRefresh.js'
 import { TrailGroupBars, TrailRaceMetrics } from '../components/TrailMetrics'
 import CapabilityFitPanel from '../components/CapabilityFitPanel'
 import { useApp } from '../context/AppContext'
@@ -79,7 +81,10 @@ export default function RaceDetail() {
     </Resource>
   )
 }
-function Detail({ race }) {
+function Detail({ race: loadedRace }) {
+  // 覆盖成功后用返回的赛事替换展示，页面「数据更新于」与各字段随之更新。
+  const [raceOverride, setRaceOverride] = useState(null)
+  const race = raceOverride && raceOverride.id === loadedRace.id ? raceOverride : loadedRace
   const [shareStatus, setShareStatus] = useState({ state: 'idle', message: '' })
   const [joinBusy, setJoinBusy] = useState(false)
   const [joinError, setJoinError] = useState('')
@@ -92,6 +97,14 @@ function Detail({ race }) {
   const shareTimerRef = useRef(null)
   const shareInputRef = useRef(null)
   const { myRaces, isMyRace, toggleMyRace, setMyRaceGroups, isLoggedIn, openLogin, session, profile } = useApp()
+  const isAdmin = session?.role === 'admin'
+  const refresh = useRaceRefresh({
+    race,
+    enabled: isAdmin,
+    onRaceUpdated: (updated) => {
+      if (updated && updated.id === race.id) setRaceOverride(updated)
+    },
+  })
   const compareEntries = useCompareEntries()
   const inCompare = compareEntries.some((entry) => entry.raceId === race.id)
   const fitResults = useFitResults(isLoggedIn)
@@ -228,6 +241,19 @@ function Detail({ race }) {
           <span className="src">
             数据更新于 {race.sourceTime}
           </span>
+          {isAdmin && (
+            <button
+              type="button"
+              className="hero-refresh"
+              onClick={refresh.startRefresh}
+              disabled={refresh.busy}
+              aria-busy={refresh.busy || undefined}
+              aria-label="用 AI 重新抓取赛事数据"
+              title="用 AI 重新抓取赛事数据"
+            >
+              <IconRefresh size={14} aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             className="hero-share"
@@ -241,6 +267,30 @@ function Detail({ race }) {
             {shareStatus.message}
           </span>
         </div>
+        {isAdmin && (
+          <div className="hero-refresh-area">
+            <p className="hero-refresh-status" role="status" aria-live="polite">
+              {refresh.statusText}
+            </p>
+            {refresh.phase === 'failed' && (
+              <div className="hero-refresh-error" role="alert">
+                <span>{refresh.failure}</span>
+                <button type="button" className="btn sm" onClick={refresh.retryRefresh}>重试</button>
+              </div>
+            )}
+            {refresh.notice && (
+              <p
+                className={`hero-refresh-notice hero-refresh-notice-${refresh.notice.kind}`}
+                role={refresh.notice.kind === 'error' ? 'alert' : 'status'}
+              >
+                <span>{refresh.notice.message}</span>
+                {refresh.notice.kind === 'error' && (
+                  <button type="button" className="btn sm" onClick={refresh.clearNotice}>知道了</button>
+                )}
+              </p>
+            )}
+          </div>
+        )}
         {shareStatus.state === 'error' && (
           <div className="hero-share-fallback">
             <input
@@ -530,6 +580,24 @@ function Detail({ race }) {
         onRemove={(raceId) => removeCompareRace(raceId)}
         onClear={() => { clearCompare(); setCompareOpen(false) }}
       />
+      {isAdmin && refresh.dialogOpen && (
+        <RaceRefreshDialog
+          open
+          race={race}
+          candidate={refresh.requestInfo?.payload?.form || {}}
+          sourceName={refresh.requestInfo?.sourceName}
+          sourceUrl={refresh.requestInfo?.sourceUrl}
+          updatedAt={refresh.requestInfo?.updatedAt}
+          busy={refresh.applyBusy}
+          cancelBusy={refresh.dismissBusy}
+          error={refresh.dialogError}
+          conflict={refresh.conflict}
+          onReloadRace={refresh.reloadRace}
+          reloadBusy={refresh.reloadBusy}
+          onApply={refresh.applyDialog}
+          onCancel={refresh.dismissDialog}
+        />
+      )}
     </>
   )
 }
