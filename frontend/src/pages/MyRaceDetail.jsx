@@ -331,7 +331,7 @@ function ResultForm({
 
   function handleGunTimeChange(nextValue) {
     onFieldChange('gunTime', nextValue)
-    // 勾选「同枪声成绩」时净成绩跟随枪声同步（枪声为空时净成绩也保持为空）。
+    // 勾选「与枪声成绩相同」时净成绩跟随枪声同步（枪声为空时净成绩也保持为空）。
     if (sameAsGun) onFieldChange('netTime', nextValue)
   }
 
@@ -495,7 +495,7 @@ function ResultForm({
                   onChange={(event) => handleSameAsGunChange(event.target.checked)}
                   aria-label="净成绩与枪声成绩相同"
                 />
-                <span>同枪声成绩</span>
+                <span>与枪声成绩相同</span>
               </label>
             )}
           />

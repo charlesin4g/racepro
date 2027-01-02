@@ -72,13 +72,13 @@ export function TrailGroupMetrics({ race, group, showEmptyNote = true }) {
   )
 }
 
-// 赛事级越野指标：各组别指标收拢在一个区块内，避免与横向对比表、组别字段重复堆叠。
+// 赛事级越野组别指标：各组别指标收拢在一个区块内，避免与横向对比表、组别字段重复堆叠。
 export function TrailRaceMetrics({ race }) {
   const groups = Array.isArray(race?.groups) ? race.groups : []
   if (!groups.length) return null
   return (
     <div className="panel trail-metrics-panel">
-      <h2>越野指标</h2>
+      <h2>越野组别指标</h2>
       <div className="trail-metrics">
         {groups.map((group, index) => {
           const metrics = buildGroupTrailMetrics(race, group)

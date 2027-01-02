@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { applyResultTimeInputEdit, formatResultTimeReading, parseResultTimeInput, resultTimeInputState } from '../data/resultTimeInput'
 
 const INPUT_PLACEHOLDER = '3:45:12'
-const READING_PLACEHOLDER = '例如 3:45:12'
+const READING_PLACEHOLDER = '例如 3 小时 45 分 12 秒'
 
 // 单格时间输入：边输边补冒号（或直接粘贴成绩单原文），失焦规范成 H:MM:SS；
 // 下方实时显示中文读数，非法/半截时给出具体行内错误，并通知父级阻止提交。
@@ -25,7 +25,7 @@ export default function ResultTimePicker({
   const errorId = `${id}-error`
   const readingId = `${id}-reading`
 
-  // 外部写入（导入成绩、勾选「同枪声成绩」跟随、冲突合并）时同步输入框。
+  // 外部写入（导入成绩、勾选「与枪声成绩相同」跟随、冲突合并）时同步输入框。
   useEffect(() => {
     if (value === lastEmitted.current) return
     lastEmitted.current = value

@@ -361,7 +361,7 @@ test('单格输入逐键键入 34512：自动补冒号、实时中文读数，�
   assert.equal(gunInput.getAttribute('type'), 'text')
   assert.equal(gunInput.getAttribute('inputmode'), 'numeric')
   assert.equal(gunInput.getAttribute('autocomplete'), 'off')
-  assert.equal(document.getElementById('result-gun-time-reading').textContent, '例如 3:45:12')
+  assert.equal(document.getElementById('result-gun-time-reading').textContent, '例如 3 小时 45 分 12 秒')
   const displayed = []
   for (const ch of '34512') {
     await act(async () => { setInputValue(gunInput, gunInput.value + ch) })
@@ -398,7 +398,7 @@ test('未完成时间（3:45:）失焦后给出完整提示并阻断提交，补
   assert.equal(ui.api.updates.length, 1)
 })
 
-test('同枪声成绩：勾选后净成绩只读并跟随枪声，提交时净成绩等于枪声成绩', async (t) => {
+test('与枪声成绩相同：勾选后净成绩只读并跟随枪声，提交时净成绩等于枪声成绩', async (t) => {
   const ui = await setup(t)
   await ui.click(document.querySelector('[data-result-top-edit]'))
   const gunInput = document.getElementById('result-gun-time')
@@ -407,7 +407,7 @@ test('同枪声成绩：勾选后净成绩只读并跟随枪声，提交时净�
   assert.ok(same)
   assert.equal(same.getAttribute('type'), 'checkbox')
   assert.equal(same.getAttribute('aria-label'), '净成绩与枪声成绩相同')
-  assert.match(document.querySelector('label[for="result-net-same-as-gun"]').textContent, /同枪声成绩/)
+  assert.equal(document.querySelector('label[for="result-net-same-as-gun"]').textContent, '与枪声成绩相同')
   assert.equal(netInput.readOnly, false)
 
   await act(async () => { setInputValue(gunInput, '3:45:12') })
@@ -430,7 +430,7 @@ test('同枪声成绩：勾选后净成绩只读并跟随枪声，提交时净�
   assert.equal(payload.netTime, '3:46:00')
 })
 
-test('同枪声成绩：枪声为空时勾选不报错；取消勾选保留已同步值可继续编辑', async (t) => {
+test('与枪声成绩相同：枪声为空时勾选不报错；取消勾选保留已同步值可继续编辑', async (t) => {
   const ui = await setup(t)
   await ui.click(document.querySelector('[data-result-top-edit]'))
   const gunInput = document.getElementById('result-gun-time')
@@ -466,7 +466,7 @@ test('同枪声成绩：枪声为空时勾选不报错；取消勾选保留已�
   assert.equal(payload.netTime, '0:45:30')
 })
 
-test('同枪声成绩：净成绩只读时收到编辑会自动取消勾选并保留新值', async (t) => {
+test('与枪声成绩相同：净成绩只读时收到编辑会自动取消勾选并保留新值', async (t) => {
   const ui = await setup(t)
   await ui.click(document.querySelector('[data-result-top-edit]'))
   const gunInput = document.getElementById('result-gun-time')
