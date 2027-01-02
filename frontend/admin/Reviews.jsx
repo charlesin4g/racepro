@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ADMIN_REVIEW_STATUS_OPTIONS,
@@ -9,6 +9,7 @@ import {
 import { formatAccountCreated } from '../src/data/account'
 import Dropdown from '../src/components/Dropdown'
 import ConfirmDialog from '../src/components/ConfirmDialog'
+import Pagination from '../src/admin/Pagination'
 import { IconRefresh, IconStar } from '../src/components/Icons'
 
 const PAGE_SIZE = 20
@@ -29,6 +30,8 @@ export default function Reviews() {
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
+  const [tableFloor, setTableFloor] = useState(0)
+  const tableRef = useRef(null)
 
   const refreshKey = `${status}\u0000${offset}\u0000${retryToken}`
   useEffect(() => {
@@ -54,6 +57,7 @@ export default function Reviews() {
     setExpanded(new Set())
     setActionError('')
     setNotice('')
+    setTableFloor(0)
   }
 
   function toggleExpanded(id) {
@@ -89,6 +93,13 @@ export default function Reviews() {
   const total = data?.total || 0
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const page = Math.floor(offset / PAGE_SIZE) + 1
+  const canPage = Boolean(data) && !busy
+
+  useEffect(() => {
+    if (state.loading || !data) return
+    const height = tableRef.current?.querySelector?.('table')?.getBoundingClientRect?.().height || 0
+    if (height > 0) setTableFloor((prev) => (height > prev ? height : prev))
+  }, [data, state.loading])
 
   return (
     <>
@@ -130,7 +141,7 @@ export default function Reviews() {
         </div>
         {notice && <p className="race-records-notice" role="status">{notice}</p>}
         {actionError && <p role="alert">{actionError}</p>}
-        {state.loading && <p role="status">正在加载评价列表…</p>}
+        {state.loading && !data && <p role="status">正在加载评价列表…</p>}
         {state.error && (
           <p role="alert" className="race-records-error">
             {state.error}
@@ -140,9 +151,17 @@ export default function Reviews() {
         {!state.loading && !state.error && rows.length === 0 && (
           <p className="table-empty">{status ? `暂无${REVIEW_STATUS_LABELS[status] || ''}的评价` : '暂无跑者评价'}</p>
         )}
-        {!state.loading && !state.error && rows.length > 0 && (
-          <div className="table-wrap" role="region" aria-label="跑者评价表格，可横向滚动" tabIndex={0}>
-            <table aria-busy="false">
+        {rows.length > 0 && (
+          <div
+            className="table-wrap"
+            role="region"
+            aria-label="跑者评价表格，可横向滚动"
+            aria-busy={state.loading}
+            tabIndex={0}
+            ref={tableRef}
+            style={tableFloor ? { minHeight: tableFloor } : undefined}
+          >
+            <table aria-busy={state.loading}>
               <thead>
                 <tr>
                   <th>赛事</th>
@@ -198,7 +217,7 @@ export default function Reviews() {
                         <button
                           type="button"
                           className={`btn sm ${review.status === 'hidden' ? 'success' : 'danger'}`}
-                          disabled={busy}
+                          disabled={busy || state.loading}
                           onClick={() => {
                             setActionError('')
                             setNotice('')
@@ -220,19 +239,22 @@ export default function Reviews() {
             </table>
           </div>
         )}
-        <nav className="race-records-pagination" aria-label="跑者评价分页">
-          <span aria-live="polite">
-            {state.loading
+        <Pagination
+          label="跑者评价分页"
+          status={
+            state.loading
               ? '正在读取评价…'
               : state.error
                 ? '评价加载失败'
-                : `第 ${page} / ${totalPages} 页 · 共 ${total} 条 · 已发布 ${data?.publishedCount ?? 0} · 已隐藏 ${data?.hiddenCount ?? 0}`}
-          </span>
-          <div className="pagination-actions">
-            <button type="button" className="btn sm" disabled={state.loading || busy || offset <= 0} onClick={() => setOffset((v) => Math.max(0, v - PAGE_SIZE))}>上一页</button>
-            <button type="button" className="btn sm" disabled={state.loading || busy || offset + PAGE_SIZE >= total} onClick={() => setOffset((v) => v + PAGE_SIZE)}>下一页</button>
-          </div>
-        </nav>
+                : `第 ${page} / ${totalPages} 页 · 共 ${total} 条 · 已发布 ${data?.publishedCount ?? 0} · 已隐藏 ${data?.hiddenCount ?? 0}`
+          }
+          loading={state.loading}
+          prevDisabled={!canPage || offset <= 0}
+          nextDisabled={!canPage || offset + PAGE_SIZE >= total}
+          onPrev={() => setOffset((v) => Math.max(0, v - PAGE_SIZE))}
+          onNext={() => setOffset((v) => v + PAGE_SIZE)}
+          fallbackFocusRef={tableRef}
+        />
       </section>
       <ConfirmDialog
         open={Boolean(pending)}

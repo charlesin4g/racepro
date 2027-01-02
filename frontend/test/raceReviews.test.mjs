@@ -37,6 +37,14 @@ function loadConfirmDialog() {
 }
 const ConfirmDialog = loadConfirmDialog()
 
+function loadPagination() {
+  const code = strip('src/admin/Pagination.jsx')
+  return new Function('React', 'useEffect', 'useRef', `${code}; return Pagination`)(
+    React, React.useEffect, React.useRef,
+  )
+}
+const Pagination = loadPagination()
+
 // ---------- 数据层 ----------
 
 test('数据层 reviews：公开列表归一化、平均分与分布缺省', () => {
@@ -452,12 +460,12 @@ function loadAdminReviews() {
   )
   const Link = ({ to, children, ...rest }) => React.createElement('a', { href: to, ...rest }, children)
   const names = [
-    'React', 'useEffect', 'useState', 'Link', 'Dropdown', 'ConfirmDialog',
+    'React', 'useEffect', 'useState', 'useRef', 'Link', 'Dropdown', 'ConfirmDialog', 'Pagination',
     'ADMIN_REVIEW_STATUS_OPTIONS', 'REVIEW_STATUS_LABELS', 'fetchAdminReviews', 'setReviewHidden',
     'formatAccountCreated', 'IconEdit', 'IconRefresh', 'IconStar',
   ]
   const vals = [
-    React, React.useEffect, React.useState, Link, Dropdown, ConfirmDialog,
+    React, React.useEffect, React.useState, React.useRef, Link, Dropdown, ConfirmDialog, Pagination,
     reviews.ADMIN_REVIEW_STATUS_OPTIONS, reviews.REVIEW_STATUS_LABELS, reviews.fetchAdminReviews, reviews.setReviewHidden,
     accountApi.formatAccountCreated, Icon, Icon, Icon,
   ]
@@ -482,9 +490,9 @@ async function mountAdminReviews(t, options = {}) {
     opts.map((option) => React.createElement('option', { key: option.value, value: option.value }, option.label)),
   )
   const Link = ({ to, children, ...rest }) => React.createElement('a', { href: to, ...rest }, children)
-  const names = ['React', 'useEffect', 'useState', 'Link', 'Dropdown', 'ConfirmDialog', 'ADMIN_REVIEW_STATUS_OPTIONS', 'REVIEW_STATUS_LABELS', 'fetchAdminReviews', 'setReviewHidden', 'formatAccountCreated', 'IconEdit', 'IconRefresh', 'IconStar']
+  const names = ['React', 'useEffect', 'useState', 'useRef', 'Link', 'Dropdown', 'ConfirmDialog', 'Pagination', 'ADMIN_REVIEW_STATUS_OPTIONS', 'REVIEW_STATUS_LABELS', 'fetchAdminReviews', 'setReviewHidden', 'formatAccountCreated', 'IconEdit', 'IconRefresh', 'IconStar']
   const vals = [
-    React, React.useEffect, React.useState, Link, Dropdown, ConfirmDialog,
+    React, React.useEffect, React.useState, React.useRef, Link, Dropdown, ConfirmDialog, Pagination,
     reviews.ADMIN_REVIEW_STATUS_OPTIONS, reviews.REVIEW_STATUS_LABELS,
     async (params) => { calls.push(['list', params]); return (fetchAdminReviews || (async () => ({ reviews: adminReviewRows, total: 2, publishedCount: 1, hiddenCount: 1, limit: 20, offset: 0 })))(params) },
     async (id, hidden) => { calls.push(['hide', id, hidden]); return setReviewHidden ? setReviewHidden(id, hidden) : { id, status: hidden ? 'hidden' : 'published' } },
@@ -627,6 +635,55 @@ test('/admin/reviews：错误态展示（列表失败可重试、操作失败提
   await failing.flush()
   assert.match(failing.doc.body.textContent, /需要管理员权限/)
   assert.equal(failing.doc.querySelector('[role="alertdialog"]'), null)
+})
+
+test('/admin/reviews：翻页加载时保留表格、表头与焦点，不滚动页面', async (t) => {
+  const deferred = []
+  const ui = await mountAdminReviews(t, {
+    fetchAdminReviews: (params) => new Promise((resolve) => {
+      deferred.push({
+        params,
+        resolve: () => resolve({
+          reviews: params.offset > 0
+            ? adminReviewRows.map((row) => ({ ...row, id: row.id + 100, author: `第二页-${row.author}` }))
+            : adminReviewRows,
+          total: 45, publishedCount: 40, hiddenCount: 5, limit: 20, offset: params.offset,
+        }),
+      })
+    }),
+  })
+  deferred[0].resolve()
+  await ui.flush()
+  assert.equal(deferred[0].params.offset, 0)
+  const region = ui.doc.querySelector('[aria-label="跑者评价表格，可横向滚动"]')
+  const thead = region.querySelector('thead')
+  const next = [...ui.doc.querySelectorAll('button')].find((b) => b.textContent === '下一页')
+  next.focus()
+  const scrollCalls = []
+  globalThis.window.scrollTo = (...args) => scrollCalls.push(args)
+  globalThis.window.Element.prototype.scrollIntoView = function scrollIntoView() {
+    scrollCalls.push(['scrollIntoView'])
+  }
+
+  await ui.click(next)
+  assert.equal(deferred.length, 2)
+  assert.equal(deferred[1].params.offset, 20)
+  const loadingRegion = ui.doc.querySelector('[aria-label="跑者评价表格，可横向滚动"]')
+  assert.equal(loadingRegion, region)
+  assert.equal(loadingRegion.querySelector('thead'), thead)
+  assert.equal(loadingRegion.getAttribute('aria-busy'), 'true')
+  assert.equal(next.disabled, false)
+  assert.equal(ui.doc.activeElement, next)
+  assert.match(ui.doc.body.textContent, /正在读取评价/)
+
+  deferred[1].resolve()
+  await ui.flush()
+  assert.equal(ui.doc.querySelector('[aria-label="跑者评价表格，可横向滚动"] thead'), thead)
+  assert.equal(region.getAttribute('aria-busy'), 'false')
+  assert.match(ui.doc.body.textContent, /第二页-山野跑者/)
+  assert.match(ui.doc.body.textContent, /第 2 \/ 3 页 · 共 45 条/)
+  assert.equal(ui.doc.activeElement, next)
+  assert.equal(scrollCalls.length, 0)
 })
 
 test('/admin/reviews：空态与分页（下一页/上一页 offset 变化，totalPages 文案）', async (t) => {

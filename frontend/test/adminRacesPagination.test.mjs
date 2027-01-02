@@ -4,9 +4,12 @@ import { readFileSync } from 'node:fs'
 import {
   MAX_PAGE_SIZE,
   MIN_PAGE_SIZE,
+  ROW_HEIGHT,
+  TABLE_HEADER_HEIGHT,
   adminRacesPageUrl,
   clampPage,
   pageSizeForViewport,
+  tableAreaMinHeight,
 } from '../src/admin/racesPagination.js'
 
 const maintenance = readFileSync(new URL('../admin/DataMaintenance.jsx', import.meta.url), 'utf8')
@@ -21,6 +24,13 @@ test('每页行数随视口高度自适应并限制在合理上下限', () => {
   assert.equal(pageSizeForViewport(3000), MAX_PAGE_SIZE)
   assert.equal(pageSizeForViewport(1080, 240), 13)
   assert.equal(pageSizeForViewport(Number.NaN), MIN_PAGE_SIZE)
+})
+
+test('表格区域按预留行数给出最小高度，避免加载与末页高度塌缩', () => {
+  assert.equal(tableAreaMinHeight(0), TABLE_HEADER_HEIGHT)
+  assert.equal(tableAreaMinHeight(-3), TABLE_HEADER_HEIGHT)
+  assert.equal(tableAreaMinHeight('x'), TABLE_HEADER_HEIGHT)
+  assert.equal(tableAreaMinHeight(11), TABLE_HEADER_HEIGHT + 11 * ROW_HEIGHT)
 })
 
 test('页码在筛选后收敛到合法范围', () => {

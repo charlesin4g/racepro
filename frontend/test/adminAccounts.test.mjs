@@ -104,6 +104,14 @@ test('数据层：接口路径与 HTTP 错误带 status', async () => {
   delete globalThis.fetch
 })
 
+function loadPagination() {
+  const raw = src('src/admin/Pagination.jsx')
+  const body = raw.replace(/^import[\s\S]*?from ['"][^'"]+['"]\s*$/gm, '').replace('export default function Pagination', 'function Pagination')
+  const code = transformSync(body, { loader: 'jsx' }).code
+  return new Function('React', 'useEffect', 'useRef', `${code}; return Pagination`)(React, React.useEffect, React.useRef)
+}
+const Pagination = loadPagination()
+
 function loadAccounts() {
   const raw = src('admin/Accounts.jsx')
   const body = raw.replace(/^import[\s\S]*?from ['"][^'"]+['"]\s*$/gm, '').replace('export default function Accounts', 'function Accounts')
@@ -112,13 +120,13 @@ function loadAccounts() {
   const names = [
     'React', 'useEffect', 'useRef', 'useState',
     'fetchAccounts', 'fetchAuditLog', 'formatAccountCreated', 'resetAccountPassword', 'AUDIT_DEFAULT_LIMIT',
-    'auditActionLabel', 'ConfirmDialog', 'IconRefresh', 'IconShield', 'IconUsers', 'IconEdit',
+    'auditActionLabel', 'ConfirmDialog', 'Pagination', 'IconRefresh', 'IconShield', 'IconUsers', 'IconEdit',
   ]
   const vals = [
     React, React.useEffect, React.useRef, React.useState,
     accountApi.fetchAccounts, accountApi.fetchAuditLog, accountApi.formatAccountCreated,
     accountApi.resetAccountPassword, accountApi.AUDIT_DEFAULT_LIMIT,
-    sourcesApi.auditActionLabel, ConfirmDialog, Icon, Icon, Icon, Icon,
+    sourcesApi.auditActionLabel, ConfirmDialog, Pagination, Icon, Icon, Icon, Icon,
   ]
   return new Function(...names, `${code}; return { Accounts, AuditLog }`)(...vals)
 }
@@ -275,6 +283,77 @@ test('错误态：列表加载失败显示 role=alert 并可重试；审计失�
   await act(async () => { retry.click() })
   await ui.flush()
   assert.ok(ui.doc.body.textContent.includes('runner1'))
+})
+
+test('审计记录分页：加载中保留表格、表头与焦点，不滚动页面', async (t) => {
+  const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost/admin/accounts' })
+  globalThis.window = dom.window
+  globalThis.document = dom.window.document
+  const pending = []
+  globalThis.fetch = async (url) => {
+    if (url.startsWith('/api/v1/admin/audit-log')) {
+      const parsed = new URL(url, 'http://localhost')
+      const offset = Number(parsed.searchParams.get('offset') || 0)
+      let resolve
+      const promise = new Promise((res) => { resolve = res })
+      pending.push({
+        offset,
+        resolve: () => resolve({
+          ok: true, status: 200, headers: { get: () => 'application/json' },
+          json: async () => ({
+            entries: auditPayload.entries.map((entry) => ({
+              ...entry,
+              id: entry.id + offset,
+              targetUsername: offset ? 'page-two' : entry.targetUsername,
+            })),
+            total: 45, limit: 20, offset,
+          }),
+        }),
+      })
+      return promise
+    }
+    return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => accountsPayload }
+  }
+  const scrollCalls = []
+  dom.window.scrollTo = (...args) => { scrollCalls.push(args) }
+  dom.window.Element.prototype.scrollIntoView = function scrollIntoView() {
+    scrollCalls.push(['scrollIntoView'])
+  }
+  const root = createRoot(dom.window.document.getElementById('root'))
+  const flush = async () => {
+    await act(async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve() })
+  }
+  await act(async () => { root.render(React.createElement(AuditLog)) })
+  await flush()
+  assert.equal(pending.length, 1)
+  await act(async () => { pending[0].resolve() })
+  await flush()
+  const region = dom.window.document.querySelector('[aria-label="审计记录表格，可横向滚动"]')
+  const thead = region.querySelector('thead')
+  const next = [...dom.window.document.querySelectorAll('button')].find((b) => b.textContent === '下一页')
+  next.focus()
+  await act(async () => { next.click() })
+  assert.equal(pending.length, 2)
+  assert.equal(pending[1].offset, 20)
+  const loadingRegion = dom.window.document.querySelector('[aria-label="审计记录表格，可横向滚动"]')
+  assert.equal(loadingRegion, region)
+  assert.equal(loadingRegion.querySelector('thead'), thead)
+  assert.equal(loadingRegion.getAttribute('aria-busy'), 'true')
+  assert.equal(next.disabled, false)
+  assert.equal(dom.window.document.activeElement, next)
+  assert.match(dom.window.document.body.textContent, /正在加载审计记录/)
+  await act(async () => { pending[1].resolve() })
+  await flush()
+  assert.equal(dom.window.document.querySelector('[aria-label="审计记录表格，可横向滚动"] thead'), thead)
+  assert.equal(region.getAttribute('aria-busy'), 'false')
+  assert.match(dom.window.document.body.textContent, /page-two/)
+  assert.equal(dom.window.document.activeElement, next)
+  assert.equal(scrollCalls.length, 0)
+  await act(async () => root.unmount())
+  dom.window.close()
+  delete globalThis.window
+  delete globalThis.document
+  delete globalThis.fetch
 })
 
 test('审计记录区独立渲染并分页（total 大于 limit 时出现上一页/下一页）', async (t) => {

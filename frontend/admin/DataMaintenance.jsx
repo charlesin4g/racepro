@@ -6,6 +6,7 @@ import { reviewStatusLabels, reviewStatusOptions } from '../src/data/review'
 import { RACE_SOURCE_FILTER_OPTIONS } from '../src/data/raceSources'
 import Dropdown from '../src/components/Dropdown'
 import QualitySummary from '../src/admin/QualitySummary'
+import Pagination from '../src/admin/Pagination'
 import { IconPlus, IconSearch, IconCalendar } from '../src/components/Icons'
 import RecommendationRating from '../src/components/RecommendationRating'
 import {
@@ -13,6 +14,7 @@ import {
   adminRacesPageUrl,
   clampPage,
   pageSizeForViewport,
+  tableAreaMinHeight,
 } from '../src/admin/racesPagination'
 
 export default function DataMaintenance() {
@@ -66,7 +68,9 @@ function Records({ limit, panelRef }) {
   const [selected, setSelected] = useState(() => new Set())
   const [pendingBulk, setPendingBulk] = useState(null)
   const [bulkNotice, setBulkNotice] = useState('')
+  const [tableFloor, setTableFloor] = useState(0)
   const bulkCancelRef = useRef(null)
+  const tableRef = useRef(null)
 
   // Defer viewport changes during writes so an in-flight page cannot overwrite a mutation.
   const pageLimit = busy && data ? data.pageLimit : limit
@@ -114,6 +118,7 @@ function Records({ limit, panelRef }) {
   }, [url, page, pageLimit, queryKey])
 
   useEffect(() => { setSelected(new Set()) }, [pageLimit])
+  useEffect(() => { setTableFloor(0) }, [pageLimit])
   useEffect(() => { setPendingBulk(null) }, [selected])
   useEffect(() => {
     if (pendingBulk) bulkCancelRef.current?.focus()
@@ -125,10 +130,23 @@ function Records({ limit, panelRef }) {
   const loading = !currentData && !error
   const rows = currentData?.races || []
   const total = Number(currentData?.total) || 0
-  const totalPages = Math.max(1, Math.ceil(total / pageLimit))
+  const paginationTotal = Number(currentData?.total ?? data?.total) || 0
+  const totalPages = Math.max(1, Math.ceil(paginationTotal / pageLimit))
   const safePage = page
+  const canPage = Boolean(currentData || data) && !busy
   const publishedCount = Number(data?.publishedCount) || 0
   const hiddenCount = Number(data?.hiddenCount) || 0
+  // 预留整页行数的空间，加载态与末页行数较少时页面高度不塌缩。
+  const reservedRows = paginationTotal > 0
+    ? Math.min(pageLimit, paginationTotal)
+    : currentData ? 0 : pageLimit
+  const tableMinHeight = Math.max(tableFloor, tableAreaMinHeight(reservedRows))
+
+  useEffect(() => {
+    if (loading || !currentData) return
+    const height = tableRef.current?.querySelector?.('table')?.getBoundingClientRect?.().height || 0
+    if (height > 0) setTableFloor((prev) => (height > prev ? height : prev))
+  }, [currentData, loading])
 
   // 把当前筛选写回地址栏（仅替换当前历史项），刷新或分享链接时保持同一筛选。
   function syncQuery(next) {
@@ -145,6 +163,7 @@ function Records({ limit, panelRef }) {
     setActionError('')
     setBulkNotice('')
     setPendingBulk(null)
+    setTableFloor(0)
   }
   function changeFilter(setFilter, value) {
     setFilter(value)
@@ -281,11 +300,7 @@ function Records({ limit, panelRef }) {
         <div>
           <h1>数据维护</h1>
           {saved && <p role="status">已保存「{saved}」</p>}
-          <p>
-            {offline
-              ? '离线预览仅供查看，无法保存修改。'
-              : '保存立即生效。下架赛事将从赛事广场隐藏，可随时恢复。'}
-          </p>
+          {offline && <p>离线预览仅供查看，无法保存修改。</p>}
         </div>
         <div className="stats">
           {[
@@ -476,9 +491,12 @@ function Records({ limit, panelRef }) {
           className="table-wrap"
           role="region"
           aria-label="赛事记录表格，可横向滚动"
+          aria-busy={loading}
           tabIndex={0}
+          ref={tableRef}
+          style={{ minHeight: tableMinHeight }}
         >
-          <table aria-busy={loading}>
+          <table className="race-records-table" aria-busy={loading}>
             <thead>
               <tr>
                 <th className="selection-cell">
@@ -497,16 +515,16 @@ function Records({ limit, panelRef }) {
                   </label>
                 </th>
                 {[
-                  '赛事名称',
-                  '类型',
-                  '比赛日期',
-                  '报名状态',
-                  '审核状态',
-                  '推荐星级',
-                  '展示状态',
-                  '操作',
-                ].map((t) => (
-                  <th key={t}>{t}</th>
+                  ['赛事名称', 'race-col-name'],
+                  ['类型', 'race-col-type'],
+                  ['比赛日期', 'race-col-date'],
+                  ['报名状态', 'race-col-registration'],
+                  ['审核状态', 'race-col-review'],
+                  ['推荐星级', 'race-col-rating'],
+                  ['展示状态', 'race-col-visibility'],
+                  ['操作', 'race-col-ops'],
+                ].map(([t, columnClass]) => (
+                  <th key={t} className={columnClass}>{t}</th>
                 ))}
               </tr>
             </thead>
@@ -524,7 +542,7 @@ function Records({ limit, panelRef }) {
                       />
                     </label>
                   </td>
-                  <td>
+                  <td className="race-col-name">
                     {r.hidden ? (
                       r.name
                     ) : (
@@ -538,26 +556,27 @@ function Records({ limit, panelRef }) {
                       </a>
                     )}
                   </td>
-                  <td>{r.type === 'trail' ? '越野' : '马拉松'}</td>
-                  <td>{r.date}</td>
-                  <td>{statusMap[r.status]?.label || r.status}</td>
-                  <td>
+                  <td className="race-col-type">{r.type === 'trail' ? '越野' : '马拉松'}</td>
+                  <td className="race-col-date">{r.date}</td>
+                  <td className="race-col-registration">{statusMap[r.status]?.label || r.status}</td>
+                  <td className="race-col-review">
                     <span className={`review-state review-state-${r.reviewStatus}`}>
                       {reviewStatusLabels[r.reviewStatus] || '未审核'}
                     </span>
                     <EvidenceTip raceId={r.id} onResolved={replaceRow} />
                   </td>
-                  <td>
+                  <td className="race-col-rating">
                     <RecommendationRating value={r.recommendationStars} />
                     {!r.recommendationStars && '—'}
                   </td>
-                  <td>{r.hidden ? '已下架' : '已上架'}</td>
-                  <td>
+                  <td className="race-col-visibility">{r.hidden ? '已下架' : '已上架'}</td>
+                  <td className="race-col-ops">
                     <div className="ops">
                       <Link className="btn sm primary" to={'/admin/races/new?edit=' + r.id}>
                         编辑
                       </Link>
                       <button
+                        type="button"
                         className={`btn sm ${r.hidden ? 'success' : 'danger'}`}
                         disabled={busy || offline}
                         onClick={() => toggle(r)}
@@ -573,31 +592,22 @@ function Records({ limit, panelRef }) {
           {!rows.length && !loading && !error && (
             <div className="table-empty">没有符合条件的赛事记录</div>
           )}
-          {loading && <div className="table-empty" role="status">正在读取当页赛事…</div>}
+          {loading && <div className="table-empty">正在读取当页赛事…</div>}
         </div>
-        <nav className="race-records-pagination" aria-label="赛事记录分页">
-          <span aria-live="polite">
-            {currentData
+        <Pagination
+          label="赛事记录分页"
+          status={
+            currentData
               ? `第 ${safePage} / ${totalPages} 页 · 共 ${total} 场 · 每页 ${pageLimit} 行`
-              : error ? '赛事加载失败' : '正在读取当页赛事…'}
-          </span>
-          <div className="pagination-actions">
-            <button
-              className="btn sm"
-              disabled={loading || busy || safePage <= 1}
-              onClick={() => { setPage((p) => Math.max(1, p - 1)); setSelected(new Set()) }}
-            >
-              上一页
-            </button>
-            <button
-              className="btn sm"
-              disabled={loading || busy || safePage >= totalPages}
-              onClick={() => { setPage((p) => Math.min(totalPages, p + 1)); setSelected(new Set()) }}
-            >
-              下一页
-            </button>
-          </div>
-        </nav>
+              : error ? '赛事加载失败' : '正在读取当页赛事…'
+          }
+          loading={loading}
+          prevDisabled={!canPage || safePage <= 1}
+          nextDisabled={!canPage || safePage >= totalPages}
+          onPrev={() => { setPage((p) => Math.max(1, p - 1)); setSelected(new Set()) }}
+          onNext={() => { setPage((p) => Math.min(totalPages, p + 1)); setSelected(new Set()) }}
+          fallbackFocusRef={tableRef}
+        />
       </section>
     </>
   )

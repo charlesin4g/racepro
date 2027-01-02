@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { fetchAccounts, fetchAuditLog, formatAccountCreated, resetAccountPassword, AUDIT_DEFAULT_LIMIT } from '../src/data/account'
 import { auditActionLabel } from '../src/data/raceSources'
 import ConfirmDialog from '../src/components/ConfirmDialog'
+import Pagination from '../src/admin/Pagination'
 import { IconRefresh, IconShield, IconUsers, IconEdit } from '../src/components/Icons'
 
 /**
@@ -200,6 +201,8 @@ function AuditLog() {
   const [state, setState] = useState({ loading: true, entries: [], total: 0, error: '' })
   const [offset, setOffset] = useState(0)
   const [retryToken, setRetryToken] = useState(0)
+  const [tableFloor, setTableFloor] = useState(0)
+  const tableRef = useRef(null)
 
   useEffect(() => {
     let active = true
@@ -219,12 +222,20 @@ function AuditLog() {
   }, [offset, retryToken])
 
   const { loading, entries, total, error } = state
+  const page = Math.floor(offset / AUDIT_DEFAULT_LIMIT) + 1
+
+  useEffect(() => {
+    if (loading || error) return
+    const height = tableRef.current?.querySelector?.('table')?.getBoundingClientRect?.().height || 0
+    if (height > 0) setTableFloor((prev) => (height > prev ? height : prev))
+  }, [entries, loading, error])
+
   return (
     <section className="panel audit-log" aria-labelledby="audit-log-title">
       <div className="panel-h">
         <h2 id="audit-log-title"><IconShield size={16} /> 审计记录{!loading && !error ? ` · ${total}` : ''}</h2>
       </div>
-      {loading && <p role="status">正在加载审计记录…</p>}
+      {loading && entries.length === 0 && <p role="status">正在加载审计记录…</p>}
       {error && (
         <p role="alert" className="race-records-error">
           {error}
@@ -234,9 +245,17 @@ function AuditLog() {
       {!loading && !error && entries.length === 0 && (
         <p className="table-empty">暂无审计记录</p>
       )}
-      {!loading && !error && entries.length > 0 && (
-        <div className="table-wrap" role="region" aria-label="审计记录表格，可横向滚动" tabIndex={0}>
-          <table>
+      {entries.length > 0 && (
+        <div
+          className="table-wrap"
+          role="region"
+          aria-label="审计记录表格，可横向滚动"
+          aria-busy={loading}
+          tabIndex={0}
+          ref={tableRef}
+          style={tableFloor ? { minHeight: tableFloor } : undefined}
+        >
+          <table aria-busy={loading}>
             <thead>
               <tr>
                 <th>时间</th>
@@ -259,13 +278,22 @@ function AuditLog() {
         </div>
       )}
       {total > AUDIT_DEFAULT_LIMIT && (
-        <nav className="race-records-pagination" aria-label="审计记录分页">
-          <span>第 {Math.floor(offset / AUDIT_DEFAULT_LIMIT) + 1} 页 · 共 {total} 条</span>
-          <div className="pagination-actions">
-            <button type="button" className="btn sm" disabled={offset <= 0 || loading} onClick={() => setOffset((v) => Math.max(0, v - AUDIT_DEFAULT_LIMIT))}>上一页</button>
-            <button type="button" className="btn sm" disabled={offset + AUDIT_DEFAULT_LIMIT >= total || loading} onClick={() => setOffset((v) => v + AUDIT_DEFAULT_LIMIT)}>下一页</button>
-          </div>
-        </nav>
+        <Pagination
+          label="审计记录分页"
+          status={
+            loading
+              ? '正在加载审计记录…'
+              : error
+                ? '审计记录加载失败'
+                : `第 ${page} 页 · 共 ${total} 条`
+          }
+          loading={loading}
+          prevDisabled={offset <= 0}
+          nextDisabled={offset + AUDIT_DEFAULT_LIMIT >= total}
+          onPrev={() => setOffset((v) => Math.max(0, v - AUDIT_DEFAULT_LIMIT))}
+          onNext={() => setOffset((v) => v + AUDIT_DEFAULT_LIMIT)}
+          fallbackFocusRef={tableRef}
+        />
       )}
     </section>
   )

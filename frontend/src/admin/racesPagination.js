@@ -5,10 +5,20 @@ export const MIN_PAGE_SIZE = 8
 export const MAX_PAGE_SIZE = 40
 export const ROW_HEIGHT = 46
 export const TABLE_CHROME_HEIGHT = 220
+export const TABLE_HEADER_HEIGHT = 40
 export const RESIZE_DEBOUNCE_MS = 100
 
 export function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value))
+}
+
+/**
+ * 表格区域（表头 + rowCount 行）的最小高度（px）。
+ * 加载态与末页行数较少时用它撑住表格容器，避免整页高度塌缩带动滚动条跳动。
+ */
+export function tableAreaMinHeight(rowCount) {
+  const rows = Math.floor(Number(rowCount))
+  return TABLE_HEADER_HEIGHT + (Number.isFinite(rows) && rows > 0 ? rows : 0) * ROW_HEIGHT
 }
 
 /**
