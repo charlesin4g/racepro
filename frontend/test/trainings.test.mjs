@@ -197,7 +197,7 @@ test('训练管理页面与抽屉遵循：日历/列表/周汇总三视图、手
   for (const label of ['日期', '类型', '距离', '时长', '爬升', 'RPE（1–10）', '装备', '备注']) {
     assert.ok(drawer.includes(label), label)
   }
-  for (const text of ['手动打卡', '编辑训练记录', '补记今天的训练，或回填过去的记录', '保存打卡', '保存修改', '删除训练', '今天', '昨天', '力量训练只记录时长与强度', '休息日不需要记录距离与强度']) {
+  for (const text of ['手动打卡', '编辑训练记录', '补记今天的训练，或回填过去的记录', '保存打卡', '保存修改', '删除训练', '今天', '昨天', '力量训练不记录距离与爬升；装备与备注可选填', '休息日不需要记录距离与强度']) {
     assert.ok(drawer.includes(text), text)
   }
   assert.match(drawer, /aria-modal="true"/)
@@ -235,7 +235,7 @@ test('训练管理页面与抽屉遵循：日历/列表/周汇总三视图、手
   const account = read('components/AccountMenu.jsx')
   const app = read('App.jsx')
   assert.match(layout, /to="\/#training"/)
-  assert.match(layout, /case 'training': return '训练管理 · 赛事助手'/)
+  assert.match(layout, /case 'training': return '训练管理 · RacePro'/)
   assert.match(account, /label: '训练管理'/)
   assert.match(app, /case 'training':\n\s+return <RequireRole role=\{\[ROLES\.RUNNER, ROLES\.ADMIN\]\}><Training \/><\/RequireRole>/)
   // hash 路由带查询参数仍能解析

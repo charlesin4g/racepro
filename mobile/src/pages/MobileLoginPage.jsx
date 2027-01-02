@@ -66,8 +66,8 @@ export default function MobileLoginPage() {
 
   return (
     <section className="mobile-auth-card">
-      <h1 className="mobile-auth-title">登录赛事助手</h1>
-      <p className="mobile-auth-sub">登录后可收藏赛事并跨设备同步我的赛事；管理员账号同样可使用个人功能。</p>
+      <h1 className="mobile-auth-title">登录 RacePro</h1>
+      <p className="mobile-auth-sub">登录后可把赛事加入「我的赛事」并跨设备同步；管理员账号同样可使用个人功能。</p>
       {notice && <p className="mobile-auth-success" role="status">{notice}</p>}
       <form onSubmit={submit}>
         <div className="mobile-field">

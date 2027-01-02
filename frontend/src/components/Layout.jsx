@@ -11,25 +11,25 @@ export function documentTitleFor(location) {
   const { pathname, hash } = location
   if (pathname === '/') {
     switch (resolveHashRoute(hash).name) {
-      case 'home': return '赛事总览 · 赛事助手'
-      case 'register': return '注册 · 赛事助手'
-      case 'my-races': return '我的赛事 · 赛事助手'
-      case 'my-race-detail': return '我的赛事详情 · 赛事助手'
-      case 'training': return '训练管理 · 赛事助手'
-      case 'gear': return '装备管理 · 赛事助手'
-      case 'data-migration': return '本地数据迁移 · 赛事助手'
-      case 'releases': return '版本说明 · 赛事助手'
-      default: return '页面不存在 · 赛事助手'
+      case 'home': return '赛事总览 · RacePro'
+      case 'register': return '注册 · RacePro'
+      case 'my-races': return '我的赛事 · RacePro'
+      case 'my-race-detail': return '我的赛事详情 · RacePro'
+      case 'training': return '训练管理 · RacePro'
+      case 'gear': return '装备管理 · RacePro'
+      case 'data-migration': return '本地数据迁移 · RacePro'
+      case 'releases': return '版本说明 · RacePro'
+      default: return '页面不存在 · RacePro'
     }
   }
-  if (pathname === '/races') return '赛事广场 · 赛事助手'
-  if (pathname.startsWith('/races/')) return '赛事详情 · 赛事助手'
-  if (pathname === '/my-races') return '我的赛事 · 赛事助手'
-  if (pathname === '/profile') return '个人中心 · 赛事助手'
-  if (pathname === '/settings') return '设置 · 赛事助手'
-  if (pathname === '/change-password') return '修改初始密码 · 赛事助手'
-  if (pathname === '/admin' || pathname.startsWith('/admin/')) return '赛事管理 · 赛事助手'
-  return '页面不存在 · 赛事助手'
+  if (pathname === '/races') return '赛事广场 · RacePro'
+  if (pathname.startsWith('/races/')) return '赛事详情 · RacePro'
+  if (pathname === '/my-races') return '我的赛事 · RacePro'
+  if (pathname === '/profile') return '个人中心 · RacePro'
+  if (pathname === '/settings') return '设置 · RacePro'
+  if (pathname === '/change-password') return '修改初始密码 · RacePro'
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) return '赛事管理 · RacePro'
+  return '页面不存在 · RacePro'
 }
 
 function Navbar({ myRacesQuery, setMyRacesQuery }) {
@@ -67,12 +67,12 @@ function Navbar({ myRacesQuery, setMyRacesQuery }) {
   return (
     <header>
       <div className="wrap nav">
-        <Link to="/" className="brand" aria-label="赛事助手首页">
+        <Link to="/" className="brand" aria-label="RacePro 首页">
           <span className="brand-mark">
             <IconLogo size={20} />
           </span>
           <span className="brand-name">
-            赛事<span>助手</span>
+            Race<span>Pro</span>
           </span>
         </Link>
 
@@ -176,7 +176,7 @@ export function Footer() {
   const versionLabel = version ? (version.startsWith('v') ? version : `v${version}`) : ''
   return (
     <footer className="site-footer">
-      <span>赛事助手 · 越野与马拉松报名信息聚合</span>
+      <span>RacePro · 越野与马拉松报名信息聚合</span>
       <span>
         报名请以主办方公告为准
         {versionLabel && (

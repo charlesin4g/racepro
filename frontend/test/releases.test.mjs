@@ -454,9 +454,9 @@ test('页脚版本号：有版本号时是 /#releases 链接且保留前缀与 s
 
 test('路由与标题：/#releases 分发到版本说明页并设置文档标题，页脚链接保留无权限守卫', () => {
   const { documentTitleFor } = makeLayoutModule()
-  assert.equal(documentTitleFor({ pathname: '/', hash: '#releases' }), '版本说明 · 赛事助手')
-  assert.equal(documentTitleFor({ pathname: '/', hash: '' }), '赛事总览 · 赛事助手')
-  assert.equal(documentTitleFor({ pathname: '/races', hash: '#releases' }), '赛事广场 · 赛事助手')
+  assert.equal(documentTitleFor({ pathname: '/', hash: '#releases' }), '版本说明 · RacePro')
+  assert.equal(documentTitleFor({ pathname: '/', hash: '' }), '赛事总览 · RacePro')
+  assert.equal(documentTitleFor({ pathname: '/races', hash: '#releases' }), '赛事广场 · RacePro')
 
   assert.match(appSource, /import Releases from '\.\/pages\/Releases'/)
   assert.match(appSource, /case 'releases':\s*\n\s*return <Releases \/>/)

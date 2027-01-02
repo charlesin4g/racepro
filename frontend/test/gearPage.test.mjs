@@ -299,15 +299,15 @@ test('路由与入口：/#gear 守卫同训练管理，仅账号菜单有入口�
   assert.ok(account.indexOf("key: 'training'") < account.indexOf("key: 'gear'"))
   assert.match(account, /isRunner \|\| isAdmin \? \[\{ key: 'gear'/)
   assert.doesNotMatch(layout, /\/#gear/)
-  assert.match(layout, /case 'gear': return '装备管理 · 赛事助手'/)
+  assert.match(layout, /case 'gear': return '装备管理 · RacePro'/)
   assert.match(app, /case 'gear':\n\s+return <RequireRole role=\{\[ROLES\.RUNNER, ROLES\.ADMIN\]\}><Gear \/><\/RequireRole>/)
   assert.match(app, /import Gear from '\.\/pages\/Gear'/)
   assert.doesNotMatch(app, /#results/)
 
   const [, title] = layout.match(/export function documentTitleFor\(location\) \{([\s\S]*?)\n\}/)
   const documentTitleFor = new Function('resolveHashRoute', `return function documentTitleFor(location) {${title}}`)(resolveHashRoute)
-  assert.equal(documentTitleFor({ pathname: '/', hash: '#gear' }), '装备管理 · 赛事助手')
-  assert.equal(documentTitleFor({ pathname: '/', hash: '#gear?detail=1' }), '装备管理 · 赛事助手')
+  assert.equal(documentTitleFor({ pathname: '/', hash: '#gear' }), '装备管理 · RacePro')
+  assert.equal(documentTitleFor({ pathname: '/', hash: '#gear?detail=1' }), '装备管理 · RacePro')
 })
 test('parseGearQuery 解析 detail / edit 参数并忽略其它 hash', () => {
   const { parseGearQuery } = makeGear({

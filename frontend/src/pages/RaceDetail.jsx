@@ -173,7 +173,7 @@ function Detail({ race }) {
   }
 
   useEffect(() => {
-    if (race.name) document.title = `${race.name} · 赛事助手`
+    if (race.name) document.title = `${race.name} · RacePro`
   }, [race.name])
   useEffect(() => () => window.clearTimeout(shareTimerRef.current), [])
   const groupNames = [...new Set((race.groups || []).map((group) => group.name?.trim()).filter(Boolean))]

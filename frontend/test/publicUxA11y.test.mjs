@@ -337,7 +337,7 @@ test('可用性与错误恢复：筛选、详情、概览、Resource 与壳层�
   assert.match(raceDetail, /className="hero-share-status" role="status" aria-live="polite"/)
   assert.match(raceDetail, /shareStatus\.state === 'error' && \(\s*<div className="hero-share-fallback">[\s\S]*?readOnly/)
   assert.match(raceDetail, /aria-label="赛事链接"/)
-  assert.match(raceDetail, /document\.title = `\$\{race\.name\} · 赛事助手`/)
+  assert.match(raceDetail, /document\.title = `\$\{race\.name\} · RacePro`/)
 
   // P2-2 / P2-3 / P2-24 / P1-5 概览重试、reduced-motion 与加载播报
   assert.match(overview, /onClick=\{feed\.retry\}/)
@@ -369,7 +369,7 @@ test('可用性与错误恢复：筛选、详情、概览、Resource 与壳层�
   assert.match(layout, /window\.scrollTo\(\{ top: 0, left: 0, behavior: 'instant' \}\)/)
   assert.match(layout, /mainRef\.current\?\.focus\(\{ preventScroll: true \}\)/)
   assert.match(layout, /location\.hash === '#register'/)
-  for (const title of ['赛事总览 · 赛事助手', '注册 · 赛事助手', '我的赛事 · 赛事助手', '我的赛事详情 · 赛事助手', '训练管理 · 赛事助手', '本地数据迁移 · 赛事助手', '赛事广场 · 赛事助手', '赛事详情 · 赛事助手', '个人中心 · 赛事助手', '设置 · 赛事助手', '赛事管理 · 赛事助手', '页面不存在 · 赛事助手']) {
+  for (const title of ['赛事总览 · RacePro', '注册 · RacePro', '我的赛事 · RacePro', '我的赛事详情 · RacePro', '训练管理 · RacePro', '本地数据迁移 · RacePro', '赛事广场 · RacePro', '赛事详情 · RacePro', '个人中心 · RacePro', '设置 · RacePro', '赛事管理 · RacePro', '页面不存在 · RacePro']) {
     assert.ok(layout.includes(title), `document title mapping includes ${title}`)
   }
   assert.match(layout, /resolveHashRoute\(location\.hash\)\.name === 'home'/)

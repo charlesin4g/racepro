@@ -36,7 +36,7 @@ test('路由表：/change-password 为登录后可访问的独立路径，不新
   assert.match(app, /import ChangePassword from '\.\/pages\/ChangePassword'/)
   assert.match(app, /<Route path=\{ROUTES\.CHANGE_PASSWORD\} element=\{<ChangePassword \/>\} \/>/)
   const layout = src('src/components/Layout.jsx')
-  assert.match(layout, /pathname === '\/change-password'\) return '修改初始密码 · 赛事助手'/)
+  assert.match(layout, /pathname === '\/change-password'\) return '修改初始密码 · RacePro'/)
   // 不恢复 #results
   assert.doesNotMatch(src('src/data/roles.js'), /RESULTS/)
 })
