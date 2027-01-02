@@ -1,6 +1,8 @@
 BEGIN;
+-- lock_timeout 保持 2s：拿不到锁时快速失败回滚，不长时间阻塞线上读写。
+-- statement_timeout 放宽到 300s：回滚需恢复 races 与 9 处引用列（含约 3.2 万行 race_import_evidence）并重建外键，规模与 up 迁移相当；300s 留足余量且仍有上限。
 SET LOCAL lock_timeout = '2s';
-SET LOCAL statement_timeout = '10s';
+SET LOCAL statement_timeout = '300s';
 
 -- 赛事 ID 短位化的回滚：按 public.race_id_redirects 将 9 处引用列与 races.id 恢复为旧 UUID，
 -- 重建外键约束，并删除映射表 public.race_id_redirects。

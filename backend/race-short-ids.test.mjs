@@ -338,7 +338,7 @@ test('迁移 SQL 文件包含事务超时与安全设置', () => {
     assert.match(sql, /BEGIN;/)
     assert.match(sql, /COMMIT;/)
     assert.match(sql, /SET LOCAL lock_timeout = '2s'/)
-    assert.match(sql, /SET LOCAL statement_timeout = '10s'/)
+    assert.match(sql, /SET LOCAL statement_timeout = '300s'/)
   }
   assert.ok(UUID_PATTERN.test('11111111-1111-4111-8111-111111111111'))
   assert.equal(isLegacyUuidId('11111111-1111-4111-8111-111111111111'), true)

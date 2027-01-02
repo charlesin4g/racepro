@@ -1,6 +1,8 @@
 BEGIN;
+-- lock_timeout 保持 2s：拿不到锁时快速失败回滚，不长时间阻塞线上读写。
+-- statement_timeout 放宽到 300s：DO 块是单条语句，需迁移 races 与 9 处引用列（生产 race_import_evidence 约 3.2 万行）并重建外键，总耗时可能超过 10s；300s 留足余量且仍有上限。
 SET LOCAL lock_timeout = '2s';
-SET LOCAL statement_timeout = '10s';
+SET LOCAL statement_timeout = '300s';
 
 -- 赛事 ID 短位化：将存量 UUID 形态的 public.races.id 迁移为 8 位随机短码，
 -- 并在 public.race_id_redirects 保留 旧 id → 新 id 映射，供页面/API 永久重定向（301）与写请求解析。
