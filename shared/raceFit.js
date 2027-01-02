@@ -108,7 +108,7 @@ export function fitAvailability({ loggedIn = false, profile = null, results = []
   if (!inputs.hasItra && !inputs.hasResults) {
     return {
       state: 'empty',
-      message: '还没有可用于计算适配度的资料：可先在个人中心填写 ITRA 指数/表现分，并在我的赛事记录完赛成绩。',
+      message: '还没有可用于计算适配度的资料：在我的赛事记录完赛成绩后可查看参考适配；填写 ITRA 指数或 ITRA 历史最高表现分可作补充。',
       showProfileLink: true,
       showMyRacesLink: true,
     }
@@ -118,7 +118,7 @@ export function fitAvailability({ loggedIn = false, profile = null, results = []
   if (!inputs.hasResults) {
     return {
       state: 'limited',
-      message: '仅有自填 ITRA 指数/表现分，缺少完赛成绩，暂无法分档与排序；记录完赛成绩后可查看参考适配。',
+      message: '仅有自填 ITRA 指数/历史最高表现分，缺少完赛成绩，暂无法分档与排序；记录完赛成绩后可查看参考适配。',
       showProfileLink: false,
       showMyRacesLink: true,
     }
@@ -210,7 +210,7 @@ function itraModifier(itra) {
   const low = Math.min(...values)
   const parts = []
   if (itra.index !== null) parts.push(`ITRA 指数 ${itra.index}`)
-  if (itra.performance !== null) parts.push(`表现分 ${itra.performance}`)
+  if (itra.performance !== null) parts.push(`ITRA 历史最高表现分 ${itra.performance}`)
   const label = parts.join(' / ')
   if (top >= ITRA_THRESHOLDS.high) return { delta: 1, band: 'high', text: `自填 ${label}，按较高分段作自报能力修正` }
   if (low <= ITRA_THRESHOLDS.low) return { delta: -1, band: 'low', text: `自填 ${label}，按入门分段作自报能力修正` }
@@ -378,7 +378,7 @@ export function evaluateRaceFit({ race, group = null, profile = null, results = 
     dimension: 'itra',
     state: itraSignal.band === 'unknown' ? 'skipped' : 'ok',
     band: itraSignal.band,
-    text: itraSignal.band === 'unknown' ? '未填写 ITRA 指数/表现分' : itraSignal.text,
+    text: itraSignal.band === 'unknown' ? '未填写 ITRA 指数或 ITRA 历史最高表现分' : itraSignal.text,
   })
 
   // 6. 组别 ITRA 积分：作为难度信号；尚无距离/爬升数据时用于辅助分档，并明确标注。

@@ -18,10 +18,10 @@ function withoutTrailingPunctuation(value) {
 // 装备照片：与赛事照片/头像共用后端 multipart 代理与对象存储；上传返回 { photoKey, photoUrl }，
 // 保存装备时只持久化 photoKey，展示与读取统一走 /api/v1/gear-photos/<userId>/<file>。
 export async function uploadGearPhotoFile(file) {
-  if (!file) throw new Error('照片未上传。未选择文件。请重新选择要上传的图片。')
+  if (!file) throw new Error('照片未上传。请重新选择要上传的图片。')
   const type = String(file.type || '').split(';')[0].trim().toLowerCase()
   if (!GEAR_PHOTO_TYPES.includes(type)) {
-    throw new Error('照片未上传。仅支持 PNG、JPG、WebP 或 GIF 格式。请换一张支持的图片后重试。')
+    throw new Error('照片未上传。仅支持 PNG、JPG、WebP 或 GIF 图片。请换一张支持的图片后重试。')
   }
   if (Number(file.size) > GEAR_PHOTO_MAX_BYTES) {
     throw new Error('照片未上传。文件超过 8 MB。请压缩图片或换一张更小的图片。')
@@ -45,21 +45,27 @@ export async function uploadGearPhotoFile(file) {
     let message
     if (res.status === 413) {
       message = '照片未上传。文件超过 8 MB。请压缩图片或换一张更小的图片。'
+    } else if (res.status === 401) {
+      message = '照片未上传。登录已失效，请重新登录。'
+    } else if (res.status === 403) {
+      message = '照片未上传。当前设备无法访问赛事服务，请确认使用的是官方地址后重试。'
     } else if (res.status === 503) {
-      message = `照片上传失败。${reason || '图片存储服务暂时不可用'}。请稍后重试。`
+      message = '照片上传失败。照片服务暂时不可用，请稍后重试。'
+    } else if (res.status >= 500) {
+      message = '照片上传失败。服务暂时不可用，请稍后重试。'
     } else if (/类型不符/.test(reason)) {
-      message = '照片未上传。照片内容与声明的类型不符。请换一张 PNG、JPG、WebP 或 GIF 图片后重试。'
-    } else if (/仅支持|格式/.test(reason)) {
-      message = `照片未上传。${reason}。请换一张 PNG、JPG、WebP 或 GIF 图片后重试。`
+      message = '照片未上传。这个文件不是有效的 PNG、JPG、WebP 或 GIF 图片。请换一张图片后重试。'
+    } else if (/仅支持/.test(reason)) {
+      message = '照片未上传。仅支持 PNG、JPG、WebP 或 GIF 图片。请换一张支持的图片后重试。'
     } else {
-      message = `照片上传失败。${reason || '服务暂时不可用'}。请稍后重试。`
+      message = '照片未上传。请重新选择要上传的图片。'
     }
     const error = new Error(message)
     error.status = res.status
     throw error
   }
   const photoKey = typeof data.photoKey === 'string' ? data.photoKey : ''
-  if (!photoKey) throw new Error('照片上传失败。服务未返回照片地址。请稍后重试。')
+  if (!photoKey) throw new Error('照片上传失败。请稍后重试。')
   return {
     photoKey,
     photoUrl: typeof data.photoUrl === 'string' && data.photoUrl ? data.photoUrl : gearPhotoUrl(photoKey),

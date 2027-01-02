@@ -40,7 +40,7 @@ export const GEAR_FORM_FIELD_ORDER = [
   'notes',
 ]
 
-export const DELETE_GEAR_CONFIRM_SUFFIX = '训练与成绩记录会保留，只解除装备关联。'
+export const DELETE_GEAR_CONFIRM_SUFFIX = '训练与成绩记录会保留，只解除装备关联；装备信息与照片删除后不可恢复。'
 
 export function deleteGearConfirmText(gear) {
   return `确定删除「${gearDisplayName(gear)}」吗？${DELETE_GEAR_CONFIRM_SUFFIX}`

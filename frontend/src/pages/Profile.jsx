@@ -600,7 +600,7 @@ export default function Profile() {
     return (
       <div className="profile-page">
         <div className="crumb"><Link to={backTo}>{backLabel}</Link><span>/</span><span className="now" aria-current="page">个人资料</span></div>
-        <section className="empty-state profile-loading" role="status">正在加载个人信息…</section>
+        <section className="empty-state profile-loading" role="status">正在加载个人资料…</section>
       </div>
     )
   }
@@ -611,7 +611,7 @@ export default function Profile() {
         <div className="crumb"><Link to={backTo}>{backLabel}</Link><span>/</span><span className="now" aria-current="page">个人资料</span></div>
         <section className="empty-state" role="alert">
           <IconAlert size={28} />
-          <h1>个人信息加载失败</h1>
+          <h1>个人资料加载失败</h1>
           <p>{loadError}</p>
           <div className="profile-state-actions">
             <button type="button" className="btn primary" onClick={() => setReloadKey((value) => value + 1)}>重新加载</button>

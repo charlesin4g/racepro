@@ -266,10 +266,10 @@ test('装备照片：品牌列表、URL 规则与上传校验/错误格式', asy
     })
   }
   try {
-    await assert.rejects(uploadGearPhotoFile(null), /照片未上传。未选择文件。请重新选择要上传的图片。/)
+    await assert.rejects(uploadGearPhotoFile(null), /照片未上传。请重新选择要上传的图片。/)
     await assert.rejects(
       uploadGearPhotoFile(new File(['x'], 'a.txt', { type: 'text/plain' })),
-      /照片未上传。仅支持 PNG、JPG、WebP 或 GIF 格式。请换一张支持的图片后重试。/,
+      /照片未上传。仅支持 PNG、JPG、WebP 或 GIF 图片。请换一张支持的图片后重试。/,
     )
     await assert.rejects(
       uploadGearPhotoFile({ type: 'image/png', size: GEAR_PHOTO_MAX_BYTES + 1 }),
@@ -286,7 +286,7 @@ test('装备照片：品牌列表、URL 规则与上传校验/错误格式', asy
     assert.deepEqual(uploaded, { photoKey: key, photoUrl: gearPhotoUrl(key) })
     await assert.rejects(
       uploadGearPhotoFile(new File(['x'], 'fail.png', { type: 'image/png' })),
-      /照片上传失败。图片存储服务未配置，暂时无法上传。请稍后重试。/,
+      /照片上传失败。照片服务暂时不可用，请稍后重试。/,
     )
     globalThis.fetch = async () => { throw new TypeError('network down') }
     await assert.rejects(

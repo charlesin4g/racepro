@@ -319,7 +319,7 @@ test('MyRaces 移出失败：展示未同步错误与重试移除，重试成功
   await ui.flush()
   const alert = document.querySelector('.my-races-action-error[role="alert"]')
   assert.ok(alert)
-  assert.match(alert.textContent, /移出失败，未同步：服务繁忙/)
+  assert.match(alert.textContent, /移除失败，未同步：服务繁忙/)
   assert.equal(document.querySelector('.my-races-notice'), null, '失败时不提示已移除')
   assert.deepEqual(attempts, ['a'])
   await act(async () => { ui.button('重试移除').click() })

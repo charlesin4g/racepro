@@ -275,7 +275,7 @@ export function RaceReviewSection({ raceId, canWrite, hasFinished }) {
         open={confirmDelete}
         id="race-review-delete-confirm"
         title="删除这条完赛心得？"
-        description="删除后你在该赛事的跑者评分与心得将被删除，需要时可以重新发布。"
+        description="你在该赛事的跑者评分与心得将被删除，且不可恢复；需要时可以重新发布。"
         confirmLabel={saving ? '正在删除…' : '确认删除'}
         danger
         busy={saving}

@@ -94,7 +94,7 @@ export default function LoginDialog() {
         <div className="login-head">
           <span className="login-icon"><IconShield size={20} /></span>
           <h2 id="login-title">登录 RacePro</h2>
-          <p>登录后可添加我的赛事并记录成绩；管理员账号可进入赛事管理。</p>
+          <p>登录后可把赛事加入「我的赛事」并记录成绩；管理员账号可进入赛事管理。</p>
         </div>
 
         <form onSubmit={submit}>

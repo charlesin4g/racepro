@@ -438,7 +438,7 @@ export function AppProvider({ children }) {
         if (myRacesEpochRef.current === epoch) setMyRacesActionError('')
         return { ok: true }
       }
-      const message = myRacesErrorMessage(error, '移出我的赛事失败，请稍后重试。')
+      const message = myRacesErrorMessage(error, '移除我的赛事失败，请稍后重试。')
       if (myRacesEpochRef.current === epoch) {
         setRaces((prev) => {
           if (prev.some((item) => item.raceId === raceId)) return prev

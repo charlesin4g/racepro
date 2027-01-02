@@ -180,10 +180,10 @@ export default function MyRaces() {
     try {
       result = await removeMyRace(pending.raceId)
     } catch (error) {
-      result = { ok: false, error: error?.message || '移出失败，请稍后重试。' }
+      result = { ok: false, error: error?.message || '移除失败，请稍后重试。' }
     }
     if (result?.ok === false) {
-      setRemoveFailure({ raceId: pending.raceId, name: pending.name, error: result.error || '移出失败，请稍后重试。' })
+      setRemoveFailure({ raceId: pending.raceId, name: pending.name, error: result.error || '移除失败，请稍后重试。' })
       return
     }
     setRemoveNotice(`已从我的赛事移除「${pending.name}」。`)
@@ -301,7 +301,7 @@ export default function MyRaces() {
 
       {removeFailure && (
         <div className="my-race-load-error my-races-action-error" role="alert">
-          <span>移出失败，未同步：{removeFailure.error}</span>
+          <span>移除失败，未同步：{removeFailure.error}</span>
           <button type="button" className="btn sm" onClick={retryRemove}>重试移除</button>
         </div>
       )}

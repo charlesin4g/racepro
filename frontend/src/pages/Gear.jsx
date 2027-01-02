@@ -901,7 +901,7 @@ export default function Gear() {
         id="gear-delete-confirm"
         title="删除装备"
         description={pendingDelete
-          ? `确定删除「${gearDisplayName(pendingDelete)}」吗？训练与成绩记录会保留，只解除装备关联。`
+          ? `确定删除「${gearDisplayName(pendingDelete)}」吗？训练与成绩记录会保留，只解除装备关联；装备信息与照片删除后不可恢复。`
           : ''}
         confirmLabel={deleting ? '删除中…' : '确认删除'}
         cancelLabel="取消"

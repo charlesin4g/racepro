@@ -252,12 +252,12 @@ export default function GearDrawer({
       const uploaded = await uploadGearPhotoFile(file)
       if (photoUploadSeqRef.current !== seq) return
       const key = uploaded?.photoKey || ''
-      if (!key) throw new Error('照片上传失败。服务未返回照片地址。请稍后重试。')
+      if (!key) throw new Error('照片上传失败。请稍后重试。')
       setPhotoUrl(uploaded?.photoUrl || gearPhotoUrl(key))
       update('photoKey', key)
     } catch (error) {
       if (photoUploadSeqRef.current !== seq) return
-      setPhotoError(String(error?.message || '照片上传失败。服务暂时不可用。请稍后重试。'))
+      setPhotoError(String(error?.message || '照片上传失败。服务暂时不可用，请稍后重试。'))
     } finally {
       if (photoUploadSeqRef.current === seq) setPhotoUploading(false)
     }
@@ -371,7 +371,7 @@ export default function GearDrawer({
           <div className="gear-drawer-heading">
             <span className="gear-drawer-eyebrow">装备库</span>
             <h2 id={`${idPrefix}-title`}>{record ? '编辑装备' : '新建装备'}</h2>
-            <p id={`${idPrefix}-subtitle`} className="gear-drawer-sub">{record ? '修改信息或寿命阈值；已关联的训练与成绩保持不变。' : '填写名称与类别即可建档；设置寿命阈值后，训练和成绩里的使用量会自动累计，达到阈值后标记为「建议更换」。'}</p>
+            <p id={`${idPrefix}-subtitle`} className="gear-drawer-sub">{record ? '修改信息或寿命阈值；已关联的训练与成绩保持不变。' : '填写名称与类别即可建档；训练和成绩里的使用量会自动累计，设置寿命阈值后，达到阈值会标记为「建议更换」。'}</p>
           </div>
           <button type="button" className="btn sm training-drawer-close gear-modal-close" aria-label="关闭" onClick={requestClose} disabled={busy || photoUploading}>
             <IconX size={18} />

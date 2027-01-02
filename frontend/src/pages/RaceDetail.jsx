@@ -136,7 +136,7 @@ function Detail({ race }) {
     try {
       const result = await toggleMyRace(race)
       if (result?.ok === false) {
-        setJoinError(result.error || (joined ? '移出我的赛事失败，请稍后重试。' : '加入我的赛事失败，请稍后重试。'))
+        setJoinError(result.error || (joined ? '移除我的赛事失败，请稍后重试。' : '加入我的赛事失败，请稍后重试。'))
       }
     } catch (error) {
       setJoinError(error?.message || '保存失败，未同步，请稍后重试。')
@@ -316,7 +316,7 @@ function Detail({ race }) {
             disabled={joinBusy}
             onClick={handleMyRaceButton}
           >
-            {joined ? <><IconCheck size={13} /> 已加入 · 移出我的赛事</> : <><IconPlus size={13} /> 加入我的赛事</>}
+            {joined ? <><IconCheck size={13} /> 已加入 · 移除我的赛事</> : <><IconPlus size={13} /> 加入我的赛事</>}
           </button>
           <button type="button" className="btn ghost hero-action-btn" onClick={() => setCalendarOpen(true)}>
             <IconCalendar size={13} aria-hidden="true" /> 加入日历
@@ -336,7 +336,7 @@ function Detail({ race }) {
         )}
         {joinError && (
           <div className="field-error my-race-action-error" role="alert">
-            <span>{joined ? '移出失败，未同步' : '加入失败，未同步'}：{joinError}</span>
+            <span>{joined ? '移除失败，未同步' : '加入失败，未同步'}：{joinError}</span>
             <button type="button" className="btn sm" onClick={handleToggleMyRace} disabled={joinBusy}>重试</button>
           </div>
         )}

@@ -208,10 +208,10 @@ test('退役/恢复与删除文案：删除提示含「训练与成绩记录会�
   assert.deepEqual(nextStatusAction(GEAR_RETIRED), {
     next: 'active', label: '恢复为在用', doneNotice: '装备已恢复为在用。',
   })
-  assert.equal(DELETE_GEAR_CONFIRM_SUFFIX, '训练与成绩记录会保留，只解除装备关联。')
+  assert.equal(DELETE_GEAR_CONFIRM_SUFFIX, '训练与成绩记录会保留，只解除装备关联；装备信息与照片删除后不可恢复。')
   assert.equal(
     deleteGearConfirmText(GEAR_ACTIVE),
-    '确定删除「Nike Vaporfly 3」吗？训练与成绩记录会保留，只解除装备关联。',
+    '确定删除「Nike Vaporfly 3」吗？训练与成绩记录会保留，只解除装备关联；装备信息与照片删除后不可恢复。',
   )
 })
 
