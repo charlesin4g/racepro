@@ -171,7 +171,7 @@ test('MobileChangePassword：强制改密文案、退出登录与非强制入口
   const source = readSource('pages/MobileChangePassword.jsx')
   assert.match(source, /session\.mustChangePassword === true/)
   assert.match(source, /请先修改初始密码/)
-  assert.match(source, /你正在使用管理员发放的一次性临时密码。完成修改前无法使用其他功能。/)
+  assert.match(source, /你正在使用管理员发放的临时密码。修改为新密码后，该临时密码立即失效；完成修改前无法使用其他功能。/)
   assert.match(source, /idPrefix="forced-password"/)
   assert.match(source, /submitLabel="修改密码并继续"/)
   assert.match(source, /退出登录，换一个账号/)

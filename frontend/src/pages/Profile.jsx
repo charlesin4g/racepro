@@ -282,7 +282,7 @@ export default function Profile() {
       (blob) => {
         if (!active) return
         if (blob.size > MAX_AVATAR_BYTES) {
-          setAvatarError('头像图片不能超过 1024 KB，请缩小或旋转后重试。')
+          setAvatarError('头像图片不能超过 1024 KB，请压缩或更换图片后重试。')
           return
         }
         const previewUrl = URL.createObjectURL(blob)
@@ -599,7 +599,7 @@ export default function Profile() {
   if (loading) {
     return (
       <div className="profile-page">
-        <div className="crumb"><Link to={backTo}>{backLabel}</Link><span>/</span><span className="now" aria-current="page">个人信息</span></div>
+        <div className="crumb"><Link to={backTo}>{backLabel}</Link><span>/</span><span className="now" aria-current="page">个人资料</span></div>
         <section className="empty-state profile-loading" role="status">正在加载个人信息…</section>
       </div>
     )
@@ -608,7 +608,7 @@ export default function Profile() {
   if (loadError) {
     return (
       <div className="profile-page">
-        <div className="crumb"><Link to={backTo}>{backLabel}</Link><span>/</span><span className="now" aria-current="page">个人信息</span></div>
+        <div className="crumb"><Link to={backTo}>{backLabel}</Link><span>/</span><span className="now" aria-current="page">个人资料</span></div>
         <section className="empty-state" role="alert">
           <IconAlert size={28} />
           <h1>个人信息加载失败</h1>
@@ -630,13 +630,13 @@ export default function Profile() {
       <div className="crumb">
         <Link to={backTo}>{backLabel}</Link>
         <span>/</span>
-        <span className="now" aria-current="page">个人信息</span>
+        <span className="now" aria-current="page">个人资料</span>
       </div>
 
       <section className="hero profile-hero">
         <div>
-          <span className="eyebrow"><IconEdit size={12} /> 个人中心 · 个人信息</span>
-          <h1>个人信息维护</h1>
+          <span className="eyebrow"><IconEdit size={12} /> 个人中心 · 个人资料</span>
+          <h1>个人资料</h1>
         </div>
       </section>
 
@@ -793,7 +793,7 @@ export default function Profile() {
               </div>
 
               <div className="field-block">
-                <label htmlFor="profile-itra-index">ITRA 分数</label>
+                <label htmlFor="profile-itra-index">ITRA 指数</label>
                 <input
                   id="profile-itra-index"
                   name="itraIndex"

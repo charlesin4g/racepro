@@ -87,7 +87,7 @@ test('头像裁剪键盘入口、说明、滑块标签与焦点样式均有替�
 
 test('头像相关错误在弹窗内以 role=alert 保持展示，不落到页面顶部错误', () => {
   assert.match(profileSource, /id="avatar-error" className="field-error profile-avatar-error" role="alert"/)
-  assert.match(profileSource, /setAvatarError\('头像图片不能超过 1024 KB，请缩小或旋转后重试。'\)/)
+  assert.match(profileSource, /setAvatarError\('头像图片不能超过 1024 KB，请压缩或更换图片后重试。'\)/)
   assert.match(profileSource, /(?:err\.message \|\| )?'裁剪预览失败。'/)
   assert.match(profileSource, /aria-describedby=\{avatarError \? 'avatar-error' : undefined\}/)
 })

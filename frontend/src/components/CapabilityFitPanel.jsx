@@ -11,7 +11,7 @@ export function FitSummary({ result, compact = false }) {
   if (result.status === 'login' || result.status === 'empty') {
     return (
       <div className="fit-empty" role="note">
-        <p>{compact ? '填写 ITRA 或记录完赛成绩后，可查看参考适配。' : result.message}</p>
+        <p>{compact ? '记录完赛成绩后，可查看参考适配。' : result.message}</p>
         {!compact && (
           <p className="fit-empty-links">
             {result.availability?.showProfileLink && <Link className="btn sm" to="/profile">去个人中心填写 ITRA</Link>}

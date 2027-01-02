@@ -218,10 +218,12 @@ test('重置密码：确认 → POST admin/accounts/:id/reset-password → 一�
   const resetButton = [...ui.doc.querySelectorAll('button')].find((b) => b.textContent.includes('重置密码'))
   assert.ok(resetButton)
   await act(async () => { resetButton.click() })
-  // 确认对话框：文案说明生成一次性临时密码并使会话失效
+  // 确认对话框：文案说明生成临时密码并使会话失效，并写明改密后临时密码失效
   const dialog = ui.doc.querySelector('[role="alertdialog"]')
   assert.ok(dialog)
-  assert.match(dialog.textContent, /一次性临时密码/)
+  assert.match(dialog.textContent, /将生成临时密码/)
+  assert.doesNotMatch(dialog.textContent, /一次性/)
+  assert.match(dialog.textContent, /修改为新密码后，该临时密码立即失效/)
   assert.match(dialog.textContent, /所有登录会话立即失效|全部.*会话.*失效/)
   const confirm = [...dialog.querySelectorAll('button')].find((b) => b.textContent.includes('确认重置'))
   const before = ui.calls.filter(([url]) => url.includes('reset-password')).length

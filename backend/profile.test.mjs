@@ -62,7 +62,7 @@ test('资料更新保留未提交字段并校验已提交字段', () => {
   assert.throws(() => buildProfileUpdate({ nickname: 'x', itraId: 'itra_8100087' }, current), /ITRA 编号/)
   assert.throws(() => buildProfileUpdate({ nickname: 'x', itraId: 'itra编号' }, current), /ITRA 编号/)
   assert.throws(() => buildProfileUpdate({ nickname: 'x', itraIndex: 1001 }, current), /ITRA 指数/)
-  assert.throws(() => buildProfileUpdate({ nickname: 'x', itraPerformanceScore: -1 }, current), /ITRA 表现分/)
+  assert.throws(() => buildProfileUpdate({ nickname: 'x', itraPerformanceScore: -1 }, current), /ITRA 历史最高表现分/)
   const full = buildProfileUpdate({
     nickname: ' 新昵称 ',
     realName: ' 张三 ',
@@ -216,7 +216,7 @@ test('个人信息接口端到端保存、脱敏与旧调用兼容', async (t) =
     [{ itraId: 'itra_8100087' }, /ITRA 编号/],
     [{ itraId: 'itra8100087中文' }, /ITRA 编号/],
     [{ itraIndex: 1001 }, /ITRA 指数/],
-    [{ itraPerformanceScore: -1 }, /ITRA 表现分/],
+    [{ itraPerformanceScore: -1 }, /ITRA 历史最高表现分/],
   ]) {
     const rejected = await call('/profile', 'PUT', { ...valid, ...patch }, cookie)
     assert.equal(rejected.status, 422, JSON.stringify(patch))

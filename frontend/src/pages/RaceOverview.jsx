@@ -315,7 +315,7 @@ export default function RaceOverview() {
       <section id="ov-open" className="ov-section" aria-labelledby="ov-open-title">
         <div className="ov-sec-head">
           <h2 id="ov-open-title"><span className="ov-idx" aria-hidden="true">03</span>{' '}正在报名</h2>
-          <p>展示最多 6 场，按报名截止时间排序，请以主办方公告为准</p>
+          <p>默认展示 6 场，按报名截止时间排序，请以主办方公告为准</p>
         </div>
         {openVisible.length ? (
           <div className="ov-reg-grid">

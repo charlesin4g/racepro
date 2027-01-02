@@ -47,7 +47,7 @@ export default function ChangePassword() {
         <div>
           <span className="eyebrow"><IconAlert size={12} /> 账号安全 · 首次登录</span>
           <h1>请先修改初始密码</h1>
-          <p>你正在使用管理员发放的一次性临时密码。完成修改前无法使用其他功能。</p>
+          <p>你正在使用管理员发放的临时密码。修改为新密码后，该临时密码立即失效；完成修改前无法使用其他功能。</p>
         </div>
       </section>
       <section className="panel form-panel profile-section" aria-label="修改初始密码">

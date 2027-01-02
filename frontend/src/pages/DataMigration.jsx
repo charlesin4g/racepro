@@ -49,8 +49,8 @@ function localRaceSnapshots(items) {
 }
 
 // 阶段 01：本地个人赛事迁移向导（/ #data-migration）。
-// 确定性优先级：账号服务端数据 > 浏览器本地旧记录；先备份，再 dry-run 差异预览，最后确认应用（幂等）。
-// 默认不清理本地旧数据，仅全部成功（无失败、无跳过）且用户显式勾选时移除 race-assistant-my-races-v1。
+// 确定性优先级：账号服务端数据 > 浏览器本地旧记录；先备份，再做只读差异预览，最后确认应用（可安全重复应用）。
+// 默认不清理本地旧记录，仅全部成功（无失败、无跳过）且用户显式勾选时清理本地存储键。
 export default function DataMigration() {
   const {
     refreshMigrationStatus,
@@ -169,7 +169,7 @@ export default function DataMigration() {
     if (!failed.length || applying) return undefined
     const failedIds = new Set(failed.map((item) => item.raceId))
     const seen = new Set()
-    // 只重试失败项；同一 raceId 仅提交一次（服务端幂等）。
+    // 只重试失败项；同一 raceId 仅提交一次（服务端可安全重复应用）。
     const retryItems = migrationItems.filter((item) => {
       if (!failedIds.has(item.raceId) || seen.has(item.raceId)) return false
       seen.add(item.raceId)
@@ -242,7 +242,7 @@ export default function DataMigration() {
         <section className="panel migration-panel" aria-labelledby="migration-backup-heading">
           <h2 id="migration-backup-heading"><IconDownload size={15} /> ① 备份与检测</h2>
           <p>
-            检测到当前浏览器有 <strong>{localItems.length}</strong> 条本地旧记录（键 <code>race-assistant-my-races-v1</code>）。请先下载 JSON 备份留存；未完成备份前不能进入差异预览与应用。
+            检测到当前浏览器有 <strong>{localItems.length}</strong> 条本地旧记录。请先下载 JSON 备份留存；未完成备份前不能进入差异预览与应用。
           </p>
           <div className="migration-actions">
             <button type="button" className="btn primary" onClick={downloadBackup}>
@@ -271,9 +271,9 @@ export default function DataMigration() {
 
       {step === 2 && (
         <section className="panel migration-panel" aria-labelledby="migration-diff-heading">
-          <h2 id="migration-diff-heading">② 差异预览（dry-run，只读）</h2>
+          <h2 id="migration-diff-heading">② 差异预览（只读，不会修改账号数据）</h2>
           {dryRun.status === 'loading' && (
-            <p className="my-races-sync" role="status" aria-live="polite">正在比对服务端与本地记录（dry-run）…</p>
+            <p className="my-races-sync" role="status" aria-live="polite">正在比对服务端与本地记录…</p>
           )}
           {dryRun.status === 'error' && (
             <div className="my-race-load-error" role="alert">
@@ -375,14 +375,14 @@ export default function DataMigration() {
                 onChange={(event) => setCleanLocal(event.target.checked)}
                 disabled={applying}
               />
-              应用成功后清理浏览器本地旧数据（默认不勾选；仅全部成功且无跳过条目时才会清理）
+              应用成功后清理浏览器本地旧记录（默认不勾选；仅全部成功且无跳过条目时才会清理）
             </label>
           )}
           {!backup && <p className="migration-hint">尚未完成备份，不能应用。</p>}
           {applyError && (
             <div className="success-banner error" role="alert">
               <IconAlert size={16} />
-              <span>应用失败：{applyError}（本地旧数据未清理，可重试）</span>
+              <span>应用失败：{applyError}（本地旧记录未清理，可重试）</span>
             </div>
           )}
           {applying && (
@@ -417,7 +417,7 @@ export default function DataMigration() {
               </div>
               {applyResult.failed.length > 0 && (
                 <div className="migration-failed" role="alert">
-                  <p className="field-error">以下条目未能应用，本地旧数据已保留；可只重试失败项：</p>
+                  <p className="field-error">以下条目未能应用，本地旧记录已保留；可只重试失败项：</p>
                   <ul>
                     {applyResult.failed.map((item, index) => (
                       <li key={`${item.raceId}-${index}`}>
@@ -433,12 +433,12 @@ export default function DataMigration() {
               {statusNote && <p className="migration-hint" role="status">{statusNote}</p>}
               <p className="migration-clean-result" role="status">
                 {localCleared
-                  ? '已清理浏览器本地旧数据（race-assistant-my-races-v1）。'
+                  ? '已清理浏览器本地旧记录。'
                   : applyResult.failed.length > 0
-                    ? '有失败条目，浏览器本地旧数据尚未清理。'
+                    ? '有失败条目，浏览器本地旧记录尚未清理。'
                     : applyResult.skipped > 0
-                      ? '存在被跳过的无效记录，浏览器本地旧数据尚未清理，请核对后手动处理。'
-                      : '浏览器本地旧数据已保留（未勾选清理）。'}
+                      ? '存在被跳过的无效记录，浏览器本地旧记录尚未清理，请核对后手动处理。'
+                      : '浏览器本地旧记录已保留（未勾选清理）。'}
               </p>
               {applyResult.failed.length === 0 && (
                 <div className="profile-actions migration-actions">

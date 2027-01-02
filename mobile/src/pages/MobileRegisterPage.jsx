@@ -92,7 +92,7 @@ export default function MobileRegisterPage() {
   return (
     <section className="mobile-auth-card">
       <h1 className="mobile-auth-title">注册跑者账号</h1>
-      <p className="mobile-auth-sub">用于收藏赛事与同步我的赛事；不会获得赛事管理权限。</p>
+      <p className="mobile-auth-sub">用于加入我的赛事与记录成绩；不会获得赛事管理权限。</p>
       {banner && <p className="mobile-auth-error" role="alert">{banner}</p>}
       <form onSubmit={submit} noValidate>
         <div className="mobile-field">
@@ -125,7 +125,7 @@ export default function MobileRegisterPage() {
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
-            placeholder="12–256 个字符"
+            placeholder="12–256 个字符，不能与账号相同"
             aria-invalid={Boolean(errors.password)}
             aria-describedby={errors.password ? 'm-register-password-error' : undefined}
             disabled={busy || success}
@@ -175,7 +175,7 @@ export default function MobileRegisterPage() {
               aria-describedby={errors.consent ? 'm-register-consent-error' : undefined}
               disabled={busy || success}
             />
-            <span>我已阅读并同意服务与隐私说明</span>
+            <span>我已阅读并同意服务与隐私说明（个人数据与成绩归属仅用于本账号记录）</span>
           </label>
           {errors.consent && <p id="m-register-consent-error" className="mobile-field-error" role="alert">{errors.consent}</p>}
         </div>

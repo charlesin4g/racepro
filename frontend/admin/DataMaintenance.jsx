@@ -525,7 +525,6 @@ function Records({ limit, panelRef }) {
                     </label>
                   </td>
                   <td>
-                    {(r.demo || !r.manual) && '【演示】'}
                     {r.hidden ? (
                       r.name
                     ) : (

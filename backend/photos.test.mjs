@@ -196,14 +196,14 @@ test('赛事照片上传、列表、代理读取、删除与越权防护', async
   const goneRead = await rawRequest(port, 'GET', fileA, { host: '127.0.0.1:' + port, cookie: cookies.alice })
   assert.equal(goneRead.status, 404)
 
-  // 每场赛事最多 20 张。
+  // 同一用户同一赛事最多 20 张。
   for (let i = 0; i < 20; i++) {
     const res = await upload('alice', 'race-c', `c${i}.png`, 'image/png', TINY_PNG)
     assert.equal(res.status, 200, `${i}: ${res.body.toString()}`)
   }
   const overflow = await upload('alice', 'race-c', 'overflow.png', 'image/png', TINY_PNG)
   assert.equal(overflow.status, 422, overflow.body.toString())
-  assert.match(JSON.parse(overflow.body).error, /最多保存 20 张/)
+  assert.match(JSON.parse(overflow.body).error, /上传 20 张照片/)
   // 限额拒绝时 S3 对象也应被清理：race-c 恰好 20 个对象，无孤儿。
   assert.equal([...s3.objects.keys()].filter((key) => key.startsWith('photos/')).length, 22)
 
@@ -220,7 +220,7 @@ test('赛事照片上传、列表、代理读取、删除与越权防护', async
   const rejectedConcurrent = raceConcurrent.filter((res) => res.status === 422)
   assert.equal(rejectedConcurrent.length, 5, concurrentSummary)
   for (const res of rejectedConcurrent) {
-    assert.match(JSON.parse(res.body).error, /最多保存 20 张/, res.body.toString())
+    assert.match(JSON.parse(res.body).error, /上传 20 张照片/, res.body.toString())
   }
   assert.equal((await database.query(
     `SELECT count(*)::int AS n FROM race_photos

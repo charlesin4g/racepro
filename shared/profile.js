@@ -273,9 +273,9 @@ export function validatePersonalInfo(form, { hasIdCard = false, editingIdCard = 
   const itraScoreText = String(form.itraPerformanceScore ?? '').trim()
   if (itraScoreText) {
     const itraScoreValue = Number(itraScoreText)
-    if (!Number.isFinite(itraScoreValue)) errors.itraPerformanceScore = 'ITRA 表现分应为数字。'
+    if (!Number.isFinite(itraScoreValue)) errors.itraPerformanceScore = 'ITRA 历史最高表现分应为数字。'
     else if (itraScoreValue < PROFILE_LIMITS.itraPerformanceScore.min || itraScoreValue > PROFILE_LIMITS.itraPerformanceScore.max)
-      errors.itraPerformanceScore = `ITRA 表现分应在 ${PROFILE_LIMITS.itraPerformanceScore.min} 到 ${PROFILE_LIMITS.itraPerformanceScore.max} 之间。`
+      errors.itraPerformanceScore = `ITRA 历史最高表现分应在 ${PROFILE_LIMITS.itraPerformanceScore.min} 到 ${PROFILE_LIMITS.itraPerformanceScore.max} 之间。`
   }
 
   return errors

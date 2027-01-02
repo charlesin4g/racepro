@@ -33,11 +33,13 @@ test('Web 请求头保持原有行为且不携带原生标识', () => {
   assert.deepEqual(buildRequestHeaders(), { Accept: 'application/json' })
 })
 
-test('非 JSON 响应中 403 给出可区分的拒绝提示', () => {
-  assert.equal(nonJsonErrorMessage(403), '请求被拒绝（403），请稍后重试。')
+test('非 JSON 响应中 403 给出可区分的访问提示，其它状态提示服务暂时不可用', () => {
+  assert.equal(nonJsonErrorMessage(403), '当前设备无法访问赛事服务，请确认使用的是官方地址后重试。')
+  assert.doesNotMatch(nonJsonErrorMessage(403), /403/)
   assert.notEqual(nonJsonErrorMessage(403), nonJsonErrorMessage(500))
-  assert.equal(nonJsonErrorMessage(500), '无法连接赛事服务，请稍后重试。')
-  assert.equal(nonJsonErrorMessage(undefined), '无法连接赛事服务，请稍后重试。')
+  assert.equal(nonJsonErrorMessage(500), '服务暂时不可用，请稍后重试。')
+  assert.equal(nonJsonErrorMessage(502), '服务暂时不可用，请稍后重试。')
+  assert.equal(nonJsonErrorMessage(undefined), '服务暂时不可用，请稍后重试。')
 })
 
 test('multipart boundary 生成 racepro-<hex> 且每次不同', () => {

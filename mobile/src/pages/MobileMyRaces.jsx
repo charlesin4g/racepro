@@ -226,10 +226,10 @@ export default function MobileMyRaces() {
         <section className="mobile-migration-banner" aria-label="本地数据迁移提示">
           <div className="mobile-migration-banner-text">
             <p className="mobile-migration-banner-title">
-              发现 {localCount} 条本机旧收藏
+              发现 {localCount} 条本地旧记录
             </p>
             <p>
-              这台设备上还有未同步到账号的本地收藏。迁移前需先备份，冲突时以服务端最新数据为准。
+              这台设备上还有未同步到账号的本地旧记录。迁移前需先备份，冲突时以服务端最新数据为准。
             </p>
           </div>
           <button
@@ -301,13 +301,13 @@ export default function MobileMyRaces() {
 
       <MobileConfirmDialog
         open={Boolean(removeTarget)}
-        title="移出个人赛事？"
+        title="移除我的赛事？"
         description={
           removeTarget
-            ? `将把「${removeTargetTitle}」从我的赛事中移出。移出后成绩不会删除，之后仍可重新加入。`
+            ? `将移除「${removeTargetTitle}」。仅移除个人赛事记录，已填写的成绩记录、赛事照片与训练记录都会保留，之后仍可重新加入。`
             : ''
         }
-        confirmLabel="移出"
+        confirmLabel="移除"
         danger
         onCancel={() => setRemoveTarget(null)}
         onConfirm={() => {

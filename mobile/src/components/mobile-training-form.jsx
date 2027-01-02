@@ -185,7 +185,7 @@ export default function MobileTrainingForm({
         tabIndex={-1}
       >
         <div className="mobile-training-sheet-head">
-          <h2 id={`${idPrefix}-title`}>{record ? '编辑打卡' : '手动打卡'}</h2>
+          <h2 id={`${idPrefix}-title`}>{record ? '编辑训练记录' : '手动打卡'}</h2>
           <button
             type="button"
             className="mobile-training-icon-btn"

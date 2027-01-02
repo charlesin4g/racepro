@@ -94,7 +94,7 @@ export default function TrainingStatsPanel({ items, now }) {
                         <li key={item.id ?? `${item.date}-${item.type}`} className="training-week-drill-item">
                           <span className="training-week-drill-date">{item.date}</span>
                           <span className={`pill ${meta.tone}`}>{meta.label}</span>
-                          <span className="training-week-drill-details">{details || '仅记录类型'}</span>
+                          <span className="training-week-drill-details">{details || '无距离/时长数据'}</span>
                         </li>
                       )
                     })}

@@ -49,7 +49,7 @@ export default function MobileChangePassword() {
           <p className="mobile-profile-eyebrow">账号安全 · 首次登录</p>
           <h1>请先修改初始密码</h1>
           <p className="mobile-profile-sub">
-            你正在使用管理员发放的一次性临时密码。完成修改前无法使用其他功能。
+            你正在使用管理员发放的临时密码。修改为新密码后，该临时密码立即失效；完成修改前无法使用其他功能。
           </p>
         </section>
         <section className="mobile-profile-card" aria-label="修改初始密码">

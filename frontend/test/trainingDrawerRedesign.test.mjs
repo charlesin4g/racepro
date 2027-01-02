@@ -411,7 +411,7 @@ test('类型自适应字段与切换保留输入；休息日/力量提交按类�
   assert.equal(ui.rpeOptions()[5].getAttribute('aria-checked'), 'true')
   assert.ok(gear())
   assert.equal(notes().value, '节奏跑')
-  assert.match(dialog().textContent, /力量训练只记录时长与强度。/)
+  assert.match(dialog().textContent, /力量训练不记录距离与爬升；装备与备注可选填。/)
   assert.equal(dialog().querySelector('.tc-insight') === null, true)
   assert.match(dialog().querySelector('.tc-summary').textContent, /今天 · 力量 · 50 min · 适中/)
 

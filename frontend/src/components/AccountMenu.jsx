@@ -27,7 +27,7 @@ export default function AccountMenu() {
   const accountItems = [
     ...(isLoggedIn ? [{
       key: 'profile',
-      label: '个人信息',
+      label: '个人资料',
       icon: IconEdit,
       to: '/profile',
       state: { from: location.pathname + location.search + location.hash },

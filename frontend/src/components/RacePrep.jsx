@@ -39,7 +39,7 @@ export default function RacePrep({ item, liveRace }) {
         </div>
       </div>
       {!range ? (
-        <p className="race-prep-empty">开赛日期确定后会显示开赛日前 4 周的训练摘要。</p>
+        <p className="race-prep-empty">开赛日期确定后会显示赛前 4 周的训练摘要。</p>
       ) : state.loading ? (
         <p className="race-prep-status" role="status" aria-live="polite">正在加载赛前训练…</p>
       ) : state.error ? (
@@ -48,14 +48,14 @@ export default function RacePrep({ item, liveRace }) {
           <button type="button" className="btn sm" onClick={() => setRetry((value) => value + 1)}>重试</button>
         </div>
       ) : summary.count === 0 ? (
-        <p className="race-prep-empty">{range.from} 至 {range.to} 没有训练记录，打卡后这里会显示完成次数与累计距离。</p>
+        <p className="race-prep-empty">{range.from} 至 {range.to} 没有训练记录，打卡后这里会显示打卡次数与累计距离。</p>
       ) : (
         <>
           <p className="race-prep-range">统计区间：{range.from} 至 {range.to}</p>
           <div className="race-prep-stats">
             <div className="race-prep-stat">
               <strong>{summary.count}</strong>
-              <span>训练次数</span>
+              <span>打卡次数</span>
             </div>
             <div className="race-prep-stat">
               <strong>{formatDistance(summary.distanceKm)}</strong>

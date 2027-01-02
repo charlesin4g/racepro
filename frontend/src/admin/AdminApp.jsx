@@ -422,10 +422,11 @@ export default function AdminApp({ embedded = false }) {
       <Shell className="empty-state admin-shell">
         <IconShield size={28} />
         <h1>仅管理员可访问赛事管理</h1>
-        <p>当前账号为跑者，注册跑者账号不会获得赛事管理权限。</p>
+        <p>当前账号为跑者，注册跑者账号不会获得赛事管理权限。请退出后使用管理员账号登录。</p>
         {embedded
           ? <Link to="/races" className="btn primary">返回赛事广场</Link>
           : <a href="/races" className="btn primary">返回赛事广场</a>}
+        <button type="button" className="btn" onClick={logout}>退出当前账号</button>
       </Shell>
     )
   if (!session.username)

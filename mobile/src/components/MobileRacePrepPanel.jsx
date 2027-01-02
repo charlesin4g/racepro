@@ -45,7 +45,7 @@ export default function MobileRacePrepPanel({ raceDate = '' }) {
         </div>
       </div>
       {!range ? (
-        <p className="mobile-race-empty">开赛日期确定后会显示开赛日前 4 周的训练摘要。</p>
+        <p className="mobile-race-empty">开赛日期确定后会显示赛前 4 周的训练摘要。</p>
       ) : state.loading ? (
         <p className="mobile-race-status-text" role="status" aria-live="polite">正在加载赛前训练…</p>
       ) : state.error ? (
@@ -57,7 +57,7 @@ export default function MobileRacePrepPanel({ raceDate = '' }) {
         </div>
       ) : summary.count === 0 ? (
         <p className="mobile-race-empty">
-          {range.from} 至 {range.to} 没有训练记录，打卡后这里会显示完成次数与累计距离。
+          {range.from} 至 {range.to} 没有训练记录，打卡后这里会显示打卡次数与累计距离。
         </p>
       ) : (
         <>
@@ -65,7 +65,7 @@ export default function MobileRacePrepPanel({ raceDate = '' }) {
           <div className="mobile-prep-stats">
             <div className="mobile-prep-stat">
               <strong>{text.count}</strong>
-              <span>训练次数</span>
+              <span>打卡次数</span>
             </div>
             <div className="mobile-prep-stat">
               <strong>{text.distanceText}</strong>

@@ -386,7 +386,7 @@ export default function RaceList() {
           ))}
         </div>
         {canUseFit && (
-          <label className={`fit-toggle${fitMode ? ' on' : ''}`} title="仅登录跑者可用：用本人资料与成绩在浏览器内估算参考适配">
+          <label className={`fit-toggle${fitMode ? ' on' : ''}`} title="仅跑者账号可用：用本人资料与成绩在浏览器内估算参考适配">
             <input
               type="checkbox"
               checked={fitMode}

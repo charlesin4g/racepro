@@ -12,10 +12,11 @@ export function buildRequestHeaders({ data, native = false } = {}) {
   return headers
 }
 
-// 非 JSON 响应（如网关/后端空体拒绝）不能一律提示网络错误：403 单独给出可区分文案。
+// 非 JSON 响应（如网关/后端空体拒绝）不能一律提示网络错误：403 来自网关对设备/来源的限制，
+// 需要给出可执行的下一步；其它状态码（如网关 502 页面）提示服务暂时不可用。
 export function nonJsonErrorMessage(status) {
-  if (status === 403) return '请求被拒绝（403），请稍后重试。'
-  return '无法连接赛事服务，请稍后重试。'
+  if (status === 403) return '当前设备无法访问赛事服务，请确认使用的是官方地址后重试。'
+  return '服务暂时不可用，请稍后重试。'
 }
 
 // ---- multipart/form-data 纯逻辑（Web 的 FormData / 原生 CapacitorHttp 的 dataType:'formData' 共用）----

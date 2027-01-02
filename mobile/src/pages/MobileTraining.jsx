@@ -418,7 +418,7 @@ export default function MobileTraining() {
         open={Boolean(pendingDelete)}
         title="删除训练记录"
         description={pendingDelete
-          ? `确定删除 ${pendingDelete.date} 的${trainingTypeMeta(pendingDelete.type).label}打卡吗？删除后无法恢复。`
+          ? `确定删除 ${pendingDelete.date} 的${trainingTypeMeta(pendingDelete.type).sentenceLabel}打卡吗？删除后不可恢复。`
           : ''}
         confirmLabel={deleting ? '删除中…' : '确认删除'}
         cancelLabel="取消"

@@ -267,7 +267,7 @@ export const PREP_LOAD_ERROR = '加载赛前训练失败。'
 export const REVIEW_LOAD_ERROR = '完赛心得加载失败'
 export const REVIEW_SAVE_ERROR = '保存失败，请稍后重试。'
 export const REVIEW_DELETE_ERROR = '删除失败，请稍后重试。'
-export const REMOVE_ENTRY_CONFIRM_TEXT = '成绩、照片、训练记录会保留'
+export const REMOVE_ENTRY_CONFIRM_TEXT = '已填写的成绩记录、赛事照片与训练记录都会保留，之后仍可重新加入。'
 
 // ---------- 表单校验与载荷（编辑绝不提交 notes） ----------
 

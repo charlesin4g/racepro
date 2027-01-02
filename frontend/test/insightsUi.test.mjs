@@ -70,7 +70,7 @@ test('RacePrep：加载成功显示次数与累计距离，空态与错误重试
   const text = document.body.textContent
   assert.match(text, /赛前 4 周训练/)
   assert.match(text, /2/)
-  assert.match(text, /训练次数/)
+  assert.match(text, /打卡次数/)
   assert.match(text, /31\.10 km/)
   assert.match(text, /累计距离/)
   assert.match(document.querySelector('.race-prep-range').textContent, /2026-05-04 至 2026-05-31/)
@@ -95,7 +95,7 @@ test('RacePrep：加载成功显示次数与累计距离，空态与错误重试
   await act(async () => { retry.click() })
   await act(async () => { await Promise.resolve() })
   assert.equal(document.querySelector('.race-prep-error'), null)
-  assert.match(document.body.textContent, /训练次数/)
+  assert.match(document.body.textContent, /打卡次数/)
   await act(async () => { root.unmount() })
 })
 
@@ -244,7 +244,7 @@ test('RaceResults 个人最佳子区：显示最佳、未验证标记、本场 P
   assert.match(pb.textContent, /净成绩/)
   assert.match(pb.textContent, /手动录入/)
   assert.match(pb.textContent, /未验证/)
-  assert.match(pb.textContent, /自报成绩/)
+  assert.match(pb.textContent, /当前成绩均为你录入或导入，未经主办方核验；每条的来源与验证状态见下方标签。/)
   const items = [...pb.querySelectorAll('.personal-pb-item')]
   assert.equal(items.length, 2)
   // 当前赛事命中最佳：标 PB 且跳个人赛事详情（加入了我的赛事）

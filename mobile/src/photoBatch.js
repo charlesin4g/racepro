@@ -62,8 +62,8 @@ export async function runPhotoBatch(files, existingCount, { upload, prepare = pr
   if (files.length > remaining) {
     throw new Error(
       remaining
-        ? `最多还可上传 ${remaining} 张照片（单场赛事上限 20 张），请减少选择数量后重试。`
-        : '已达到单场赛事 20 张照片上限。',
+        ? `最多还可上传 ${remaining} 张照片（每人每场最多 20 张），请减少选择数量后重试。`
+        : '你已为该赛事上传 20 张照片，请先删除部分照片再上传。',
     )
   }
   const failures = []

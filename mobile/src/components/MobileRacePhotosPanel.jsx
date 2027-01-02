@@ -209,7 +209,7 @@ export default function MobileRacePhotosPanel({ raceId }) {
   navigatePhotoRef.current = navigatePhoto
 
   const uploadDisabled = uploading || deleting || full || loading || Boolean(error)
-  const uploadLabel = uploading ? '上传中…' : full ? '已达 20 张上限' : '上传照片'
+  const uploadLabel = uploading ? '上传中…' : full ? '本场已达 20 张上限' : '上传照片'
 
   return (
     <section

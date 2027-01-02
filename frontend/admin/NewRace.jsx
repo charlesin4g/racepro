@@ -790,7 +790,7 @@ function Editor({ race }) {
             step="02"
             icon={IconUsers}
             title="组别设置"
-            desc="每个组别独立配置距离、爬升、关门时间、费用、名额与参赛要求；至少一个组别。"
+            desc="每个组别独立配置距离、爬升、关门时长、费用、名额与参赛要求；至少一个组别。"
           >
             <div className="group-toolbar">
               <span className="group-count">
@@ -951,7 +951,7 @@ function Editor({ race }) {
                         onChange={e => updateGroup(group.key, 'descent', e.target.value)} placeholder="下降" />
                     </div>
                   </Field>
-                  <Field label="关门时间（小时）">
+                  <Field label="关门时长（小时）">
                     <input
                       name={`group-${index}-cutoff`}
                       value={group.cutoff}
@@ -1160,7 +1160,7 @@ function Editor({ race }) {
             desc="审核状态仅在管理端显示；推荐星级会在用户端显示。"
           >
             <div className="form-grid">
-              <Field label="审核状态" required error={errors.reviewStatus} hint="AI 抓取的新赛事会自动标记为「自动抓取」。">
+              <Field label="审核状态" required error={errors.reviewStatus} hint="AI 抓取的赛事会自动将审核状态设为「自动抓取」。">
                 <Dropdown
                   value={form.reviewStatus}
                   onChange={(value) => update('reviewStatus', value)}

@@ -197,7 +197,7 @@ export default function MobileMyRaceCard({
           onClick={() => onRemoveRequest(record)}
           disabled={pending}
         >
-          移出个人赛事
+          移除我的赛事
         </button>
       </div>
     </article>

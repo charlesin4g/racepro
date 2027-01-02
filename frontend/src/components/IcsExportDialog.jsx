@@ -133,7 +133,7 @@ export default function IcsExportDialog({
       open={open}
       id="ics-export-dialog"
       title="导出日历 (.ics)"
-      description="一次性下载到你的日历 App；提醒由日历 App 自带的 VALARM 触发，不做订阅链接或后台提醒。"
+      description="一次性下载到你的日历 App；提醒由日历 App 自带的提醒功能触发，不提供订阅链接或后台提醒。"
       onClose={onClose}
       className="ics-dialog"
     >
@@ -201,7 +201,7 @@ export default function IcsExportDialog({
               ))}
             </div>
             {leadDays.length === 0 && (
-              <p className="decision-hint">未选择提醒提前量，生成的日程不会包含 VALARM 提醒。</p>
+              <p className="decision-hint">未选择提醒提前量，生成的日程不会包含日历提醒。</p>
             )}
           </fieldset>
 
@@ -219,7 +219,7 @@ export default function IcsExportDialog({
           )}
 
           {!result?.ok && (
-            <p className="decision-note">事件备注会写入「非官方日程，以主办方公告为准」；时间缺失或关门时长非数字时会跳过对应字段。</p>
+            <p className="decision-note">事件备注会写入「非官方日程，以主办方公告为准」；时间缺失或关门时长无效时会跳过对应字段。</p>
           )}
 
           <div className="decision-dialog-actions">

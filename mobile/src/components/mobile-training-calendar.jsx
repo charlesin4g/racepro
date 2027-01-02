@@ -106,7 +106,7 @@ export default function MobileTrainingCalendar({ items, month, onMonthChange, on
                           type="button"
                           className="mobile-training-chip"
                           onClick={() => onEdit(item)}
-                          aria-label={`编辑 ${date} 的${meta.label}打卡${detail ? `：${detail}` : ''}${gearName ? `，装备 ${gearName}` : ''}`}
+                          aria-label={`编辑 ${date} 的${meta.sentenceLabel}打卡${detail ? `：${detail}` : ''}${gearName ? `，装备 ${gearName}` : ''}`}
                         >
                           <span className={`mobile-training-dot is-${meta.tone}`} aria-hidden="true" />
                           <span className="mobile-training-chip-type" aria-hidden="true">{meta.label}</span>

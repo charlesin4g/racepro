@@ -260,7 +260,7 @@ test('详情页源码契约：四个新分区、登录门控、不请求个人�
   // 头部适配度徽标
   assert.match(page, /fitBadge && \([\s\S]*?mobile-fit-badge tone-\$\{fitTone\(fitResult\)\}[\s\S]*?\{fitBadge\}/)
   // 既有交互与文案保持
-  for (const text of ['加入「我的赛事」后可勾选实际参加的组别', '当前浏览不会记录参加组别', 'rememberRaceDetail', 'toggleMyRaceGroup', 'toggleSavedRace', '成绩不会删除']) {
+  for (const text of ['加入「我的赛事」后可勾选实际参加的组别', '当前浏览不会记录参加组别', 'rememberRaceDetail', 'toggleMyRaceGroup', 'toggleSavedRace', '成绩记录、赛事照片与训练记录都会保留']) {
     assert.ok(page.includes(text), `详情页应保留「${text}」`)
   }
 

@@ -102,9 +102,9 @@ test('ITRA 编号含连字符的值随保存请求提交', async (t) => {
 })
 
 test('反馈 2、3：ITRA 标签去掉选填标记，去掉单场表现分提示', () => {
-  assert.match(source, /<label htmlFor="profile-itra-index">ITRA 分数<\/label>/)
+  assert.match(source, /<label htmlFor="profile-itra-index">ITRA 指数<\/label>/)
   assert.match(source, /<label htmlFor="profile-itra-score">ITRA 历史最高表现分<\/label>/)
-  assert.doesNotMatch(source, /ITRA 指数/)
+  assert.doesNotMatch(source, /ITRA 分数/)
   assert.doesNotMatch(source, /单场比赛的表现分请在对应的越野赛事成绩中填写/)
   assert.doesNotMatch(source, /（选填）|\(选填\)/)
   assert.doesNotMatch(source, /选填/)
@@ -122,7 +122,7 @@ test('反馈 4–9：移除各区块描述性文案，保留表单标题与身�
     assert.doesNotMatch(source, new RegExp(removed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
   }
   assert.doesNotMatch(source, /form-section-desc/)
-  assert.match(source, /<h1>个人信息维护<\/h1>/)
+  assert.match(source, /<h1>个人资料<\/h1>/)
   assert.match(source, /<h2><span className="step">1<\/span> 基本资料<\/h2>/)
   assert.match(source, /<h2><span className="step">2<\/span> 身份证件<\/h2>/)
   assert.match(source, /<h2><span className="step">3<\/span> 联系方式与地址<\/h2>/)

@@ -184,9 +184,9 @@ export function buildProfileUpdate(data, current = {}) {
   const itraIndex = optionalInteger('itraIndex', 'ITRA 指数',
     PROFILE_LIMITS.itraIndex.min, PROFILE_LIMITS.itraIndex.max,
     `ITRA 指数应在 ${PROFILE_LIMITS.itraIndex.min} 到 ${PROFILE_LIMITS.itraIndex.max} 之间。`)
-  const itraPerformanceScore = optionalScore('itraPerformanceScore', 'ITRA 表现分',
+  const itraPerformanceScore = optionalScore('itraPerformanceScore', 'ITRA 历史最高表现分',
     PROFILE_LIMITS.itraPerformanceScore.min, PROFILE_LIMITS.itraPerformanceScore.max,
-    `ITRA 表现分应在 ${PROFILE_LIMITS.itraPerformanceScore.min} 到 ${PROFILE_LIMITS.itraPerformanceScore.max} 之间。`)
+    `ITRA 历史最高表现分应在 ${PROFILE_LIMITS.itraPerformanceScore.min} 到 ${PROFILE_LIMITS.itraPerformanceScore.max} 之间。`)
 
   return {
     nickname,

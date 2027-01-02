@@ -306,11 +306,11 @@ test('照片列表归一、失败摘要与批量上传上限/部分失败', asyn
   // 额度校验：剩余 1 张时多选、已达 20 张上限
   await assert.rejects(
     () => runPhotoBatch([png, png], 19, { prepare: async (f) => f, upload: async () => {} }),
-    /最多还可上传 1 张照片（单场赛事上限 20 张）/,
+    /最多还可上传 1 张照片（每人每场最多 20 张）/,
   )
   await assert.rejects(
     () => runPhotoBatch([png], 20, { prepare: async (f) => f, upload: async () => {} }),
-    /已达到单场赛事 20 张照片上限/,
+    /你已为该赛事上传 20 张照片，请先删除部分照片再上传。/,
   )
 
   // 逐张串行：一张失败不影响其余，进度按 处理→上传 回报
@@ -499,7 +499,7 @@ test('赛前训练/心得/分布面板源码契约：区间、校验、样本不
   assert.match(prep, /if \(!range\) \{/)
   assert.match(prep, /request\(trainingsRangePath\(range\)\)/)
   assert.match(prep, /summarizePrepWindow\(state\.items\)/)
-  assert.ok(prep.includes('开赛日期确定后会显示开赛日前 4 周的训练摘要。'))
+  assert.ok(prep.includes('开赛日期确定后会显示赛前 4 周的训练摘要。'))
 
   const review = readSource('components/MobileRaceReviewPanel.jsx')
   assert.match(review, /request\(reviewListPath\(raceId, \{ limit: 1 \}\)\)/)

@@ -12,16 +12,16 @@ export const TRAINING_LIMITS = {
 }
 
 export const TRAINING_TYPES = [
-  { value: 'run', label: '跑', tone: 'b' },
-  { value: 'trail', label: '越野', tone: 'a' },
-  { value: 'strength', label: '力量', tone: 'g' },
-  { value: 'rest', label: '休息', tone: 's' },
+  { value: 'run', label: '跑', sentenceLabel: '跑步', tone: 'b' },
+  { value: 'trail', label: '越野', sentenceLabel: '越野', tone: 'a' },
+  { value: 'strength', label: '力量', sentenceLabel: '力量', tone: 'g' },
+  { value: 'rest', label: '休息', sentenceLabel: '休息', tone: 's' },
 ]
 
 export const TRAINING_TYPE_MAP = Object.fromEntries(TRAINING_TYPES.map((item) => [item.value, item]))
 
 export function trainingTypeMeta(value) {
-  return TRAINING_TYPE_MAP[value] || { value: value || '', label: value || '未知类型', tone: 's' }
+  return TRAINING_TYPE_MAP[value] || { value: value || '', label: value || '未知类型', sentenceLabel: value || '未知类型', tone: 's' }
 }
 
 export function emptyTrainingForm() {

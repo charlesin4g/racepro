@@ -230,7 +230,7 @@ export default function MobileRaceReviewPanel({ raceId, hasFinished = false }) {
       <MobileConfirmDialog
         open={confirmDelete}
         title="删除这条完赛心得？"
-        description="删除后你在该赛事的跑者评分与心得将不再公开，需要时可以重新发布。"
+        description="删除后你在该赛事的跑者评分与心得将被删除，需要时可以重新发布。"
         confirmLabel="确认删除"
         danger
         onCancel={() => { if (!busy.current) setConfirmDelete(false) }}

@@ -30,7 +30,7 @@ export default function MobileTrainingList({ items, loading, onEdit, onDelete, e
                   <div className="mobile-training-list-main">
                     <div className="mobile-training-list-summary">
                       <span className={`mobile-training-pill is-${meta.tone}`}>{meta.label}</span>
-                      <span className="mobile-training-list-details">{details || '仅记录类型'}</span>
+                      <span className="mobile-training-list-details">{details || '无距离/时长数据'}</span>
                     </div>
                     {item.notes && <p className="mobile-training-list-notes">{item.notes}</p>}
                     {gearName && <p className="mobile-training-list-gear">装备：{gearName}</p>}
@@ -40,7 +40,7 @@ export default function MobileTrainingList({ items, loading, onEdit, onDelete, e
                       type="button"
                       className="mobile-training-row-btn"
                       onClick={() => onEdit(item)}
-                      aria-label={`编辑 ${item.date} 的${meta.label}打卡`}
+                      aria-label={`编辑 ${item.date} 的${meta.sentenceLabel}打卡`}
                     >
                       <IconEdit size={14} /> 编辑
                     </button>
@@ -48,7 +48,7 @@ export default function MobileTrainingList({ items, loading, onEdit, onDelete, e
                       type="button"
                       className="mobile-training-row-btn is-danger"
                       onClick={() => onDelete(item)}
-                      aria-label={`删除 ${item.date} 的${meta.label}打卡`}
+                      aria-label={`删除 ${item.date} 的${meta.sentenceLabel}打卡`}
                     >
                       <IconTrash size={14} /> 删除
                     </button>

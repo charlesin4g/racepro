@@ -800,7 +800,7 @@ export default function MobileRaceResultsPanel({ raceId, race, selectedGroups = 
           <p className="mobile-pb-empty">暂无完赛成绩，记录一场成绩后这里会显示你的个人最佳。</p>
         ) : (
           <>
-            <p className="mobile-pb-note" role="note">当前按已录入的手动成绩计算，均为自报成绩，尚未验证。</p>
+            <p className="mobile-pb-note" role="note">当前成绩均为你录入或导入，未经主办方核验；每条的来源与验证状态见下方标签。</p>
             <ul className="mobile-pb-list">
               {pbList.map((entry) => {
                 const cardBody = (

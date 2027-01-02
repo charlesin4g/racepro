@@ -8,7 +8,7 @@ function withUnit(value, unit, unitPattern = unit) {
 
 function groupMetrics(group, isTrail) {
   const registration = [
-    ['关门时间', withUnit(group.cutoff, 'h', '小时|h'), IconClock],
+    ['关门时长', withUnit(group.cutoff, 'h', '小时|h'), IconClock],
     ['报名费', String(group.fee ?? '').trim(), IconCoin],
   ]
   if (!isTrail) return registration

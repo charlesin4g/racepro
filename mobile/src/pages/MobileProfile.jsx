@@ -511,7 +511,7 @@ export default function MobileProfile() {
             />
           </ProfileField>
 
-          <ProfileField id="m-profile-itra-index" label="ITRA 分数" error={errors.itraIndex}>
+          <ProfileField id="m-profile-itra-index" label="ITRA 指数" error={errors.itraIndex}>
             <input
               id="m-profile-itra-index"
               type="number"

@@ -81,14 +81,14 @@ export const FIT_LOGIN_MESSAGE = fitAvailability({ loggedIn: false }).message
 export const FIT_LOADING_TEXT = '正在读取你的成绩并计算参考适配…'
 export const FIT_SORTED_TEXT = '已按你的水平排序：推荐 → 可挑战 → 进阶。'
 export const FIT_DEGRADE_FALLBACK = '成绩记录加载失败，已按现有资料计算。'
-export const FIT_CARD_EMPTY_TEXT = '填写 ITRA 或记录完赛成绩后，可查看参考适配。'
+export const FIT_CARD_EMPTY_TEXT = '记录完赛成绩后，可查看参考适配。'
 export const FIT_NO_TIER_TEXT = '数据不足，暂未给出参考适配'
 export const FIT_EMPTY_LINKS = {
   profile: '去个人中心填写 ITRA',
   myRaces: '去我的赛事记录成绩',
 }
 export const FIT_TOGGLE_LABEL = '按我的水平'
-export const FIT_TOGGLE_TITLE = '仅登录跑者可用：用本人资料与成绩在浏览器内估算参考适配'
+export const FIT_TOGGLE_TITLE = '仅跑者账号可用：用本人资料与成绩在浏览器内估算参考适配'
 export const FIT_OFFICIAL_REQUIREMENT_NOTE = '以上为官方原文展示，是否满足报名资格请以主办方公告为准。'
 export const FIT_INSUFFICIENT_NOTE = '样本不足，结果仅供参考。'
 
@@ -250,7 +250,7 @@ export const REVIEW_DELETE_ERROR = '删除失败，请稍后重试。'
 export const REVIEW_SAVED_NOTICE = '完赛心得已保存。'
 export const REVIEW_DELETED_NOTICE = '完赛心得已删除。'
 export const REVIEW_DELETE_TITLE = '删除这条完赛心得？'
-export const REVIEW_DELETE_DESC = '删除后你在该赛事的跑者评分与心得将不再公开，需要时可以重新发布。'
+export const REVIEW_DELETE_DESC = '删除后你在该赛事的跑者评分与心得将被删除，需要时可以重新发布。'
 export const REVIEW_PLACEHOLDER = '写下这场的感受：赛道、补给、氛围……（最多 1000 字）'
 export const REVIEW_HIDDEN_LABEL = '已隐藏，仅本人可见'
 export const REVIEWS_PAGE_SIZE = 10

@@ -118,7 +118,7 @@ function TrainingCalendar({ items, month, onMonthChange, onEdit, onAddDate }) {
                             type="button"
                             className="training-chip"
                             onClick={() => onEdit(item)}
-                            aria-label={`编辑 ${date} 的${meta.label}打卡${detail ? '：' + detail : ''}${gearName ? `，装备 ${gearName}` : ''}`}
+                            aria-label={`编辑 ${date} 的${meta.sentenceLabel}打卡${detail ? '：' + detail : ''}${gearName ? `，装备 ${gearName}` : ''}`}
                           >
                             <span className={`training-dot training-dot-${meta.tone}`} aria-hidden="true" />
                             <span className="training-chip-type">{meta.label}</span>
@@ -173,7 +173,7 @@ function TrainingList({ items, loading, onEdit, onDelete }) {
                   <div className="training-list-main">
                     <div className="training-list-summary">
                       <span className={`pill ${meta.tone}`}>{meta.label}</span>
-                      <span className="training-list-details">{details || '仅记录类型'}</span>
+                      <span className="training-list-details">{details || '无距离/时长数据'}</span>
                     </div>
                     {item.notes && <p className="training-list-notes">{item.notes}</p>}
                     {gearName && <p className="training-list-gear">装备：{gearName}</p>}
@@ -516,7 +516,7 @@ export default function Training() {
         open={Boolean(pendingDelete)}
         id="training-delete-confirm"
         title="删除训练记录"
-        description={pendingDelete ? `确定删除 ${pendingDelete.date} 的${trainingTypeMeta(pendingDelete.type).label}打卡吗？删除后无法恢复。` : ''}
+        description={pendingDelete ? `确定删除 ${pendingDelete.date} 的${trainingTypeMeta(pendingDelete.type).sentenceLabel}打卡吗？删除后不可恢复。` : ''}
         confirmLabel={deleting ? '删除中…' : '确认删除'}
         cancelLabel="取消"
         busy={deleting}

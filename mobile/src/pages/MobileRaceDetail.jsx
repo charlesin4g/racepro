@@ -101,7 +101,7 @@ function DetailView({ race }) {
 
   const saveLabel = isLoggedIn
     ? saved
-      ? `移出我的赛事：${race.name}`
+      ? `移除我的赛事：${race.name}`
       : `加入我的赛事：${race.name}`
     : saved
       ? '取消收藏这场赛事'
@@ -322,9 +322,9 @@ function DetailView({ race }) {
 
       <MobileConfirmDialog
         open={confirmOpen}
-        title="移出我的赛事？"
-        description={`将把「${race.name}」从我的赛事中移出。移出后成绩不会删除，之后仍可重新加入。`}
-        confirmLabel="移出"
+        title="移除我的赛事？"
+        description={`将移除「${race.name}」。仅移除个人赛事记录，已填写的成绩记录、赛事照片与训练记录都会保留，之后仍可重新加入。`}
+        confirmLabel="移除"
         danger
         onCancel={() => setConfirmOpen(false)}
         onConfirm={() => {

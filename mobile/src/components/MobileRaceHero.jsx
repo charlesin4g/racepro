@@ -35,7 +35,7 @@ export default function MobileRaceHero({
 
   let pendingText = ''
   if (pending === 'groups') pendingText = '正在保存组别到账号…'
-  else if (pending === 'remove') pendingText = '正在从我的赛事移出…'
+  else if (pending === 'remove') pendingText = '正在从我的赛事移除…'
   else if (pending === 'add') pendingText = '正在加入我的赛事…'
 
   return (
@@ -80,7 +80,7 @@ export default function MobileRaceHero({
             onClick={onRemoveRequest}
             disabled={Boolean(pending)}
           >
-            移出我的赛事
+            移除我的赛事
           </button>
         ) : (
           <button

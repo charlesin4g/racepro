@@ -475,7 +475,7 @@ export default function TrainingDrawer({
             {!isRest && (
               <section className="tc-card" aria-labelledby={`${idPrefix}-data-title`}>
                 <h3 id={`${idPrefix}-data-title`} className="tc-section-title">训练数据</h3>
-                {isStrength && <p className="tc-inline-note">力量训练只记录时长与强度。</p>}
+                {isStrength && <p className="tc-inline-note">力量训练不记录距离与爬升；装备与备注可选填。</p>}
 
                 <div className={`tc-field-row${isStrength ? ' is-single' : ''}`}>
                   {showDistance && (

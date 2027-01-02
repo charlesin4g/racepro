@@ -48,7 +48,7 @@ export async function preparePhoto(file, compress = compressPhoto) {
 
 export async function runPhotoBatch(files, existingCount, { upload, prepare = preparePhoto, onProgress = () => {} }) {
   const remaining = Math.max(0, MAX_PHOTOS_PER_RACE - existingCount)
-  if (files.length > remaining) throw new Error(remaining ? `最多还可上传 ${remaining} 张照片（单场赛事上限 20 张），请减少选择数量后重试。` : '已达到单场赛事 20 张照片上限。')
+  if (files.length > remaining) throw new Error(remaining ? `最多还可上传 ${remaining} 张照片（每人每场最多 20 张），请减少选择数量后重试。` : '你已为该赛事上传 20 张照片，请先删除部分照片再上传。')
   const failures = []
   let succeeded = 0
   for (let i = 0; i < files.length; i += 1) {

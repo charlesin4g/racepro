@@ -108,7 +108,7 @@ export function operationError(action, error, { rollback = false } = {}) {
   const detail = typeof error?.message === 'string' && error.message
     ? error.message
     : '请检查网络后重试。'
-  return rollback ? `${action}失败，已恢复：${detail}` : `${action}失败，未同步：${detail}`
+  return rollback ? `${action}失败，已恢复到修改前的状态：${detail}` : `${action}失败，未同步：${detail}`
 }
 
 function describeLoadError(error, fallback) {
@@ -309,7 +309,7 @@ export async function removeMyRace(raceId) {
     setState({
       items,
       pending: withoutPending(state.pending, raceId),
-      notice: makeNotice('error', operationError('移出我的赛事', error, { rollback: true })),
+      notice: makeNotice('error', operationError('移除我的赛事', error, { rollback: true })),
     })
     return false
   }

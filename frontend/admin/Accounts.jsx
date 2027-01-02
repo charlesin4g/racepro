@@ -83,7 +83,7 @@ export default function Accounts() {
       <section className="hero">
         <div>
           <h1>账号管理</h1>
-          <p>查看跑者账号；可为忘记密码的跑者重置为一键生成的一次性临时密码。重置后该跑者全部登录会话立即失效，并在首次登录时被强制修改密码。</p>
+          <p>查看跑者账号；可为忘记密码的跑者重置为一键生成的临时密码。重置后该跑者全部登录会话立即失效，并在首次登录时被强制修改密码；修改为新密码后，该临时密码立即失效。</p>
         </div>
       </section>
 
@@ -153,7 +153,7 @@ export default function Accounts() {
         open={Boolean(pendingReset)}
         id="account-reset-confirm"
         title={`重置「${pendingReset?.username || ''}」的密码`}
-        description="将生成一次性临时密码并使该跑者所有登录会话立即失效。跑者用临时密码登录后必须先修改密码。"
+        description="将生成临时密码并使该跑者所有登录会话立即失效。跑者用临时密码登录后必须先修改密码；修改为新密码后，该临时密码立即失效。"
         confirmLabel={resetting ? '正在重置…' : '确认重置'}
         danger
         busy={resetting}
@@ -175,11 +175,11 @@ export default function Accounts() {
             tabIndex={-1}
             ref={issuedRef}
           >
-            <h2 id="reset-password-title">一次性临时密码</h2>
+            <h2 id="reset-password-title">临时密码</h2>
             <p id="reset-password-desc" className="reset-password-hint" role="alert">
               临时密码只显示这一次，关闭后无法再次查看。请立即转交给跑者 {issued.username}，对方登录后必须修改密码。
             </p>
-            <code className="reset-password-value" aria-label="一次性临时密码">{issued.temporaryPassword}</code>
+            <code className="reset-password-value" aria-label="临时密码">{issued.temporaryPassword}</code>
             <div className="reset-password-actions">
               <button type="button" className="btn" onClick={copyPassword}>
                 复制密码

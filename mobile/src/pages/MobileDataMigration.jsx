@@ -172,7 +172,7 @@ export default function MobileDataMigration() {
         </button>
         <section className="mobile-empty-state" role="alert">
           <h1>请先登录</h1>
-          <p>本地数据迁移会把本机旧收藏备份并合并到你的账号，需要先登录。</p>
+          <p>本地数据迁移会把这台设备上的本地旧记录（未同步的收藏）备份并合并到你的账号，需要先登录。</p>
           <div className="mobile-auth-foot">
             <button type="button" className="mobile-retry-btn" onClick={() => navigate('/login')}>
               登录
@@ -205,7 +205,7 @@ export default function MobileDataMigration() {
     return (
       <section className="mobile-empty-state" role="status">
         <h1 className="mobile-sr-only">本地数据迁移</h1>
-        正在读取本机旧收藏…
+        正在读取本地旧记录…
       </section>
     )
   }
@@ -225,7 +225,7 @@ export default function MobileDataMigration() {
           <span className="mobile-mine-empty-icon" aria-hidden="true">
             <IconBookmark />
           </span>
-          <h1 className="mobile-mine-empty-title">这台设备上没有需要迁移的本地收藏</h1>
+          <h1 className="mobile-mine-empty-title">这台设备上没有需要迁移的本地旧记录</h1>
           <p className="mobile-mine-empty-hint">
             账号下的个人赛事保存在服务端，可在「我的赛事」查看。{migratedNote}
           </p>
@@ -291,8 +291,8 @@ export default function MobileDataMigration() {
     } catch (error) {
       setApplyError(
         error?.status === 401
-          ? '应用失败，本地旧收藏未清理：登录已失效，请重新登录。'
-          : `应用失败，本地旧收藏未清理：${error?.message || '请稍后重试。'}`,
+          ? '应用失败，本地旧记录未清理：登录已失效，请重新登录。'
+          : `应用失败，本地旧记录未清理：${error?.message || '请稍后重试。'}`,
       )
       return null
     } finally {
@@ -321,19 +321,19 @@ export default function MobileDataMigration() {
       <header className="mobile-migration-head">
         <h1 className="mobile-migration-title">本地数据迁移</h1>
         <p className="mobile-migration-sub">
-          把这台设备上的旧收藏合并到账号：先备份，再查看差异（dry-run），确认后应用。冲突时以服务端（账号）数据为准。
+          把这台设备上的本地旧记录（未同步的收藏）合并到账号：先备份，再查看差异，确认后应用。冲突时以服务端（账号）数据为准。
         </p>
         {migratedNote && (
           <p className="mobile-migration-migrated-note" role="status">
-            {migratedNote}重复应用是幂等的。
+            {migratedNote}可安全重复应用。
           </p>
         )}
       </header>
 
       <section className="mobile-detail-card mobile-migration-step" aria-labelledby="m-mig-step1">
-        <h2 id="m-mig-step1" className="mobile-section-title">1. 备份本地旧收藏</h2>
+        <h2 id="m-mig-step1" className="mobile-section-title">1. 备份本地旧记录</h2>
         <p className="mobile-migration-text">
-          这台设备共有 {localItems.length} 条旧收藏。备份 JSON 含导出时间与全部本地记录，请先下载留存；未完成备份不能应用。
+          这台设备共有 {localItems.length} 条本地旧记录（未同步的收藏）。备份 JSON 含导出时间与全部本地记录，请先下载留存；未完成备份不能应用。
         </p>
         <div className="mobile-migration-backup-row">
           <button type="button" className="mobile-btn is-primary" onClick={handleBackup}>
@@ -348,14 +348,14 @@ export default function MobileDataMigration() {
           )}
         </div>
         {backup && !backupReady && (
-          <p className="mobile-migration-warn">本地收藏在此前备份后有变化，请重新生成备份。</p>
+          <p className="mobile-migration-warn">本地旧记录在此前备份后有变化，请重新生成备份。</p>
         )}
       </section>
 
       <section className="mobile-detail-card mobile-migration-step" aria-labelledby="m-mig-step2">
-        <h2 id="m-mig-step2" className="mobile-section-title">2. 差异预览（dry-run）</h2>
+        <h2 id="m-mig-step2" className="mobile-section-title">2. 差异预览（只读，不会修改账号数据）</h2>
         {dryRunLoading ? (
-          <p className="mobile-migration-status" role="status">正在比对本地收藏与账号数据…</p>
+          <p className="mobile-migration-status" role="status">正在比对本地旧记录与账号数据…</p>
         ) : dryRunError ? (
           <div className="mobile-migration-error" role="alert">
             <p>{dryRunError}</p>
@@ -374,7 +374,7 @@ export default function MobileDataMigration() {
             </p>
             {summary.invalid > 0 && (
               <p className="mobile-migration-warn" role="status">
-                有 {summary.invalid} 条无效条目将被跳过；不影响其它条目，但存在跳过项时不会清理本地旧收藏。
+                有 {summary.invalid} 条无效条目将被跳过；不影响其它条目，但存在跳过项时不会清理本地旧记录。
               </p>
             )}
             <ul className="mobile-migration-list">
@@ -406,11 +406,11 @@ export default function MobileDataMigration() {
             onClick={() => applyItems(migrationItems)}
             disabled={!canApply}
           >
-            {applying ? '正在应用…' : applyResult ? '重新应用（幂等）' : '确认应用'}
+            {applying ? '正在应用…' : applyResult ? '重新应用（可安全重复）' : '确认应用'}
           </button>
           {applying && (
             <span className="mobile-migration-status" role="status">
-              正在把本地收藏写入账号…
+              正在把本地旧记录写入账号…
             </span>
           )}
         </div>
@@ -468,14 +468,14 @@ export default function MobileDataMigration() {
             disabled={applying || cleaned}
             onChange={handleCleanChange}
           />
-          <span>应用全部成功后清理这台设备的本地旧收藏（racepro:my-races:v1）</span>
+          <span>应用全部成功后清理这台设备的本地旧记录</span>
         </label>
         <p className="mobile-migration-hint">
           {cleaned
-            ? '已清理本地旧收藏；账号数据不受影响。'
+            ? '已清理本地旧记录；账号数据不受影响。'
             : applyResult && !isApplyFullySuccessful(applyResult)
-              ? '存在失败或跳过项：本地旧收藏已保留，不会清理。'
-              : '默认不勾选。仅当你显式勾选且本次应用全部成功时，才会清理本地旧收藏。'}
+              ? '存在失败或跳过项：本地旧记录已保留，不会清理。'
+              : '默认不勾选。仅当你显式勾选且本次应用全部成功时，才会清理本地旧记录。'}
         </p>
       </section>
     </div>

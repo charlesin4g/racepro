@@ -723,7 +723,7 @@ export function isolatedStore(pool, reads, allowSetup) {
         const { rows: counted } = await client.query(
           'SELECT count(*)::int AS n FROM public.race_photos WHERE user_id=$1 AND race_id=$2', [userId, raceId])
         if (counted[0].n >= 20)
-          throw Object.assign(Error('每场赛事最多保存 20 张照片，请先删除部分照片再上传。'), { status: 422 })
+          throw Object.assign(Error('你已为该赛事上传 20 张照片，请先删除部分照片再上传。'), { status: 422 })
         const { rows } = await client.query(`INSERT INTO public.race_photos(user_id,race_id,object_key,content_type,byte_size)
             VALUES($1,$2,$3,$4,$5)
             RETURNING id::text AS id,race_id AS "raceId",object_key AS "objectKey",

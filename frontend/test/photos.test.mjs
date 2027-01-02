@@ -64,8 +64,8 @@ test('uploadPhotoFile 用 multipart 提交并拒绝超大或类型不符的文�
 })
 
 test('uploadPhotoFile 服务端错误透出后端消息', async () => {
-  withFetch(async () => ({ ok: false, status: 422, json: async () => ({ error: '每场赛事最多保存 20 张照片，请先删除部分照片再上传。' }) }))
-  await assert.rejects(() => uploadPhotoFile('race-a', { type: 'image/png', size: 1 }), /最多保存 20 张/)
+  withFetch(async () => ({ ok: false, status: 422, json: async () => ({ error: '你已为该赛事上传 20 张照片，请先删除部分照片再上传。' }) }))
+  await assert.rejects(() => uploadPhotoFile('race-a', { type: 'image/png', size: 1 }), /上传 20 张照片/)
 })
 
 test('deletePhoto 走 DELETE 方法并容忍非 JSON 错误体', async () => {
