@@ -644,14 +644,15 @@ test('FitSummary：卡片摘要显示档位与 2–3 条依据，样本不足附
 
 // ---------- 页面接入与双主题（源码约束） ----------
 
-test('页面接入：我的赛事导出按钮与倒计时、详情加入日历、赛事广场对比与适配开关', () => {
+test('页面接入：我的赛事倒计时、详情加入日历、赛事广场对比与适配开关', () => {
   const myRaces = read('pages/MyRaces.jsx')
-  assert.match(myRaces, /导出日历 \(\.ics\)/)
-  assert.match(myRaces, /<IcsExportDialog/)
   assert.match(myRaces, /countdownLabel\('deadline', item\.deadline\)/)
   assert.match(myRaces, /countdownLabel\('race', item\.date\)/)
-  assert.match(myRaces, /disabled=\{!joinedCount\}/)
   assert.match(myRaces, /to="\/races"/)
+  assert.doesNotMatch(myRaces, /导出日历/)
+  assert.doesNotMatch(myRaces, /IcsExportDialog/)
+  assert.doesNotMatch(myRaces, /disabled=\{!joinedCount\}/)
+  assert.doesNotMatch(myRaces, /已加入赛事/)
   assert.doesNotMatch(myRaces, /RaceCompareBar/)
   assert.doesNotMatch(myRaces, /RaceCompareDialog/)
   assert.doesNotMatch(myRaces, /对比「/)

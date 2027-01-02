@@ -32,18 +32,29 @@ test('地址贴在横虚线上方，与 card-foot 之间保持固定间距', () 
   assert.match(css, /--space-3:\s*12px/)
 })
 
-test('RaceCard 与 MyRaces 卡片均把地址放在 card-subline 末尾且位于 card-foot 之前', () => {
-  for (const source of [raceCard, myRaces]) {
-    const subline = source.indexOf('<div className="card-subline">')
-    const tags = source.indexOf('<span className="card-tags">', subline)
-    const meta = source.indexOf('<div className="meta">', tags)
-    const location = source.indexOf('{cardLocation(', meta)
-    const sublineEnd = source.indexOf('</div>', location)
-    const foot = source.indexOf('<div className="card-foot">', sublineEnd)
-    assert.ok(subline > 0 && tags > subline && meta > tags && location > meta, '地点应位于 card-subline 内')
-    assert.ok(sublineEnd > location && foot > sublineEnd, 'card-foot 应紧随 card-subline 之后')
-    assert.ok(source.slice(subline, foot).includes('</div>'), 'card-subline 必须闭合')
-  }
+test('RaceCard 在 card-subline 展示组别；MyRaces 组别移至 card-top，地址仍在 card-subline 末尾且位于 card-foot 之前', () => {
+  const raceSubline = raceCard.indexOf('<div className="card-subline">')
+  const raceTags = raceCard.indexOf('<span className="card-tags">', raceSubline)
+  const raceMeta = raceCard.indexOf('<div className="meta">', raceTags)
+  const raceLocation = raceCard.indexOf('{cardLocation(', raceMeta)
+  const raceSublineEnd = raceCard.indexOf('</div>', raceLocation)
+  const raceFoot = raceCard.indexOf('<div className="card-foot">', raceSublineEnd)
+  assert.ok(raceSubline > 0 && raceTags > raceSubline && raceMeta > raceTags && raceLocation > raceMeta, '赛事广场卡片地点应位于 card-subline 内')
+  assert.ok(raceSublineEnd > raceLocation && raceFoot > raceSublineEnd, '赛事广场卡片 card-foot 应紧随 card-subline 之后')
+
+  const subline = myRaces.indexOf('<div className="card-subline">')
+  const meta = myRaces.indexOf('<div className="meta">', subline)
+  const location = myRaces.indexOf('{cardLocation(', meta)
+  const sublineEnd = myRaces.indexOf('</div>', location)
+  const foot = myRaces.indexOf('<div className="card-foot">', sublineEnd)
+  assert.ok(subline > 0 && meta > subline && location > meta, '我的赛事卡片地点应位于 card-subline 内')
+  assert.ok(sublineEnd > location && foot > sublineEnd, '我的赛事卡片 card-foot 应紧随 card-subline 之后')
+  assert.ok(myRaces.slice(subline, foot).includes('</div>'), 'card-subline 必须闭合')
+  // 我的赛事卡片组别放在 card-top（原「已加入」位置），不在正文 card-subline 重复。
+  const top = myRaces.indexOf('<div className="card-top">')
+  const groups = myRaces.indexOf('className="card-tags my-race-card-groups"', top)
+  assert.ok(top > 0 && groups > top && groups < subline, '我的赛事卡片组别应位于 card-top 且在 card-subline 之前')
+  assert.doesNotMatch(myRaces.slice(subline, foot), /card-tags/)
 })
 
 test('标题 1–4 行时地址相对横虚线的位置恒定', () => {

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import {
   IconCalendar,
-  IconCheck,
   IconMountain,
   IconPin,
   IconRunner,
@@ -10,7 +9,6 @@ import {
   IconX,
 } from '../components/Icons'
 import ConfirmDialog from '../components/ConfirmDialog'
-import IcsExportDialog from '../components/IcsExportDialog'
 import { useApp } from '../context/AppContext'
 import { request } from '../api'
 import { cardLocation } from '../data/raceLocation'
@@ -19,13 +17,6 @@ import { countdownLabel } from '../data/raceTime.js'
 
 const GROUP_PREVIEW_COUNT = 6
 const MIGRATION_BANNER_DISMISS_KEY = 'racepro-migration-banner-dismissed'
-
-function addedAtLabel(value) {
-  const text = String(value || '').trim()
-  if (!text) return '已加入'
-  const date = /^(\d{4}-\d{2}-\d{2})/.exec(text)
-  return `加入于 ${date ? date[1] : text}`
-}
 
 function readBannerDismissed() {
   try {
@@ -53,7 +44,6 @@ export default function MyRaces() {
   const [bannerDismissed, setBannerDismissed] = useState(readBannerDismissed)
   const [pbSummary, setPbSummary] = useState({ loading: true, summary: null, error: '' })
   const [pbRetry, setPbRetry] = useState(0)
-  const [calendarOpen, setCalendarOpen] = useState(false)
   const liveRef = useRef(live)
   const requestSeqRef = useRef({})
   const mountedRef = useRef(true)
@@ -206,29 +196,7 @@ export default function MyRaces() {
     setPendingRemove({ raceId: item.raceId, name: item.name })
   }
 
-  // 导出用赛事对象：详情已加载时用实时数据（含组别与起跑/关门），否则按本地快照生成全天事件并提示。
-  function exportRaceFor(item) {
-    if (item.liveRace) return { race: item.liveRace, snapshot: false }
-    return {
-      race: {
-        id: item.raceId,
-        raceId: item.raceId,
-        name: item.name,
-        date: item.date,
-        deadline: item.deadline,
-        location: item.location,
-        region: item.region,
-        type: item.type,
-        groups: [],
-      },
-      snapshot: true,
-    }
-  }
-
-  const calendarItems = items.map((item) => {
-    const { race, snapshot } = exportRaceFor(item)
-    return { id: item.raceId, name: item.name, race, snapshot, selectedGroups: item.groups }
-  })
+  const pbStatVisible = Boolean(pbHeadline) || (!pbSummary.loading && Boolean(pbSummary.error))
 
   return (
     <>
@@ -239,40 +207,27 @@ export default function MyRaces() {
           </span>
           <h1>我的赛事</h1>
         </div>
-        <div className="stats">
-          <div className="stat">
-            <div className="n">{joinedCount}</div>
-            <div className="l">已加入赛事</div>
-          </div>
-          {pbHeadline ? (
-            <div className="stat my-races-pb" aria-label={`个人最佳概览：${pbHeadline.label} ${pbHeadline.time}，已覆盖 ${pbHeadline.covered} 个组别`}>
-              <div className="n">{pbHeadline.time}</div>
-              <div className="l">{pbHeadline.label} · 已覆盖 {pbHeadline.covered} 个组别</div>
-            </div>
-          ) : !pbSummary.loading && pbSummary.error ? (
-            <div className="stat my-races-pb" role="alert">
-              <div className="n">—</div>
-              <div className="l">
-                个人最佳加载失败
-                <button type="button" className="btn sm" onClick={() => setPbRetry((value) => value + 1)}>重试</button>
+        {(pbStatVisible || !joinedCount) && (
+          <div className="stats">
+            {pbHeadline ? (
+              <div className="stat my-races-pb" aria-label={`个人最佳概览：${pbHeadline.label} ${pbHeadline.time}，已覆盖 ${pbHeadline.covered} 个组别`}>
+                <div className="n">{pbHeadline.time}</div>
+                <div className="l">{pbHeadline.label} · 已覆盖 {pbHeadline.covered} 个组别</div>
               </div>
-            </div>
-          ) : null}
-          <div className="my-races-calendar">
-            <button
-              type="button"
-              className="btn primary"
-              disabled={!joinedCount}
-              onClick={() => setCalendarOpen(true)}
-            >
-              <IconCalendar size={14} aria-hidden="true" />
-              导出日历 (.ics)
-            </button>
+            ) : !pbSummary.loading && pbSummary.error ? (
+              <div className="stat my-races-pb" role="alert">
+                <div className="n">—</div>
+                <div className="l">
+                  个人最佳加载失败
+                  <button type="button" className="btn sm" onClick={() => setPbRetry((value) => value + 1)}>重试</button>
+                </div>
+              </div>
+            ) : null}
             {!joinedCount && (
               <Link to="/races" className="btn">去赛事广场添加赛事</Link>
             )}
           </div>
-        </div>
+        )}
       </section>
 
       {showMigrationBanner && (
@@ -329,50 +284,51 @@ export default function MyRaces() {
               const visibleGroups = expanded ? item.groups : item.groups.slice(0, GROUP_PREVIEW_COUNT)
               const hiddenGroups = item.groups.slice(GROUP_PREVIEW_COUNT)
               const hiddenGroupText = hiddenGroups.join('、')
+              const deadlineCountdown = countdownLabel('deadline', item.deadline)
+              const raceCountdown = countdownLabel('race', item.date)
               return (
                 <article className="card my-race-card" key={item.raceId}>
                   <div className="card-top">
-                    <span className={`badge ${item.type === 'trail' ? 'trail' : 'marathon'}`}>
+                    <span className={`badge my-race-type ${item.type === 'trail' ? 'trail' : 'marathon'}`}>
                       {item.type === 'trail' ? (
                         <IconMountain size={11} />
                       ) : (
                         <IconRunner size={11} />
                       )}
-                      {item.type === 'trail' ? '越野' : '马拉松'}
+                      {item.type === 'trail' ? '越野赛' : '马拉松'}
                     </span>
-                    <span className="my-race-joined" title={addedAtLabel(item.addedAt)}>
-                      <IconCheck size={11} /> 已加入
-                    </span>
+                    {item.groups.length > 0 && (
+                      <span className="card-tags my-race-card-groups">
+                        {visibleGroups.map((code, index) => (
+                          <span
+                            className={item.type === 'trail' ? 'pill a' : 'pill b'}
+                            key={index}
+                          >
+                            {code}
+                          </span>
+                        ))}
+                        {hiddenGroups.length > 0 && (
+                          <button
+                            type="button"
+                            className="pill s my-race-groups-toggle"
+                            aria-expanded={expanded}
+                            aria-label={expanded
+                              ? `收起其余 ${hiddenGroups.length} 个组别`
+                              : `展开其余 ${hiddenGroups.length} 个组别：${hiddenGroupText}`}
+                            title={expanded ? `收起：${hiddenGroupText}` : `其余组别：${hiddenGroupText}`}
+                            onClick={() => toggleGroups(item.raceId)}
+                          >
+                            {expanded ? '收起' : `+${hiddenGroups.length}`}
+                          </button>
+                        )}
+                      </span>
+                    )}
                   </div>
                   <h3>
                     <Link className="card-link" to={`/#my-race/${encodeURIComponent(item.raceId)}`}>{item.name}</Link>
                   </h3>
                   <div className="card-subline">
-                    <span className="card-tags">
-                      {!item.groups.length && <span>还没选择参赛组别</span>}
-                      {visibleGroups.map((code, index) => (
-                        <span
-                          className={item.type === 'trail' ? 'pill a' : 'pill b'}
-                          key={index}
-                        >
-                          {code}
-                        </span>
-                      ))}
-                      {hiddenGroups.length > 0 && (
-                        <button
-                          type="button"
-                          className="pill s my-race-groups-toggle"
-                          aria-expanded={expanded}
-                          aria-label={expanded
-                            ? `收起其余 ${hiddenGroups.length} 个组别`
-                            : `展开其余 ${hiddenGroups.length} 个组别：${hiddenGroupText}`}
-                          title={expanded ? `收起：${hiddenGroupText}` : `其余组别：${hiddenGroupText}`}
-                          onClick={() => toggleGroups(item.raceId)}
-                        >
-                          {expanded ? '收起' : `+${hiddenGroups.length}`}
-                        </button>
-                      )}
-                    </span>
+                    {!item.groups.length && <span>还没选择参赛组别</span>}
                     <div className="meta">
                       <span>
                         <IconPin size={13} />
@@ -405,12 +361,16 @@ export default function MyRaces() {
                         <IconCalendar size={13} />
                         <b>{item.date || '日期待公布'}</b>
                       </span>
-                      <span className="race-countdown" aria-label="报名截止倒计时">
-                        {countdownLabel('deadline', item.deadline).text}
-                      </span>
-                      <span className="race-countdown" aria-label="开赛倒计时">
-                        {countdownLabel('race', item.date).text}
-                      </span>
+                      {deadlineCountdown.state !== 'past' && (
+                        <span className="race-countdown" aria-label="报名截止倒计时">
+                          {deadlineCountdown.text}
+                        </span>
+                      )}
+                      {raceCountdown.state !== 'past' && (
+                        <span className="race-countdown" aria-label="开赛倒计时">
+                          {raceCountdown.text}
+                        </span>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -442,11 +402,6 @@ export default function MyRaces() {
           </div>
         )}
       </section>
-      <IcsExportDialog
-        open={calendarOpen}
-        items={calendarItems}
-        onClose={() => setCalendarOpen(false)}
-      />
       <ConfirmDialog
         open={Boolean(pendingRemove)}
         id="my-race-remove-confirm"
