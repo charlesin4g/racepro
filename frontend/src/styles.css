@@ -2179,6 +2179,12 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
 .personal-photo-cell:hover { border-color: var(--primary-border); box-shadow: var(--shadow) }
 .personal-photo-thumb img { transition: transform var(--motion-base) }
 
+/* 名次区：标签列随内容收紧，标签贴近输入框；权重高于下方 ≥1024 通用规则 */
+.personal-result-form .personal-result-rank-group .field-block:not(.personal-result-track-status) {
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  column-gap: var(--space-2);
+}
+
 @media (min-width: 1024px) {
   .personal-result-form .personal-result-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-4);
