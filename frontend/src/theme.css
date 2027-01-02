@@ -448,13 +448,11 @@
 [data-theme="trail"] .gear-progress-s .gear-progress-fill { background: var(--muted); }
 [data-theme="trail"] .gear-progress-block { border-top-color: var(--line); }
 [data-theme="trail"] .gear-ring-track { stroke: var(--slate-bg); }
-[data-theme="trail"] .gear-ring-empty .gear-ring-track { stroke: var(--line); }
 [data-theme="trail"] .gear-ring-g .gear-ring-fill { stroke: var(--forest-2); }
 [data-theme="trail"] .gear-ring-a .gear-ring-fill { stroke: var(--cta); }
 [data-theme="trail"] .gear-ring-r .gear-ring-fill { stroke: var(--trail-status-red); }
 [data-theme="trail"] .gear-ring-s .gear-ring-fill { stroke: var(--muted); }
 [data-theme="trail"] .gear-ring-value { color: var(--ink); }
-[data-theme="trail"] .gear-ring-value-empty { color: var(--muted); }
 [data-theme="trail"] .gear-card-photo,
 [data-theme="trail"] .gear-detail-photo,
 [data-theme="trail"] .gear-photo-preview,

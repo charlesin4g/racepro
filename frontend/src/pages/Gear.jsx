@@ -71,26 +71,34 @@ function formatMoney(value) {
 const GEAR_RING_RADIUS = 25
 const GEAR_RING_CIRCUMFERENCE = 2 * Math.PI * GEAR_RING_RADIUS
 
-function GearRing({ hasPercent, barWidth, percentText, wearLabel, wearTone }) {
+// 寿命展示口径：lifespanPercent 为空表示未设置寿命阈值，此时不显示百分比与圆环。
+function lifespanView({ lifespanPercent, wearState, remainingKm = null }) {
+  const percentText = formatGearPercent(lifespanPercent)
+  const hasPercent = percentText !== ''
+  const wearLabel = wearStateLabel(wearState)
+  const wearTone = wearStateTone(wearState)
+  const barWidth = hasPercent ? clampPercent(lifespanPercent) : 0
+  const rawRemaining = remainingKm === null || remainingKm === undefined ? null : Number(remainingKm)
+  const remaining = rawRemaining !== null && Number.isFinite(rawRemaining) ? Math.max(0, rawRemaining) : null
+  return { percentText, hasPercent, wearLabel, wearTone, barWidth, remaining }
+}
+
+// 装备卡的小寿命圆环：仅在有寿命数据时渲染，挂在「使用次数」行最右侧。
+function GearRing({ barWidth, percentText, wearLabel, wearTone }) {
   const offset = GEAR_RING_CIRCUMFERENCE * (1 - barWidth / 100)
-  const aria = hasPercent
-    ? {
-        role: 'progressbar',
-        'aria-label': '寿命进度',
-        'aria-valuemin': 0,
-        'aria-valuemax': 100,
-        'aria-valuenow': barWidth,
-        'aria-valuetext': `${percentText}（${wearLabel}）`,
-      }
-    : {
-        role: 'img',
-        'aria-label': '寿命进度：未设置寿命阈值',
-      }
   return (
-    <span className={`gear-ring gear-ring-${wearTone}${hasPercent ? '' : ' gear-ring-empty'}`} {...aria}>
+    <span
+      className={`gear-ring gear-ring-${wearTone}`}
+      role="progressbar"
+      aria-label="寿命进度"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={barWidth}
+      aria-valuetext={`${percentText}（${wearLabel}）`}
+    >
       <svg className="gear-ring-svg" viewBox="0 0 60 60" aria-hidden="true" focusable="false">
         <circle className="gear-ring-track" cx="30" cy="30" r={GEAR_RING_RADIUS} />
-        {hasPercent && barWidth > 0 && (
+        {barWidth > 0 && (
           <circle
             className="gear-ring-fill"
             cx="30"
@@ -102,21 +110,17 @@ function GearRing({ hasPercent, barWidth, percentText, wearLabel, wearTone }) {
           />
         )}
       </svg>
-      <span className={`gear-ring-value${hasPercent ? '' : ' gear-ring-value-empty'}`}>
-        {hasPercent ? percentText : '—'}
-      </span>
+      <span className="gear-ring-value">{percentText}</span>
     </span>
   )
 }
 
 function GearProgress({ lifespanPercent, wearState, remainingKm = null, variant = 'card', onSetThreshold = null }) {
-  const percentText = formatGearPercent(lifespanPercent)
-  const hasPercent = percentText !== ''
-  const wearLabel = wearStateLabel(wearState)
-  const wearTone = wearStateTone(wearState)
-  const barWidth = hasPercent ? clampPercent(lifespanPercent) : 0
-  const rawRemaining = remainingKm === null || remainingKm === undefined ? null : Number(remainingKm)
-  const remaining = rawRemaining !== null && Number.isFinite(rawRemaining) ? Math.max(0, rawRemaining) : null
+  const { percentText, hasPercent, wearLabel, wearTone, barWidth, remaining } = lifespanView({
+    lifespanPercent,
+    wearState,
+    remainingKm,
+  })
   const progress = hasPercent ? (
     <div
       className={`gear-progress gear-progress-${wearTone}`}
@@ -153,13 +157,6 @@ function GearProgress({ lifespanPercent, wearState, remainingKm = null, variant 
   }
   return (
     <div className="gear-progress-block">
-      <GearRing
-        hasPercent={hasPercent}
-        barWidth={barWidth}
-        percentText={percentText}
-        wearLabel={wearLabel}
-        wearTone={wearTone}
-      />
       <div className="gear-progress-info">
         <div className="gear-progress-head">
           <span>寿命进度</span>
@@ -191,40 +188,51 @@ function GearCard({ gear, onOpen, onSetThreshold }) {
   const status = gearStatusMeta(gear.status)
   const displayName = gearDisplayName(gear)
   const photoUrl = gear.photoUrl || ''
+  const lifespan = lifespanView(gear)
   return (
     <article className="gear-card">
-      <button type="button" className="gear-card-btn" onClick={() => onOpen(gear)}>
-        <span className="gear-card-head">
-          <span className="gear-card-identity">
-            {photoUrl && (
-              <img
-                className="gear-card-photo"
-                src={photoUrl}
-                alt={`${displayName} 照片`}
-                width={48}
-                height={48}
-                loading="lazy"
-                decoding="async"
-              />
-            )}
-            <span className="gear-card-name">{displayName}</span>
+      <div className="gear-card-main">
+        <button type="button" className="gear-card-btn" onClick={() => onOpen(gear)}>
+          <span className="gear-card-head">
+            <span className="gear-card-identity">
+              {photoUrl && (
+                <img
+                  className="gear-card-photo"
+                  src={photoUrl}
+                  alt={`${displayName} 照片`}
+                  width={48}
+                  height={48}
+                  loading="lazy"
+                  decoding="async"
+                />
+              )}
+              <span className="gear-card-name">{displayName}</span>
+            </span>
+            <span className="gear-card-tags">
+              <span className={`pill ${category.tone}`}>{category.label}</span>
+              <span className={`pill ${status.tone}`}>{status.label}</span>
+            </span>
           </span>
-          <span className="gear-card-tags">
-            <span className={`pill ${category.tone}`}>{category.label}</span>
-            <span className={`pill ${status.tone}`}>{status.label}</span>
+          <span className="gear-card-metrics">
+            <span className="gear-metric">
+              <span className="gear-metric-label">累计里程</span>
+              <span className="gear-metric-value">{formatUsageKm(gear.usageKm)}</span>
+            </span>
+            <span className="gear-metric">
+              <span className="gear-metric-label">使用次数</span>
+              <span className="gear-metric-value">{Number(gear.useCount) || 0} 次</span>
+            </span>
           </span>
-        </span>
-        <span className="gear-card-metrics">
-          <span className="gear-metric">
-            <span className="gear-metric-label">累计里程</span>
-            <span className="gear-metric-value">{formatUsageKm(gear.usageKm)}</span>
-          </span>
-          <span className="gear-metric">
-            <span className="gear-metric-label">使用次数</span>
-            <span className="gear-metric-value">{Number(gear.useCount) || 0} 次</span>
-          </span>
-        </span>
-      </button>
+        </button>
+        {lifespan.hasPercent && (
+          <GearRing
+            barWidth={lifespan.barWidth}
+            percentText={lifespan.percentText}
+            wearLabel={lifespan.wearLabel}
+            wearTone={lifespan.wearTone}
+          />
+        )}
+      </div>
       <GearProgress
         lifespanPercent={gear.lifespanPercent}
         wearState={gear.wearState}
