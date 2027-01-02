@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createServer, request as httpRequest } from 'node:http'
+import { Agent, createServer, request as httpRequest } from 'node:http'
 import { once } from 'node:events'
 import { createAdminProxy } from './admin-proxy.mjs'
 import { createPrivateAiImportServer } from './private-ai-import.mjs'
@@ -1189,17 +1189,23 @@ test('race refresh routes allow only documented paths and methods and forward Au
   })
   const port = await listen(proxy)
   t.after(() => close(proxy))
+  let connections = 0
+  proxy.on('connection', () => { connections += 1 })
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 })
+  t.after(() => agent.destroy())
 
   const call = (path, method = 'GET', { cookie = '', origin = 'https://www.racepro.run', authorization = '', body = '' } = {}) =>
     new Promise((resolve, reject) => {
+      const payload = method === 'GET' ? '' : (body || '{}')
       const headers = {
         host: 'www.racepro.run',
         ...(origin !== null ? { origin } : {}),
         'content-type': 'application/json',
+        ...(payload ? { 'content-length': String(Buffer.byteLength(payload)) } : {}),
         ...(cookie ? { cookie } : {}),
         ...(authorization ? { authorization } : {}),
       }
-      const req = httpRequest({ hostname: '127.0.0.1', port, path, method, headers }, res => {
+      const req = httpRequest({ hostname: '127.0.0.1', port, path, method, headers, agent }, res => {
         const chunks = []
         res.on('data', chunk => chunks.push(chunk))
         res.on('end', () => {
@@ -1208,8 +1214,8 @@ test('race refresh routes allow only documented paths and methods and forward Au
         })
       })
       req.on('error', reject)
-      if (method === 'GET') req.end()
-      else req.end(body || '{}')
+      if (payload) req.end(payload)
+      else req.end()
     })
 
   const id = '00000000-0000-4000-8000-000000000000'
@@ -1280,4 +1286,39 @@ test('race refresh routes allow only documented paths and methods and forward Au
     assert.equal(forbidden.status, 403, `${method} ${path}`)
   }
   assert.equal(upstreamCalls.length, allowed.length + 1)
+
+  // 请求体晚于请求头到达时，405 也需排空后再响应，连接才能继续复用。
+  const slowDenied = await new Promise((resolve, reject) => {
+    const payload = '{}'
+    const req = httpRequest({
+      hostname: '127.0.0.1',
+      port,
+      path: '/api/v1/admin/races/refresh-requests',
+      method: 'POST',
+      agent,
+      headers: {
+        host: 'www.racepro.run',
+        origin: 'https://www.racepro.run',
+        'content-type': 'application/json',
+        'content-length': String(Buffer.byteLength(payload)),
+        authorization: bearer,
+      },
+    }, res => {
+      const chunks = []
+      res.on('data', chunk => chunks.push(chunk))
+      res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString() }))
+    })
+    req.on('error', reject)
+    req.flushHeaders()
+    req.write(payload.slice(0, 1))
+    setTimeout(() => req.end(payload.slice(1)), 20)
+  })
+  assert.equal(slowDenied.status, 405)
+  assert.equal(slowDenied.text, '')
+  const afterSlowDeny = await call('/api/v1/admin/races/refresh-requests', 'GET', { authorization: bearer })
+  assert.equal(afterSlowDeny.status, 200)
+  assert.equal(afterSlowDeny.body.ok, true)
+  assert.equal(upstreamCalls.length, allowed.length + 2)
+  // 405/404/403 denials must drain request bodies without breaking keep-alive reuse.
+  assert.equal(connections, 1)
 })

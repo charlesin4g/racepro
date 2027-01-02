@@ -44,7 +44,42 @@ export function createAdminProxy({ host, lanHost, origins, publicPort, privatePo
   ]
 
   return createServer((req, res) => {
-    const deny = code => res.writeHead(code).end()
+    // Drain any unread request body before finishing a denial response so the
+    // keep-alive connection stays reusable: leaving body bytes unread can make
+    // the parser treat them as the next request (or reset the socket).
+    const deny = code => {
+      if (res.headersSent || res.writableEnded) return
+      let timedOut = false
+      const respond = () => {
+        if (res.writableEnded || res.destroyed) return
+        if (timedOut) res.setHeader('connection', 'close')
+        res.writeHead(code).end()
+      }
+      if (req.readableEnded) return respond()
+      let settled = false
+      let timer = null
+      const finish = () => {
+        if (settled) return
+        settled = true
+        if (timer) clearTimeout(timer)
+        req.off('end', finish)
+        req.off('close', finish)
+        req.off('error', finish)
+        respond()
+      }
+      req.once('end', finish)
+      req.once('close', finish)
+      req.once('error', finish)
+      // Bound how long a stalled request body can hold the denial response; if
+      // it never completes, respond anyway and let the connection close.
+      timer = setTimeout(() => {
+        timedOut = true
+        finish()
+      }, 5000)
+      timer.unref?.()
+      req.resume()
+      if (req.readableEnded) finish()
+    }
     const path = req.url.split('?')[0]
     const read = req.method === 'GET'
     const photoRoute = photosCollection.test(path) || photoFile.test(path) || photoDelete.test(path)
