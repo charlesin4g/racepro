@@ -8,6 +8,7 @@ import * as results from '../src/data/results.js'
 import * as draft from '../src/data/resultDraft.js'
 import * as presentation from '../src/data/resultPresentation.js'
 import * as resultTime from '../src/data/resultTime.js'
+import * as resultTimeInput from '../src/data/resultTimeInput.js'
 import * as resultSource from '../src/data/resultSource.js'
 import * as gear from '../src/data/gear.js'
 
@@ -51,18 +52,21 @@ async function setup(t, initial = [base]) {
   await loadReact()
   const ResultTimePicker = new Function(
     'React', 'useEffect', 'useRef', 'useState',
-    'formatResultTime', 'padResultTimePart', 'sanitizeResultTimePart', 'splitResultTime',
+    'applyResultTimeInputEdit', 'formatResultTimeReading', 'parseResultTimeInput', 'resultTimeInputState',
     `${pickerCode}; return ResultTimePicker`,
   )(
     React, React.useEffect, React.useRef, React.useState,
-    resultTime.formatResultTime, resultTime.padResultTimePart, resultTime.sanitizeResultTimePart, resultTime.splitResultTime,
+    resultTimeInput.applyResultTimeInputEdit, resultTimeInput.formatResultTimeReading,
+    resultTimeInput.parseResultTimeInput, resultTimeInput.resultTimeInputState,
   )
   const api = {
     logged: true,
+    creates: [],
+    updates: [],
     list: async () => initial,
-    create: async () => ({ ...base, trackKey: '', trackName: '' }),
+    create: async (...args) => { api.creates.push(args); return { ...base, trackKey: '', trackName: '' } },
     upload: async () => ({ result: { ...base, trackName: 'run.gpx', trackKey: 'new', updatedAt: 'v2' }, backfill: { status: 'none', fields: {}, warnings: [] } }),
-    update: async () => ({}),
+    update: async (...args) => { api.updates.push(args); return {} },
     remove: async () => ({}),
     removeTrack: async () => ({ result: { ...base, trackKey: '', trackName: '', updatedAt: 'v2' } }),
     fetchSplits: async () => null,
@@ -213,11 +217,15 @@ test('新建表单：无标题与胶囊，初始焦点落在表单容器且不�
   assert.equal(document.activeElement, document.querySelector('[data-result-create-trigger]'))
 })
 
-test('时间不完整提交：错误汇总可聚焦并可跳转到对应时间字段，time picker 标记 aria-invalid', async (t) => {
+test('时间非法提交：错误汇总可聚焦并可跳转到对应时间字段，单格时间输入标记 aria-invalid', async (t) => {
   const ui = await setup(t)
   await ui.click(document.querySelector('[data-result-top-edit]'))
-  const hour = document.getElementById('result-gun-time')
-  await act(async () => { setInputValue(hour, '1') })
+  const gunInput = document.getElementById('result-gun-time')
+  assert.ok(gunInput)
+  assert.equal(document.getElementById('result-gun-time-minutes'), null)
+  await act(async () => { setInputValue(gunInput, '3:75:12') })
+  assert.equal(gunInput.getAttribute('aria-invalid'), 'true')
+  assert.equal(document.getElementById('result-gun-time-error').textContent, '分钟需为 00–59。')
   await submitForm()
   const summary = document.querySelector('.personal-result-error-summary')
   assert.ok(summary)
@@ -228,17 +236,15 @@ test('时间不完整提交：错误汇总可聚焦并可跳转到对应时间�
   const link = summary.querySelector('a')
   assert.equal(link.getAttribute('href'), '#result-gun-time')
   assert.match(link.textContent, /枪声成绩/)
-  for (const id of ['result-gun-time', 'result-gun-time-minutes', 'result-gun-time-seconds']) {
-    assert.equal(document.getElementById(id).getAttribute('aria-invalid'), 'true')
-    assert.equal(document.getElementById(id).getAttribute('aria-describedby'), 'result-gun-time-error')
-  }
-  assert.equal(document.getElementById('result-gun-time-error').textContent, '请完整填写枪声成绩的小时、分钟和秒。')
+  assert.equal(gunInput.getAttribute('aria-invalid'), 'true')
+  assert.equal(gunInput.getAttribute('aria-describedby'), 'result-gun-time-error')
+  assert.equal(document.getElementById('result-gun-time-error').textContent, '分钟需为 00–59。')
   assert.equal(document.getElementById('result-gun-time-error').getAttribute('role'), 'alert')
   assert.equal(document.getElementById('result-form-error'), null)
   assert.equal(document.getElementById('result-net-time').getAttribute('aria-invalid'), null)
-  assert.equal(document.getElementById('result-net-time').getAttribute('aria-describedby'), null)
+  assert.equal(document.getElementById('result-net-time').getAttribute('aria-describedby'), 'result-net-time-reading')
   await ui.click(link)
-  assert.equal(document.activeElement, document.getElementById('result-gun-time'))
+  assert.equal(document.activeElement, gunInput)
 })
 
 test('ITRA 与名次校验：错误汇总、aria-invalid/aria-describedby 与提交后焦点', async (t) => {
@@ -314,36 +320,168 @@ test('validateRankFields 返回具体出错字段、标签与提示（含道路�
   assert.equal(presentation.validateRankFields({ rankOverallGun: '3', totalOverall: '5' }, false), null)
 })
 
-test('净成绩不完整：三个子输入指向净成绩专属错误 id，枪声字段不受影响', async (t) => {
+test('净成绩非法：单格输入指向净成绩专属错误 id，枪声字段不受影响', async (t) => {
   const ui = await setup(t)
   await ui.click(document.querySelector('[data-result-top-edit]'))
-  await act(async () => { setInputValue(document.getElementById('result-net-time'), '1') })
+  await act(async () => { setInputValue(document.getElementById('result-net-time'), '3:45:75') })
   await submitForm()
   const summary = document.querySelector('.personal-result-error-summary')
   assert.equal(document.activeElement, summary)
   assert.equal(summary.querySelector('a').getAttribute('href'), '#result-net-time')
-  for (const id of ['result-net-time', 'result-net-time-minutes', 'result-net-time-seconds']) {
-    assert.equal(document.getElementById(id).getAttribute('aria-invalid'), 'true')
-    assert.equal(document.getElementById(id).getAttribute('aria-describedby'), 'result-net-time-error')
-  }
-  assert.equal(document.getElementById('result-net-time-error').textContent, '请完整填写净成绩的小时、分钟和秒。')
+  assert.match(summary.querySelector('a').textContent, /净成绩/)
+  const netInput = document.getElementById('result-net-time')
+  assert.equal(netInput.getAttribute('aria-invalid'), 'true')
+  assert.equal(netInput.getAttribute('aria-describedby'), 'result-net-time-error')
+  assert.equal(document.getElementById('result-net-time-error').textContent, '秒需为 00–59。')
   assert.equal(document.getElementById('result-net-time-error').getAttribute('role'), 'alert')
-  for (const id of ['result-gun-time', 'result-gun-time-minutes', 'result-gun-time-seconds']) {
-    assert.equal(document.getElementById(id).getAttribute('aria-invalid'), null)
-    assert.equal(document.getElementById(id).getAttribute('aria-describedby'), null)
-  }
+  const gunInput = document.getElementById('result-gun-time')
+  assert.equal(gunInput.getAttribute('aria-invalid'), null)
+  assert.equal(gunInput.getAttribute('aria-describedby'), 'result-gun-time-reading')
   assert.equal(document.getElementById('result-gun-time-error'), null)
 })
 
 test('时间错误在用户编辑对应字段后清除', async (t) => {
   const ui = await setup(t)
   await ui.click(document.querySelector('[data-result-top-edit]'))
-  await act(async () => { setInputValue(document.getElementById('result-gun-time'), '1') })
+  await act(async () => { setInputValue(document.getElementById('result-gun-time'), '3:75:00') })
   await submitForm()
   assert.ok(document.querySelector('.personal-result-error-summary'))
-  await act(async () => { setInputValue(document.getElementById('result-gun-time'), '2') })
+  await act(async () => { setInputValue(document.getElementById('result-gun-time'), '3:46:00') })
   assert.equal(document.querySelector('.personal-result-error-summary'), null)
-  assert.equal(document.getElementById('result-gun-time').getAttribute('aria-invalid'), null)
+  const gunInput = document.getElementById('result-gun-time')
+  assert.equal(gunInput.getAttribute('aria-invalid'), null)
+  assert.equal(gunInput.value, '3:46:00')
+  assert.equal(document.getElementById('result-gun-time-reading').textContent, '3 小时 46 分 0 秒')
+})
+
+test('单格输入逐键键入 34512：自动补冒号、实时中文读数，失焦后保持规范值', async (t) => {
+  const ui = await setup(t)
+  await ui.click(document.querySelector('[data-result-top-edit]'))
+  const gunInput = document.getElementById('result-gun-time')
+  assert.equal(gunInput.getAttribute('type'), 'text')
+  assert.equal(gunInput.getAttribute('inputmode'), 'numeric')
+  assert.equal(gunInput.getAttribute('autocomplete'), 'off')
+  assert.equal(document.getElementById('result-gun-time-reading').textContent, '例如 3:45:12')
+  const displayed = []
+  for (const ch of '34512') {
+    await act(async () => { setInputValue(gunInput, gunInput.value + ch) })
+    displayed.push(gunInput.value)
+  }
+  assert.deepEqual(displayed, ['3', '34', '3:45', '34:51', '3:45:12'])
+  assert.equal(document.getElementById('result-gun-time-reading').textContent, '3 小时 45 分 12 秒')
+  assert.equal(gunInput.getAttribute('aria-invalid'), null)
+  await act(async () => { gunInput.focus(); gunInput.blur() })
+  assert.equal(gunInput.value, '3:45:12')
+  // 失焦后逐位退格按字段保留：3:45:12 → 3:45:1，而不是重排成 34:51。
+  await act(async () => { setInputValue(gunInput, '3:45:1') })
+  assert.equal(gunInput.value, '3:45:1')
+  assert.equal(document.getElementById('result-gun-time-reading').textContent, '3 小时 45 分 1 秒')
+})
+
+test('未完成时间（3:45:）失焦后给出完整提示并阻断提交，补全后可提交', async (t) => {
+  const ui = await setup(t)
+  await ui.click(document.querySelector('[data-result-top-edit]'))
+  const gunInput = document.getElementById('result-gun-time')
+  await act(async () => { setInputValue(gunInput, '3:45:') })
+  assert.equal(gunInput.getAttribute('aria-invalid'), 'true')
+  await act(async () => { gunInput.focus(); gunInput.blur() })
+  assert.equal(document.getElementById('result-gun-time-error').textContent, '请填写完整的时间，例如 3:45:12。')
+  await submitForm()
+  const summary = document.querySelector('.personal-result-error-summary')
+  assert.ok(summary)
+  assert.equal(summary.querySelector('a').getAttribute('href'), '#result-gun-time')
+  assert.equal(ui.api.updates.length, 0)
+  await act(async () => { setInputValue(gunInput, '3:45:12') })
+  assert.equal(gunInput.getAttribute('aria-invalid'), null)
+  assert.equal(document.querySelector('.personal-result-error-summary'), null)
+  await submitForm()
+  assert.equal(ui.api.updates.length, 1)
+})
+
+test('同枪声成绩：勾选后净成绩只读并跟随枪声，提交时净成绩等于枪声成绩', async (t) => {
+  const ui = await setup(t)
+  await ui.click(document.querySelector('[data-result-top-edit]'))
+  const gunInput = document.getElementById('result-gun-time')
+  const netInput = document.getElementById('result-net-time')
+  const same = document.getElementById('result-net-same-as-gun')
+  assert.ok(same)
+  assert.equal(same.getAttribute('type'), 'checkbox')
+  assert.equal(same.getAttribute('aria-label'), '净成绩与枪声成绩相同')
+  assert.match(document.querySelector('label[for="result-net-same-as-gun"]').textContent, /同枪声成绩/)
+  assert.equal(netInput.readOnly, false)
+
+  await act(async () => { setInputValue(gunInput, '3:45:12') })
+  await ui.click(same)
+  assert.equal(same.checked, true)
+  assert.equal(netInput.readOnly, true)
+  assert.equal(netInput.value, '3:45:12')
+  assert.equal(document.querySelector('.result-time-field[data-readonly="true"]').contains(netInput), true)
+
+  await act(async () => { setInputValue(gunInput, '3:46:00') })
+  assert.equal(netInput.value, '3:46:00')
+  assert.equal(document.getElementById('result-net-time-reading').textContent, '3 小时 46 分 0 秒')
+
+  await submitForm()
+  assert.equal(ui.api.updates.length, 1)
+  const [, submittedForm, , , payload] = ui.api.updates[0]
+  assert.equal(submittedForm.gunTime, '3:46:00')
+  assert.equal(submittedForm.netTime, '3:46:00')
+  assert.equal(payload.gunTime, '3:46:00')
+  assert.equal(payload.netTime, '3:46:00')
+})
+
+test('同枪声成绩：枪声为空时勾选不报错；取消勾选保留已同步值可继续编辑', async (t) => {
+  const ui = await setup(t)
+  await ui.click(document.querySelector('[data-result-top-edit]'))
+  const gunInput = document.getElementById('result-gun-time')
+  const netInput = document.getElementById('result-net-time')
+  const same = document.getElementById('result-net-same-as-gun')
+
+  await ui.click(same)
+  assert.equal(same.checked, true)
+  assert.equal(netInput.readOnly, true)
+  assert.equal(netInput.value, '')
+  assert.equal(document.querySelector('.personal-result-error-summary'), null)
+  assert.equal(gunInput.getAttribute('aria-invalid'), null)
+  assert.equal(netInput.getAttribute('aria-invalid'), null)
+
+  await act(async () => { setInputValue(gunInput, '45:12') })
+  assert.equal(gunInput.value, '45:12')
+  assert.equal(netInput.value, '0:45:12')
+  await act(async () => { gunInput.focus(); gunInput.blur() })
+  assert.equal(gunInput.value, '0:45:12')
+  assert.equal(netInput.value, '0:45:12')
+
+  await ui.click(same)
+  assert.equal(same.checked, false)
+  assert.equal(netInput.readOnly, false)
+  assert.equal(netInput.value, '0:45:12')
+  await act(async () => { setInputValue(netInput, '0:45:30') })
+  assert.equal(netInput.value, '0:45:30')
+  await submitForm()
+  const [, submittedForm, , , payload] = ui.api.updates[0]
+  assert.equal(submittedForm.gunTime, '0:45:12')
+  assert.equal(submittedForm.netTime, '0:45:30')
+  assert.equal(payload.gunTime, '0:45:12')
+  assert.equal(payload.netTime, '0:45:30')
+})
+
+test('同枪声成绩：净成绩只读时收到编辑会自动取消勾选并保留新值', async (t) => {
+  const ui = await setup(t)
+  await ui.click(document.querySelector('[data-result-top-edit]'))
+  const gunInput = document.getElementById('result-gun-time')
+  const netInput = document.getElementById('result-net-time')
+  const same = document.getElementById('result-net-same-as-gun')
+  await act(async () => { setInputValue(gunInput, '3:45:12') })
+  await ui.click(same)
+  assert.equal(netInput.readOnly, true)
+  assert.equal(netInput.value, '3:45:12')
+
+  await act(async () => { setInputValue(netInput, '3:45:13') })
+  assert.equal(same.checked, false)
+  assert.equal(netInput.readOnly, false)
+  assert.equal(netInput.value, '3:45:13')
+  assert.equal(gunInput.value, '3:45:12')
 })
 
 test('GPX 拖放区：拖入高亮 data-dragging，离开清除，拖放仍调用上传', async (t) => {
@@ -397,8 +535,13 @@ test('输入体验与主题：inputMode、隐藏步进箭头、上传按钮文�
   assert.match(theme, /\[data-theme="trail"\] \.personal-result-error-summary \{ background: var\(--trail-status-red-bg\); border-color: var\(--trail-status-red\) \}/)
 })
 
-test('ResultTimePicker 保持三个输入框并为 invalid 标记 aria-invalid', () => {
+test('ResultTimePicker 改为单格输入并保留 invalid/readOnly 的 aria 语义', () => {
   assert.match(pickerSource, /invalid = false/)
-  assert.match(pickerSource, /aria-invalid=\{invalid \? 'true' : undefined\}/)
-  assert.doesNotMatch(pickerSource, /<select|popover/)
+  assert.match(pickerSource, /readOnly = false/)
+  assert.match(pickerSource, /inputMode="numeric"/)
+  assert.match(pickerSource, /type="text"/)
+  assert.match(pickerSource, /aria-invalid=\{isInvalid \? 'true' : undefined\}/)
+  assert.match(pickerSource, /aria-describedby=\{message \? errorId : readingId\}/)
+  assert.equal((pickerSource.match(/<input/g) || []).length, 1)
+  assert.doesNotMatch(pickerSource, /<select|popover|result-time-units/)
 })

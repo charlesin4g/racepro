@@ -81,7 +81,7 @@ test('反馈 4：页面与该页组件不再出现（可选）标记，保留请
   assert.match(formSection, /<label htmlFor="result-group" className="personal-result-group-label">参赛组别<\/label>/)
   assert.match(formSection, /<label htmlFor="result-bib">参赛号码<\/label>/)
   assert.doesNotMatch(formSection, /id="result-notes"|备注/)
-  assert.match(pickerSource, /<span className="result-time-label" id=\{`\$\{id\}-label`\}>\{label\}<\/span>/)
+  assert.match(pickerSource, /<label htmlFor=\{id\} className="result-time-label">\{label\}<\/label>/)
 })
 
 test('反馈 5：GPX 解析、抽稀与 SVG 投影支持大轨迹且无 DOM 依赖', () => {

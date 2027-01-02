@@ -10,10 +10,10 @@ test('shared result form keeps labels beside controls and hints below controls o
   assert.match(css, /\.personal-result-form \.personal-result-fields \{ grid-template-columns: minmax\(0, 1fr\) \}/)
   assert.match(css, /\.personal-result-form \.field-block:not\(\.personal-result-track-status\) \{ display: grid; grid-template-columns: minmax\(0, 4\.5rem\) minmax\(0, 1fr\)/)
   assert.match(css, /\.personal-result-form \.field-block > \.personal-result-official-hint \{ grid-column: 2 \}/)
-  assert.match(css, /\.personal-result-form \.result-time-units \{ grid-column: 2 \}/)
+  assert.match(css, /\.personal-result-form \.result-time-control \{ grid-column: 2 \}/)
   assert.doesNotMatch(detail, /<textarea|id="result-notes"/)
-  assert.match(picker, /role="group" aria-labelledby=\{`\$\{id\}-label`\}/)
-  assert.match(picker, /aria-label=\{`\$\{label\}\$\{unitLabel\}`\}/)
+  assert.match(picker, /<label htmlFor=\{id\} className="result-time-label">\{label\}<\/label>/)
+  assert.match(picker, /aria-describedby=\{message \? errorId : readingId\}/)
 })
 
 test('desktop official comparison fields place hints in a third column', () => {

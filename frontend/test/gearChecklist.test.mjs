@@ -10,6 +10,7 @@ import * as results from '../src/data/results.js'
 import * as draft from '../src/data/resultDraft.js'
 import * as presentation from '../src/data/resultPresentation.js'
 import * as resultTime from '../src/data/resultTime.js'
+import * as resultTimeInput from '../src/data/resultTimeInput.js'
 import * as resultSource from '../src/data/resultSource.js'
 import * as gear from '../src/data/gear.js'
 import { normalizeSelectedGroups } from '../src/data/myRaces.js'
@@ -357,11 +358,12 @@ async function setupRace(t, { initial = [], gearItems = GEAR_ITEMS, listGearImpl
   const { React, act, createRoot } = await loadReact()
   const ResultTimePicker = new Function(
     'React', 'useEffect', 'useRef', 'useState',
-    'formatResultTime', 'padResultTimePart', 'sanitizeResultTimePart', 'splitResultTime',
+    'applyResultTimeInputEdit', 'formatResultTimeReading', 'parseResultTimeInput', 'resultTimeInputState',
     `${pickerCode}; return ResultTimePicker`,
   )(
     React, React.useEffect, React.useRef, React.useState,
-    resultTime.formatResultTime, resultTime.padResultTimePart, resultTime.sanitizeResultTimePart, resultTime.splitResultTime,
+    resultTimeInput.applyResultTimeInputEdit, resultTimeInput.formatResultTimeReading,
+    resultTimeInput.parseResultTimeInput, resultTimeInput.resultTimeInputState,
   )
   const api = {
     logged,

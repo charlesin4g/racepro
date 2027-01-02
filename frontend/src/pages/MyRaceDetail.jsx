@@ -213,6 +213,8 @@ function ResultForm({
   const summaryRef = useRef(null)
   const dragDepth = useRef(0)
   const [dragging, setDragging] = useState(false)
+  // 净成绩跟随枪声成绩：勾选时净成绩只读并与枪声同步；默认不勾选，避免编辑已有成绩时改变脏标记语义。
+  const [sameAsGun, setSameAsGun] = useState(false)
 
   useEffect(() => {
     const node = headRef.current
@@ -325,6 +327,26 @@ function ResultForm({
     setDragging(false)
     if (saving) return
     onTrackFile(event.dataTransfer?.files?.[0])
+  }
+
+  function handleGunTimeChange(nextValue) {
+    onFieldChange('gunTime', nextValue)
+    // 勾选「同枪声成绩」时净成绩跟随枪声同步（枪声为空时净成绩也保持为空）。
+    if (sameAsGun) onFieldChange('netTime', nextValue)
+  }
+
+  function handleNetTimeChange(nextValue) {
+    // 只读态收到编辑（自动填充/测试注入等）时也自动取消勾选，回到独立输入并保留本次输入。
+    if (sameAsGun) setSameAsGun(false)
+    onFieldChange('netTime', nextValue)
+  }
+
+  function handleSameAsGunChange(checked) {
+    setSameAsGun(checked)
+    if (!checked) return
+    // 取消勾选时保留当前已同步的值；勾选时立即把净成绩对齐枪声，并清掉净成绩的未完成标记。
+    onFieldChange('netTime', form.gunTime || '')
+    onTimeIncompleteChange('netTime', false)
   }
 
   return (
@@ -452,17 +474,30 @@ function ResultForm({
             value={form.gunTime}
             invalid={Boolean(gunTimeError)}
             error={gunTimeError}
-            onChange={(value) => onFieldChange('gunTime', value)}
+            onChange={handleGunTimeChange}
             onIncompleteChange={(incomplete) => onTimeIncompleteChange('gunTime', incomplete)}
           />
           <ResultTimePicker
             id="result-net-time"
             label="净成绩"
-            value={form.netTime}
-            invalid={Boolean(netTimeError)}
-            error={netTimeError}
-            onChange={(value) => onFieldChange('netTime', value)}
+            value={sameAsGun ? form.gunTime : form.netTime}
+            readOnly={sameAsGun}
+            invalid={!sameAsGun && Boolean(netTimeError)}
+            error={sameAsGun ? '' : netTimeError}
+            onChange={handleNetTimeChange}
             onIncompleteChange={(incomplete) => onTimeIncompleteChange('netTime', incomplete)}
+            aside={(
+              <label className="result-time-same" htmlFor="result-net-same-as-gun">
+                <input
+                  id="result-net-same-as-gun"
+                  type="checkbox"
+                  checked={sameAsGun}
+                  onChange={(event) => handleSameAsGunChange(event.target.checked)}
+                  aria-label="净成绩与枪声成绩相同"
+                />
+                <span>同枪声成绩</span>
+              </label>
+            )}
           />
         </div>
       </section>
@@ -1199,7 +1234,7 @@ function RaceResults({ item, liveRace, groups }) {
   function validateFormBeforeSave() {
     if (incompleteTimes.gunTime || incompleteTimes.netTime) {
       setSubmittedTimeError(incompleteTimes.gunTime ? 'gunTime' : 'netTime')
-      setFormError(`请完整填写${incompleteTimes.gunTime ? '枪声成绩' : '净成绩'}的小时、分钟和秒。`)
+      setFormError(`请完整填写${incompleteTimes.gunTime ? '枪声成绩' : '净成绩'}，例如 3:45:12。`)
       setErrorFocusNonce((value) => value + 1)
       return false
     }

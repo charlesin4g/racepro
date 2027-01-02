@@ -10,6 +10,7 @@ import * as results from '../src/data/results.js'
 import * as draft from '../src/data/resultDraft.js'
 import * as presentation from '../src/data/resultPresentation.js'
 import * as resultTime from '../src/data/resultTime.js'
+import * as resultTimeInput from '../src/data/resultTimeInput.js'
 import * as resultSource from '../src/data/resultSource.js'
 import * as gear from '../src/data/gear.js'
 import { request as apiRequest } from '../src/apiClient.js'
@@ -85,11 +86,12 @@ function makeRaceResults(api, mockRequest, calls) {
   )
   const ResultTimePicker = new Function(
     'React', 'useEffect', 'useRef', 'useState',
-    'formatResultTime', 'padResultTimePart', 'sanitizeResultTimePart', 'splitResultTime',
+    'applyResultTimeInputEdit', 'formatResultTimeReading', 'parseResultTimeInput', 'resultTimeInputState',
     `${pickerCode}; return ResultTimePicker`,
   )(
     React, React.useEffect, React.useRef, React.useState,
-    resultTime.formatResultTime, resultTime.padResultTimePart, resultTime.sanitizeResultTimePart, resultTime.splitResultTime,
+    resultTimeInput.applyResultTimeInputEdit, resultTimeInput.formatResultTimeReading,
+    resultTimeInput.parseResultTimeInput, resultTimeInput.resultTimeInputState,
   )
   const ResultSourceImport = makeResultSourceImport(mockRequest)
   const names = [
@@ -562,9 +564,10 @@ test('读取成绩页：本地校验不发请求，读取中禁用并显示文�
   assert.equal(form.getAttribute('aria-label'), '记录成绩')
   assert.equal(document.getElementById('result-source-url').value, SAMPLE_URL)
   assert.equal(document.getElementById('result-bib').value, '')
-  assert.equal(document.getElementById('result-gun-time').value, '03')
-  assert.equal(document.getElementById('result-gun-time-minutes').value, '30')
-  assert.equal(document.getElementById('result-net-time').value, '03')
+  assert.equal(document.getElementById('result-gun-time').value, '3:30:00')
+  assert.equal(document.getElementById('result-gun-time-minutes'), null)
+  assert.equal(document.getElementById('result-net-time').value, '3:25:00')
+  assert.equal(document.getElementById('result-gun-time-reading').textContent, '3 小时 30 分 0 秒')
   assert.equal(document.getElementById('result-rankOverall').value, '12')
   assert.equal(document.getElementById('result-rankGender').value, '5')
   assert.equal(document.getElementById('result-rankGroup').value, '3')
@@ -616,7 +619,7 @@ test('已有成绩时导入合并进编辑表单并标记 dirty，保存时提�
   assert.equal(document.querySelector('form.personal-result-form').getAttribute('aria-label'), '编辑成绩')
   assert.equal(document.getElementById('result-source-url').value, SAMPLE_URL)
   assert.equal(document.getElementById('result-bib').value, 'B9')
-  assert.equal(document.getElementById('result-net-time').value, '04')
+  assert.equal(document.getElementById('result-net-time').value, '4:00:00')
   assert.equal(document.getElementById('result-rankOverall').value, '8')
 
   await submitResultForm()
@@ -668,9 +671,7 @@ test('解析失败：展示降级文案并保留来源链接，改为手动填�
   assert.equal(notice.textContent, PARSE_FAILED)
 
   await type(document.getElementById('result-bib'), 'C12')
-  await type(document.getElementById('result-net-time'), '02')
-  await type(document.getElementById('result-net-time-minutes'), '30')
-  await type(document.getElementById('result-net-time-seconds'), '00')
+  await type(document.getElementById('result-net-time'), '2:30:00')
   await submitResultForm()
   await ui.flush()
   assert.equal(ui.calls.create.length, 1)
@@ -678,6 +679,7 @@ test('解析失败：展示降级文案并保留来源链接，改为手动填�
   assert.equal(isTrailArg, false)
   assert.equal(submittedForm.sourceUrl, SAMPLE_URL)
   assert.equal(submittedForm.bibNo, 'C12')
+  assert.equal(submittedForm.netTime, '2:30:00')
   assert.equal(results.payloadFromForm(submittedForm, false, 'marathon').sourceUrl, SAMPLE_URL)
 })
 
