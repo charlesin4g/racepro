@@ -248,7 +248,7 @@ function loadRaceDetail({ getResultStats, fetchRaceReviews, session }) {
     'IconTrendingUp', 'IconWallet', 'IconPlayCircle', 'IconHourglass', 'IconClipboardList', 'IconPlus',
     'Resource', 'Official', 'groupDistance', 'badgeItraPoints', 'requirementText', 'RecommendationRating',
     'ConfirmDialog', 'useApp', 'RaceResultStats', 'RaceReviews',
-    'IcsExportDialog', 'RaceCompareBar', 'RaceCompareDialog', 'TrailGroupMetrics', 'TrailGroupBars', 'CapabilityFitPanel',
+    'IcsExportDialog', 'RaceCompareBar', 'RaceCompareDialog', 'TrailRaceMetrics', 'TrailGroupBars', 'CapabilityFitPanel',
     'toggleCompareRace', 'removeCompareRace', 'clearCompare', 'refreshCompareRace', 'useCompareEntries', 'useFitResults', 'compareLimitMessage',
   ]
   const IconStub = () => null
@@ -357,8 +357,11 @@ test('RaceDetail：样本不足时不显示分布概览（连区块都不渲染�
   await act(async () => { await Promise.resolve(); await Promise.resolve() })
   assert.equal(dom.window.document.querySelector('.race-stats-panel'), null)
   assert.doesNotMatch(dom.window.document.body.textContent, /同场成绩分布|样本不足/)
-  // 无评价时跑者评分显示空态
-  assert.match(dom.window.document.body.textContent, /暂无跑者评分/)
+  // 无评价时跑者评分只显示一处空态
+  const emptyText = dom.window.document.body.textContent
+  assert.match(emptyText, /暂无跑者评分/)
+  assert.equal((emptyText.match(/暂无跑者评分/g) || []).length, 1)
+  assert.equal(dom.window.document.querySelectorAll('.race-reviews-panel').length, 1)
   await act(async () => root.unmount())
   dom.window.close()
 })

@@ -21,6 +21,7 @@ const read = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 
 const stripImports = (source) => source.replace(/import\s+[\s\S]*?\sfrom\s+['"][^'"]+['"]\s*;?/g, '')
 
 const Icon = () => null
+const ChevronIcon = ({ className }) => React.createElement('svg', { className })
 const LinkStub = ({ to, children, ...rest }) => React.createElement('a', { href: to, ...rest }, children)
 
 function compile(path, names) {
@@ -115,11 +116,11 @@ const TrailProfileChart = new Function(
   `${compile('components/TrailProfileChart.jsx', ['TrailProfileChart'])}; return TrailProfileChart`,
 )(React, useEffect, useId, useMemo, useState, gpxExports.fetchGpxTrack, gpxExports.parseGpxAsync, profileExports.buildElevationProfile)
 
-const { TrailGroupMetrics, TrailGroupBars } = new Function(
-  'React', 'buildGroupTrailMetrics', 'buildTrailGroupBars',
-  'IconHourglass', 'IconMountain', 'IconPlayCircle', 'IconTrendingUp',
-  `${compile('components/TrailMetrics.jsx', ['TrailGroupMetrics', 'TrailGroupBars'])}; return { TrailGroupMetrics, TrailGroupBars }`,
-)(React, profileExports.buildGroupTrailMetrics, profileExports.buildTrailGroupBars, Icon, Icon, Icon, Icon)
+const { TrailGroupMetrics, TrailRaceMetrics, TrailGroupBars } = new Function(
+  'React', 'useState', 'buildGroupTrailMetrics', 'buildTrailGroupBars',
+  'IconChevronDown', 'IconHourglass', 'IconMountain', 'IconPlayCircle', 'IconTrendingUp',
+  `${compile('components/TrailMetrics.jsx', ['TrailGroupMetrics', 'TrailRaceMetrics', 'TrailGroupBars'])}; return { TrailGroupMetrics, TrailRaceMetrics, TrailGroupBars }`,
+)(React, useState, profileExports.buildGroupTrailMetrics, profileExports.buildTrailGroupBars, ChevronIcon, Icon, Icon, Icon, Icon)
 
 const { FitSummary, CapabilityFitPanel } = new Function(
   'React', 'Link', 'FIT_DISCLAIMER', 'FIT_REFERENCE_NOTE', 'summarizeRaceFit',
@@ -467,12 +468,48 @@ test('TrailGroupMetrics：爬升/密度/关门/预计关门时刻与不可解析
   await act(async () => root.unmount())
 })
 
-test('TrailGroupBars：多组别横向对比表含空态说明与待公布，不出现假数字', async (t) => {
+test('TrailRaceMetrics：所有组别指标集中在单个 trail-metrics 区块，不重复堆叠', async (t) => {
+  await setupDom(t)
+  const root = createRoot(document.getElementById('root'))
+  await act(async () => root.render(React.createElement(TrailRaceMetrics, { race: raceA })))
+  assert.equal(document.querySelectorAll('.trail-metrics').length, 1)
+  assert.equal(document.querySelectorAll('.trail-metrics-group').length, 2)
+  const titles = [...document.querySelectorAll('.trail-metrics-group-title')].map((node) => node.textContent)
+  assert.deepEqual(titles, ['42K组', '20K组'])
+  const text = document.body.textContent
+  assert.match(text, /\+2413 \/ -2100 m/)
+  assert.match(text, /57\.9 m\/km/)
+  assert.match(text, /2027-03-21 17:30/)
+  assert.match(text, /候选制/)
+  assert.match(text, /关门时长待公布/)
+  assert.doesNotMatch(text, /NaN|undefined|Invalid/)
+  // 无组别赛事：不渲染空面板
+  await act(async () => root.render(React.createElement(TrailRaceMetrics, { race: { ...raceA, groups: [] } })))
+  assert.equal(document.querySelector('.trail-metrics-panel'), null)
+  assert.equal(document.querySelector('.trail-metrics'), null)
+  await act(async () => root.unmount())
+})
+
+test('TrailGroupBars：默认收起，点击展开/收起对比表，空态不出按钮', async (t) => {
   await setupDom(t)
   const root = createRoot(document.getElementById('root'))
   await act(async () => root.render(React.createElement(TrailGroupBars, { race: raceA })))
-  const table = document.querySelector('.trail-bars-table')
+  const toggle = document.querySelector('.trail-bars-toggle')
+  assert.ok(toggle)
+  assert.equal(toggle.getAttribute('type'), 'button')
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false')
+  assert.equal(toggle.getAttribute('aria-label'), '展开多组别横向对比')
+  assert.match(toggle.textContent, /展开/)
+  assert.ok(toggle.querySelector('.trail-bars-chevron'))
+  const body = document.querySelector('.trail-bars-body')
+  assert.ok(body)
+  assert.equal(toggle.getAttribute('aria-controls'), body.id)
+  assert.equal(body.id, 'trail-bars-body-race-a')
+  assert.equal(body.hidden, true)
+  assert.equal(document.querySelector('.trail-bars-title').textContent, '多组别横向对比')
+  const table = body.querySelector('.trail-bars-table')
   assert.ok(table)
+  assert.equal(document.querySelectorAll('.trail-bars-table').length, 1)
   assert.match(document.body.textContent, /仅提供累计爬升与关门时长，暂无赛道剖面\/关门点数据/)
   const rows = [...table.querySelectorAll('tbody tr')]
   assert.equal(rows.length, 2)
@@ -482,9 +519,21 @@ test('TrailGroupBars：多组别横向对比表含空态说明与待公布，不
   assert.match(rows[1].textContent, /20K组/)
   assert.match(rows[1].textContent, /候选制（待公布）/)
   assert.doesNotMatch(table.textContent, /NaN|undefined/)
-  // 无组别赛事：仍展示空态说明，不显示空表
+  // 点击展开：容器取消 hidden，按钮 aria-expanded/文案切换
+  await click(toggle)
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true')
+  assert.equal(toggle.getAttribute('aria-label'), '收起多组别横向对比')
+  assert.match(toggle.textContent, /收起/)
+  assert.equal(body.hidden, false)
+  // 再次点击收起
+  await click(toggle)
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false')
+  assert.equal(toggle.getAttribute('aria-label'), '展开多组别横向对比')
+  assert.equal(body.hidden, true)
+  // 无组别赛事：仍展示空态说明，不显示空表，也没有展开按钮
   await act(async () => root.render(React.createElement(TrailGroupBars, { race: { ...raceA, groups: [] } })))
   assert.equal(document.querySelector('.trail-bars-table'), null)
+  assert.equal(document.querySelector('.trail-bars-toggle'), null)
   assert.match(document.body.textContent, /仅提供累计爬升与关门时长，暂无赛道剖面\/关门点数据/)
   await act(async () => root.unmount())
 })
@@ -614,7 +663,11 @@ test('页面接入：我的赛事导出按钮与倒计时、详情加入日历�
   assert.match(raceDetail, /加入对比/)
   assert.match(raceDetail, /<IcsExportDialog/)
   assert.match(raceDetail, /groupPicker/)
-  assert.match(raceDetail, /<TrailGroupMetrics race=\{race\} group=\{g\} \/>/)
+  assert.match(raceDetail, /<TrailRaceMetrics race=\{race\} \/>/)
+  assert.doesNotMatch(raceDetail, /<TrailGroupMetrics/)
+  assert.equal((raceDetail.match(/<TrailRaceMetrics /g) || []).length, 1)
+  assert.equal((raceDetail.match(/<TrailGroupBars /g) || []).length, 1)
+  assert.equal((raceDetail.match(/<RaceReviews /g) || []).length, 1)
   assert.match(raceDetail, /<TrailGroupBars race=\{race\} \/>/)
   assert.match(raceDetail, /<CapabilityFitPanel/)
   assert.match(raceDetail, /<RaceCompareDialog/)
@@ -670,13 +723,16 @@ test('页面接入：我的赛事导出按钮与倒计时、详情加入日历�
 test('双主题：新样式在 classic 与 trail 都存在，且不新增移动端断点', () => {
   const css = read('styles.css')
   const theme = read('theme.css')
-  for (const cls of ['.compare-bar', '.decision-dialog', '.compare-table', '.fit-panel', '.fit-badge', '.trail-metrics', '.trail-bars-table', '.trail-profile', '.trail-profile-svg', '.race-compare-check', '.fit-toggle', '.compare-mode-toggle', '.ics-item-list']) {
+  for (const cls of ['.compare-bar', '.decision-dialog', '.compare-table', '.fit-panel', '.fit-badge', '.trail-metrics', '.trail-bars-table', '.trail-bars-toggle', '.trail-bars-body', '.trail-profile', '.trail-profile-svg', '.race-compare-check', '.fit-toggle', '.compare-mode-toggle', '.ics-item-list']) {
     assert.ok(css.includes(cls), `classic 缺少 ${cls}`)
   }
   for (const cls of ['.compare-bar', '.decision-dialog', '.compare-table', '.trail-profile', '.race-compare-check', '.fit-toggle', '.compare-mode-toggle', '.fit-tier-recommended', '.trail-bar-fill']) {
     assert.ok(theme.includes(`[data-theme="trail"] ${cls}`), `trail 缺少 ${cls}`)
   }
   assert.ok(theme.includes('[data-theme="trail"] .compare-mode-toggle.on'), 'trail 缺少对比模式开启态')
+  assert.ok(css.includes('.trail-bars-toggle'), `classic 缺少 ${'.trail-bars-toggle'}`)
+  assert.match(css, /\.trail-bars-toggle\[aria-expanded="true"\] \.trail-bars-chevron \{ transform: rotate\(180deg\); \}/)
+  assert.match(css, /\.trail-bars-body\[hidden\] \{ display: none; \}/)
   // 新功能样式块不得包含移动端断点（阶段 02 标记之后）
   const marker = '/* ---------- 阶段 02：发现与报名决策'
   const block = css.slice(css.indexOf(marker))

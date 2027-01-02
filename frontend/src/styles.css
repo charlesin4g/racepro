@@ -2450,6 +2450,7 @@ summary::after { content: '+'; color: var(--primary); font-weight: 700; font-siz
   .training-checkin-overlay, .training-drawer.training-checkin { animation: none; }
   .gear-modal-overlay, .gear-modal { animation: none; }
   .gear-ring-fill, .gear-section-chevron { transition: none; }
+  .trail-bars-chevron { transition: none; }
 }
 .training-checkin .tc-head {
   display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3);
@@ -3045,6 +3046,10 @@ button.training-chart-col.on { background: var(--primary-light); box-shadow: ins
 
 /* 越野组别指标与剖面 */
 .trail-metrics { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px dashed var(--border); display: grid; gap: 6px; }
+.trail-metrics-panel .trail-metrics { margin-top: 0; padding-top: 0; border-top: 0; gap: var(--space-3); }
+.trail-metrics-group { display: grid; gap: 8px; }
+.trail-metrics-group + .trail-metrics-group { padding-top: var(--space-3); border-top: 1px dashed var(--border); }
+.trail-metrics-group-title { margin: 0; font-size: var(--text-sm); font-weight: 700; color: var(--text); }
 .trail-metrics-list { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; }
 .trail-metric { display: grid; gap: 2px; }
 .trail-metric dt { display: inline-flex; align-items: center; gap: 5px; font-size: var(--text-xs); color: var(--muted); }
@@ -3052,7 +3057,20 @@ button.training-chart-col.on { background: var(--primary-light); box-shadow: ins
 .trail-metrics-note { margin: 0; font-size: var(--text-xs); color: var(--muted); line-height: 1.5; }
 .trail-metrics-empty { display: flex; align-items: center; gap: 5px; margin: var(--space-3) 0 0; font-size: var(--text-xs); color: var(--dim); }
 .trail-bars { margin-top: var(--space-4); }
+.trail-bars-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: 6px; }
 .trail-bars-title { font-size: var(--text-sm); font-weight: 700; color: var(--text); margin-bottom: 6px; }
+.trail-bars-head .trail-bars-title { margin-bottom: 0; }
+.trail-bars-toggle {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 4px 8px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface);
+  color: var(--dim); font: inherit; font-size: var(--text-xs); font-weight: 600; cursor: pointer;
+}
+.trail-bars-toggle:hover { border-color: var(--primary); color: var(--primary); }
+.trail-bars-toggle:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+.trail-bars-chevron { transition: transform var(--motion-base); }
+.trail-bars-toggle[aria-expanded="true"] .trail-bars-chevron { transform: rotate(180deg); }
+.trail-bars-body { display: grid; }
+.trail-bars-body[hidden] { display: none; }
 .trail-bars-note { margin: 0 0 8px; font-size: var(--text-xs); color: var(--muted); display: flex; align-items: center; gap: 5px; }
 .trail-bars-table { width: 100%; border-collapse: collapse; font-size: var(--text-xs); }
 .trail-bars-table th, .trail-bars-table td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }

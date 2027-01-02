@@ -9,7 +9,7 @@ import { RaceResultStats, RaceReviews } from '../components/RaceResultStats'
 import IcsExportDialog from '../components/IcsExportDialog'
 import RaceCompareBar from '../components/RaceCompareBar'
 import RaceCompareDialog from '../components/RaceCompareDialog'
-import { TrailGroupMetrics, TrailGroupBars } from '../components/TrailMetrics'
+import { TrailGroupBars, TrailRaceMetrics } from '../components/TrailMetrics'
 import CapabilityFitPanel from '../components/CapabilityFitPanel'
 import { useApp } from '../context/AppContext'
 import { toggleCompareRace, removeCompareRace, clearCompare, refreshCompareRace } from '../data/compareStore.js'
@@ -419,6 +419,7 @@ function Detail({ race }) {
               )}
             </div>
           </div>
+          {race.type === 'trail' && <TrailRaceMetrics race={race} />}
           <RaceResultStats raceId={race.id} group={selectedGroups[0] || ''} loggedIn={Boolean(session?.username)} />
           <RaceReviews raceId={race.id} />
           <div className="panel">
@@ -492,7 +493,6 @@ function Detail({ race }) {
                       </dd>
                     </div>
                   </dl>
-                  {race.type === 'trail' && <TrailGroupMetrics race={race} group={g} />}
                 </div>
               ))}
             </div>
