@@ -2751,9 +2751,6 @@ a.personal-pb-card:focus-visible { outline: 2px solid var(--focus-color); outlin
 .personal-pb-badges { grid-column: 1 / -1; display: flex; gap: var(--space-1); flex-wrap: wrap }
 .personal-pb-public-link { grid-column: 1 / -1; font-size: var(--text-xs); color: var(--primary); justify-self: start }
 
-.personal-result-standard-group-field { grid-template-columns: minmax(0, 1fr); align-items: start }
-.personal-result-standard-group-field > .personal-result-official-hint { grid-column: 1 }
-
 .stat.my-races-pb .l { display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap }
 .stat.my-races-pb .btn { padding: 2px 8px }
 

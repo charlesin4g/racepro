@@ -195,7 +195,14 @@ test('MyRaces PB 概览卡失败时显示错误与重试，不阻塞赛事列表
 // ---- RaceResults 个人最佳子区（在完整 RaceResults 中渲染） ----
 const RACE_RESULTS_NAMES = ['React', 'useEffect', 'useId', 'useRef', 'useState', 'Link', 'useApp', 'createResult', 'deleteResult', 'deleteResultTrack', 'emptyResultForm', 'fetchResultTrackSplits', 'fetchResults', 'resultStatusMeta', 'resultFormFromRecord', 'trackFileUrl', 'updateResult', 'uploadResultTrack', 'TRACK_ACCEPT', 'TRACK_CONTENT_TYPES', 'trackMapUrl', 'hasResultValue', 'rankMetrics', 'ROAD_RANK_GROUPS', 'TRAIL_RANK_GROUPS', 'validateRankFields', 'officialStatsForGroup', 'TRACK_FIELDS', 'backfillMessage', 'creationPayload', 'dirtyPayload', 'mergeConflict', 'Dropdown', 'ResultTimePicker', 'TrackMap', 'TrackSplits', 'ConfirmDialog', 'IconAlert', 'IconCalendar', 'IconChevronDown', 'IconChevronRight', 'IconClock', 'IconDownload', 'IconEdit', 'IconExpand', 'IconMountain', 'IconPlus', 'IconRoute', 'IconTrash', 'IconInfo', 'IconTrophy', 'fetchResultsSummary', 'formatSummaryTime', 'recommendStandardGroup', 'resultSourceLabel', 'standardGroupLabel', 'STANDARD_GROUPS', 'PersonalPercentile', 'RaceReviewSection', 'validateSourceUrl', 'resultSourceMeta', 'normalizeSourceUrl', 'listGear', 'gearItemsFrom', 'gearNameForRecord', 'gearSelectValue', 'gearSelectOptions']
 
-async function mountRaceResults(t, { summaryImpl, myRaces = [] }) {
+async function mountRaceResults(t, {
+  summaryImpl,
+  myRaces = [],
+  liveRace = null,
+  groups = [],
+  item = { raceId: 'race-a', name: '当前赛事', date: '2026-01-01', type: 'marathon' },
+  createImpl = async () => ({}),
+}) {
   const { React, act, createRoot, dom } = await withDom(t)
   const slice = detailSource.slice(detailSource.indexOf('function OfficialHint'), detailSource.indexOf('function RacePhotos'))
   const code = transformSync(slice, { loader: 'jsx' }).code
@@ -205,7 +212,7 @@ async function mountRaceResults(t, { summaryImpl, myRaces = [] }) {
   const vals = [
     React, React.useEffect, React.useId, React.useRef, React.useState, LinkStub,
     () => ({ openLogin() {}, isLoggedIn: true, session: { loading: false }, myRaces }),
-    async () => ({}), async () => ({}), async () => ({}),
+    createImpl, async () => ({}), async () => ({}),
     results.emptyResultForm, async () => null, async () => [],
     results.resultStatusMeta, results.resultFormFromRecord, results.trackFileUrl,
     async () => ({}), async () => ({}),
@@ -220,7 +227,7 @@ async function mountRaceResults(t, { summaryImpl, myRaces = [] }) {
   const RaceResults = new Function(...RACE_RESULTS_NAMES, `${code}; return RaceResults`)(...vals)
   const root = createRoot(document.getElementById('root'))
   await act(async () => {
-    root.render(React.createElement(RaceResults, { item: { raceId: 'race-a', name: '当前赛事', date: '2026-01-01', type: 'marathon' }, liveRace: null, groups: [] }))
+    root.render(React.createElement(RaceResults, { item, liveRace, groups }))
   })
   await act(async () => { await Promise.resolve(); await Promise.resolve() })
   return { React, act, root, dom }
@@ -288,11 +295,13 @@ test('RaceResults 个人最佳子区：空态、错误态与重试、骨架加�
   await errorUi.act(async () => { errorUi.root.unmount() })
 })
 
-test('成绩表单包含「标准距离组别」下拉与推荐提示，且不新增独立成绩入口', () => {
-  assert.match(detailSource, /<label htmlFor="result-standard-group">标准距离组别<\/label>/)
-  assert.match(detailSource, /ariaLabel="标准距离组别"/)
-  assert.match(detailSource, /未选择（不参与 PB）/)
-  assert.match(detailSource, /按赛事距离自动推荐用于个人最佳（PB）的组别，可手动改选「其他」/)
+test('成绩表单移除「标准距离组别」字段，新建时仍按赛事距离自动推导 PB 组别，且不新增独立成绩入口', async (t) => {
+  assert.doesNotMatch(detailSource, /<label htmlFor="result-standard-group">标准距离组别<\/label>/)
+  assert.doesNotMatch(detailSource, /id="result-standard-group"/)
+  assert.doesNotMatch(detailSource, /ariaLabel="标准距离组别"/)
+  assert.doesNotMatch(detailSource, /personal-result-standard-group-field/)
+  assert.doesNotMatch(detailSource, /未选择（不参与 PB）/)
+  assert.doesNotMatch(detailSource, /onFieldChange\('standardGroup'/)
   assert.match(detailSource, /recommendStandardGroup\(initialDistance\)/)
   assert.match(detailSource, /<RacePrep item=\{item\} liveRace=\{liveRace\} \/>/)
   const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
@@ -300,6 +309,28 @@ test('成绩表单包含「标准距离组别」下拉与推荐提示，且不�
   // 禁止恢复独立成绩入口 / 成绩中心
   assert.doesNotMatch(app, /#results|ResultsPage|results-center/)
   assert.doesNotMatch(roles, /'results'|"results"/)
+
+  const created = []
+  const ui = await mountRaceResults(t, {
+    summaryImpl: async () => ({ totals: { results: 0, finished: 0 }, groups: [] }),
+    liveRace: { raceId: 'race-a', name: '当前赛事', date: '2026-01-01', type: 'marathon', distance: '42.195' },
+    createImpl: async (form) => { created.push(form); return { id: '9' } },
+  })
+  const createTrigger = document.querySelector('[data-result-create-trigger]')
+  assert.ok(createTrigger)
+  await ui.act(async () => { createTrigger.click() })
+  const form = document.querySelector('form.personal-result-form')
+  assert.ok(form)
+  assert.equal(document.getElementById('result-standard-group'), null)
+  assert.equal(document.querySelector('.personal-result-standard-group-field'), null)
+  assert.doesNotMatch(form.textContent, /标准距离组别/)
+  await ui.act(async () => {
+    form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))
+  })
+  await ui.act(async () => { await Promise.resolve(); await Promise.resolve() })
+  assert.equal(created.length, 1)
+  assert.equal(created[0].standardGroup, '全马')
+  await ui.act(async () => { ui.root.unmount() })
 })
 
 test('训练统计面板：点击周柱可下钻该周训练，口径说明常驻，且仍保留无障碍文字表', async (t) => {

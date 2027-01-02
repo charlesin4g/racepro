@@ -29,7 +29,6 @@ import {
   trackFileUrl,
   updateResult,
   uploadResultTrack,
-  STANDARD_GROUPS,
   TRACK_ACCEPT,
   TRACK_CONTENT_TYPES,
 } from '../data/results'
@@ -403,20 +402,6 @@ function ResultForm({
               onChange={(event) => onFieldChange('bibNo', event.target.value)}
               maxLength={20}
             />
-          </div>
-          <div className="field-block personal-result-standard-group-field">
-            <label htmlFor="result-standard-group">标准距离组别</label>
-            <Dropdown
-              id="result-standard-group"
-              value={form.standardGroup || ''}
-              onChange={(value) => onFieldChange('standardGroup', value)}
-              ariaLabel="标准距离组别"
-              options={[
-                { value: '', label: '未选择（不参与 PB）' },
-                ...STANDARD_GROUPS.map((group) => ({ value: group, label: standardGroupLabel(group) })),
-              ]}
-            />
-            <p className="personal-result-official-hint">按赛事距离自动推荐用于个人最佳（PB）的组别，可手动改选「其他」；未选择不参与 PB。</p>
           </div>
           <div className="field-block personal-result-source-field">
             <label htmlFor="result-source-url">来源链接</label>
@@ -827,7 +812,8 @@ function RaceResults({ item, liveRace, groups }) {
   const [state, setState] = useState({ loading: true, results: [], error: '' })
   const [pbState, setPbState] = useState({ loading: true, groups: [], error: '' })
   const pbSeq = useRef(0)
-  const standardGroupTouched = useRef(false)
+  // 编辑已有成绩时保留其已保存的标准距离组别，不随参赛组别变化自动覆盖。
+  const standardGroupLocked = useRef(false)
   const [formOpen, setFormOpen] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [form, setForm] = useState(emptyResultForm)
@@ -1010,9 +996,9 @@ function RaceResults({ item, liveRace, groups }) {
     return () => { active = false }
   }, [session.loading, isLoggedIn])
 
-  // 新建表单在赛事详情（实时数据）到达后补一次推荐；用户未手动改选过才生效。
+  // 新建表单在赛事详情（实时数据）到达后补一次推荐。
   useEffect(() => {
-    if (!formOpen || editingId || standardGroupTouched.current) return
+    if (!formOpen || editingId || standardGroupLocked.current) return
     if (form.standardGroup) return
     const distance = officialStatsForGroup(liveRace, form.groupName).distanceKm || liveRace?.distance || ''
     const recommended = recommendStandardGroup(distance)
@@ -1084,7 +1070,7 @@ function RaceResults({ item, liveRace, groups }) {
     setIncompleteTimes({})
     setEditingId(null)
     const initialGroup = groups[0] || ''
-    standardGroupTouched.current = false
+    standardGroupLocked.current = false
     const initialDistance = officialStatsForGroup(liveRace, initialGroup).distanceKm || liveRace?.distance || ''
     setForm({
       ...emptyResultForm(),
@@ -1116,7 +1102,7 @@ function RaceResults({ item, liveRace, groups }) {
     setFormOpen(false)
     setEditingId(record.id)
     setIncompleteTimes({})
-    standardGroupTouched.current = true
+    standardGroupLocked.current = true
     // 历史成绩可能没有 raceType / raceId，用当前赛事详情补齐，避免编辑越野成绩时被误判为路跑。
     setForm(resultFormFromRecord(record, { raceId: item.raceId, raceType: raceTypeFallback }))
     setFormError('')
@@ -1193,9 +1179,8 @@ function RaceResults({ item, liveRace, groups }) {
     const old = baseline.current ? resultFormFromRecord(baseline.current, { raceId: item.raceId, raceType: raceTypeFallback })[field] : ''
     if (String(value ?? '') === String(old ?? '')) dirty.current.delete(field)
     else dirty.current.add(field)
-    if (field === 'standardGroup') standardGroupTouched.current = true
-    if (field === 'groupName' && !standardGroupTouched.current) {
-      // 新建时按所选组别/赛事的距离推荐标准距离组别；用户手动改选后不再自动覆盖。
+    if (field === 'groupName' && !standardGroupLocked.current) {
+      // 新建时按所选组别/赛事的距离自动推荐标准距离组别；编辑已有成绩时保留已保存的组别。
       const distance = officialStatsForGroup(liveRace, value).distanceKm || liveRace?.distance || ''
       const recommended = recommendStandardGroup(distance)
       const baselineGroup = baseline.current ? String(resultFormFromRecord(baseline.current, { raceId: item.raceId, raceType: raceTypeFallback }).standardGroup ?? '') : ''
