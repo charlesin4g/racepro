@@ -7,6 +7,7 @@ FROM node:22-bookworm-slim
 WORKDIR /app
 COPY --from=deps /app/backend /app/backend
 COPY backend/ backend/
+COPY shared/ shared/
 COPY frontend/dist/ frontend/dist/
 RUN test -s frontend/dist/status.json
 COPY readonly.mjs admin*.mjs ./

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
@@ -8,6 +8,8 @@ import {
   ADMIN_BACKEND_FILES,
   BASE_CONFIG_FILES,
   ADMIN_CONFIG_FILES,
+  BASE_SHARED_FILES,
+  stagedSharedFiles,
   allBackendFiles,
   stagedFiles,
   transformStagedBackendFile,
@@ -27,6 +29,10 @@ function copySource(t) {
   for (const file of [...BASE_CONFIG_FILES, ...ADMIN_CONFIG_FILES]) {
     cpSync(join(repo, file), join(dir, file))
   }
+  mkdirSync(join(dir, 'shared'), { recursive: true })
+  for (const file of stagedSharedFiles()) {
+    cpSync(join(repo, 'shared', file), join(dir, 'shared', file))
+  }
   return dir
 }
 
@@ -36,6 +42,8 @@ test('repo staging manifest validates both modes and matches .dockerignore', () 
     assert.deepEqual(payload.files, stagedFiles(mode))
     assert.equal(payload.files.length, new Set(payload.files).size)
     assert.ok(payload.files.includes('schema-checks.mjs'))
+    assert.deepEqual(payload.sharedFiles, stagedSharedFiles())
+    assert.deepEqual([...payload.sharedContents.keys()], BASE_SHARED_FILES)
   }
   const ignoreLines = new Set(readFileSync(join(repo, '.dockerignore'), 'utf8')
     .split(/\r?\n/)
@@ -44,6 +52,8 @@ test('repo staging manifest validates both modes and matches .dockerignore', () 
   assert.deepEqual([...ignoreLines].sort(), [...allBackendFiles()].sort())
   assert.ok(readFileSync(join(repo, '.dockerignore'), 'utf8').includes('!admin.mjs'))
   assert.ok(readFileSync(join(repo, '.dockerignore'), 'utf8').includes('!readonly.mjs'))
+  assert.ok(readFileSync(join(repo, '.dockerignore'), 'utf8').includes('!shared/race-id.mjs'))
+  assert.deepEqual(BASE_SHARED_FILES, ['race-id.mjs'])
   assert.ok(BASE_BACKEND_FILES.includes('ai-import.mjs'))
   assert.ok(BASE_BACKEND_FILES.includes('private-ai-import.mjs'))
   assert.deepEqual(ADMIN_BACKEND_FILES, ['isolated-store.mjs', 'admin-proxy.mjs'])
@@ -109,5 +119,17 @@ test('stage build fails when .dockerignore does not allow a staged file', (t) =>
       config: ADMIN_CONFIG_FILES,
     }),
     /!backend\/gpx-stats\.mjs/,
+  )
+})
+
+test('closure validation allows staged shared imports and rejects unstaged shared modules', (t) => {
+  const dir = copySource(t)
+  const server = join(dir, 'backend', 'server.mjs')
+  const original = readFileSync(server, 'utf8')
+  assert.doesNotThrow(() => buildStagedPayload({ sourceDir: dir, mode: 'readonly' }))
+  writeFileSync(server, original + "\nimport '../shared/not-staged.mjs'\n")
+  assert.throws(
+    () => buildStagedPayload({ sourceDir: dir, mode: 'admin' }),
+    /server\.mjs imports unstaged runtime module \.\.\/shared\/not-staged\.mjs/,
   )
 })

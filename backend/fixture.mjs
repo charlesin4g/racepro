@@ -72,6 +72,8 @@ export async function fixture(withExamples = false) {
     await db.query(migration('review-recommendation'))
     await db.query(migration('ai-import'))
     await db.query(migration('ai-import'))
+    await db.query(readFileSync(new URL('./race-short-ids-up.sql', import.meta.url), 'utf8'))
+    await db.query(readFileSync(new URL('./race-short-ids-up.sql', import.meta.url), 'utf8')) // upgrade must be repeatable
     if (withExamples) {
       const { races } = JSON.parse(readFileSync(new URL('./seed.json', import.meta.url)))
       for (const r of races)

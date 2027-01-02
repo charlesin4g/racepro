@@ -40,6 +40,10 @@ export const ADMIN_BACKEND_FILES = [
   'admin-proxy.mjs',
 ]
 
+// 仓库根 shared/ 的纯 ESM 运行时模块：后端直接 import（如 ../shared/race-id.mjs），
+// 构建阶段放到镜像 /app/shared/，与 backend/ 同级。
+export const BASE_SHARED_FILES = ['race-id.mjs']
+
 export const BASE_CONFIG_FILES = ['Dockerfile', 'compose.yaml', '.dockerignore', 'readonly.mjs']
 export const ADMIN_CONFIG_FILES = ['admin.mjs']
 
@@ -51,6 +55,10 @@ export function stagedFiles(mode) {
 export function stagedConfig(mode) {
   if (mode !== 'admin' && mode !== 'readonly') throw Error(`Unknown stage mode: ${mode}`)
   return mode === 'admin' ? [...BASE_CONFIG_FILES, ...ADMIN_CONFIG_FILES] : [...BASE_CONFIG_FILES]
+}
+
+export function stagedSharedFiles() {
+  return [...BASE_SHARED_FILES]
 }
 
 export function allBackendFiles() {
@@ -87,20 +95,21 @@ export function extractLocalImports(code) {
   return [...specs]
 }
 
-export function dockerignoreRequiredEntries(files, config) {
+export function dockerignoreRequiredEntries(files, config, sharedFiles = []) {
   const required = files.map((file) => `!backend/${file}`)
+  for (const file of sharedFiles) required.push(`!shared/${file}`)
   for (const file of config) {
     if (file === 'readonly.mjs' || file === 'admin.mjs') required.push(`!${file}`)
   }
   return required
 }
 
-export function validateDockerignore({ sourceDir, files, config }) {
+export function validateDockerignore({ sourceDir, files, config, sharedFiles = [] }) {
   const lines = new Set(readFileSync(join(sourceDir, '.dockerignore'), 'utf8')
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean))
-  const missing = dockerignoreRequiredEntries(files, config).filter((entry) => !lines.has(entry))
+  const missing = dockerignoreRequiredEntries(files, config, sharedFiles).filter((entry) => !lines.has(entry))
   if (missing.length) {
     throw Error(`.dockerignore does not allow staged files: ${missing.join(', ')}`)
   }
@@ -110,20 +119,44 @@ export function buildStagedPayload({ sourceDir, mode }) {
   const admin = mode === 'admin'
   const files = stagedFiles(mode)
   const config = stagedConfig(mode)
+  const sharedFiles = stagedSharedFiles()
   const stagedSet = new Set(files)
+  const stagedSharedSet = new Set(sharedFiles)
   const backendContents = new Map()
   for (const file of files) {
     const raw = readFileSync(join(sourceDir, 'backend', file))
     backendContents.set(file, transformStagedBackendFile(file, raw, { admin }))
   }
+  const sharedContents = new Map()
+  for (const file of sharedFiles) {
+    const raw = readFileSync(join(sourceDir, 'shared', file))
+    sharedContents.set(file, Buffer.isBuffer(raw) ? raw : Buffer.from(raw))
+  }
+  function assertStagedImport(owner, baseDir, spec) {
+    const resolved = resolve(baseDir, spec)
+    const rel = relative(sourceDir, resolved).split(sep).join('/')
+    if (rel.startsWith('shared/')) {
+      if (!stagedSharedSet.has(rel.slice('shared/'.length)))
+        throw Error(`${owner} imports unstaged runtime module ${spec}`)
+      return
+    }
+    if (rel.startsWith('backend/')) {
+      if (!stagedSet.has(rel.slice('backend/'.length)))
+        throw Error(`${owner} imports unstaged runtime module ${spec}`)
+      return
+    }
+    throw Error(`${owner} imports unstaged runtime module ${spec}`)
+  }
   for (const file of files) {
     for (const spec of extractLocalImports(backendContents.get(file).toString('utf8'))) {
       if (!/\.mjs$/.test(spec)) continue
-      const resolved = resolve(join(sourceDir, 'backend'), spec)
-      const rel = relative(join(sourceDir, 'backend'), resolved).split(sep).join('/')
-      if (rel.startsWith('..') || !stagedSet.has(rel)) {
-        throw Error(`${file} imports unstaged runtime module ${spec}`)
-      }
+      assertStagedImport(file, join(sourceDir, 'backend'), spec)
+    }
+  }
+  for (const file of sharedFiles) {
+    for (const spec of extractLocalImports(sharedContents.get(file).toString('utf8'))) {
+      if (!/\.mjs$/.test(spec)) continue
+      assertStagedImport(`shared/${file}`, join(sourceDir, 'shared'), spec)
     }
   }
   for (const configFile of config) {
@@ -136,6 +169,6 @@ export function buildStagedPayload({ sourceDir, mode }) {
       }
     }
   }
-  validateDockerignore({ sourceDir, files, config })
-  return { files, config, backendContents }
+  validateDockerignore({ sourceDir, files, config, sharedFiles })
+  return { files, config, sharedFiles, backendContents, sharedContents }
 }

@@ -1,7 +1,7 @@
 import { databaseError } from './postgres.mjs'
 import { createServer } from 'node:http'
 import { openStore } from './store.mjs'
-import { randomUUID } from 'node:crypto'
+import { isLegacyUuidId } from '../shared/race-id.mjs'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -399,7 +399,91 @@ function profilePayload(row, user, avatarOrigin, avatarConfig) {
     idCardMasked: maskIdCard(idCard),
   }
 }
+const API_RACE_ID_PATHS = [
+  { pattern: /^(\/api\/v1\/races\/)([^/]+)(\/review|\/reviews|\/result-stats)?$/, readRedirect: true },
+  { pattern: /^(\/api\/v1\/admin\/races\/)([^/]+)(\/import-evidence)?$/, readRedirect: true },
+  { pattern: /^(\/api\/v1\/me\/races\/)([^/]+)()$/, readRedirect: false },
+]
+function matchApiRacePath(pathname) {
+  for (const entry of API_RACE_ID_PATHS) {
+    const match = entry.pattern.exec(pathname)
+    if (!match) continue
+    let id = match[2]
+    try { id = decodeURIComponent(id) } catch {}
+    return { prefix: match[1], rawId: match[2], id, suffix: match[3] || '', readRedirect: entry.readRedirect }
+  }
+  return null
+}
+function rawQuery(req) {
+  const value = typeof req.url === 'string' ? req.url : ''
+  const index = value.indexOf('?')
+  return index >= 0 ? value.slice(index) : ''
+}
+// 旧 UUID 赛事 id 解析：仅小写 UUID 形态查映射，未命中或查询失败按原值放行。
+async function resolveRaceIdValue(value) {
+  if (typeof value !== 'string') return value
+  const text = value.trim()
+  if (!isLegacyUuidId(text)) return value
+  try {
+    const resolved = await db.resolveRaceId(text)
+    return resolved && resolved !== text ? resolved : value
+  } catch (error) {
+    console.error('赛事 ID 重定向查询失败:', error?.message || error)
+    return value
+  }
+}
+// API 路由分发前的统一解析：
+// - GET/HEAD 命中映射：301 到新 id 路径（保留原始 query；管理端先校验管理员身份）；
+// - 写请求命中映射：直接改写路径为新 id 后正常处理（不返回 301，避免方法被改写）；
+// - 查询参数 raceId 按映射替换（不 301）。
+async function applyRaceIdResolution(req, url, res) {
+  const pathMatch = matchApiRacePath(url.pathname)
+  if (pathMatch) {
+    const resolved = await resolveRaceIdValue(pathMatch.id)
+    if (resolved !== pathMatch.id) {
+      const newPath = pathMatch.prefix + encodeURIComponent(resolved) + pathMatch.suffix
+      const isRead = req.method === 'GET' || req.method === 'HEAD'
+      if (isRead && pathMatch.readRedirect) {
+        if (url.pathname.startsWith('/api/v1/admin/')) await auth.requireAdmin(req)
+        if (res) {
+          res.writeHead(301, { Location: newPath + rawQuery(req) })
+          res.end()
+          return true
+        }
+      } else if (!isRead) {
+        url.pathname = newPath
+      }
+    }
+  }
+  if (url.searchParams.has('raceId')) {
+    const values = url.searchParams.getAll('raceId')
+    const mapped = []
+    let changed = false
+    for (const value of values) {
+      const resolved = await resolveRaceIdValue(value)
+      mapped.push(resolved)
+      if (resolved !== value) changed = true
+    }
+    if (changed) {
+      url.searchParams.delete('raceId')
+      for (const value of mapped) url.searchParams.append('raceId', value)
+    }
+  }
+  return false
+}
+async function resolveMigrationRaceIds(items) {
+  const cache = new Map()
+  return Promise.all(items.map(async (item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item) || typeof item.raceId !== 'string') return item
+    const trimmed = item.raceId.trim()
+    if (!isLegacyUuidId(trimmed)) return item
+    if (!cache.has(trimmed)) cache.set(trimmed, await resolveRaceIdValue(trimmed))
+    const resolved = cache.get(trimmed)
+    return resolved !== trimmed ? { ...item, raceId: resolved } : item
+  }))
+}
 async function api(req, url, res, trustedPrivateImport = false, requestHost = '') {
+  if (await applyRaceIdResolution(req, url, res)) return undefined
   const avatarOrigin = requestHost || req.headers.host
   const avatarConfig = s3Config()
   if (url.pathname === '/api/v1/profile' && req.method === 'GET') {
@@ -450,6 +534,7 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
   if (url.pathname === '/api/v1/results' && req.method === 'POST') {
     const user = await auth.requireUser(req)
     const data = await body(req)
+    if (Object.hasOwn(data, 'raceId')) data.raceId = await resolveRaceIdValue(data.raceId)
     const raceType = await resolveResultRaceType(user.id, data)
     const input = buildResultInput(data, {}, {
       raceType,
@@ -472,7 +557,8 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     ) {
       throw new UrlImportError('invalid_url', IMPORT_MESSAGES.invalid_request, { status: 422 })
     }
-    const raceId = typeof data.raceId === 'string' ? data.raceId.trim() : undefined
+    let raceId = typeof data.raceId === 'string' ? data.raceId.trim() : undefined
+    if (raceId) raceId = await resolveRaceIdValue(raceId)
     return urlImporter.importUrl({ userId: user.id, raceId, url: data.url })
   }
   const resultMatch = /^\/api\/v1\/results\/(\d+)$/.exec(url.pathname)
@@ -481,6 +567,7 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     const id = resultMatch[1]
     if (req.method === 'PUT' || req.method === 'PATCH') {
       const data = await body(req)
+      if (Object.hasOwn(data, 'raceId')) data.raceId = await resolveRaceIdValue(data.raceId)
       return withResultLock(id, async () => {
         const current = await db.findResult(user.id, id)
         if (!current) fail(404, '未找到该成绩记录')
@@ -599,6 +686,7 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     }
     if (req.method === 'PUT') {
       const data = await body(req)
+      if (typeof data.raceId === 'string') data.raceId = await resolveRaceIdValue(data.raceId)
       const entry = normalizeChecklistEntry(data)
       const saved = await db.saveGearChecklist(user.id, entry)
       if (!saved) fail(404, '未找到该赛事。')
@@ -667,6 +755,7 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     if (req.method === 'GET') return db.listMyRaces(user.id)
     if (req.method === 'POST') {
       const data = await body(req)
+      if (typeof data.raceId === 'string') data.raceId = await resolveRaceIdValue(data.raceId)
       const input = buildMyRaceCreate(data)
       const { record, created } = await db.addMyRace(user.id, input)
       res.statusCode = created ? 201 : 200
@@ -678,7 +767,7 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     const user = await auth.requireUser(req)
     if (req.method !== 'POST') fail(405, 'Method not allowed')
     const data = await body(req, MIGRATION_BODY_LIMIT)
-    const items = validateMigrationItems(data.items)
+    const items = await resolveMigrationRaceIds(validateMigrationItems(data.items))
     const existing = await db.listMyRaces(user.id)
     return dryRunMyRaceMigration(items, existing)
   }
@@ -686,7 +775,7 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     const user = await auth.requireUser(req)
     if (req.method !== 'POST') fail(405, 'Method not allowed')
     const data = await body(req, MIGRATION_BODY_LIMIT)
-    const items = validateMigrationItems(data.items)
+    const items = await resolveMigrationRaceIds(validateMigrationItems(data.items))
     return db.applyMigration(user.id, items)
   }
   if (url.pathname === '/api/v1/me/races/migration-status') {
@@ -702,6 +791,7 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     if (req.method === 'PUT') {
       if (!raceId) fail(422, '赛事 ID 无效。')
       const data = await body(req)
+      if (typeof data.raceId === 'string') data.raceId = await resolveRaceIdValue(data.raceId)
       const input = buildMyRaceUpdate(data, raceId)
       const updated = await db.updateMyRaceGroups(user.id, raceId, input.selectedGroups)
       if (!updated) fail(404, '未找到该个人赛事')
@@ -900,7 +990,7 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     const sourceName = typeof data.sourceName === 'string' && data.sourceName.trim()
       ? data.sourceName.trim().slice(0, 120) : 'AI 抓取'
     return record(await db.importRace({
-      id: randomUUID(), identityKey, sourceName, sourceUrl: form.sourceUrl,
+      identityKey, sourceName, sourceUrl: form.sourceUrl,
       payload: JSON.stringify(manual(form, false)), generateCodes: true,
     }), true)
   }
@@ -1182,11 +1272,11 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
   const data = await body(req)
   const now = new Date().toISOString()
   if (!id) {
-    const key = randomUUID()
     const form = validate(data)
     if (['AI 抓取', '每日赛事检索(补录)'].includes(form.sourceType))
       form.reviewStatus = 'auto_fetched'
-    return record(await db.insert(key, JSON.stringify(manual(form, false)), now), true)
+    // 赛事 id 由服务端生成 8 位短码并在主键冲突时重试；忽略客户端传入的任何自定义 id。
+    return record(await db.createRace(JSON.stringify(manual(form, false))), true)
   }
   const prev = record(await db.find(id, true), true)
   check(
@@ -1234,6 +1324,7 @@ const server = createServer(async (req, res) => {
         fail(403, '来源不匹配')
       req.headers.host = requestHost
       const result = await api(req, url, res, false, requestHost)
+      if (res.writableEnded) return
       if (url.pathname === '/api/v1/me/races' && req.method === 'POST') {
         // POST 个人赛事由路由按新建/已存在分别设置 201/200。
       } else {
@@ -1251,6 +1342,27 @@ const server = createServer(async (req, res) => {
       }
       res.end(JSON.stringify(result))
       return
+    }
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      const pageMatch = /^\/(m\/)?races\/([^/]+)$/.exec(url.pathname)
+      if (pageMatch) {
+        let pageId = pageMatch[2]
+        try { pageId = decodeURIComponent(pageId) } catch {}
+        let resolved = null
+        try {
+          resolved = await db.resolveRaceId(pageId)
+        } catch (error) {
+          // 映射表查询失败不影响正常页面加载，回退 index.html。
+          console.error('赛事页面重定向查询失败:', error?.message || error)
+        }
+        if (resolved && resolved !== pageId) {
+          res.writeHead(301, {
+            Location: `/${pageMatch[1] || ''}races/${encodeURIComponent(resolved)}` + rawQuery(req),
+          })
+          res.end()
+          return
+        }
+      }
     }
     if (req.method !== 'GET') fail(405, '仅支持 GET')
     if (url.pathname === '/status.json') {

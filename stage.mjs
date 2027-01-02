@@ -62,7 +62,7 @@ const baseEnv = stripFrontendMapEnv(process.env)
 
 // Validate runtime imports and .dockerignore consistency and prepare the exact
 // backend file contents for the admin release image.
-const { files, config, backendContents } = buildStagedPayload({ sourceDir: source, mode: 'admin' })
+const { files, config, sharedFiles, backendContents, sharedContents } = buildStagedPayload({ sourceDir: source, mode: 'admin' })
 const ui = join(source, 'frontend')
 const mobile = join(source, 'mobile')
 const viteBin = join(ui, 'node_modules', 'vite', 'bin', 'vite.js')
@@ -78,6 +78,10 @@ for (const file of config) {
 }
 for (const file of files) {
   writeFileSync(join(out, 'backend', file), backendContents.get(file))
+}
+if (sharedFiles.length) mkdirSync(join(out, 'shared'), { recursive: true })
+for (const file of sharedFiles) {
+  writeFileSync(join(out, 'shared', file), sharedContents.get(file))
 }
 
 for (const mode of ['production', 'admin']) {

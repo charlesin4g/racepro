@@ -324,6 +324,12 @@ export async function publicStore(pool, statusMap, { logSource = true } = {}) {
       const { rows } = await pool.query('SELECT 1 FROM races WHERE id=$1', [id])
       return rows.length > 0
     },
+    // 旧 UUID 赛事 id → 新短码（public.race_id_redirects）；未命中原样返回。
+    resolveRaceId: async (id) => {
+      if (typeof id !== 'string' || !id || id.length > 200) return id
+      const { rows } = await pool.query('SELECT new_id FROM public.race_id_redirects WHERE old_id=$1', [id])
+      return rows[0]?.new_id || id
+    },
     reviewPage,
     myReview,
     countPage: async (page) => {

@@ -13,6 +13,7 @@ PC 端（`frontend/`）与移动端（`mobile/`）共用的纯 ESM 规则模块�
 
 | 模块 | 用途 |
 | --- | --- |
+| `race-id.mjs` | 赛事 8 位短码生成（字符集/长度/安全随机）与旧 UUID 判定 |
 | `raceOfficialStats.js` | 官方距离/爬升解析与组别官方数据 |
 | `raceTime.js` | 上海时区日期时间解析、关门时长与倒计时 |
 | `raceDetailUtils.js` | 组别积分/距离与参赛要求文案清洗 |

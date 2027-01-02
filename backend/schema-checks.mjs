@@ -595,6 +595,53 @@ export async function assertEditorSchema(pool) {
   }
 }
 
+const RACE_REDIRECTS_REQUIRED_TYPES = {
+  old_id: 'text',
+  new_id: 'text',
+  created_at: 'timestamp with time zone',
+}
+
+// 赛事短码迁移（backend/race-short-ids-up.sql）：旧→新映射表结构、主键/唯一约束，
+// 以及 races 表中不得残留旧 UUID 形态的赛事 id。
+export async function assertRaceShortIdSchema(pool) {
+  const rows = await fetchColumns(pool, 'race_id_redirects')
+  if (!rows.length) {
+    throw Error('Missing public.race_id_redirects table. Apply backend/race-short-ids-up.sql to the target database.')
+  }
+  const { missing, incompatible } = describeTypeMismatches(rows, RACE_REDIRECTS_REQUIRED_TYPES)
+  if (missing.length || incompatible.length) {
+    throw Error('Incompatible public.race_id_redirects schema (missing columns: ' +
+      (missing.length ? missing.join(', ') : 'none') + '; incompatible types: ' +
+      (incompatible.length ? incompatible.join(', ') : 'none') + '). ' +
+      'Apply backend/race-short-ids-up.sql after resolving the existing race_id_redirects table.')
+  }
+  const { rows: constraints } = await pool.query(`
+    SELECT contype, pg_get_constraintdef(oid) AS definition
+    FROM pg_constraint
+    WHERE conrelid = 'public.race_id_redirects'::regclass`)
+  const hasOldIdPrimaryKey = constraints.some((row) =>
+    row.contype === 'p' && /PRIMARY KEY\s*\(old_id\)/i.test(row.definition))
+  const hasNewIdUnique = constraints.some((row) =>
+    row.contype === 'u' && /UNIQUE\s*\(new_id\)/i.test(row.definition))
+  if (!hasOldIdPrimaryKey || !hasNewIdUnique) {
+    throw Error('Incompatible public.race_id_redirects schema (constraints must keep PRIMARY KEY (old_id) and UNIQUE (new_id)). ' +
+      'Apply backend/race-short-ids-up.sql to the target database.')
+  }
+  const { rows: [residue] } = await pool.query(`
+    SELECT count(*)::int AS count
+    FROM public.races
+    WHERE id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`)
+  if (Number(residue?.count || 0) > 0) {
+    throw Error(`public.races still contains ${residue.count} legacy UUID race id(s). Apply backend/race-short-ids-up.sql to the target database.`)
+  }
+  return {
+    table: 'public.race_id_redirects',
+    columns: rows.length,
+    requiredColumns: Object.keys(RACE_REDIRECTS_REQUIRED_TYPES).length,
+    constraints: ['PRIMARY KEY (old_id)', 'UNIQUE (new_id)'],
+  }
+}
+
 const SCHEMA_CHECKS = [
   ['results', assertResultsSchema],
   ['photos', assertPhotosSchema],
@@ -605,6 +652,7 @@ const SCHEMA_CHECKS = [
   ['accounts', assertAccountsSchema],
   ['reviews', assertReviewsSchema],
   ['gear', assertGearSchema],
+  ['short-ids', assertRaceShortIdSchema],
 ]
 
 // Runs every check in order, stopping at the first failure. The thrown error

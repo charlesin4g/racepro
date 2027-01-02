@@ -3,6 +3,7 @@ import { mergeScrapedForm, nonEmptyFields, observedFields, hasSourceConflict, ca
 import { AI_IMPORT_KEY_PATTERN, AI_IMPORT_SCOPE, generateAiImportKey, hashAiImportKey } from './ai-import-keys.mjs'
 import { planMyRaceMigration, sameSelectedGroups } from './race-my-races.mjs'
 import { reviewAuthor } from './reviews.mjs'
+import { generateRaceShortId } from '../shared/race-id.mjs'
 import { encode, checkConstraintError } from './auth.mjs'
 import {
   buildGearPhotoUrl,
@@ -22,6 +23,29 @@ function duplicateRaceError() {
 function isUniqueViolation(error) {
   return error?.code === '23505'
 }
+export const RACE_SHORT_ID_MAX_ATTEMPTS = 4
+// 仅 races 主键冲突（PGlite / PostgreSQL 均为 23505，约束 races_pkey，table=races）视为短码撞车可重试；
+// 其它唯一冲突（如 race_import_identities、race_groups）保持原有错误语义。
+export function isRacePrimaryKeyConflict(error) {
+  return error?.code === '23505' && (error.constraint === 'races_pkey' || error.table === 'races')
+}
+
+// 生成赛事短码并插入；主键冲突时重新生成重试，最多 3 次重试（共 4 次尝试），仍失败抛 500。
+export async function insertRaceWithShortId(attempt, {
+  generate = generateRaceShortId,
+  maxAttempts = RACE_SHORT_ID_MAX_ATTEMPTS,
+} = {}) {
+  for (let index = 0; index < maxAttempts; index += 1) {
+    const id = generate()
+    try {
+      return await attempt(id)
+    } catch (error) {
+      if (!isRacePrimaryKeyConflict(error)) throw error
+    }
+  }
+  throw Object.assign(Error('生成赛事 ID 失败，请重试。'), { status: 500 })
+}
+
 async function withTransaction(pool, fn) {
   if (typeof pool.connect !== 'function') return fn(pool)
   const client = await pool.connect()
@@ -292,7 +316,7 @@ async function save(client, id, payload, create, options = {}) {
 }
 
 export function isolatedStore(pool, reads, allowSetup) {
-  async function importRace({ id, payload, identityKey, sourceName, sourceUrl, generateCodes = false }) {
+  async function importRaceAttempt({ id, payload, identityKey, sourceName, sourceUrl, generateCodes = false }) {
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
@@ -407,11 +431,16 @@ export function isolatedStore(pool, reads, allowSetup) {
       return row
     } catch (error) {
       await client.query('ROLLBACK')
+      if (isRacePrimaryKeyConflict(error)) throw error
       if (error.code === '23505') throw Object.assign(Error('Concurrent race identity import; retry'), { status: 409 })
       throw error
     } finally {
       client.release()
     }
+  }
+  // 幂等导入：identityKey 命中既有赛事时走更新（新生成的短码不使用），仅新建赛事时用短码并做冲突重试。
+  async function importRace(params) {
+    return insertRaceWithShortId(id => importRaceAttempt({ ...params, id }))
   }
   async function write(id, value, version, visibility) {
     const client = await pool.connect()
@@ -454,6 +483,7 @@ export function isolatedStore(pool, reads, allowSetup) {
     } catch (error) {
       await client.query('ROLLBACK')
       if (['22003','22007','23514','22008'].includes(error.code)) throw Object.assign(Error('请检查日期和数字范围。'),{status:422})
+      if (isRacePrimaryKeyConflict(error)) throw error
       if (error.code === '23505') throw Object.assign(Error('Duplicate name or code'), {status:422})
       throw error
     } finally {
@@ -528,7 +558,7 @@ export function isolatedStore(pool, reads, allowSetup) {
         throw error
       } finally { client.release() }
     },
-    insert: (id,payload) => write(id,payload),
+    createRace: (payload) => insertRaceWithShortId(id => write(id, payload)),
     update: (visibility,value,now,id,version) => write(id,value,version,visibility),
     async profile(id) {
       const { rows } = await pool.query(`SELECT nickname,avatar,

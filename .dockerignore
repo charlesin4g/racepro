@@ -41,3 +41,4 @@
 !backend/photos-schema.mjs
 !backend/schema-checks.mjs
 !backend/gpx-stats.mjs
+!shared/race-id.mjs
