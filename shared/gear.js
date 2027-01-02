@@ -29,6 +29,53 @@ export const GEAR_LIMITS = {
   lifespanElevationMMax: 2147483647,
 }
 
+// 常见跑步 / 越野装备品牌（选填下拉）；列表之外可在表单中选择「其他品牌…」手动填写。
+export const GEAR_BRANDS = [
+  'Nike',
+  'adidas',
+  'HOKA',
+  'Salomon',
+  'ASICS',
+  'Brooks',
+  'New Balance',
+  'Saucony',
+  'Mizuno',
+  'On',
+  'Altra',
+  'La Sportiva',
+  'Scarpa',
+  'The North Face',
+  "Arc'teryx",
+  'Patagonia',
+  'Columbia',
+  'Kailas',
+  'Toread',
+  'Osprey',
+  'UltrAspire',
+  'Nathan',
+  'Black Diamond',
+  'Petzl',
+  'Fenix',
+  'Ledlenser',
+  'Decathlon',
+  '李宁',
+  '安踏',
+  '凯乐石',
+  '探路者',
+  '迪卡侬',
+]
+
+// 装备照片复用赛事照片的对象存储键空间与 8 MB 上限。
+export const GEAR_PHOTO_MAX_BYTES = 8 * 1024 * 1024
+export const GEAR_PHOTO_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+const GEAR_PHOTO_KEY_RE = /^photos\/[0-9a-f-]+\/[0-9a-f-]+\.(png|jpg|webp|gif)$/i
+
+export function gearPhotoUrl(photoKey) {
+  const key = String(photoKey ?? '').trim()
+  if (!GEAR_PHOTO_KEY_RE.test(key)) return ''
+  return '/api/v1/gear-photos/' + key.slice('photos/'.length)
+}
+
 export const WEAR_STATES = [
   { value: 'ok', label: '状态正常', tone: 'g' },
   { value: 'near', label: '接近更换', tone: 'a' },
@@ -67,6 +114,7 @@ export function emptyGearForm() {
     lifespanElevationM: '',
     status: 'active',
     notes: '',
+    photoKey: '',
   }
 }
 
@@ -82,6 +130,7 @@ export function gearFormFromRecord(record = {}) {
     lifespanElevationM: record.lifespanElevationM ?? '',
     status: GEAR_STATUS_MAP[record.status] ? record.status : 'active',
     notes: String(record.notes ?? ''),
+    photoKey: String(record.photoKey ?? ''),
   }
 }
 
@@ -140,7 +189,7 @@ export function gearPayload(form = {}) {
     const value = text(key)
     return value === '' ? null : Number(value)
   }
-  return {
+  const payload = {
     name: text('name'),
     brand: text('brand'),
     model: text('model'),
@@ -152,6 +201,9 @@ export function gearPayload(form = {}) {
     status: GEAR_STATUS_MAP[form?.status] ? form.status : 'active',
     notes: text('notes'),
   }
+  // 兼容未包含装备照片字段的旧调用方（如移动端直接构造的精简表单对象）。
+  if (Object.hasOwn(form || {}, 'photoKey')) payload.photoKey = text('photoKey')
+  return payload
 }
 
 // 以现有装备记录为底，叠加局部覆盖（如退役/恢复）后生成 PUT 全量载荷。

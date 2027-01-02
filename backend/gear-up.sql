@@ -15,9 +15,12 @@ CREATE TABLE IF NOT EXISTS public.race_gear (
   lifespan_elevation_m integer CHECK (lifespan_elevation_m IS NULL OR lifespan_elevation_m > 0),
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','retired')),
   notes text NOT NULL DEFAULT '' CHECK (char_length(notes) <= 500),
+  photo_key text NOT NULL DEFAULT '' CHECK (photo_key = '' OR photo_key ~* '^photos/[0-9a-f-]+/[0-9a-f-]+\.(png|jpg|webp|gif)$'),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE public.race_gear ADD COLUMN IF NOT EXISTS photo_key text NOT NULL DEFAULT ''
+  CHECK (photo_key = '' OR photo_key ~* '^photos/[0-9a-f-]+/[0-9a-f-]+\.(png|jpg|webp|gif)$');
 CREATE INDEX IF NOT EXISTS race_gear_user_status_idx ON public.race_gear (user_id, status, created_at DESC);
 -- 训练与成绩的装备关联：可空（选填），删除装备时靠 ON DELETE SET NULL 只解除关联。
 ALTER TABLE public.race_trainings ADD COLUMN IF NOT EXISTS gear_id bigint REFERENCES public.race_gear(id) ON DELETE SET NULL;

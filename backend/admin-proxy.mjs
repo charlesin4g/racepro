@@ -33,6 +33,8 @@ export function createAdminProxy({ host, lanHost, origins, publicPort, privatePo
     { pattern: /^\/api\/v1\/gear\/\d+$/, methods: ['PUT', 'PATCH', 'DELETE'] },
     { pattern: /^\/api\/v1\/gear\/\d+\/usage$/, methods: ['GET'] },
     { pattern: /^\/api\/v1\/gear\/checklist$/, methods: ['GET', 'PUT'] },
+    { pattern: /^\/api\/v1\/gear-photos$/, methods: ['POST'] },
+    { pattern: /^\/api\/v1\/gear-photos\/[0-9a-f-]+\/[0-9a-f-]+\.(?:png|jpg|webp|gif)$/i, methods: ['GET'] },
     { pattern: /^\/api\/v1\/results\/summary$/, methods: ['GET'] },
   ]
 

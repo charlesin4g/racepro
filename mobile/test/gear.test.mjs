@@ -121,7 +121,7 @@ test('列表筛选沿用 shared filterGear：默认只看在用，全部时退�
   assert.deepEqual(byCategory.retired, [])
 })
 
-test('顶部概览只统计在用装备：在用数/累计里程/待更换', () => {
+test('顶部概览只统计在用装备：在用数/累计里程/接近/建议更换', () => {
   const summary = summarizeGearList([GEAR_ACTIVE, GEAR_NEAR, GEAR_RETIRED])
   assert.equal(summary.activeCount, 2)
   assert.equal(summary.totalKm, 1080.5)
@@ -203,7 +203,7 @@ test('详情统计/元信息格式化：价格、爬升、阈值与剩余寿命'
 
 test('退役/恢复与删除文案：删除提示含「训练与成绩记录会保留，只解除装备关联」', () => {
   assert.deepEqual(nextStatusAction(GEAR_ACTIVE), {
-    next: 'retired', label: '退役该装备', doneNotice: '装备已退役。',
+    next: 'retired', label: '设为退役', doneNotice: '装备已退役。',
   })
   assert.deepEqual(nextStatusAction(GEAR_RETIRED), {
     next: 'active', label: '恢复为在用', doneNotice: '装备已恢复为在用。',
@@ -232,7 +232,7 @@ test('关联明细视图：训练/成绩字段与 counted=false 标记（以 bac
     kind: 'training', id: 12, date: '2026-12-21', type: 'strength',
     distanceKm: null, durationMin: null, elevationGainM: null, notes: '', counted: false,
   })
-  assert.equal(strength.details, '仅记录类型')
+  assert.equal(strength.details, '无距离/时长数据')
   assert.equal(strength.counted, false)
 
   const result = usageItemView({
@@ -458,7 +458,7 @@ test('表单抽屉契约：校验/载荷/shared 复用、退役切换、未保�
   assert.ok(form.includes('状态'))
   assert.ok(form.includes("record ? '编辑装备' : '新建装备'"))
   assert.ok(form.includes('恢复为在用'))
-  assert.ok(form.includes('退役该装备'))
+  assert.equal(form.includes('退役该装备'), false)
   assert.ok(form.includes('设为退役'))
   assert.ok(form.includes("saving ? '保存中…' : '保存装备'"))
   assert.match(form, /const dirty = JSON\.stringify\(form\) !== initial/)

@@ -334,7 +334,7 @@ export default function MobileGearForm({
                 onClick={() => update('status', retired ? 'active' : 'retired')}
                 disabled={saving}
               >
-                {retired ? '恢复为在用' : record ? '退役该装备' : '设为退役'}
+                {retired ? '恢复为在用' : '设为退役'}
               </button>
             </div>
             {fieldError('status')}

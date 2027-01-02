@@ -1,13 +1,18 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { IconSave, IconX } from './Icons'
+import { IconCamera, IconChevronDown, IconSave, IconX } from './Icons'
 import {
+  GEAR_BRANDS,
   GEAR_CATEGORIES,
   GEAR_LIMITS,
   emptyGearForm,
+  formatGearKm,
+  gearDisplayName,
   gearFormFromRecord,
   gearPayload,
+  gearPhotoUrl,
   gearStatusMeta,
+  uploadGearPhotoFile,
   validateGearForm,
 } from '../data/gear'
 
@@ -35,6 +40,31 @@ const FIELD_LABELS = {
   status: '状态',
   notes: '备注',
 }
+const CUSTOM_BRAND = '__custom__'
+const PHOTO_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif'
+
+function hasLifespanValues(form) {
+  return Boolean(String(form?.lifespanKm ?? '').trim() || String(form?.lifespanElevationM ?? '').trim())
+}
+
+function lifespanSummary(form) {
+  const km = String(form?.lifespanKm ?? '').trim()
+  const elevation = String(form?.lifespanElevationM ?? '').trim()
+  const parts = []
+  if (km) parts.push(/^\d+(\.\d{1,2})?$/.test(km) ? `${formatGearKm(Number(km))} km` : km)
+  if (elevation) parts.push(/^\d+$/.test(elevation) ? `${Number(elevation)} m` : `${elevation} m`)
+  return parts.length ? parts.join(' · ') : '未设置'
+}
+
+function draggedFiles(event) {
+  const types = event?.dataTransfer?.types
+  if (!types) return false
+  try {
+    return Array.from(types).includes('Files')
+  } catch {
+    return false
+  }
+}
 
 /**
  * 装备新建 / 编辑抽屉。交互口径与 TrainingDrawer 一致：
@@ -42,9 +72,9 @@ const FIELD_LABELS = {
  * 未保存改动关闭需二次确认；字段级 .field-error + 顶部 .success-banner.error。
  *
  * 布局分四段（编号小节 + 两列栅格）：
- *   01 基本信息（名称整行；品牌 / 型号；类别 / 状态）
+ *   01 基本信息（照片；名称整行；品牌 / 型号；类别 / 状态）
  *   02 购入记录（购入日期 / 价格）
- *   03 寿命阈值（寿命里程 / 寿命爬升 + 说明）
+ *   03 寿命阈值（可展开/收起；寿命里程 / 寿命爬升 + 说明）
  *   04 备注（整行，带字数计数）
  */
 export default function GearDrawer({
@@ -53,6 +83,7 @@ export default function GearDrawer({
   saving = false,
   serverError = '',
   keyboardDisabled = false,
+  openLifespan = false,
   onClose,
   onSave,
   onRequestDiscard,
@@ -60,30 +91,72 @@ export default function GearDrawer({
   const idPrefix = useId()
   const dialogRef = useRef(null)
   const firstFieldRef = useRef(null)
+  const brandCustomInputRef = useRef(null)
+  const photoInputRef = useRef(null)
+  const focusedCustomBrandRef = useRef(false)
+  const pendingFocusRef = useRef('')
+  const photoUploadSeqRef = useRef(0)
+  const dragDepthRef = useRef(0)
   const [form, setForm] = useState(() => emptyGearForm())
   const [initial, setInitial] = useState('')
   const [errors, setErrors] = useState({})
   const [touched, setTouched] = useState({})
+  const [lifespanOpen, setLifespanOpen] = useState(false)
+  const [brandCustom, setBrandCustom] = useState(false)
+  const [photoUrl, setPhotoUrl] = useState('')
+  const [photoUploading, setPhotoUploading] = useState(false)
+  const [photoError, setPhotoError] = useState('')
+  const [photoDragActive, setPhotoDragActive] = useState(false)
   const dirty = JSON.stringify(form) !== initial
   const dirtyRef = useRef(dirty)
   const savingRef = useRef(saving)
   const keyboardDisabledRef = useRef(keyboardDisabled)
+  const photoUploadingRef = useRef(photoUploading)
   const onCloseRef = useRef(onClose)
   const onRequestDiscardRef = useRef(onRequestDiscard)
   dirtyRef.current = dirty
   savingRef.current = saving
   keyboardDisabledRef.current = keyboardDisabled
+  photoUploadingRef.current = photoUploading
   onCloseRef.current = onClose
   onRequestDiscardRef.current = onRequestDiscard
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      photoUploadSeqRef.current += 1
+      setPhotoUploading(false)
+      setPhotoDragActive(false)
+      return
+    }
+    photoUploadSeqRef.current += 1
+    dragDepthRef.current = 0
+    focusedCustomBrandRef.current = false
+    pendingFocusRef.current = ''
     const base = record ? gearFormFromRecord(record) : emptyGearForm()
     setForm(base)
     setInitial(JSON.stringify(base))
     setErrors({})
     setTouched({})
-  }, [open, record])
+    setLifespanOpen(Boolean(openLifespan) || hasLifespanValues(base))
+    setBrandCustom(Boolean(base.brand) && !GEAR_BRANDS.includes(base.brand))
+    setPhotoUrl(record?.photoUrl || gearPhotoUrl(base.photoKey))
+    setPhotoError('')
+    setPhotoUploading(false)
+    setPhotoDragActive(false)
+  }, [open, record, openLifespan])
+
+  useEffect(() => {
+    if (!open || !lifespanOpen || !pendingFocusRef.current) return
+    const key = pendingFocusRef.current
+    pendingFocusRef.current = ''
+    document.getElementById(`${idPrefix}-${key}`)?.focus?.()
+  }, [open, lifespanOpen, idPrefix])
+
+  useEffect(() => {
+    if (!brandCustom || !focusedCustomBrandRef.current) return
+    focusedCustomBrandRef.current = false
+    brandCustomInputRef.current?.focus?.()
+  }, [brandCustom])
 
   useEffect(() => {
     if (!open) return undefined
@@ -101,7 +174,7 @@ export default function GearDrawer({
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
-        if (savingRef.current || keyboardDisabledRef.current) return
+        if (savingRef.current || keyboardDisabledRef.current || photoUploadingRef.current) return
         if (dirtyRef.current) onRequestDiscardRef.current?.()
         else onCloseRef.current?.()
         return
@@ -137,7 +210,7 @@ export default function GearDrawer({
   if (!open) return null
 
   function requestClose() {
-    if (saving || keyboardDisabled) return
+    if (saving || keyboardDisabled || photoUploading) return
     if (dirty) {
       onRequestDiscard?.()
       return
@@ -158,13 +231,97 @@ export default function GearDrawer({
     }
   }
 
+  function selectBrand(value) {
+    if (value === CUSTOM_BRAND) {
+      focusedCustomBrandRef.current = true
+      setBrandCustom(true)
+      update('brand', '')
+      return
+    }
+    setBrandCustom(false)
+    update('brand', value)
+  }
+
+  async function handlePhotoFile(file) {
+    if (!file || saving || keyboardDisabled || photoUploading) return
+    const seq = photoUploadSeqRef.current + 1
+    photoUploadSeqRef.current = seq
+    setPhotoUploading(true)
+    setPhotoError('')
+    try {
+      const uploaded = await uploadGearPhotoFile(file)
+      if (photoUploadSeqRef.current !== seq) return
+      const key = uploaded?.photoKey || ''
+      if (!key) throw new Error('照片上传失败。服务未返回照片地址。请稍后重试。')
+      setPhotoUrl(uploaded?.photoUrl || gearPhotoUrl(key))
+      update('photoKey', key)
+    } catch (error) {
+      if (photoUploadSeqRef.current !== seq) return
+      setPhotoError(String(error?.message || '照片上传失败。服务暂时不可用。请稍后重试。'))
+    } finally {
+      if (photoUploadSeqRef.current === seq) setPhotoUploading(false)
+    }
+  }
+
+  function handlePhotoChange(event) {
+    const file = event.target.files && event.target.files[0]
+    event.target.value = ''
+    if (file) handlePhotoFile(file)
+  }
+
+  function handlePhotoRemove() {
+    if (saving || keyboardDisabled || photoUploading) return
+    setPhotoError('')
+    setPhotoUrl('')
+    update('photoKey', '')
+    if (photoInputRef.current) photoInputRef.current.value = ''
+  }
+
+  function handleDragEnter(event) {
+    if (!draggedFiles(event)) return
+    event.preventDefault()
+    if (saving || keyboardDisabled || photoUploading) return
+    dragDepthRef.current += 1
+    setPhotoDragActive(true)
+  }
+
+  function handleDragOver(event) {
+    if (!draggedFiles(event)) return
+    event.preventDefault()
+    if (saving || keyboardDisabled || photoUploading) return
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+  }
+
+  function handleDragLeave(event) {
+    event.preventDefault()
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
+    if (dragDepthRef.current === 0) setPhotoDragActive(false)
+  }
+
+  function handleDrop(event) {
+    if (!draggedFiles(event) && !(event.dataTransfer?.files?.length)) return
+    event.preventDefault()
+    dragDepthRef.current = 0
+    setPhotoDragActive(false)
+    if (saving || keyboardDisabled || photoUploading) return
+    const file = event.dataTransfer?.files?.[0]
+    if (file) handlePhotoFile(file)
+  }
+
   function submit(event) {
     event.preventDefault()
+    if (saving || photoUploading) return
     const found = validateGearForm(form)
     setTouched(Object.fromEntries(FIELD_ORDER.map((key) => [key, true])))
     setErrors(found)
     if (Object.keys(found).length) {
       const firstKey = FIELD_ORDER.find((key) => found[key])
+      const inLifespan = firstKey === 'lifespanKm' || firstKey === 'lifespanElevationM'
+      if ((found.lifespanKm || found.lifespanElevationM) && !lifespanOpen) {
+        if (inLifespan) pendingFocusRef.current = firstKey
+        setLifespanOpen(true)
+        if (inLifespan) return
+      }
       const element = document.getElementById(`${idPrefix}-${firstKey}`)
       element?.focus?.()
       return
@@ -183,6 +340,16 @@ export default function GearDrawer({
   const errorList = FIELD_ORDER.filter((key) => errors[key])
   const statusMeta = gearStatusMeta(form.status)
   const retired = form.status === 'retired'
+  const busy = saving || keyboardDisabled
+  const photoName = gearDisplayName({ name: form.name, brand: form.brand, model: form.model })
+  const photoAlt = photoName === '未命名装备' ? '装备照片预览' : `${photoName} 照片预览`
+  const brandSelectValue = brandCustom
+    ? CUSTOM_BRAND
+    : GEAR_BRANDS.includes(form.brand)
+      ? form.brand
+      : form.brand
+        ? CUSTOM_BRAND
+        : ''
 
   return createPortal(
     <div
@@ -204,14 +371,14 @@ export default function GearDrawer({
           <div className="gear-drawer-heading">
             <span className="gear-drawer-eyebrow">装备库</span>
             <h2 id={`${idPrefix}-title`}>{record ? '编辑装备' : '新建装备'}</h2>
-            <p id={`${idPrefix}-subtitle`} className="gear-drawer-sub">{record ? '修改信息或寿命阈值；已关联的训练与成绩保持不变。' : '填写名称与类别即可建档；设置寿命阈值后，训练和成绩里的使用量会自动累计并提醒更换。'}</p>
+            <p id={`${idPrefix}-subtitle`} className="gear-drawer-sub">{record ? '修改信息或寿命阈值；已关联的训练与成绩保持不变。' : '填写名称与类别即可建档；设置寿命阈值后，训练和成绩里的使用量会自动累计，达到阈值后标记为「建议更换」。'}</p>
           </div>
-          <button type="button" className="btn sm training-drawer-close gear-modal-close" aria-label="关闭" onClick={requestClose} disabled={saving || keyboardDisabled}>
+          <button type="button" className="btn sm training-drawer-close gear-modal-close" aria-label="关闭" onClick={requestClose} disabled={busy || photoUploading}>
             <IconX size={18} />
           </button>
         </header>
 
-        <form className="training-form gear-form" onSubmit={submit} noValidate aria-busy={saving ? 'true' : undefined}>
+        <form className="training-form gear-form" onSubmit={submit} noValidate aria-busy={saving || photoUploading ? 'true' : undefined}>
           {saving && <p className="visually-hidden" role="status" aria-live="polite">正在保存…</p>}
           <div className="gear-form-body">
           {serverError && (
@@ -227,6 +394,72 @@ export default function GearDrawer({
 
           <section className="gear-section" aria-labelledby={`${idPrefix}-sec-basic`}>
             <h3 id={`${idPrefix}-sec-basic`} className="gear-section-title">基本信息</h3>
+            <div className="gear-photo-field">
+              <div className="gear-photo-head">
+                <span className="gear-photo-label" id={`${idPrefix}-photo-label`}>装备照片</span>
+                <span className="gear-photo-hint" id={`${idPrefix}-photo-hint`}>选填。支持 PNG、JPG、WebP、GIF，单张不超过 8 MB。</span>
+              </div>
+              <div
+                className={`gear-photo-drop${photoDragActive ? ' is-dragging' : ''}${photoUploading ? ' is-uploading' : ''}`}
+                role="group"
+                aria-labelledby={`${idPrefix}-photo-label`}
+                aria-describedby={`${idPrefix}-photo-hint`}
+                aria-busy={photoUploading ? 'true' : undefined}
+                onDragEnter={handleDragEnter}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+              >
+                {photoUrl ? (
+                  <img className="gear-photo-preview" src={photoUrl} alt={photoAlt} width={72} height={72} />
+                ) : (
+                  <span className="gear-photo-placeholder" aria-hidden="true"><IconCamera size={24} /></span>
+                )}
+                <div className="gear-photo-body">
+                  <p className="gear-photo-empty">
+                    {photoUrl ? '可更换或移除照片；保存装备后生效。' : '还没有照片，点击「上传照片」选择文件，或把图片拖到这里。'}
+                  </p>
+                  <div className="gear-photo-actions">
+                    <button
+                      type="button"
+                      className="btn sm gear-photo-btn"
+                      onClick={() => photoInputRef.current?.click()}
+                      disabled={busy || photoUploading}
+                      aria-describedby={`${idPrefix}-photo-hint`}
+                    >
+                      <IconCamera size={15} aria-hidden="true" /> {photoUrl ? '更换照片' : '上传照片'}
+                    </button>
+                    {photoUrl && (
+                      <button
+                        type="button"
+                        className="btn sm gear-photo-btn"
+                        onClick={handlePhotoRemove}
+                        disabled={busy || photoUploading}
+                      >
+                        <IconX size={15} aria-hidden="true" /> 移除照片
+                      </button>
+                    )}
+                    <input
+                      ref={photoInputRef}
+                      id={`${idPrefix}-photo`}
+                      type="file"
+                      accept={PHOTO_ACCEPT}
+                      className="visually-hidden"
+                      tabIndex={-1}
+                      aria-label="选择装备照片文件"
+                      onChange={handlePhotoChange}
+                      disabled={busy || photoUploading}
+                    />
+                  </div>
+                  {photoUploading && (
+                    <p className="gear-photo-status" role="status" aria-live="polite">正在上传照片…</p>
+                  )}
+                  {photoError && (
+                    <p className="field-error gear-photo-error" role="alert">{photoError}</p>
+                  )}
+                </div>
+              </div>
+            </div>
             <div className="gear-grid">
               <div className="gear-field gear-field-wide">
                 <label htmlFor={`${idPrefix}-name`}>名称 *</label>
@@ -251,17 +484,35 @@ export default function GearDrawer({
               <div className="gear-field">
                 <label htmlFor={`${idPrefix}-brand`}>品牌</label>
                 <div className="training-field">
-                  <input
+                  <select
                     id={`${idPrefix}-brand`}
-                    type="text"
-                    value={form.brand}
-                    maxLength={GEAR_LIMITS.brand}
-                    placeholder="如 Nike"
-                    onChange={(event) => update('brand', event.target.value)}
+                    value={brandSelectValue}
+                    onChange={(event) => selectBrand(event.target.value)}
                     onBlur={() => setTouched((prev) => ({ ...prev, brand: true }))}
                     aria-invalid={invalid('brand')}
                     aria-describedby={describedBy('brand')}
-                  />
+                  >
+                    <option value="">未填写</option>
+                    {GEAR_BRANDS.map((brand) => (
+                      <option key={brand} value={brand}>{brand}</option>
+                    ))}
+                    <option value={CUSTOM_BRAND}>其他品牌…</option>
+                  </select>
+                  {brandCustom && (
+                    <input
+                      ref={brandCustomInputRef}
+                      id={`${idPrefix}-brand-custom`}
+                      type="text"
+                      value={form.brand}
+                      maxLength={GEAR_LIMITS.brand}
+                      placeholder="输入品牌名称"
+                      aria-label="自定义品牌"
+                      onChange={(event) => update('brand', event.target.value)}
+                      onBlur={() => setTouched((prev) => ({ ...prev, brand: true }))}
+                      aria-invalid={invalid('brand')}
+                      aria-describedby={describedBy('brand')}
+                    />
+                  )}
                   {fieldError('brand')}
                 </div>
               </div>
@@ -313,12 +564,12 @@ export default function GearDrawer({
                     type="button"
                     className={retired ? 'btn sm' : 'btn sm training-delete-btn'}
                     onClick={() => update('status', retired ? 'active' : 'retired')}
-                    disabled={saving || keyboardDisabled}
+                    disabled={busy}
                   >
-                    {retired ? '恢复为在用' : record ? '退役该装备' : '设为退役'}
+                    {retired ? '恢复为在用' : '设为退役'}
                   </button>
-                  {fieldError('status')}
                 </div>
+                {fieldError('status')}
               </div>
             </div>
           </section>
@@ -362,43 +613,61 @@ export default function GearDrawer({
             </div>
           </section>
 
-          <section className="gear-section" aria-labelledby={`${idPrefix}-sec-lifespan`}>
-            <h3 id={`${idPrefix}-sec-lifespan`} className="gear-section-title">寿命阈值</h3>
-            <p className="gear-section-desc">选填。达到阈值会标记为「建议更换」；两项都不填则只累计使用量，不计算磨损。</p>
-            <div className="gear-grid">
-              <div className="gear-field">
-                <label htmlFor={`${idPrefix}-lifespanKm`}>寿命里程 (km)</label>
-                <div className="training-field">
-                  <input
-                    id={`${idPrefix}-lifespanKm`}
-                    type="text"
-                    inputMode="decimal"
-                    value={form.lifespanKm}
-                    placeholder="如 800"
-                    onChange={(event) => update('lifespanKm', event.target.value)}
-                    onBlur={() => setTouched((prev) => ({ ...prev, lifespanKm: true }))}
-                    aria-invalid={invalid('lifespanKm')}
-                    aria-describedby={describedBy('lifespanKm')}
-                  />
-                  {fieldError('lifespanKm')}
+          <section className={`gear-section gear-lifespan-section${lifespanOpen ? ' is-open' : ''}`} aria-labelledby={`${idPrefix}-sec-lifespan`}>
+            <div className="gear-section-head">
+              <h3 id={`${idPrefix}-sec-lifespan`} className="gear-section-title">寿命阈值</h3>
+              <span className="gear-section-optional">选填</span>
+              <span className="gear-lifespan-summary">{lifespanSummary(form)}</span>
+              <span className="gear-section-rule" aria-hidden="true" />
+              <button
+                type="button"
+                className="gear-section-toggle"
+                aria-expanded={lifespanOpen}
+                aria-controls={`${idPrefix}-lifespan-body`}
+                aria-label={`${lifespanOpen ? '收起' : '展开'}寿命阈值设置`}
+                onClick={() => setLifespanOpen((value) => !value)}
+              >
+                <IconChevronDown size={16} className="gear-section-chevron" aria-hidden="true" />
+                <span>{lifespanOpen ? '收起' : '展开'}</span>
+              </button>
+            </div>
+            <p className="gear-section-desc">选填。达到阈值后会标记为「建议更换」；两项都不填，则只累计使用量，不计算磨损。</p>
+            <div id={`${idPrefix}-lifespan-body`} className="gear-lifespan-body" hidden={!lifespanOpen}>
+              <div className="gear-grid">
+                <div className="gear-field">
+                  <label htmlFor={`${idPrefix}-lifespanKm`}>寿命里程 (km)</label>
+                  <div className="training-field">
+                    <input
+                      id={`${idPrefix}-lifespanKm`}
+                      type="text"
+                      inputMode="decimal"
+                      value={form.lifespanKm}
+                      placeholder="如 800"
+                      onChange={(event) => update('lifespanKm', event.target.value)}
+                      onBlur={() => setTouched((prev) => ({ ...prev, lifespanKm: true }))}
+                      aria-invalid={invalid('lifespanKm')}
+                      aria-describedby={describedBy('lifespanKm')}
+                    />
+                    {fieldError('lifespanKm')}
+                  </div>
                 </div>
-              </div>
 
-              <div className="gear-field">
-                <label htmlFor={`${idPrefix}-lifespanElevationM`}>寿命爬升 (m)</label>
-                <div className="training-field">
-                  <input
-                    id={`${idPrefix}-lifespanElevationM`}
-                    type="text"
-                    inputMode="numeric"
-                    value={form.lifespanElevationM}
-                    placeholder="如 20000"
-                    onChange={(event) => update('lifespanElevationM', event.target.value)}
-                    onBlur={() => setTouched((prev) => ({ ...prev, lifespanElevationM: true }))}
-                    aria-invalid={invalid('lifespanElevationM')}
-                    aria-describedby={describedBy('lifespanElevationM')}
-                  />
-                  {fieldError('lifespanElevationM')}
+                <div className="gear-field">
+                  <label htmlFor={`${idPrefix}-lifespanElevationM`}>寿命爬升 (m)</label>
+                  <div className="training-field">
+                    <input
+                      id={`${idPrefix}-lifespanElevationM`}
+                      type="text"
+                      inputMode="numeric"
+                      value={form.lifespanElevationM}
+                      placeholder="如 20000"
+                      onChange={(event) => update('lifespanElevationM', event.target.value)}
+                      onBlur={() => setTouched((prev) => ({ ...prev, lifespanElevationM: true }))}
+                      aria-invalid={invalid('lifespanElevationM')}
+                      aria-describedby={describedBy('lifespanElevationM')}
+                    />
+                    {fieldError('lifespanElevationM')}
+                  </div>
                 </div>
               </div>
             </div>
@@ -430,8 +699,8 @@ export default function GearDrawer({
           <div className="gear-drawer-actions">
             <span className="gear-footer-lead" />
             <div className="gear-footer-right">
-              <button type="button" className="btn" onClick={requestClose} disabled={saving || keyboardDisabled}>取消</button>
-              <button type="submit" className="btn primary" disabled={saving || keyboardDisabled}>
+              <button type="button" className="btn" onClick={requestClose} disabled={busy || photoUploading}>取消</button>
+              <button type="submit" className="btn primary" disabled={busy || photoUploading}>
                 <IconSave size={15} /> {saving ? '保存中…' : '保存装备'}
               </button>
             </div>

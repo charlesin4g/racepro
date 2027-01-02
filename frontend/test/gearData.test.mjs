@@ -3,9 +3,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   GEAR_API,
+  GEAR_BRANDS,
   GEAR_CATEGORIES,
   GEAR_CATEGORY_MAP,
   GEAR_LIMITS,
+  GEAR_PHOTO_API,
+  GEAR_PHOTO_MAX_BYTES,
+  GEAR_PHOTO_TYPES,
   GEAR_STATUSES,
   WEAR_STATES,
   activeGearOptions,
@@ -22,6 +26,7 @@ import {
   gearItemsFrom,
   gearNameForRecord,
   gearPayload,
+  gearPhotoUrl,
   gearRecordPayload,
   gearSelectOptions,
   gearSelectValue,
@@ -32,6 +37,7 @@ import {
   saveGearChecklist,
   sortUsageItems,
   updateGear,
+  uploadGearPhotoFile,
   validateGearForm,
   wearStateLabel,
   wearStateTone,
@@ -111,22 +117,25 @@ test('emptyGearForm / gearFormFromRecord：数值与空值回填一致', () => {
     lifespanElevationM: '',
     status: 'active',
     notes: '',
+    photoKey: '',
   })
+  const photoKey = 'photos/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222.png'
   const form = gearFormFromRecord({
     name: 'Vaporfly 3', brand: 'Nike', model: 'VF3', category: 'running_shoe',
     purchaseDate: '2026-03-01', priceCny: 0, lifespanKm: 600.5, lifespanElevationM: 12000,
-    status: 'retired', notes: '比赛用',
+    status: 'retired', notes: '比赛用', photoKey,
   })
   assert.deepEqual(form, {
     name: 'Vaporfly 3', brand: 'Nike', model: 'VF3', category: 'running_shoe',
     purchaseDate: '2026-03-01', priceCny: 0, lifespanKm: 600.5, lifespanElevationM: 12000,
-    status: 'retired', notes: '比赛用',
+    status: 'retired', notes: '比赛用', photoKey,
   })
   const empty = gearFormFromRecord({ category: 'bad', status: 'bad' })
   assert.equal(empty.category, '')
   assert.equal(empty.status, 'active')
   assert.equal(empty.name, '')
   assert.equal(empty.purchaseDate, '')
+  assert.equal(empty.photoKey, '')
 })
 
 test('validateGearForm：错误文案与后端 422 口径一致', () => {
@@ -194,6 +203,7 @@ test('gearPayload：trim 文本、空串转 null、数值转换，编辑可全�
     lifespanElevationM: 12000,
     status: 'active',
     notes: '比赛用',
+    photoKey: '',
   })
   const empty = emptyGearForm()
   const payload = gearPayload({ ...empty, name: 'A', category: 'other' })
@@ -203,6 +213,9 @@ test('gearPayload：trim 文本、空串转 null、数值转换，编辑可全�
   assert.equal(payload.lifespanElevationM, null)
   assert.equal(payload.status, 'active')
   assert.equal(payload.brand, '')
+  assert.equal(payload.photoKey, '')
+  // 兼容未包含 photoKey 的旧调用方表单对象：不额外注入空字段。
+  assert.equal('photoKey' in gearPayload({ name: 'A', category: 'other' }), false)
 
   const record = {
     id: '5', name: 'Pegasus', brand: 'Nike', model: '40', category: 'running_shoe',
@@ -220,7 +233,69 @@ test('gearPayload：trim 文本、空串转 null、数值转换，编辑可全�
     lifespanElevationM: null,
     status: 'retired',
     notes: '',
+    photoKey: '',
   })
+})
+
+test('装备照片：品牌列表、URL 规则与上传校验/错误格式', async () => {
+  assert.ok(GEAR_BRANDS.includes('Nike'))
+  assert.ok(GEAR_BRANDS.includes('HOKA'))
+  assert.ok(GEAR_BRANDS.includes('Salomon'))
+  assert.equal(new Set(GEAR_BRANDS).size, GEAR_BRANDS.length)
+  assert.equal(GEAR_PHOTO_MAX_BYTES, 8 * 1024 * 1024)
+  assert.deepEqual(GEAR_PHOTO_TYPES, ['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+  const key = 'photos/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222.png'
+  assert.equal(GEAR_PHOTO_API, '/api/v1/gear-photos')
+  assert.equal(gearPhotoUrl(key), '/api/v1/gear-photos/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222.png')
+  assert.equal(gearPhotoUrl(''), '')
+  assert.equal(gearPhotoUrl('javascript:alert(1)'), '')
+  assert.equal(gearPhotoUrl('photos/../secret.png'), '')
+
+  const originalFetch = globalThis.fetch
+  const calls = []
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init })
+    const name = init?.body?.get?.('photo')?.name
+    if (name === 'fail.png') {
+      return new Response(JSON.stringify({ error: '图片存储服务未配置，暂时无法上传。' }), {
+        status: 503, headers: { 'Content-Type': 'application/json' },
+      })
+    }
+    return new Response(JSON.stringify({ photoKey: key, photoUrl: gearPhotoUrl(key) }), {
+      status: 200, headers: { 'Content-Type': 'application/json' },
+    })
+  }
+  try {
+    await assert.rejects(uploadGearPhotoFile(null), /照片未上传。未选择文件。请重新选择要上传的图片。/)
+    await assert.rejects(
+      uploadGearPhotoFile(new File(['x'], 'a.txt', { type: 'text/plain' })),
+      /照片未上传。仅支持 PNG、JPG、WebP 或 GIF 格式。请换一张支持的图片后重试。/,
+    )
+    await assert.rejects(
+      uploadGearPhotoFile({ type: 'image/png', size: GEAR_PHOTO_MAX_BYTES + 1 }),
+      /照片未上传。文件超过 8 MB。请压缩图片或换一张更小的图片。/,
+    )
+    assert.equal(calls.length, 0)
+    const file = new File(['png-bytes'], 'shoe.png', { type: 'image/png' })
+    const uploaded = await uploadGearPhotoFile(file)
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].url, '/api/v1/gear-photos')
+    assert.equal(calls[0].init.method, 'POST')
+    assert.equal(calls[0].init.credentials, 'same-origin')
+    assert.equal(calls[0].init.body.get('photo').name, 'shoe.png')
+    assert.deepEqual(uploaded, { photoKey: key, photoUrl: gearPhotoUrl(key) })
+    await assert.rejects(
+      uploadGearPhotoFile(new File(['x'], 'fail.png', { type: 'image/png' })),
+      /照片上传失败。图片存储服务未配置，暂时无法上传。请稍后重试。/,
+    )
+    globalThis.fetch = async () => { throw new TypeError('network down') }
+    await assert.rejects(
+      uploadGearPhotoFile(file),
+      /照片上传失败。网络连接异常。请检查网络后重试。/,
+    )
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })
 
 test('gearDisplayName：品牌/型号去重后与 name 组合，空值跳过', () => {

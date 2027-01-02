@@ -163,7 +163,7 @@ export default function MobileGear() {
             <dd>{formatUsageKm(summary.totalKm)}</dd>
           </div>
           <div className="mobile-gear-stat">
-            <dt>待更换</dt>
+            <dt>接近/建议更换</dt>
             <dd>{summary.dueCount}</dd>
           </div>
         </dl>

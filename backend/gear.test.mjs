@@ -1,11 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
+import { request as httpRequest } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { fixture } from './fixture.mjs'
 import { assertGearSchema } from './schema-checks.mjs'
+import { startFakeS3, TINY_PNG } from './s3-test-server.mjs'
+import { MAX_PHOTO_BYTES } from './s3.mjs'
 import {
   buildGearInput,
   deriveGearUsage,
@@ -17,9 +21,9 @@ import {
 
 const PORT = Number(process.env.GEAR_TEST_PORT || 18821)
 
-async function boot(database, port = PORT) {
+async function boot(database, port = PORT, extraEnv = {}) {
   const child = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], {
-    env: { ...database.env, PORT: port },
+    env: { ...database.env, PORT: port, ...extraEnv },
     windowsHide: true,
   })
   await Promise.race([
@@ -62,18 +66,19 @@ function client(port = PORT) {
 
 const GEAR_KEYS = [
   'brand', 'category', 'createdAt', 'id', 'lifespanElevationM', 'lifespanKm',
-  'lifespanPercent', 'model', 'name', 'notes', 'priceCny', 'purchaseDate',
+  'lifespanPercent', 'model', 'name', 'notes', 'photoKey', 'photoUrl', 'priceCny', 'purchaseDate',
   'remainingKm', 'status', 'updatedAt', 'usageElevationM', 'usageKm', 'useCount',
   'wearState',
 ]
 
 test('装备字段校验：必填、枚举、数值范围、日期与合并更新', () => {
-  const input = (data, current = {}) => buildGearInput(data, current)
+  const input = (data, current = {}, options = {}) => buildGearInput(data, current, options)
 
   const minimal = input({ name: '  Vaporfly 3  ', category: 'running_shoe' })
   assert.deepEqual(minimal, {
     name: 'Vaporfly 3', brand: '', model: '', category: 'running_shoe', purchaseDate: null,
     priceCny: null, lifespanKm: null, lifespanElevationM: null, status: 'active', notes: '',
+    photoKey: '',
   })
 
   // 名称：必填、trim、上限 80（按字符计）
@@ -133,16 +138,17 @@ test('装备字段校验：必填、枚举、数值范围、日期与合并更�
   const current = {
     name: 'Vaporfly 3', brand: 'Nike', model: 'Vaporfly 3', category: 'running_shoe',
     purchaseDate: '2026-03-01', priceCny: '1299', lifespanKm: '600', lifespanElevationM: 12000,
-    status: 'active', notes: '比赛用鞋',
+    status: 'active', notes: '比赛用鞋', photoKey: '',
   }
   assert.deepEqual(input({ brand: 'Nike ' }, current), current)
   const cleared = input({
     brand: '', model: null, purchaseDate: '', priceCny: '', lifespanKm: null,
-    lifespanElevationM: '', notes: '  ', status: 'retired',
+    lifespanElevationM: '', notes: '  ', status: 'retired', photoKey: '',
   }, current)
   assert.deepEqual(cleared, {
     name: 'Vaporfly 3', brand: '', model: '', category: 'running_shoe', purchaseDate: null,
     priceCny: null, lifespanKm: null, lifespanElevationM: null, status: 'retired', notes: '',
+    photoKey: '',
   })
   assert.throws(() => input({ name: '' }, current), /请填写装备名称。/)
   assert.throws(() => input({ category: 'bad' }, current), /装备类别无效。/)
@@ -150,6 +156,20 @@ test('装备字段校验：必填、枚举、数值范围、日期与合并更�
   assert.throws(() => input({ lifespanKm: 0 }, current), /寿命里程应为大于 0/)
   assert.throws(() => input({ lifespanElevationM: 1.5 }, current), /寿命爬升应为大于 0 的整数/)
   assert.throws(() => input({ purchaseDate: '2026-02-30' }, current), /购入日期格式/)
+
+  // 装备照片 key：空值 / photos/<userId>/<uuid>.<ext>；非法格式与跨用户归属拒绝
+  const photoKey = 'photos/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222.png'
+  assert.equal(input({ name: '装备', category: 'other', photoKey }).photoKey, photoKey)
+  assert.equal(input({ name: '装备', category: 'other', photoKey }, {}, { userId: '11111111-1111-4111-8111-111111111111' }).photoKey, photoKey)
+  assert.equal(input({ name: '装备', category: 'other', photoKey: null }).photoKey, '')
+  assert.equal(input({ photoKey }, current).photoKey, photoKey)
+  assert.equal(input({ notes: '仅改备注' }, { ...current, photoKey }).photoKey, photoKey)
+  for (const bad of ['javascript:alert(1)', 'photos/../secret.png', 'https://evil.example/a.png', 'data:image/png;base64,AA', 123])
+    assert.throws(() => input({ name: '装备', category: 'other', photoKey: bad }), /装备照片格式无效。/, String(bad))
+  assert.throws(
+    () => input({ name: '装备', category: 'other', photoKey }, {}, { userId: '33333333-3333-4333-8333-333333333333' }),
+    /装备照片无效，请重新上传。/,
+  )
 
   // 装备 ID 归一化与筛选校验
   assert.equal(normalizeGearId(null), null)
@@ -271,6 +291,8 @@ test('装备接口端到端：CRUD、隔离、聚合、训练/成绩关联与删
   assert.equal(shoe.lifespanElevationM, 12000)
   assert.equal(shoe.status, 'active')
   assert.equal(shoe.notes, '比赛用鞋')
+  assert.equal(shoe.photoKey, '')
+  assert.equal(shoe.photoUrl, '')
   assert.equal(shoe.usageKm, 0)
   assert.equal(shoe.usageElevationM, 0)
   assert.equal(shoe.useCount, 0)
@@ -288,6 +310,8 @@ test('装备接口端到端：CRUD、隔离、聚合、训练/成绩关联与删
   assert.equal(bare.lifespanKm, null)
   assert.equal(bare.lifespanElevationM, null)
   assert.equal(bare.notes, '')
+  assert.equal(bare.photoKey, '')
+  assert.equal(bare.photoUrl, '')
   assert.equal(bare.usageKm, 0)
   assert.equal(bare.usageElevationM, 0)
   assert.equal(bare.useCount, 0)
@@ -585,6 +609,138 @@ test('装备接口端到端：CRUD、隔离、聚合、训练/成绩关联与删
   assert.equal(editedAfterDelete.gearId, null)
 })
 
+test('装备照片端到端：上传、绑定装备、鉴权读取、替换与删除清理', async (t) => {
+  const database = await fixture()
+  const s3 = await startFakeS3()
+  const port = Number(process.env.GEAR_PHOTO_TEST_PORT || 18823)
+  const child = await boot(database, port, {
+    RUSTFS_API_URL: s3.env.RUSTFS_API_URL,
+    RUSTFS_ACCESS_KEY: s3.env.RUSTFS_ACCESS_KEY,
+    RUSTFS_SECRET_KEY: s3.env.RUSTFS_SECRET_KEY,
+  })
+  t.after(async () => {
+    await stop(child)
+    await s3.close()
+    await database.close()
+  })
+  const alice = client(port)
+  const bob = client(port)
+  const guest = client(port)
+  const password = 'PhotoPassphrase-2026!'
+  for (const [ref, username] of [[alice, 'gearphoto1'], [bob, 'gearphoto2']]) {
+    await ref.call('/auth/register', 'POST', {
+      username, password, confirmPassword: password, nickname: username, consent: true,
+    }, 201)
+  }
+  const origin = 'http://127.0.0.1:' + port
+  const multipart = (content, type = 'image/png', filename = 'gear.png') => {
+    const boundary = '----racepro-' + randomUUID()
+    const head = Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="photo"; filename="${filename}"\r\n` +
+      `Content-Type: ${type}\r\n\r\n`,
+    )
+    const tail = Buffer.from(`\r\n--${boundary}--\r\n`)
+    return { boundary, body: Buffer.concat([head, content, tail]) }
+  }
+  const raw = (method, path, headers = {}, body) => new Promise((resolve, reject) => {
+    const req = httpRequest({ hostname: '127.0.0.1', port, method, path, headers }, (res) => {
+      const chunks = []
+      res.on('data', (chunk) => chunks.push(chunk))
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }))
+    })
+    req.on('error', reject)
+    if (body) req.write(body)
+    req.end()
+  })
+  const upload = async (who, content, type = 'image/png', filename = 'gear.png') => {
+    const part = multipart(content, type, filename)
+    const headers = {
+      host: '127.0.0.1:' + port,
+      origin,
+      'content-type': 'multipart/form-data; boundary=' + part.boundary,
+      'content-length': part.body.length,
+    }
+    if (who?.state.cookie) headers.cookie = who.state.cookie
+    return raw('POST', '/api/v1/gear-photos', headers, part.body)
+  }
+  const readPhoto = (who, path) => raw('GET', path, {
+    host: '127.0.0.1:' + port,
+    ...(who?.state.cookie ? { cookie: who.state.cookie } : {}),
+  })
+
+  // 未登录 401；类型/魔数/大小校验与赛事照片一致。
+  assert.equal((await upload(guest, TINY_PNG)).status, 401)
+  assert.equal((await upload(alice, Buffer.from('hello'), 'text/plain', 'a.txt')).status, 422)
+  assert.equal((await upload(alice, Buffer.from('not an image'), 'image/png', 'fake.png')).status, 422)
+  const tooBig = await upload(alice, Buffer.alloc(MAX_PHOTO_BYTES + 1), 'image/png', 'big.png')
+  assert.equal(tooBig.status, 413, tooBig.body.toString())
+  assert.match(JSON.parse(tooBig.body).error, /8 MB/)
+
+  const firstUpload = await upload(alice, TINY_PNG)
+  assert.equal(firstUpload.status, 200, firstUpload.body.toString())
+  const first = JSON.parse(firstUpload.body)
+  assert.match(first.photoKey, /^photos\/[0-9a-f-]+\/[0-9a-f-]+\.png$/)
+  assert.equal(first.photoUrl, '/api/v1/gear-photos/' + first.photoKey.slice('photos/'.length))
+  assert.equal(s3.objects.has(first.photoKey), true)
+  assert.equal(s3.objects.get(first.photoKey).body.equals(TINY_PNG), true)
+
+  // 绑定装备：响应回显 photoKey/photoUrl；列表带出；本人可读取且带私有缓存/防嗅探头。
+  const gear = await alice.call('/gear', 'POST', {
+    name: '照片越野鞋', category: 'trail_shoe', photoKey: first.photoKey,
+  }, 201)
+  assert.equal(gear.photoKey, first.photoKey)
+  assert.equal(gear.photoUrl, first.photoUrl)
+  const listed = await alice.call('/gear')
+  assert.equal(listed.items.find((item) => item.id === gear.id).photoUrl, first.photoUrl)
+  const file = await readPhoto(alice, first.photoUrl)
+  assert.equal(file.status, 200, file.body.toString())
+  assert.equal(file.headers['content-type'], 'image/png')
+  assert.equal(file.headers['cache-control'], 'private, max-age=300, stale-while-revalidate=86400')
+  assert.equal(file.headers['x-content-type-options'], 'nosniff')
+  assert.equal(file.body.equals(TINY_PNG), true)
+  assert.equal((await readPhoto(guest, first.photoUrl)).status, 401)
+  assert.equal((await readPhoto(bob, first.photoUrl)).status, 404)
+  const traversal = await readPhoto(alice, '/api/v1/gear-photos/../../etc/passwd')
+  assert.equal(traversal.status, 404)
+
+  // 归属与格式校验：他人照片 key、非法 key 一律拒绝。
+  const foreign = await bob.call('/gear', 'POST', {
+    name: '借用照片', category: 'other', photoKey: first.photoKey,
+  }, 422)
+  assert.equal(foreign.error, '装备照片无效，请重新上传。')
+  const invalidKey = await alice.call('/gear', 'POST', {
+    name: '非法照片', category: 'other', photoKey: 'javascript:alert(1)',
+  }, 422)
+  assert.equal(invalidKey.error, '装备照片格式无效。')
+
+  // 替换照片：旧对象清理、新对象可读；不提交 photoKey 的局部更新保留原照片。
+  const secondUpload = await upload(alice, TINY_PNG)
+  const second = JSON.parse(secondUpload.body)
+  const replaced = await alice.call('/gear/' + gear.id, 'PATCH', { photoKey: second.photoKey })
+  assert.equal(replaced.photoKey, second.photoKey)
+  assert.equal(replaced.photoUrl, second.photoUrl)
+  assert.equal(s3.objects.has(first.photoKey), false)
+  assert.equal(s3.objects.has(second.photoKey), true)
+  const kept = await alice.call('/gear/' + gear.id, 'PATCH', { notes: '只改备注' })
+  assert.equal(kept.photoKey, second.photoKey)
+  assert.equal(kept.photoUrl, second.photoUrl)
+  assert.equal(s3.objects.has(second.photoKey), true)
+
+  // 移除照片：清空 photoKey 并删除对象。
+  const removed = await alice.call('/gear/' + gear.id, 'PATCH', { photoKey: '' })
+  assert.equal(removed.photoKey, '')
+  assert.equal(removed.photoUrl, '')
+  assert.equal(s3.objects.has(second.photoKey), false)
+
+  // 删除装备：一并清理照片对象。
+  const thirdUpload = await upload(alice, TINY_PNG)
+  const third = JSON.parse(thirdUpload.body)
+  await alice.call('/gear/' + gear.id, 'PATCH', { photoKey: third.photoKey })
+  assert.equal(s3.objects.has(third.photoKey), true)
+  assert.deepEqual(await alice.call('/gear/' + gear.id, 'DELETE', undefined, 200), { deleted: true })
+  assert.equal(s3.objects.has(third.photoKey), false)
+})
+
 test('装备迁移可回滚重放且约束拒绝越界数据', async (t) => {
   const database = await fixture()
   t.after(() => database.close())
@@ -595,6 +751,16 @@ test('装备迁移可回滚重放且约束拒绝越界数据', async (t) => {
   await database.query(downSql)
   await database.query(upSql)
   await database.query(upSql)
+  // 旧库已存在 race_gear 但缺 photo_key：重放 gear-up.sql 应原地补列且可重复执行
+  const photoColumnCount = async () => (await database.query(
+    "SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name='race_gear' AND column_name='photo_key'",
+  )).rows[0].n
+  assert.equal(await photoColumnCount(), 1)
+  await database.query('ALTER TABLE public.race_gear DROP COLUMN photo_key')
+  assert.equal(await photoColumnCount(), 0)
+  await database.query(upSql)
+  await database.query(upSql)
+  assert.equal(await photoColumnCount(), 1)
   const user = (await database.query(
     "INSERT INTO users(username,email,display_name,password_hash) VALUES ('gearmig','gearmig@example.test','gearmig','x') RETURNING id",
   )).rows[0].id
@@ -627,6 +793,8 @@ test('装备迁移可回滚重放且约束拒绝越界数据', async (t) => {
     ["INSERT INTO public.race_gear(user_id,name,category,lifespan_km) VALUES ($1,'鞋','other',0)", /check constraint/],
     ["INSERT INTO public.race_gear(user_id,name,category,lifespan_elevation_m) VALUES ($1,'鞋','other',0)", /check constraint/],
     ["INSERT INTO public.race_gear(user_id,name,category,notes) VALUES ($1,'鞋','other',repeat('x',501))", /check constraint/],
+    ["INSERT INTO public.race_gear(user_id,name,category,photo_key) VALUES ($1,'鞋','other','javascript:alert(1)')", /check constraint/],
+    ["INSERT INTO public.race_gear(user_id,name,category,photo_key) VALUES ($1,'鞋','other','photos/../secret.png')", /check constraint/],
   ]) {
     await assert.rejects(database.query(sql, [user]), pattern, sql)
   }
@@ -658,7 +826,7 @@ test('装备 schema 检查：缺表、缺列、缺唯一索引与类型不符均
 
   const ok = await assertGearSchema(pool)
   assert.equal(ok.table, 'public.race_gear')
-  assert.equal(ok.columns, 14)
+  assert.equal(ok.columns, 15)
   assert.deepEqual(ok.tables, ['public.race_gear', 'public.race_gear_checklist'])
   assert.deepEqual(ok.indexes, ['race_gear_checklist_unique_idx'])
 

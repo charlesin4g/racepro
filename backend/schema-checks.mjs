@@ -460,6 +460,7 @@ const GEAR_REQUIRED_TYPES = {
   lifespan_elevation_m: 'integer',
   status: 'text',
   notes: 'text',
+  photo_key: 'text',
   created_at: 'timestamp with time zone',
   updated_at: 'timestamp with time zone',
 }

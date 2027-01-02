@@ -10,6 +10,7 @@ import { generateTemporaryPassword } from './accounts.mjs'
 import { normalizeReviewInput, containsBlockedContent } from './reviews.mjs'
 import {
   buildGearInput,
+  buildGearPhotoUrl,
   gearUnavailableError,
   normalizeChecklistEntry,
   normalizeGearFilters,
@@ -581,7 +582,7 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
     }
     if (req.method === 'POST') {
       const data = await body(req)
-      const input = buildGearInput(data, {})
+      const input = buildGearInput(data, {}, { userId: user.id })
       return db.createGear(user.id, input)
     }
     fail(405, 'Method not allowed')
@@ -621,17 +622,42 @@ async function api(req, url, res, trustedPrivateImport = false, requestHost = ''
       const data = await body(req)
       const current = await db.findGear(user.id, id)
       if (!current) throw gearUnavailableError()
-      const input = buildGearInput(data, current)
+      const input = buildGearInput(data, current, { userId: user.id })
       const updated = await db.updateGear(user.id, id, input)
       if (!updated) throw gearUnavailableError()
+      if (current.photoKey && current.photoKey !== input.photoKey) await deletePhoto(current.photoKey)
       return updated
     }
     if (req.method === 'DELETE') {
+      const current = await db.findGear(user.id, id)
+      if (!current) throw gearUnavailableError()
       const deleted = await db.deleteGear(user.id, id)
       if (!deleted) throw gearUnavailableError()
+      if (current.photoKey) await deletePhoto(current.photoKey)
       return { deleted: true }
     }
     fail(405, 'Method not allowed')
+  }
+  // 装备照片：复用赛事照片的 multipart 代理、对象存储、8 MB 与格式校验；
+  // 上传仅返回 photoKey/photoUrl，随装备 photoKey 保存；读取按用户隔离。
+  if (url.pathname === '/api/v1/gear-photos') {
+    if (req.method !== 'POST') fail(405, 'Method not allowed')
+    const user = await auth.requireUser(req)
+    const file = await multipartPhoto(req)
+    const key = await uploadPhoto(file.content, file.type, user.id)
+    return { photoKey: key, photoUrl: buildGearPhotoUrl(key) }
+  }
+  if (url.pathname.startsWith('/api/v1/gear-photos/')) {
+    if (req.method !== 'GET') fail(405, 'Method not allowed')
+    const user = await auth.requireUser(req)
+    const key = 'photos/' + url.pathname.slice('/api/v1/gear-photos/'.length)
+    if (!isPhotoKey(key) || !key.startsWith(`photos/${user.id}/`)) fail(404, '照片不存在。')
+    const object = await readPhoto(key)
+    res.setHeader('Content-Type', object.contentType)
+    res.setHeader('Cache-Control', 'private, max-age=300, stale-while-revalidate=86400')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.end(object.body)
+    return
   }
   // 个人赛事（阶段 01）：按账号保存在服务端，登录用户以会话 user.id 归属，仅本人可见；
   // 忽略客户端传入的 userId/user_id（body 与 query 都不读取）。路径族 /api/v1/me/races。

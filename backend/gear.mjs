@@ -17,6 +17,14 @@ const DECIMAL2_RE = /^\d+(\.\d{1,2})?$/
 const INTEGER_RE = /^\d+$/
 const GEAR_ID_RE = /^\d{1,18}$/
 export const GEAR_UNAVAILABLE_MESSAGE = '装备不存在或不可用。'
+const GEAR_PHOTO_KEY_RE = /^photos\/[0-9a-f-]+\/[0-9a-f-]+\.(png|jpg|webp|gif)$/i
+
+// 装备照片读取地址：与上传响应、前端 gearPhotoUrl 使用同一路径格式。
+export function buildGearPhotoUrl(photoKey) {
+  const key = typeof photoKey === 'string' ? photoKey.trim() : ''
+  if (!GEAR_PHOTO_KEY_RE.test(key)) return ''
+  return '/api/v1/gear-photos/' + key.slice('photos/'.length)
+}
 
 function invalid(message) {
   return Object.assign(new Error(message), { status: 422 })
@@ -185,6 +193,17 @@ export function buildGearInput(data, current = {}, options = {}) {
   const notes = optionalText('notes', '备注', GEAR_LIMITS.notes,
     `备注不能超过 ${GEAR_LIMITS.notes} 个字符。`)
 
+  // 装备照片 key：由 /api/v1/gear-photos 上传返回，空值表示无照片；携带 userId 时校验归属。
+  let photoKey = ''
+  const rawPhotoKey = has('photoKey') ? data.photoKey : currentObj.photoKey
+  if (rawPhotoKey !== null && rawPhotoKey !== undefined) {
+    if (typeof rawPhotoKey !== 'string') throw invalid('装备照片格式无效。')
+    photoKey = rawPhotoKey.trim()
+    if (photoKey && !GEAR_PHOTO_KEY_RE.test(photoKey)) throw invalid('装备照片格式无效。')
+    if (photoKey && options.userId && !photoKey.startsWith(`photos/${options.userId}/`))
+      throw invalid('装备照片无效，请重新上传。')
+  }
+
   let status
   if (has('status')) {
     if (typeof data.status !== 'string' || !GEAR_STATUSES.includes(data.status))
@@ -206,6 +225,7 @@ export function buildGearInput(data, current = {}, options = {}) {
     lifespanElevationM,
     status,
     notes,
+    photoKey,
   }
 }
 

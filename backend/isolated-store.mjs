@@ -5,6 +5,7 @@ import { planMyRaceMigration, sameSelectedGroups } from './race-my-races.mjs'
 import { reviewAuthor } from './reviews.mjs'
 import { encode, checkConstraintError } from './auth.mjs'
 import {
+  buildGearPhotoUrl,
   deriveGearUsage,
   gearUnavailableError,
   parseGearId,
@@ -99,7 +100,7 @@ const GEAR_SELECT = `SELECT g.id::text AS id,g.name,g.brand,g.model,g.category,
     g.price_cny::text AS "priceCny",
     g.lifespan_km::text AS "lifespanKm",
     g.lifespan_elevation_m AS "lifespanElevationM",
-    g.status,g.notes,
+    g.status,g.notes,g.photo_key AS "photoKey",
     COALESCE(u.usage_km,0)::text AS "usageKm",
     COALESCE(u.usage_elevation_m,0)::text AS "usageElevationM",
     COALESCE(u.use_count,0)::int AS "useCount",
@@ -130,6 +131,7 @@ function gearRecord(row) {
     lifespanKm,
     lifespanElevationM,
   })
+  const photoKey = typeof row.photoKey === 'string' ? row.photoKey : ''
   return {
     id: row.id,
     name: row.name,
@@ -142,6 +144,8 @@ function gearRecord(row) {
     lifespanElevationM,
     status: row.status,
     notes: row.notes,
+    photoKey,
+    photoUrl: buildGearPhotoUrl(photoKey),
     usageKm: usage.usageKm,
     usageElevationM: usage.usageElevationM,
     useCount: Number(row.useCount) || 0,
@@ -892,22 +896,24 @@ export function isolatedStore(pool, reads, allowSetup) {
     findGear: findGearRow,
     async createGear(userId, input) {
       const { rows } = await pool.query(`INSERT INTO public.race_gear(user_id,name,brand,model,category,
-          purchase_date,price_cny,lifespan_km,lifespan_elevation_m,status,notes)
-        VALUES($1,$2,$3,$4,$5,$6::date,$7,$8,$9,$10,$11)
+          purchase_date,price_cny,lifespan_km,lifespan_elevation_m,status,notes,photo_key)
+        VALUES($1,$2,$3,$4,$5,$6::date,$7,$8,$9,$10,$11,$12)
         RETURNING id::text AS id`,
         [userId, input.name, input.brand, input.model, input.category, input.purchaseDate,
-          input.priceCny, input.lifespanKm, input.lifespanElevationM, input.status, input.notes])
+          input.priceCny, input.lifespanKm, input.lifespanElevationM, input.status, input.notes,
+          input.photoKey || ''])
       return findGearRow(userId, rows[0].id)
     },
     async updateGear(userId, id, input) {
       const gearId = parseGearId(id)
       if (!gearId) return null
       const { rows } = await pool.query(`UPDATE public.race_gear SET name=$3,brand=$4,model=$5,category=$6,
-          purchase_date=$7::date,price_cny=$8,lifespan_km=$9,lifespan_elevation_m=$10,status=$11,notes=$12,
+          purchase_date=$7::date,price_cny=$8,lifespan_km=$9,lifespan_elevation_m=$10,status=$11,notes=$12,photo_key=$13,
           updated_at=GREATEST(date_trunc('milliseconds', clock_timestamp()), date_trunc('milliseconds', updated_at) + interval '1 millisecond')
         WHERE id=$1 AND user_id=$2 RETURNING id`,
         [gearId, userId, input.name, input.brand, input.model, input.category, input.purchaseDate,
-          input.priceCny, input.lifespanKm, input.lifespanElevationM, input.status, input.notes])
+          input.priceCny, input.lifespanKm, input.lifespanElevationM, input.status, input.notes,
+          input.photoKey || ''])
       if (!rows.length) return null
       return findGearRow(userId, gearId)
     },

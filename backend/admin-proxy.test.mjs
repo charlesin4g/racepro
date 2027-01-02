@@ -928,6 +928,8 @@ test('gear routes allow only documented paths and methods', async t => {
     ['/api/v1/gear/12/usage', 'GET'],
     ['/api/v1/gear/checklist?raceId=r1&group=50K', 'GET'],
     ['/api/v1/gear/checklist', 'PUT'],
+    ['/api/v1/gear-photos', 'POST'],
+    ['/api/v1/gear-photos/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222.png', 'GET'],
   ]
   for (const [path, method] of allowed) {
     const result = await call(path, method)
@@ -953,6 +955,11 @@ test('gear routes allow only documented paths and methods', async t => {
     ['/api/v1/gear/checklist', 'POST'],
     ['/api/v1/gear/checklist', 'PATCH'],
     ['/api/v1/gear/checklist', 'DELETE'],
+    ['/api/v1/gear-photos', 'GET'],
+    ['/api/v1/gear-photos', 'PUT'],
+    ['/api/v1/gear-photos', 'DELETE'],
+    ['/api/v1/gear-photos/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222.png', 'POST'],
+    ['/api/v1/gear-photos/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222.png', 'DELETE'],
   ]) {
     const denied = await call(path, method)
     assert.equal(denied.status, 405, `${method} ${path}`)
@@ -965,6 +972,9 @@ test('gear routes allow only documented paths and methods', async t => {
     ['/api/v1/gear/checklist/extra', 'GET'],
     ['/api/v1/gear/', 'GET'],
     ['/api/v1/gear-extra', 'GET'],
+    ['/api/v1/gear-photos/extra', 'GET'],
+    ['/api/v1/gear-photos/zzz/22222222-2222-4222-8222-222222222222.png', 'GET'],
+    ['/api/v1/gear-photos/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222.txt', 'GET'],
   ]) {
     const missing = await call(path, method)
     assert.equal(missing.status, 404, `${method} ${path}`)

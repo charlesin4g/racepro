@@ -68,7 +68,48 @@ function formatMoney(value) {
   return `¥${(Math.round(number * 100) / 100).toFixed(2)}`
 }
 
-function GearProgress({ lifespanPercent, wearState, remainingKm = null, variant = 'card' }) {
+const GEAR_RING_RADIUS = 25
+const GEAR_RING_CIRCUMFERENCE = 2 * Math.PI * GEAR_RING_RADIUS
+
+function GearRing({ hasPercent, barWidth, percentText, wearLabel, wearTone }) {
+  const offset = GEAR_RING_CIRCUMFERENCE * (1 - barWidth / 100)
+  const aria = hasPercent
+    ? {
+        role: 'progressbar',
+        'aria-label': '寿命进度',
+        'aria-valuemin': 0,
+        'aria-valuemax': 100,
+        'aria-valuenow': barWidth,
+        'aria-valuetext': `${percentText}（${wearLabel}）`,
+      }
+    : {
+        role: 'img',
+        'aria-label': '寿命进度：未设置寿命阈值',
+      }
+  return (
+    <span className={`gear-ring gear-ring-${wearTone}${hasPercent ? '' : ' gear-ring-empty'}`} {...aria}>
+      <svg className="gear-ring-svg" viewBox="0 0 60 60" aria-hidden="true" focusable="false">
+        <circle className="gear-ring-track" cx="30" cy="30" r={GEAR_RING_RADIUS} />
+        {hasPercent && barWidth > 0 && (
+          <circle
+            className="gear-ring-fill"
+            cx="30"
+            cy="30"
+            r={GEAR_RING_RADIUS}
+            strokeDasharray={GEAR_RING_CIRCUMFERENCE}
+            strokeDashoffset={offset}
+            transform="rotate(-90 30 30)"
+          />
+        )}
+      </svg>
+      <span className={`gear-ring-value${hasPercent ? '' : ' gear-ring-value-empty'}`}>
+        {hasPercent ? percentText : '—'}
+      </span>
+    </span>
+  )
+}
+
+function GearProgress({ lifespanPercent, wearState, remainingKm = null, variant = 'card', onSetThreshold = null }) {
   const percentText = formatGearPercent(lifespanPercent)
   const hasPercent = percentText !== ''
   const wearLabel = wearStateLabel(wearState)
@@ -112,34 +153,62 @@ function GearProgress({ lifespanPercent, wearState, remainingKm = null, variant 
   }
   return (
     <div className="gear-progress-block">
-      {head}
-      {hasPercent ? (
-        <>
-          {progress}
+      <GearRing
+        hasPercent={hasPercent}
+        barWidth={barWidth}
+        percentText={percentText}
+        wearLabel={wearLabel}
+        wearTone={wearTone}
+      />
+      <div className="gear-progress-info">
+        <div className="gear-progress-head">
+          <span>寿命进度</span>
+        </div>
+        {hasPercent ? (
           <div className="gear-card-wear">
             <span className={`pill ${wearTone}`}>{wearLabel}</span>
             {remaining !== null && (
               <span className="gear-card-remaining">剩余 ≈ {formatGearKm(remaining)} km</span>
             )}
           </div>
-        </>
-      ) : (
-        <div className="gear-card-wear">
-          <span className={`pill ${wearTone}`}>{wearLabel}</span>
-        </div>
-      )}
+        ) : (
+          <div className="gear-card-wear">
+            <span className="gear-progress-unset">未设置寿命阈值</span>
+            {onSetThreshold && (
+              <button type="button" className="btn sm gear-progress-action" onClick={onSetThreshold}>
+                设置阈值
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
 
-function GearCard({ gear, onOpen }) {
+function GearCard({ gear, onOpen, onSetThreshold }) {
   const category = gearCategoryMeta(gear.category)
   const status = gearStatusMeta(gear.status)
+  const displayName = gearDisplayName(gear)
+  const photoUrl = gear.photoUrl || ''
   return (
     <article className="gear-card">
       <button type="button" className="gear-card-btn" onClick={() => onOpen(gear)}>
         <span className="gear-card-head">
-          <span className="gear-card-name">{gearDisplayName(gear)}</span>
+          <span className="gear-card-identity">
+            {photoUrl && (
+              <img
+                className="gear-card-photo"
+                src={photoUrl}
+                alt={`${displayName} 照片`}
+                width={48}
+                height={48}
+                loading="lazy"
+                decoding="async"
+              />
+            )}
+            <span className="gear-card-name">{displayName}</span>
+          </span>
           <span className="gear-card-tags">
             <span className={`pill ${category.tone}`}>{category.label}</span>
             <span className={`pill ${status.tone}`}>{status.label}</span>
@@ -160,6 +229,7 @@ function GearCard({ gear, onOpen }) {
         lifespanPercent={gear.lifespanPercent}
         wearState={gear.wearState}
         remainingKm={gear.remainingKm}
+        onSetThreshold={onSetThreshold ? () => onSetThreshold(gear) : null}
       />
     </article>
   )
@@ -185,7 +255,7 @@ function UsageItem({ entry }) {
             <span className="gear-usage-date">{entry.date || '日期未知'}</span>
             <span className="gear-usage-kind">训练</span>
           </div>
-          <p className="gear-usage-detail">{details || '仅记录类型'}</p>
+          <p className="gear-usage-detail">{details || '无距离/时长数据'}</p>
           {entry.notes ? <p className="gear-usage-notes">{entry.notes}</p> : null}
         </div>
         {!counted && <span className="pill s gear-usage-uncounted">不计入累计</span>}
@@ -316,6 +386,7 @@ function GearDetailDrawer({
   const lifespanElevationText = gear.lifespanElevationM === null || gear.lifespanElevationM === undefined || gear.lifespanElevationM === ''
     ? '' : `${Number(gear.lifespanElevationM)} m`
   const noteText = String(gear.notes ?? '').trim()
+  const photoUrl = gear.photoUrl || ''
 
   return createPortal(
     <div
@@ -356,6 +427,15 @@ function GearDetailDrawer({
                 <button type="button" className="btn sm" onClick={() => onDelete(gear)} disabled={statusBusy}>重试删除</button>
               )}
             </div>
+          )}
+
+          {photoUrl && (
+            <img
+              className="gear-detail-photo"
+              src={photoUrl}
+              alt={`${gearDisplayName(gear)} 照片`}
+              decoding="async"
+            />
           )}
 
           <dl className="gear-detail-stats">
@@ -436,7 +516,7 @@ function GearDetailDrawer({
               onClick={() => onToggleStatus(gear)}
               disabled={statusBusy}
             >
-              {statusBusy ? '处理中…' : gear.status === 'retired' ? '恢复为在用' : '退役该装备'}
+              {statusBusy ? '处理中…' : gear.status === 'retired' ? '恢复为在用' : '设为退役'}
             </button>
           </div>
         </div>
@@ -547,7 +627,7 @@ export default function Gear() {
     const found = items.find((gear) => String(gear.id) === edit)
     if (found) {
       setDetailId('')
-      setDrawer((prev) => (prev?.record && String(prev.record.id) === String(found.id) ? prev : { record: found }))
+      setDrawer((prev) => (prev?.record && String(prev.record.id) === String(found.id) ? prev : { record: found, openLifespan: false }))
       return
     }
     setDetailId('')
@@ -592,17 +672,17 @@ export default function Gear() {
   function openCreate() {
     closingEditRef.current = ''
     setDrawerError('')
-    setDrawer({ record: null })
+    setDrawer({ record: null, openLifespan: false })
   }
 
-  function openEdit(gear) {
+  function openEdit(gear, options = {}) {
     const current = parseGearQuery(location.hash)
     if (current.detail) closingDetailRef.current = current.detail
     closingEditRef.current = ''
     setDrawerError('')
     setActionError(null)
     setDetailId('')
-    setDrawer({ record: gear })
+    setDrawer({ record: gear, openLifespan: Boolean(options?.openLifespan) })
     navigate(`/#gear?edit=${encodeURIComponent(String(gear.id))}`, { replace: true })
   }
 
@@ -694,14 +774,16 @@ export default function Gear() {
           <h1>装备管理</h1>
           <p>记录跑鞋、背包、头灯等装备的里程与寿命，训练和成绩都能关联到具体装备。</p>
         </div>
-        <div className="stats">
-          <div className="stat"><div className="n">{activeCount}</div><div className="l">在用装备</div></div>
-          <div className="stat"><div className="n">{formatUsageKm(totalKm)}</div><div className="l">累计里程</div></div>
-          <div className="stat"><div className="n">{dueCount}</div><div className="l">待更换</div></div>
+        <div className="gear-hero-side">
+          <div className="stats">
+            <div className="stat"><div className="n">{activeCount}</div><div className="l">在用装备</div></div>
+            <div className="stat"><div className="n">{formatUsageKm(totalKm)}</div><div className="l">累计里程</div></div>
+            <div className="stat"><div className="n">{dueCount}</div><div className="l">接近/建议更换</div></div>
+          </div>
+          <button type="button" className="btn primary gear-add-btn" onClick={openCreate}>
+            <IconPlus size={16} /> 新建装备
+          </button>
         </div>
-        <button type="button" className="btn primary gear-add-btn" onClick={openCreate}>
-          <IconPlus size={16} /> 新建装备
-        </button>
       </section>
 
       {!error && !loading && items.length > 0 && (
@@ -750,7 +832,14 @@ export default function Gear() {
         <>
           {primary.length > 0 && (
             <div className="gear-grid">
-              {primary.map((gear) => <GearCard key={gear.id} gear={gear} onOpen={openDetail} />)}
+              {primary.map((gear) => (
+                <GearCard
+                  key={gear.id}
+                  gear={gear}
+                  onOpen={openDetail}
+                  onSetThreshold={(item) => openEdit(item, { openLifespan: true })}
+                />
+              ))}
             </div>
           )}
           {retired.length > 0 && (
@@ -767,7 +856,14 @@ export default function Gear() {
               </button>
               {retiredOpen && (
                 <div id="gear-retired-list" className="gear-grid gear-grid-retired">
-                  {retired.map((gear) => <GearCard key={gear.id} gear={gear} onOpen={openDetail} />)}
+                  {retired.map((gear) => (
+                    <GearCard
+                      key={gear.id}
+                      gear={gear}
+                      onOpen={openDetail}
+                      onSetThreshold={(item) => openEdit(item, { openLifespan: true })}
+                    />
+                  ))}
                 </div>
               )}
             </section>
@@ -791,6 +887,7 @@ export default function Gear() {
       <GearDrawer
         open={Boolean(drawer)}
         record={drawer?.record || null}
+        openLifespan={Boolean(drawer?.openLifespan)}
         saving={saving}
         serverError={drawerError}
         keyboardDisabled={pendingDiscard}

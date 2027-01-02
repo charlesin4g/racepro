@@ -46,18 +46,23 @@ const ConfirmDialog = new Function(
   `${confirmCode}; return ConfirmDialog`,
 )(React, React.useEffect, React.useRef, createPortal, IconStub)
 
+let uploadPhotoImpl = async () => { throw new Error('照片上传测试未配置') }
 const drawerCode = transformSync(
   stripImports(read('components/GearDrawer.jsx')).replace('export default function GearDrawer', 'function GearDrawer'),
   { loader: 'jsx' },
 ).code
 const GearDrawer = new Function(
-  'React', 'useEffect', 'useId', 'useRef', 'useState', 'createPortal', 'IconSave', 'IconX',
-  'GEAR_CATEGORIES', 'GEAR_LIMITS', 'emptyGearForm', 'gearFormFromRecord', 'gearPayload', 'gearStatusMeta', 'validateGearForm',
+  'React', 'useEffect', 'useId', 'useRef', 'useState', 'createPortal',
+  'IconCamera', 'IconChevronDown', 'IconSave', 'IconX',
+  'GEAR_BRANDS', 'GEAR_CATEGORIES', 'GEAR_LIMITS', 'emptyGearForm', 'formatGearKm', 'gearDisplayName',
+  'gearFormFromRecord', 'gearPayload', 'gearPhotoUrl', 'gearStatusMeta', 'uploadGearPhotoFile', 'validateGearForm',
   `${drawerCode}; return GearDrawer`,
 )(
-  React, React.useEffect, React.useId, React.useRef, React.useState, createPortal, IconStub, IconStub,
-  gearData.GEAR_CATEGORIES, gearData.GEAR_LIMITS, gearData.emptyGearForm, gearData.gearFormFromRecord,
-  gearData.gearPayload, gearData.gearStatusMeta, gearData.validateGearForm,
+  React, React.useEffect, React.useId, React.useRef, React.useState, createPortal,
+  IconStub, IconStub, IconStub, IconStub,
+  gearData.GEAR_BRANDS, gearData.GEAR_CATEGORIES, gearData.GEAR_LIMITS, gearData.emptyGearForm, gearData.formatGearKm,
+  gearData.gearDisplayName, gearData.gearFormFromRecord, gearData.gearPayload, gearData.gearPhotoUrl,
+  gearData.gearStatusMeta, (...args) => uploadPhotoImpl(...args), gearData.validateGearForm,
 )
 
 const gearCode = transformSync(
@@ -139,6 +144,8 @@ const SHOES = {
   purchaseDate: '2026-03-01', priceCny: 1299, lifespanKm: 600, lifespanElevationM: 12000,
   status: 'active', notes: '比赛日', usageKm: 123.45, usageElevationM: 800, useCount: 5,
   remainingKm: 476.55, lifespanPercent: 20.6, wearState: 'ok', createdAt: 'x', updatedAt: 'y',
+  photoKey: 'photos/11111111-1111-4111-8111-111111111111/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.png',
+  photoUrl: '/api/v1/gear-photos/11111111-1111-4111-8111-111111111111/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.png',
 }
 const NEAR_PACK = {
   id: '2', name: 'Near Pack', brand: '', model: '', category: 'pack',
@@ -175,7 +182,15 @@ async function setup(t, { items = FIXTURE, initialHash = '#gear' } = {}) {
   router.navigateCalls = []
   const api = {
     items: items.map((item) => ({ ...item })),
-    calls: { list: [], create: [], update: [], remove: [], usage: [] },
+    calls: { list: [], create: [], update: [], remove: [], usage: [], photo: [] },
+  }
+  api.photoUpload = async () => ({
+    photoKey: 'photos/33333333-3333-4333-8333-333333333333/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.png',
+    photoUrl: '/api/v1/gear-photos/33333333-3333-4333-8333-333333333333/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.png',
+  })
+  uploadPhotoImpl = async (file) => {
+    api.calls.photo.push(file)
+    return api.photoUpload(file)
   }
   api.list = async (params) => {
     api.calls.list.push(params)
@@ -262,6 +277,21 @@ async function pressEscape(win) {
   await act(async () => {
     win.document.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
   })
+}
+
+async function chooseFile(win, input, file) {
+  Object.defineProperty(input, 'files', { value: [file], configurable: true })
+  await act(async () => {
+    input.dispatchEvent(new win.Event('change', { bubbles: true }))
+  })
+}
+
+function dragEvent(win, type, files) {
+  const event = new win.Event(type, { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'dataTransfer', {
+    value: { types: ['Files'], files, dropEffect: '' },
+  })
+  return event
 }
 
 function dropdownTrigger(doc, labelPrefix) {
@@ -368,12 +398,19 @@ test('加载态 → 卡片渲染：名称/类别/里程/次数/寿命进度/磨�
   assert.match(text(shoe), /剩余 ≈ 476\.55 km/)
   const shoeBar = shoe.querySelector('[role="progressbar"]')
   assert.ok(shoeBar)
+  assert.ok(shoeBar.classList.contains('gear-ring'))
+  assert.ok(shoeBar.querySelector('svg .gear-ring-track'))
+  assert.ok(shoeBar.querySelector('svg .gear-ring-fill'))
   assert.equal(shoe.querySelector('button [role="progressbar"]'), null)
   assert.equal(shoeBar.getAttribute('aria-valuemin'), '0')
   assert.equal(shoeBar.getAttribute('aria-valuemax'), '100')
   assert.equal(shoeBar.getAttribute('aria-valuenow'), '20.6')
   assert.match(shoeBar.getAttribute('aria-valuetext'), /20\.6%/)
   assert.match(shoeBar.getAttribute('aria-valuetext'), /状态正常/)
+  const shoePhoto = shoe.querySelector('.gear-card-photo')
+  assert.ok(shoePhoto)
+  assert.equal(shoePhoto.getAttribute('src'), SHOES.photoUrl)
+  assert.equal(shoePhoto.getAttribute('alt'), 'Nike Vaporfly 3 照片')
 
   const near = cards.find((card) => card.textContent.includes('Near Pack'))
   assert.match(text(near), /接近更换/)
@@ -386,21 +423,33 @@ test('加载态 → 卡片渲染：名称/类别/里程/次数/寿命进度/磨�
   const replaceBar = replace.querySelector('[role="progressbar"]')
   assert.equal(replaceBar.getAttribute('aria-valuenow'), '100')
   assert.match(replaceBar.getAttribute('aria-valuetext'), /125\.0%（建议更换）/)
-  assert.equal(replaceBar.querySelector('.gear-progress-fill').style.width, '100%')
+  assert.equal(replaceBar.querySelector('.gear-ring-fill').getAttribute('stroke-dashoffset'), '0')
   assert.match(text(replace), /剩余 ≈ 0\.0 km/)
 
   const unknown = cards.find((card) => card.textContent.includes('Headlamp'))
   assert.match(text(unknown), /头灯/)
-  assert.match(text(unknown), /未设阈值/)
+  assert.match(text(unknown), /未设置寿命阈值/)
   assert.equal(unknown.querySelector('[role="progressbar"]'), null)
   assert.doesNotMatch(text(unknown), /%/)
   assert.doesNotMatch(text(unknown), /剩余/)
+  const unknownRing = unknown.querySelector('.gear-ring')
+  assert.ok(unknownRing)
+  assert.ok(unknownRing.classList.contains('gear-ring-empty'))
+  assert.equal(unknownRing.getAttribute('role'), 'img')
+  assert.match(unknownRing.getAttribute('aria-label'), /未设置寿命阈值/)
+  assert.ok(unknown.querySelector('.gear-progress-block svg'))
+  const setThreshold = [...unknown.querySelectorAll('button')].find((button) => text(button) === '设置阈值')
+  assert.ok(setThreshold)
 
   const heroStats = [...doc.querySelectorAll('.gear-hero .stat')]
     .map((stat) => `${text(stat.querySelector('.n'))} ${text(stat.querySelector('.l'))}`)
   assert.equal(heroStats[0], '4 在用装备')
   assert.equal(heroStats[1], '1443.45 km 累计里程')
-  assert.equal(heroStats[2], '2 待更换')
+  assert.equal(heroStats[2], '2 接近/建议更换')
+  const heroSide = doc.querySelector('.gear-hero .gear-hero-side')
+  assert.ok(heroSide)
+  assert.ok(heroSide.children[0].classList.contains('stats'))
+  assert.ok(heroSide.children[1].classList.contains('gear-add-btn'))
 })
 
 test('错误态 role=alert + 重试；空态引导新建', async (t) => {
@@ -557,7 +606,7 @@ test('新建抽屉：字段/校验/422 顶部错误/payload/保存后刷新关�
   assert.equal(api.calls.create.length, 1)
   assert.deepEqual(api.calls.create[0], {
     name: 'Pegasus 41', brand: 'Nike', model: 'Pegasus', category: 'running_shoe', purchaseDate: '2026-01-02',
-    priceCny: 899.5, lifespanKm: 700, lifespanElevationM: 5000, status: 'active', notes: '训练用',
+    priceCny: 899.5, lifespanKm: 700, lifespanElevationM: 5000, status: 'active', notes: '训练用', photoKey: '',
   })
   assert.equal(doc.querySelector('[role="dialog"]'), null)
   assert.match(doc.body.textContent, /装备已保存。/)
@@ -607,7 +656,7 @@ test('编辑抽屉：?edit 自动打开回填、退役/恢复切换、脏数据�
 
   const statusRow = dialog.querySelector('.gear-status-row')
   assert.match(text(statusRow), /在用/)
-  const retireButton = [...statusRow.querySelectorAll('button')].find((button) => text(button) === '退役该装备')
+  const retireButton = [...statusRow.querySelectorAll('button')].find((button) => text(button) === '设为退役')
   assert.ok(retireButton)
   await click(retireButton, win)
   assert.match(text(dialog.querySelector('.gear-status-row')), /退役/)
@@ -619,7 +668,7 @@ test('编辑抽屉：?edit 自动打开回填、退役/恢复切换、脏数据�
   assert.equal(api.calls.update[0][0], '1')
   assert.deepEqual(api.calls.update[0][1], {
     name: 'Vaporfly 3', brand: 'Nike', model: 'Vaporfly 3', category: 'running_shoe', purchaseDate: '2026-03-01',
-    priceCny: 1299, lifespanKm: 600, lifespanElevationM: 12000, status: 'retired', notes: '比赛日',
+    priceCny: 1299, lifespanKm: 600, lifespanElevationM: 12000, status: 'retired', notes: '比赛日', photoKey: SHOES.photoKey,
   })
   assert.equal(doc.querySelector('[role="dialog"]'), null)
   assert.equal(router.hash, '#gear')
@@ -699,6 +748,10 @@ test('详情：?detail 打开、关联明细倒序与不计入累计标注、退
   let dialog = doc.querySelector('[role="dialog"]')
   assert.ok(dialog)
   assert.match(text(dialog), /Nike Vaporfly 3/)
+  const detailPhoto = dialog.querySelector('.gear-detail-photo')
+  assert.ok(detailPhoto)
+  assert.equal(detailPhoto.getAttribute('src'), SHOES.photoUrl)
+  assert.equal(detailPhoto.getAttribute('alt'), 'Nike Vaporfly 3 照片')
   const usageLoading = dialog.querySelector('.gear-usage [role="status"]')
   assert.ok(usageLoading)
   assert.match(text(usageLoading), /正在加载关联记录/)
@@ -732,7 +785,7 @@ test('详情：?detail 打开、关联明细倒序与不计入累计标注、退
   assert.equal(dialog.querySelector('.gear-detail-progress [role="progressbar"]').getAttribute('aria-valuenow'), '20.6')
 
   // 退役 -> 恢复
-  const retire = [...dialog.querySelectorAll('.gear-detail-actions button')].find((button) => text(button) === '退役该装备')
+  const retire = [...dialog.querySelectorAll('.gear-detail-actions button')].find((button) => text(button) === '设为退役')
   assert.ok(retire)
   await click(retire, win)
   await flush()
@@ -842,6 +895,13 @@ test('重设计：新建/编辑装备为居中弹窗，四段分区（基本信�
   const lifespan = sections[2]
   assert.match(text(lifespan.querySelector('.gear-section-desc')), /选填/)
   assert.equal(lifespan.querySelectorAll('input').length, 2)
+  assert.match(text(lifespan.querySelector('.gear-section-optional')), /选填/)
+  assert.match(text(lifespan.querySelector('.gear-lifespan-summary')), /未设置/)
+  const lifespanToggle = lifespan.querySelector('.gear-section-toggle')
+  assert.ok(lifespanToggle)
+  assert.equal(lifespanToggle.getAttribute('aria-expanded'), 'false')
+  assert.equal(lifespanToggle.getAttribute('aria-controls'), lifespan.querySelector('.gear-lifespan-body').id)
+  assert.equal(lifespan.querySelector('.gear-lifespan-body').hidden, true)
   const notes = sections[3]
   const notesLabel = notes.querySelector('label.visually-hidden')
   assert.ok(notesLabel)
@@ -871,6 +931,7 @@ test('重设计：CSS 契约（居中弹窗、内部滚动、双列栅格、山�
   // reduced-motion：放在阶段标记之前既有的 reduced-motion 块里（不得在阶段 01/02 之后新增 @media）
   const rmBlock = styles.slice(styles.indexOf('@media (prefers-reduced-motion: reduce) {'), styles.indexOf('.training-checkin .tc-head'))
   assert.match(rmBlock, /\.gear-modal-overlay, \.gear-modal \{ animation: none; \}/)
+  assert.match(rmBlock, /\.gear-ring-fill, \.gear-section-chevron \{ transition: none; \}/)
   assert.match(theme, /\[data-theme="trail"\] \.gear-modal \{ background: var\(--paper\); border-color: var\(--line\)/)
   assert.match(theme, /\[data-theme="trail"\] \.gear-section \{ background: var\(--card\); border-color: var\(--line\); box-shadow: none; \}/)
   // 回归：trail 绿色规则不得再包含 .race-badges .status.open 这条高优先级选择器（否则 .success-banner.error 被覆盖成绿色）
@@ -878,4 +939,257 @@ test('重设计：CSS 契约（居中弹窗、内部滚动、双列栅格、山�
   assert.ok(greenRule)
   assert.equal(greenRule.includes('race-badges'), false, '绿色状态规则里不应再嵌 .race-badges .status.open')
   assert.match(theme, /\[data-theme="trail"\] \.race-badges \.status\.open \{ background:var\(--green-bg\)/)
+  // 环形进度、折叠阈值、照片上传、统一 44px 单行控件高度、山野日历主题与无新增 @media
+  assert.match(styles, /\.gear-card \{[\s\S]*?grid-template-rows: 1fr auto;/)
+  assert.match(styles, /\.gear-ring \{[\s\S]*?width: 60px; height: 60px;/)
+  assert.match(styles, /\.gear-ring-empty \.gear-ring-track \{[^}]*stroke-dasharray: 3 4;/)
+  assert.match(styles, /\.gear-field \.training-field input,\s*\.gear-field \.training-field select \{[\s\S]*?height: 44px; min-height: 44px; padding: 0 12px;/)
+  assert.match(styles, /\.gear-field \.training-field textarea \{[\s\S]*?min-height: 92px;/)
+  assert.match(styles, /\.training-field\.gear-status-row \{[\s\S]*?height: 44px; min-height: 44px; padding: 0 8px 0 10px;/)
+  assert.match(styles, /\.gear-lifespan-body\[hidden\] \{ display: none; \}/)
+  assert.match(styles, /\.gear-section-toggle\[aria-expanded="true"\] \.gear-section-chevron \{ transform: rotate\(180deg\); \}/)
+  assert.match(styles, /\.gear-photo-drop\.is-dragging \{ border-color: var\(--primary\); background: var\(--primary-light\); \}/)
+  assert.match(theme, /\[data-theme="trail"\] \.gear-ring-g \.gear-ring-fill \{ stroke: var\(--forest-2\); \}/)
+  assert.match(theme, /\[data-theme="trail"\] \.gear-ring-r \.gear-ring-fill \{ stroke: var\(--trail-status-red\); \}/)
+  const stage02 = styles.indexOf('/* ---------- 阶段 02')
+  assert.ok(stage02 > 0)
+  assert.equal(styles.slice(stage02).includes('@media'), false)
+})
+
+
+test('装备卡：未设阈值卡可一键打开编辑并展开寿命阈值；详情可看照片与无距离/时长兜底', async (t) => {
+  const { win, doc, api } = await setup(t)
+  const unknown = [...doc.querySelectorAll('.gear-card')].find((card) => text(card).includes('Headlamp'))
+  assert.ok(unknown)
+  const setThreshold = [...unknown.querySelectorAll('button')].find((button) => text(button) === '设置阈值')
+  assert.ok(setThreshold)
+  await click(setThreshold, win)
+  await flush()
+  const dialog = doc.querySelector('[role="dialog"]')
+  assert.ok(dialog)
+  assert.match(text(dialog), /编辑装备/)
+  assert.equal(router.hash, '#gear?edit=4')
+  const toggle = dialog.querySelector('.gear-section-toggle')
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true')
+  assert.equal(dialog.querySelector('.gear-lifespan-body').hidden, false)
+  assert.equal(dialog.querySelector('.gear-detail-drawer'), null)
+  await pressEscape(win)
+  await flush()
+  assert.equal(doc.querySelector('[role="dialog"]'), null)
+
+  api.usage = async () => ({
+    gear: NEAR_PACK,
+    items: [
+      { kind: 'training', id: '31', date: '2026-06-02', type: 'run', distanceKm: null, durationMin: null, elevationGainM: null, counted: true },
+    ],
+  })
+  await act(async () => { router.setHash('#gear?detail=2') })
+  await flush()
+  const detail = doc.querySelector('[role="dialog"]')
+  assert.ok(detail)
+  assert.match(text(detail.querySelector('.gear-usage-item')), /无距离\/时长数据/)
+  assert.equal(detail.querySelector('.gear-detail-photo'), null)
+})
+
+test('寿命阈值折叠：编辑已有阈值默认展开；新建默认收起；收起保留值且不因隐藏字段误触校验', async (t) => {
+  const { win, doc, api } = await setup(t, { initialHash: '#gear?edit=1' })
+  let dialog = doc.querySelector('[role="dialog"]')
+  assert.ok(dialog)
+  assert.equal(dialog.querySelector('.gear-section-toggle').getAttribute('aria-expanded'), 'true')
+  assert.equal(dialog.querySelector('.gear-lifespan-body').hidden, false)
+  await pressEscape(win)
+
+  await click(doc.querySelector('.gear-add-btn'), win)
+  dialog = doc.querySelector('[role="dialog"]')
+  const section = () => dialog.querySelector('.gear-lifespan-section')
+  const toggle = () => dialog.querySelector('.gear-section-toggle')
+  const body = () => dialog.querySelector('.gear-lifespan-body')
+  assert.equal(toggle().getAttribute('aria-expanded'), 'false')
+  assert.equal(body().hidden, true)
+  assert.match(text(toggle()), /展开/)
+  await click(toggle(), win)
+  assert.equal(toggle().getAttribute('aria-expanded'), 'true')
+  assert.equal(body().hidden, false)
+  assert.match(text(toggle()), /收起/)
+  const inputs = [...body().querySelectorAll('input')]
+  await change(win, inputs[0], '300')
+  assert.match(text(section().querySelector('.gear-lifespan-summary')), /300\.0 km/)
+  await click(toggle(), win)
+  assert.equal(body().hidden, true)
+  assert.match(text(section().querySelector('.gear-lifespan-summary')), /300\.0 km/)
+
+  await change(win, labelControl(doc, '名称 *'), '折叠保存跑鞋')
+  await change(win, labelControl(doc, '类别 *'), 'running_shoe')
+  await submitForm(win, dialog.querySelector('form'))
+  await flush()
+  assert.equal(api.calls.create.length, 1)
+  assert.equal(api.calls.create[0].lifespanKm, 300)
+  assert.equal(api.calls.create[0].lifespanElevationM, null)
+
+  // 隐藏字段校验：收起状态下填入非法值，提交时自动展开并展示错误
+  await click(doc.querySelector('.gear-add-btn'), win)
+  dialog = doc.querySelector('[role="dialog"]')
+  const toggle2 = () => dialog.querySelector('.gear-section-toggle')
+  const body2 = () => dialog.querySelector('.gear-lifespan-body')
+  await change(win, labelControl(doc, '名称 *'), '非法阈值鞋')
+  await change(win, labelControl(doc, '类别 *'), 'running_shoe')
+  await click(toggle2(), win)
+  const lifespanInput = dialog.querySelector('.gear-lifespan-body input')
+  await change(win, lifespanInput, '0')
+  await click(toggle2(), win)
+  assert.equal(body2().hidden, true)
+  await submitForm(win, dialog.querySelector('form'))
+  assert.equal(api.calls.create.length, 1)
+  assert.equal(toggle2().getAttribute('aria-expanded'), 'true')
+  assert.equal(body2().hidden, false)
+  assert.ok([...dialog.querySelectorAll('.field-error')].some((node) => text(node).includes('寿命里程应为大于 0 的数字')))
+  assert.ok(dialog.contains(document.activeElement))
+
+  // 完全收起且为空时提交不产生寿命阈值校验错误
+  await pressEscape(win)
+  const discard = [...doc.querySelectorAll('[role="alertdialog"] button')].find((button) => text(button) === '放弃改动')
+  assert.ok(discard)
+  await click(discard, win)
+  await click(doc.querySelector('.gear-add-btn'), win)
+  dialog = doc.querySelector('[role="dialog"]')
+  await change(win, labelControl(doc, '名称 *'), '无阈值头灯')
+  await change(win, labelControl(doc, '类别 *'), 'headlamp')
+  await submitForm(win, dialog.querySelector('form'))
+  await flush()
+  assert.equal(api.calls.create.length, 2)
+  assert.equal(api.calls.create[1].lifespanKm, null)
+  assert.equal(api.calls.create[1].lifespanElevationM, null)
+})
+
+test('品牌：下拉常见品牌 + 其他品牌自定义；编辑已知/未知品牌正确回填', async (t) => {
+  const customGear = {
+    ...UNKNOWN_LAMP, id: '6', name: 'Custom Lamp', brand: 'Niké', model: 'X1',
+    lifespanPercent: null, wearState: 'unknown',
+  }
+  const { win, doc, api } = await setup(t, { items: [...FIXTURE, customGear] })
+  await click(doc.querySelector('.gear-add-btn'), win)
+  let dialog = doc.querySelector('[role="dialog"]')
+  const brand = labelControl(doc, '品牌')
+  assert.equal(brand.tagName, 'SELECT')
+  assert.equal(brand.value, '')
+  const optionValues = [...brand.options].map((option) => option.value)
+  assert.ok(optionValues.includes('Nike'))
+  assert.ok(optionValues.includes('HOKA'))
+  assert.ok(optionValues.includes('Salomon'))
+  assert.ok(optionValues.includes('__custom__'))
+  assert.equal([...brand.options].find((option) => option.value === '__custom__').textContent, '其他品牌…')
+  assert.equal(dialog.querySelector('input[aria-label="自定义品牌"]'), null)
+
+  await change(win, brand, '__custom__')
+  const customInput = dialog.querySelector('input[aria-label="自定义品牌"]')
+  assert.ok(customInput)
+  assert.equal(customInput.getAttribute('placeholder'), '输入品牌名称')
+  await change(win, customInput, 'Niké')
+  await change(win, labelControl(doc, '名称 *'), '自定义品牌鞋')
+  await change(win, labelControl(doc, '类别 *'), 'running_shoe')
+  await submitForm(win, dialog.querySelector('form'))
+  await flush()
+  assert.equal(api.calls.create.length, 1)
+  assert.equal(api.calls.create[0].brand, 'Niké')
+
+  await act(async () => { router.setHash('#gear?edit=1') })
+  await flush()
+  dialog = doc.querySelector('[role="dialog"]')
+  assert.equal(labelControl(doc, '品牌').tagName, 'SELECT')
+  assert.equal(labelControl(doc, '品牌').value, 'Nike')
+  assert.equal(dialog.querySelector('input[aria-label="自定义品牌"]'), null)
+  await pressEscape(win)
+  await flush()
+
+  await act(async () => { router.setHash('#gear?edit=6') })
+  await flush()
+  dialog = doc.querySelector('[role="dialog"]')
+  assert.equal(labelControl(doc, '品牌').value, '__custom__')
+  const custom2 = dialog.querySelector('input[aria-label="自定义品牌"]')
+  assert.ok(custom2)
+  assert.equal(custom2.value, 'Niké')
+})
+
+test('装备照片：上传中/预览/更换/移除/错误提示/拖拽，保存时携带 photoKey 并回显', async (t) => {
+  const key1 = 'photos/33333333-3333-4333-8333-333333333333/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.png'
+  const url1 = gearData.gearPhotoUrl(key1)
+  const key2 = 'photos/33333333-3333-4333-8333-333333333333/cccccccc-cccc-4ccc-8ccc-cccccccccccc.png'
+  const url2 = gearData.gearPhotoUrl(key2)
+  const { win, doc, api } = await setup(t)
+  await click(doc.querySelector('.gear-add-btn'), win)
+  const dialog = doc.querySelector('[role="dialog"]')
+  const basic = dialog.querySelector('.gear-section')
+  assert.match(text(basic), /装备照片/)
+  assert.match(text(basic), /选填/)
+  assert.match(text(basic), /单张不超过 8 MB/)
+  assert.match(text(basic), /PNG、JPG、WebP、GIF/)
+  assert.equal(basic.querySelector('.gear-photo-preview'), null)
+  assert.ok(basic.querySelector('.gear-photo-placeholder'))
+  const uploadButton = () => [...basic.querySelectorAll('.gear-photo-actions button')][0]
+  assert.match(text(uploadButton()), /上传照片/)
+  const fileInput = basic.querySelector('input[type="file"]')
+  assert.equal(fileInput.getAttribute('type'), 'file')
+  assert.match(fileInput.getAttribute('accept'), /image\/png/)
+  assert.equal(fileInput.getAttribute('aria-label'), '选择装备照片文件')
+
+  // 上传中状态：预览未出现、保存禁用、状态可感知
+  const deferred = makeDeferred()
+  api.photoUpload = async () => deferred.promise
+  const file1 = new win.File(['png'], 'shoe.png', { type: 'image/png' })
+  await chooseFile(win, fileInput, file1)
+  assert.equal(api.calls.photo.length, 1)
+  assert.equal(api.calls.photo[0], file1)
+  assert.match(text(basic.querySelector('.gear-photo-status')), /正在上传照片/)
+  const saveButton = () => [...dialog.querySelectorAll('button')].find((button) => text(button) === '保存装备')
+  assert.equal(saveButton().disabled, true)
+  await act(async () => { deferred.resolve({ photoKey: key1, photoUrl: url1 }) })
+  await flush()
+  const preview = basic.querySelector('.gear-photo-preview')
+  assert.ok(preview)
+  assert.equal(preview.getAttribute('src'), url1)
+  assert.equal(preview.getAttribute('alt'), '装备照片预览')
+  assert.equal(basic.querySelector('.gear-photo-status'), null)
+  assert.equal(saveButton().disabled, false)
+  assert.match(text(uploadButton()), /更换照片/)
+  const removeButton = [...basic.querySelectorAll('.gear-photo-actions button')].find((button) => text(button) === '移除照片')
+  assert.ok(removeButton)
+
+  await change(win, labelControl(doc, '名称 *'), '带照片跑鞋')
+  await change(win, labelControl(doc, '类别 *'), 'running_shoe')
+  await submitForm(win, dialog.querySelector('form'))
+  await flush()
+  assert.equal(api.calls.create.length, 1)
+  assert.equal(api.calls.create[0].photoKey, key1)
+  assert.equal(api.calls.create[0].name, '带照片跑鞋')
+
+  // 新建第二件：拖拽上传 → 移除 → 失败错误
+  await click(doc.querySelector('.gear-add-btn'), win)
+  const dialog2 = doc.querySelector('[role="dialog"]')
+  const dropZone = dialog2.querySelector('.gear-photo-drop')
+  const dropFile = new win.File(['png'], 'drop.png', { type: 'image/png' })
+  api.photoUpload = async () => ({ photoKey: key2, photoUrl: url2 })
+  await act(async () => { dropZone.dispatchEvent(dragEvent(win, 'dragenter', [dropFile])) })
+  assert.ok(dropZone.classList.contains('is-dragging'))
+  await act(async () => { dropZone.dispatchEvent(dragEvent(win, 'drop', [dropFile])) })
+  await flush()
+  assert.equal(api.calls.photo.length, 2)
+  assert.equal(api.calls.photo[1], dropFile)
+  assert.equal(dropZone.classList.contains('is-dragging'), false)
+  assert.equal(dialog2.querySelector('.gear-photo-preview').getAttribute('src'), url2)
+
+  const remove2 = [...dialog2.querySelectorAll('.gear-photo-actions button')].find((button) => text(button) === '移除照片')
+  await click(remove2, win)
+  assert.equal(dialog2.querySelector('.gear-photo-preview'), null)
+  assert.ok(dialog2.querySelector('.gear-photo-placeholder'))
+  assert.match(text(dialog2.querySelector('.gear-photo-actions button')), /上传照片/)
+
+  api.photoUpload = async () => { throw new Error('照片未上传。文件超过 8 MB。请压缩图片或换一张更小的图片。') }
+  const file2 = new win.File(['x'], 'big.png', { type: 'image/png' })
+  await chooseFile(win, dialog2.querySelector('input[type="file"]'), file2)
+  await flush()
+  const photoError = dialog2.querySelector('.gear-photo-error')
+  assert.ok(photoError)
+  assert.equal(photoError.getAttribute('role'), 'alert')
+  assert.equal(text(photoError), '照片未上传。文件超过 8 MB。请压缩图片或换一张更小的图片。')
+  assert.equal(dialog2.querySelector('.gear-photo-preview'), null)
 })

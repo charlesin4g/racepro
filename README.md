@@ -194,6 +194,7 @@ npm test
 | `GET`/`POST` | `/api/v1/gear` | 装备库列表 / 新建 |
 | `PUT`/`PATCH`/`DELETE` | `/api/v1/gear/{id}` | 更新 / 删除装备（`GET /api/v1/gear/{id}/usage` 为使用明细） |
 | `GET`/`PUT` | `/api/v1/gear/checklist` | 赛事强制装备清单勾选读取 / 保存 |
+| `POST` | `/api/v1/gear-photos` | 上传装备照片（返回 `photoKey` / `photoUrl`；`GET /api/v1/gear-photos/{userId}/{file}` 仅本人可读） |
 | `GET`/`POST` | `/api/v1/race-photos` | 赛事照片列表 / 上传（`GET /api/v1/race-photos/{id}/file` 读取） |
 | `DELETE` | `/api/v1/race-photos/{id}` | 删除赛事照片 |
 | `GET` | `/api/v1/races/{id}/result-stats` | 同场成绩分布 / 百分位（登录只读） |

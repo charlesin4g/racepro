@@ -157,7 +157,7 @@ export function nextStatusAction(gear = {}) {
   const retired = gear?.status === 'retired'
   return {
     next: retired ? 'active' : 'retired',
-    label: retired ? '恢复为在用' : '退役该装备',
+    label: retired ? '恢复为在用' : '设为退役',
     doneNotice: retired ? '装备已恢复为在用。' : '装备已退役。',
   }
 }
@@ -180,7 +180,7 @@ export function usageItemView(entry = {}) {
       pillTone: meta.tone,
       date: entry.date || '日期未知',
       title: '',
-      details: details || '仅记录类型',
+      details: details || '无距离/时长数据',
       notes: String(entry.notes ?? '').trim(),
       statusLabel: '',
       statusTone: '',
